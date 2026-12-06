@@ -329,7 +329,7 @@ HELD = 'held'
 def held_folders(path, inside=()):
     """Return the ignored folders that retirement moves aside, so that the other ignored files fit in the archive.
 
-    Bots keep evidence in ignored folders, for example screenshots and recordings of a QA run. It is not build output,
+    Agents keep evidence in ignored folders, for example screenshots and recordings of a QA run. It is not build output,
     so the archive must keep it, but it can be larger than IGNORED_LIMIT_BYTES. A rename keeps it whole and costs no copy.
     Coconut takes the largest ignored folders first. A folder that holds a Git repository stays, because the move would
     hide the repository from its main checkout. Return [] when the ignored files fit, or when moving folders cannot make
@@ -639,7 +639,7 @@ def stop_orphans(found, outcome, age, *, marked=True, within=None):
     It never stops a shared app or system daemon that `shared` names, such as OrbStack.
     A process that does not end after SIGTERM gets SIGKILL.
     With marked=False, the environment check does not apply. Coconut then stops an orphan only when its command line
-    names `within`, the path of the worktree, as a dev server that a bot started there does, and never a program in
+    names `within`, the path of the worktree, as a dev server that an agent started there does, and never a program in
     UNMARKED_KEEP_NAMES. A daemon that merely holds a file in the worktree does not name it. `found` must hold only
     processes of a worktree of an outcome that is done or idle for long.
     """
@@ -660,7 +660,7 @@ def stop_orphans(found, outcome, age, *, marked=True, within=None):
         if table[pid][2].rsplit('/', 1)[-1] in UNMARKED_KEEP_NAMES or not within:
             return False
         line = arguments(pid)
-        # A dev server that a bot started with a relative command, such as `node server.js`, works in the worktree
+        # A dev server that an agent started with a relative command, such as `node server.js`, works in the worktree
         # without naming it. A daemon that holds a file there works from another folder, usually /.
         return (line is not None and str(within) in line) or working_folder_inside(pid, within)
     stopped = {pid for pid in found if pid in table and pid != os.getpid() and table[pid][0] == 1
@@ -715,9 +715,9 @@ def check_worktree(path, binding, repository, *, processes=True):
 
 
 def remove_nested(root, path, repository, *, check_only=False, finished=None, parent=True):
-    """Remove the worktrees that a bot created inside the path. Archive the changes of each one first. Return the archives.
+    """Remove the worktrees that an agent created inside the path. Archive the changes of each one first. Return the archives.
 
-    The harness subagents and bots create these worktrees, for example to work in parallel or to test a base commit.
+    The harness subagents and agents create these worktrees, for example to work in parallel or to test a base commit.
     One of them with uncommitted changes would otherwise keep the whole idle parent, and its build folders, on disk.
     Coconut archives the staged, unstaged, untracked, and ignored files of such a worktree in archive/nested/.
     Its branch keeps its commits. Coconut does not restore a nested worktree when the outcome resumes.
@@ -906,7 +906,7 @@ def check_git(path, binding, repository, *, allow_nested=False):
 def open_folders(path):
     """Give the owner full access to each real folder in path that lacks it. Never follow a link.
 
-    Some tools make their folders read-only: Go writes its module cache with folders 0555, and a bot can make its
+    Some tools make their folders read-only: Go writes its module cache with folders 0555, and an agent can make its
     evidence read-only. Git cannot delete the entries of such a folder. `git worktree remove --force` then stops part
     way, but it still deletes the Git record of the worktree, and an orphaned half checkout stays on the disk.
     """
@@ -1005,7 +1005,7 @@ def retire(root, identity, finished, *, orphan_age=None):
     Coconut calls it with wait=True before it takes the registry lock, and with wait=False under that lock.
     With `orphan_age`, Coconut first stops the orphaned processes of the outcome that are older than that many seconds.
     The Git, lsof, and archive work runs before the registry lock. Under the lock, Coconut only
-    repeats the Git checks that do not wait for other processes. When a bot renamed the branch, Coconut first takes
+    repeats the Git checks that do not wait for other processes. When an agent renamed the branch, Coconut first takes
     the registry lock alone to save the new name. It calls no `finished` check in that block.
     """
     root = Path(root)
@@ -1020,7 +1020,7 @@ def retire(root, identity, finished, *, orphan_age=None):
     checked = dict(before)
     path = validate_binding(checked, allow_rename=True).resolve()
     if checked['branch'] != before['branch']:
-        # A bot renamed the branch in its last turn, as coconut_workspace asks. Save the new name first,
+        # An agent renamed the branch in its last turn, as coconut_workspace asks. Save the new name first,
         # so the checks below and the archive use it.
         with (root / '.workspace.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -1032,7 +1032,7 @@ def retire(root, identity, finished, *, orphan_age=None):
     repository = Path(before['repository'])
     check_git(path, before, repository, allow_nested=True)
     if nested(path, registered(repository)):
-        # A bot can create worktrees inside its own worktree, for example to test a base commit.
+        # An agent can create worktrees inside its own worktree, for example to test a base commit.
         # Their files would count as ignored files of this worktree, so archive and remove them first.
         # Check first, so a refusal does not follow an orphan stop for nothing.
         # The parent's own size and content checks must run after the removal, because the nested files would count
@@ -1150,7 +1150,7 @@ def rebuildable_folders(path, keep, env=None):
 
 
 def holds_repository(folder):
-    """Return True when the folder holds a Git repository or worktree, for example a clone that a bot made in tmp.
+    """Return True when the folder holds a Git repository or worktree, for example a clone that an agent made in tmp.
 
     A folder that Coconut cannot read counts as one, because a repository can be inside it.
     """
@@ -1284,7 +1284,7 @@ def orphan_snapshot(path, head, env, inside=()):
 
     `env` names a temporary index. Git has no index for the folder anymore, so the snapshot reads the tree of head into
     the temporary index first. The folder can be the remains of a removal that stopped part way, so a tracked file that
-    is missing is not a change of the bot. The patch holds only the added and changed lines of the files that exist.
+    is missing is not a change of the agent. The patch holds only the added and changed lines of the files that exist.
     The archive limits of retire apply, and a nested repository refuses the snapshot, as in retire. Build folders go
     without an archive, so a clone in one of them refuses the snapshot too. `inside` names the nested worktrees that
     Git still knows. Coconut archives them on their own.
@@ -1326,7 +1326,7 @@ def discard_orphan(root, identity, finished, *, orphan_age=None, urgent=False):
     """Remove an orphaned worktree (see orphan_record) of an idle outcome. Return True when removed.
 
     The checks of retire apply: the outcome is idle (`finished`), no process uses the folder, the worktree holds no
-    nested repository, and its files fit the archive limits. Coconut archives the worktrees that a bot created inside
+    nested repository, and its files fit the archive limits. Coconut archives the worktrees that an agent created inside
     it first (remove_nested). The archive in archive/done/ holds the changed tracked files as a patch against the tip of
     the saved branch, the untracked files, and the ignored files that a build does not make again. Build folders go
     without an archive. The binding then counts as discarded: a later turn gets a new checkout of the saved branch, and
@@ -1361,7 +1361,7 @@ def discard_orphan(root, identity, finished, *, orphan_age=None, urgent=False):
             return unstaged, entries, fingerprint(path, [name for _, name in entries])
         inside = {r['path'] for r in nested(path, registered(repository))}
         if inside:
-            # A bot can create worktrees inside its own worktree. Git still knows them, so archive them as retire does.
+            # An agent can create worktrees inside its own worktree. Git still knows them, so archive them as retire does.
             # Check the files of the parent first, so that a refusal removes nothing.
             remove_nested(root, path, repository, check_only=True)
             snapshot('parent', inside)
@@ -2709,7 +2709,7 @@ def restore(binding, checked, *, retry_duplicates=False, keep_archive=False, res
                     raise ReapplyFailed(f'The archive {retired["archive"]} of the discarded changes is gone. The checkout is clean.')
                 reapply_discard(path, Path(retired['archive']), retired.get('head'))
         except RESTORE_ERRORS as error:
-            # The mark sends the turn to the scratch workspace (see chosen), and the bot reads the message from
+            # The mark sends the turn to the scratch workspace (see chosen), and the agent reads the message from
             # coconut_workspace. A clean checkout stays, and the next restore adopts it.
             message = str(error) if isinstance(error, ReapplyFailed) else f'Coconut could not check out {binding["branch"]} again: {error}'
             binding['retired'] = dict(retired, restore_failed=dict(at=stamp(datetime.now(timezone.utc)), error=message[:1000]))
@@ -2813,7 +2813,7 @@ def acquire(root, outcome, repository, *, explicit=False):
                 else:
                     validate_binding(binding, allow_rename=True)
             finally:
-                # Save a restore or its failure mark. The bot then gets the archive path in the error.
+                # Save a restore or its failure mark. The agent then gets the archive path in the error.
                 if binding != previous:
                     save_bindings(manifest, saved)
             return binding

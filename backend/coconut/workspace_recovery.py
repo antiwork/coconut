@@ -35,7 +35,7 @@ def alive(pid):
 
 def lifecycle_homes(root):
     # Inspect only native lifecycle locations, not symlinked skills or user
-    # repositories inside a bot's workspace.
+    # repositories inside an bot's workspace.
     def children(directory):
         if directory.is_symlink():
             raise ValueError('A lifecycle directory is unsafe.')
@@ -47,7 +47,7 @@ def lifecycle_homes(root):
         return result
     for owner in children(root / 'runtimes'):
         yield from children(owner)
-    # Each bot keeps its state.db and processes.json in its agent folder.
+    # Each agent keeps its state.db and processes.json in its agent folder.
     from .profile_registry import homes
     for home in map(Path, homes(root)):
         if home.is_symlink():

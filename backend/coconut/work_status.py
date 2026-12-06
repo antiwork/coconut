@@ -1,4 +1,4 @@
-"""Present PR activity from bot reports and current execution evidence."""
+"""Present PR activity from agent reports and current execution evidence."""
 import json
 from collections import deque
 
@@ -462,11 +462,11 @@ class WorkStatus:
         return linked, explicit_waits
 
     def _work_node_current(self, task):
-        """Whether a work chain may pass through this task: its bot, session and chat are current."""
-        bot = self._get('bots', task['bot_id'])
+        """Whether a work chain may pass through this task: its agent, session and chat are current."""
+        agent = self._get('bots', task['bot_id'])
         # _advance_input reserves a new turn ID before the queued turn starts.
         unstarted = task['status'] == 'queued' and '_conversation_epoch' not in task
-        return not (bot.get('_deleted') or task.get('session_id') != bot.get('session_id')
+        return not (agent.get('_deleted') or task.get('session_id') != agent.get('session_id')
                     or (not unstarted and task.get('_conversation_epoch') != self._setting('conversation_epoch')))
 
     @staticmethod

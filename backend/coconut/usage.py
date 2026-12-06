@@ -493,7 +493,7 @@ class UsageRecord:
         from .service_base import ServiceError
 
         def named(bot):
-            # The Coconut agent is always called Coconut (coconut_chat.view). Here no bot is a further chat.
+            # The Coconut agent is always called Coconut (coconut_chat.view). Here no agent is a further chat.
             return NAME if bot.get('coconut_chat') else bot['name']
 
         def same(text):
@@ -595,38 +595,38 @@ class Usage(UsageRecord):
             # The list of the agents comes from a read view, so the read of the stores holds no service lock.
             with self._read_view() as view, view._read_transaction():
                 # A project has the usage of its chats.
-                every = [bot for bot in view._all('bots') if not bot.get('_deleted')]
+                every = [agent for agent in view._all('bots') if not agent.get('_deleted')]
                 # The turns that a runner ran (turn_usage), from a day before the window, as a day is local time.
-                bots = [dict(id=bot['id'], chats=[bot['id']] + [chat['id'] for chat in every if chat.get('chat_of') == bot['id']],
-                             runs=priced(runs_of(view.db, bot['id'], since=current - (days + 1) * 86400), self.root))
-                        for bot in every if not bot.get('chat_of')]
+                bots = [dict(id=agent['id'], chats=[agent['id']] + [chat['id'] for chat in every if chat.get('chat_of') == agent['id']],
+                             runs=priced(runs_of(view.db, agent['id'], since=current - (days + 1) * 86400), self.root))
+                        for agent in every if not agent.get('chat_of')]
                 # A model call of Coconut (the Decisions call, a chat title) is no turn of an agent. The rows of
                 # each kind of call count as one agent.
                 calls = {call: priced(runs_of(view.db, call, since=current - (days + 1) * 86400), self.root)
                          for call in MODEL_CALLS}
             homes = {}
-            for bot in bots:
+            for agent in bots:
                 try:
-                    bot['home'] = self.profiles.home(bot)
+                    agent['home'] = self.profiles.home(agent)
                 except ProfileError:
                     continue
-                homes.setdefault(bot['home'], []).append(bot['id'])
+                homes.setdefault(agent['home'], []).append(agent['id'])
             agents = {}
-            for bot in bots:
-                if 'home' not in bot:
+            for agent in bots:
+                if 'home' not in agent:
                     continue
                 # Projects on one profile share its store, so each counts only the sessions of its own chats. A project
                 # alone on a profile of an earlier release also counts the sessions of its routines.
-                shared = len(homes[bot['home']]) > 1
+                shared = len(homes[agent['home']]) > 1
                 try:
-                    report = read_usage(bot['home'] / 'state.db', days, current, chat_id=bot['chats'] if shared else None,
-                                        runs=bot['runs'])
+                    report = read_usage(agent['home'] / 'state.db', days, current, chat_id=agent['chats'] if shared else None,
+                                        runs=agent['runs'])
                 except (OSError, sqlite3.Error, ValueError):
                     # A store that the harness rewrites now shows no usage.
                     continue
                 report.pop('turns', None)
                 report.pop('total', None)
-                agents[bot['id']] = report
+                agents[agent['id']] = report
             for call, runs in calls.items():
                 # A folder is no store, so only the rows count.
                 if runs:
@@ -718,7 +718,7 @@ class Usage(UsageRecord):
             agents=listed, models=ranked, daily=daily, harnesses=harnesses,
             **({'price_file': str(Path(self.root) / PRICES.name)} if runner else {}))
 
-    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, bots: set) -> list[dict]:
+    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, agents: set) -> list[dict]:
         """The spend of each harness from the day `first` on, for usage_summary: the turns of each harness that a runner
         ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and the harness for the rest of the
         total, whose tokens the harness counts only as a total. Only the turns of the chats of the report count."""
@@ -729,7 +729,7 @@ class Usage(UsageRecord):
             runs = priced([dict(zip(names, row)) for row in cursor], self.root)
         found = {}
         for run in runs:
-            if run['bot_id'] not in bots:
+            if run['bot_id'] not in agents:
                 continue
             item = found.setdefault(run['harness'], dict(harness=run['harness'], cost_usd=0.0, turns=0, tokens=0,
                                                          no_cost_turns=0, seconds=0.0,

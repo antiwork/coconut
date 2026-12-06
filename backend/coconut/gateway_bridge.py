@@ -4,19 +4,19 @@ With the chat runtime `gateway` (gateway_chat), the service gives a plain chat t
 person's agent runner instead of to its own worker. The adapter calls two loopback routes on
 the main listener, with the token of `<data>/gateway/bridge.json`:
 
-- `POST /v1/gateway/poll` waits for turns of one agent folder (one profile, one bot), and for turns to stop. The request
+- `POST /v1/gateway/poll` waits for turns of one agent folder (one profile, one agent), and for turns to stop. The request
   lists the turns that still run in the gateway. An adapter of the team chat whose harness lacks a part of the chat
   names it (`lacking`) and gets no turn.
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `question`
   and `done`.
 - `POST /v1/gateway/tools` runs a Coconut tool of the `coconut` toolset for the task of a running turn (gateway_chat).
-- `POST /v1/gateway/wake` opens a turn for a run that the harness starts in a bot's chat by itself, for example after a
+- `POST /v1/gateway/wake` opens a turn for a run that the harness starts in an bot's chat by itself, for example after a
   background process (the runner).
 - `POST /v1/gateway/cron` opens a turn for a cron run of the gateway (gateway_chat.gateway_cron). The plugin reports
   its events like those of a chat turn.
 - `POST /v1/gateway/messages` takes a send, an edit or a delete of the gateway outside a Coconut turn
   (gateway_chat.gateway_message).
-- `POST /v1/gateway/files` keeps a photo that a bot saved on the Mac as an attachment of the bot
+- `POST /v1/gateway/files` keeps a photo that an agent saved on the Mac as an attachment of the agent
   (gateway_chat.gateway_file).
 
 A poll also returns the answers to the questions of the adapter's turns. A question is a decision card on the phone.
@@ -68,7 +68,7 @@ KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_resu
 # bot's chat that owns a native outcome, which an older build made on its board, runs in the bot's chat
 # (chat_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
 # reactions, pending cards, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
-# the bot exchange, GitHub source activity, a PR review, the receipts of earlier turns and the bot changes of a chat go
+# the agent exchange, GitHub source activity, a PR review, the receipts of earlier turns and the agent changes of a chat go
 # to the gateway as text of the turn (gateway_chat.gateway_turn_text, work_notes), and so do the worktrees of a work
 # session (gateway_chat.worktree_note).
 #
@@ -92,7 +92,7 @@ UNSERVED_WORK = ('_agent_mail', '_outside_origin', '_native_outcome_id', '_sourc
                '_gateway_cron')
 
 # A message with one of these fields carries a Work item. It goes with a turn that has that item. A quote, a reaction
-# and a bot mention go into the text of the gateway message (native_conversation.message_content).
+# and an agent mention go into the text of the gateway message (native_conversation.message_content).
 WORK_MESSAGE_FIELDS = ('work_context',)
 
 
@@ -141,7 +141,7 @@ def plain_chat_turn(task: dict) -> bool:
     """Whether a turn runs in the bot's chat: a turn of the bot's chat (`_chat_session`) without the inputs of a
     work session.
 
-    A message of another bot, the return of a delegated task and the continuation of an accepted proposal are turns of
+    A message of another agent, the return of a delegated task and the continuation of an accepted proposal are turns of
     the bot's chat too (gateway_chat.join_chat).
     """
     return bool(task.get('_chat_session')) and not any(task.get(key) for key in OTHER_PATHS + WORK_SESSION_INPUTS)
@@ -188,7 +188,7 @@ class _Turn:
         # The waits that the turn recorded and the number of its wait calls (gateway_chat.gateway_wait).
         self.waits = {'recorded': set(), 'calls': 0}
         self.silent_seconds = SILENT_SECONDS
-        # A turn that may end in silence, such as a reaction or bot traffic, and whether it shows commentary
+        # A turn that may end in silence, such as a reaction or agent traffic, and whether it shows commentary
         # (TurnEvents).
         self.silent, self.commentary = False, True
         # The context (a follow-up on a pending card) that this turn answers, or None (gateway_chat.run_gateway_context).
@@ -488,13 +488,13 @@ class GatewayBridge:
 class TurnEvents:
     """Translate the gateway events of one turn into provider events, as the worker sends them.
 
-    The phone shows each message of the bot only when it is complete. The plugin sends no partial text, and the harness
+    The phone shows each message of the agent only when it is complete. The plugin sends no partial text, and the harness
     streams none to the platform.
     The gateway sends a reply in segments: each `send` starts one with its complete text, and `edit` replaces that text.
     The newest segment is the reply of the turn. A new segment keeps the earlier one as a complete interim message. A
     send that the gateway marks as interim, such as commentary, is a complete interim message at once.
 
-    A `silent` turn, such as a reaction or bot traffic, may end in silence: when the harness sends no reply, or a reply that is
+    A `silent` turn, such as a reaction or agent traffic, may end in silence: when the harness sends no reply, or a reply that is
     a silence marker, the turn ends without a message, as the worker ends it (silent_responses.is_silence_reply). A turn
     without `commentary`, such as a reaction, shows no commentary.
 
@@ -571,7 +571,7 @@ class TurnEvents:
                 # A harness other than the harness names itself in `detail` (runner.py). The plugin sends none.
                 self.emit('failed', {'summary': event.get('detail') or 'the harness stopped this turn.'})
             elif limit := usage_limit(event.get('detail') or ('' if self.worked else self.text)):
-                # A rate limit or a usage limit of the plan, on any harness: one plain line, and the bot holds its
+                # A rate limit or a usage limit of the plan, on any harness: one plain line, and the agent holds its
                 # automatic work until the reset (work_sources.record_provider_failure), so no retry follows at once.
                 self.emit('failed', {'summary': limit[0], 'error_code': limit[2], 'retry_after': limit[1]})
             else:

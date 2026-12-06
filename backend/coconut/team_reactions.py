@@ -7,7 +7,7 @@ nothing. The app takes the reaction back when the person picks the same emoji ag
 
 A reaction is a `direct` entry with a box, as a direct message, so the other members do not learn who talks with whom.
 A Mac derives the entry ID from the message, so a change of the reaction is the next `rev` of the same entry. A
-reaction changes no unread count and no read position, notifies nothing, and starts no turn of a bot. A Mac for a team
+reaction changes no unread count and no read position, notifies nothing, and starts no turn of an agent. A Mac for a team
 only has no person, so it answers 409. A `reaction` entry of an older Mac, on a message of the Team chat, shows nowhere.
 """
 from __future__ import annotations
@@ -48,34 +48,34 @@ class TeamReactions:
 
     def team_direct_react(self, room_id: str, chat: str, entry: str, data: dict) -> dict:
         """Set the reaction of this Mac's person on a message of a direct chat, and answer `{room, member, message}`,
-        or `{room, bot, message}` for a chat with a bot. The box goes to the other member of the chat, so a write needs
-        the rules of a direct message: a member or a bot that can no longer get one answers 409. The same emoji again
+        or `{room, agent, message}` for a chat with an agent. The box goes to the other member of the chat, so a write needs
+        the rules of a direct message: a member or an agent that can no longer get one answers 409. The same emoji again
         writes nothing, also then."""
         from .service_base import ServiceError
         from .team import team_errors
         emoji = reaction_emoji(data.get('emoji'))
-        member, bot = self._team_direct_chat(room_id, chat)
+        member, agent = self._team_direct_chat(room_id, chat)
         if not entry_id(entry):
             raise ServiceError(404, GONE_MESSAGE)
         with team_errors(), self._team_room_lock(room_id):
             room = self._team_writable(room_id)
             with self.lock:
-                if bot is not None:
-                    member = self.team_store.bot_member(room_id, bot)
+                if agent is not None:
+                    member = self.team_store.bot_member(room_id, agent)
                 row = self.team_store.direct(room_id, entry)
-                if row is None or row['member'] != member or row['bot'] != bot:
+                if row is None or row['member'] != member or row['bot'] != agent:
                     raise ServiceError(404, GONE_MESSAGE)
-                same = self.team_store.own_reaction(room_id, entry, room['member'], member, bot) == emoji
-                agreement = None if same else self._team_direct_reachable(room, member, bot)
+                same = self.team_store.own_reaction(room_id, entry, room['member'], member, agent) == emoji
+                agreement = None if same else self._team_direct_reachable(room, member, agent)
             if not same:
                 plaintext = {'to': member, 'message': entry, 'emoji': emoji}
-                if bot is not None:
-                    plaintext['bot'] = bot
+                if agent is not None:
+                    plaintext['bot'] = agent
                 secrets = team_keys.read(self.root, room_id)
                 reaction_id = reaction_entry(secrets['token'], room_id, entry)
                 box = self.team_helper.seal_direct(room_id, reaction_id, secrets['agreement_key'], room['member'], member,
                                                    agreement, json.dumps(plaintext, ensure_ascii=False,
                                                                          separators=(',', ':')).encode())
                 self._team_write(room, reaction_id, False, {'kind': 'direct', 'box': box}, tries=2,
-                                 reaction={'message': entry, 'emoji': emoji, 'peer': member, 'bot': bot})
-        return self._team_direct_answer(room_id, member, bot, entry)
+                                 reaction={'message': entry, 'emoji': emoji, 'peer': member, 'bot': agent})
+        return self._team_direct_answer(room_id, member, agent, entry)

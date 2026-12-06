@@ -34,7 +34,7 @@ def finished(item):
     return all(card.get('work_state') in ('completed', 'cancelled') for card in item)
 
 
-# An exchange row can appear in the chat of its sender and of each recipient, besides its own bot.
+# An exchange row can appear in the chat of its sender and of each recipient, besides its own agent.
 EXCHANGE = "(json_extract({data},'$.kind')='bot_exchange' OR json_array_length({data},'$.exchange_recipient_bot_ids')>0)"
 
 
@@ -49,12 +49,12 @@ def exchange_inserts(source, data, position):
 
 
 NEW_EXCHANGE = ''.join(statement + ';\n' for statement in exchange_inserts('(SELECT 1)', 'NEW.data', 'NEW.rowid'))
-# Service.__init__ creates these. message_exchange_audience lists, for each bot, the positions (rowids) of the exchange
-# rows that its chat shows, in rowid order. So a page of one bot reads only its newest exchange rows, without a
+# Service.__init__ creates these. message_exchange_audience lists, for each agent, the positions (rowids) of the exchange
+# rows that its chat shows, in rowid order. So a page of one agent reads only its newest exchange rows, without a
 # sort. Triggers keep the list with the messages. A full VACUUM can renumber rowids, so maintenance builds it again.
-# messages_client_request_bot holds only the messages with a confirmed request, each with its request and its bot.
+# messages_client_request_bot holds only the messages with a confirmed request, each with its request and its agent.
 # CONFIRMED_REQUESTS reads both from the index and opens no message. The index before it held only the request, so
-# the read opened each message for its bot: 40 ms for 14,000 sent messages.
+# the read opened each message for its agent: 40 ms for 14,000 sent messages.
 READ_INDEXES = f"""
 DROP INDEX IF EXISTS messages_client_request;
 CREATE INDEX IF NOT EXISTS messages_client_request_bot ON messages
@@ -79,7 +79,7 @@ END;
 """
 
 
-# The requests of the stored messages of the bots that exist, each once, in the order of the index. The inner SELECT
+# The requests of the stored messages of the agents that exist, each once, in the order of the index. The inner SELECT
 # names the two expressions of messages_client_request_bot, so SQLite takes their values from the index. As the
 # argument of json_group_array, SQLite read the request from the message.
 CONFIRMED_REQUESTS = (
@@ -101,13 +101,13 @@ def index_exchange_audience(db, rebuild=False):
 class StateSync:
     @staticmethod
     def _visible(row, visible, task_ids=None):
-        """Return True when the phone shows a row: its bots exist, it is not hidden, and its task is visible."""
+        """Return True when the phone shows a row: its agents exist, it is not hidden, and its task is visible."""
         return (row['bot_id'] in visible and row.get('conversation_bot_id', row['bot_id']) in visible
                 and not row.get('_deleted') and not row.get('_hidden')
                 and (task_ids is None or not row.get('task_id') or row['task_id'] in task_ids))
 
     def _visible_task_ids(self, visible, among=None):
-        """Return the IDs of the tasks whose bots exist, from all tasks or from the IDs in `among`."""
+        """Return the IDs of the tasks whose agents exist, from all tasks or from the IDs in `among`."""
         import json
         # The unary plus keeps SQLite from the tasks_bot index, so a list in `among` reads its rows by ID.
         query = ("SELECT id FROM tasks WHERE +json_extract(data,'$.bot_id') IN (SELECT value FROM json_each(?)) "
@@ -153,13 +153,13 @@ class StateSync:
     def _message_page(self, bot_id, *, before=None, limit=60):
         import json
         from .service import ServiceError
-        bot = self._get('bots', bot_id)
-        if bot.get('_deleted'):
+        agent = self._get('bots', bot_id)
+        if agent.get('_deleted'):
             raise ServiceError(404, 'This agent was removed.')
-        # Decision rows stay in their stored chat. Exchange rows can appear for both bots.
+        # Decision rows stay in their stored chat. Exchange rows can appear for both agents.
         # Row IDs give pagination a stable boundary when timestamps are equal.
         # The bot's own rows come from the messages_chat index, and its exchange rows from message_exchange_audience.
-        # Both are in rowid order for one bot, so each part stops at the newest limit + 1 rows without a sort.
+        # Both are in rowid order for one agent, so each part stops at the newest limit + 1 rows without a sort.
         visible = "AND NOT COALESCE(json_extract(m.data,'$._hidden'),0) AND NOT COALESCE(json_extract(m.data,'$._deleted'),0) "
         row = self.db.execute("SELECT json_group_array(json_array(position,json(data))) FROM (SELECT rowid AS position,data "
             "FROM messages WHERE rowid IN (SELECT position FROM (SELECT m.rowid AS position FROM messages m "
@@ -197,23 +197,23 @@ class StateSync:
         with self._read_view() as view:
             for _ in range(3):
                 cursor = view._cursor()
-                bots = [b for b in view._all('bots') if not b.get('_deleted')]
+                agents = [b for b in view._all('bots') if not b.get('_deleted')]
                 # The app asks for these settings when a person opens them. That is the time to look for new models.
                 catalog = view._model_catalog(refresh_after=MODEL_REFRESH_SECONDS)
                 if hasattr(view.provider, 'observe_state'):
-                    observed, native = view.provider.observe_state(bots)
+                    observed, native = view.provider.observe_state(agents)
                 else:
-                    observed = (view.provider.observe_bots(bots) if hasattr(view.provider, 'observe_bots')
-                                else {b['id']: dict(b, instructions=view.profiles.read_instructions(b)) for b in bots})
+                    observed = (view.provider.observe_bots(agents) if hasattr(view.provider, 'observe_bots')
+                                else {b['id']: dict(b, instructions=view.profiles.read_instructions(b)) for b in agents})
                     native = view.provider.native_settings() if hasattr(view.provider, 'native_settings') else {}
                     native = dict(native or {})
                     if hasattr(view.provider, 'native_settings'):
-                        native['routines'] = view.provider.native_settings('routines_read', bots)['routines']
+                        native['routines'] = view.provider.native_settings('routines_read', agents)['routines']
                 with view._read_transaction():
                     if view.db.execute("SELECT 1 FROM events WHERE seq>? AND "
                         "(type LIKE 'settings.%' OR type IN ('bot.created','bot.deleted') OR type LIKE 'routine.%' OR type='model_catalog.updated') LIMIT 1", (cursor,)).fetchone():
                         continue
-                    visible = {b['id'] for b in bots}
+                    visible = {b['id'] for b in agents}
                     stored = [r for r in view._all('routines') if r['bot_id'] in visible and not r.get('_deleted')]
                     previous = {r['id']: r.get('last_task_id') for r in stored}
                     native = dict(native)
@@ -224,7 +224,7 @@ class StateSync:
                                               if r['bot_id'] in visible and not r.get('_deleted')]
                         native['routines'] = [dict(view._public(r), last_task_id=previous.get(r['id']))
                                               for r in native['routines']]
-                    return dict(cursor=view._cursor(), push_configured=self.push.configured, auto_archive_hours=view.auto_archive_hours(), notifications=view.notification_settings(), bots=[view._bot_view(dict(b, **observed.get(b['id'], {})), catalog) for b in bots],
+                    return dict(cursor=view._cursor(), push_configured=self.push.configured, auto_archive_hours=view.auto_archive_hours(), notifications=view.notification_settings(), bots=[view._agent_view(dict(b, **observed.get(b['id'], {})), catalog) for b in agents],
                                 model_catalog=catalog, model_configured=bool(catalog and catalog.get('default_configured')), **{k: native.get(k) for k in ('approvals', 'parallel_work', 'fallback', 'mcp_servers', 'routines')})
         from .service import ServiceError
         raise ServiceError(503, 'Settings changed during this request. Try again.')
@@ -281,9 +281,9 @@ class StateSync:
         # Work rows change with time alone, so a new interval sends them again.
         if not rows and collection_deltas and not new_interval:
             return dict(after=after, cursor=cursor, server_time=server_time, collection_deltas=True)
-        bots = [self._bot_view(b, None) for b in self._all('bots') if not b.get('_deleted')]
-        visible = {b['id'] for b in bots}
-        result = dict(after=after, cursor=cursor, server_time=server_time, bots=bots)
+        agents = [self._agent_view(b, None) for b in self._all('bots') if not b.get('_deleted')]
+        visible = {b['id'] for b in agents}
+        result = dict(after=after, cursor=cursor, server_time=server_time, bots=agents)
         task_ids, message_ids, decision_ids, artifact_ids = set(), set(), set(), set()
         if collection_deltas:
             result['collection_deltas'] = True
@@ -335,7 +335,7 @@ class StateSync:
                           settings_changed=any(r[1].startswith(('settings.', 'model_catalog.', 'routine.', 'routines.')) for r in rows),
                           # The Library reads GET /v1/documents again: a local page or a team page changed.
                           documents_changed=any(r[1].startswith('document.') for r in rows),
-                          # The Team screen reads GET /v1/team/rooms again: a room, a member or a team bot changed.
+                          # The Team screen reads GET /v1/team/rooms again: a room, a member or a team agent changed.
                           team_changed=any(r[1] == 'team.updated' for r in rows),
                           # The chat of each of these rooms changed: a message, an edit, a removal or the read position.
                           team_messages_changed=sorted({json.loads(r[3])['team'] for r in rows
@@ -344,11 +344,11 @@ class StateSync:
                           team_directs_changed=[{'team': team, 'member': member} for team, member in sorted(
                               {(value['team'], value['member']) for value in
                                (json.loads(r[3]) for r in rows if r[1] == 'team_directs.updated')})],
-                          # The direct chats with a bot that changed, each as its room and its team bot ID.
-                          team_bot_directs_changed=[{'team': team, 'bot': bot} for team, bot in sorted(
+                          # The direct chats with an agent that changed, each as its room and its team agent ID.
+                          team_bot_directs_changed=[{'team': team, 'bot': agent} for team, agent in sorted(
                               {(value['team'], value['bot']) for value in
                                (json.loads(r[3]) for r in rows if r[1] == 'team_bot_directs.updated')})],
-                          # The rooms where who types changed: a person or a bot started, typed on, or ended.
+                          # The rooms where who types changed: a person or an agent started, typed on, or ended.
                           team_typing_changed=sorted({json.loads(r[3])['team'] for r in rows
                                                       if r[1] == 'team_typing.updated'}),
                           # The tasks whose live activity changed (turn_activity.py). An app with the live panel of

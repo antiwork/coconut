@@ -2,7 +2,7 @@
 
 A card of coconut_ask ends the turn, and the task waits for the answer. The harness can still write
 text after the card. Mostly it only points to the card ("I asked you on a card."), and that stays out of the chat. But
-a bot can also answer the person after its card, and that answer was lost. So the text is kept while the turn ends,
+an agent can also answer the person after its card, and that answer was lost. So the text is kept while the turn ends,
 and a longer text shows as a message when the turn finishes.
 """
 from .silent_responses import is_silent_response

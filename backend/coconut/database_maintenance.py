@@ -244,7 +244,7 @@ class DatabaseMaintenance:
         - kanban_create receipts and the cronjob_manage calls in KEPT_ROUTINE_CALLS (KEPT_RECEIPT).
 
         With `retire`, a task that ended HISTORY_DAYS ago loses its completed receipts also when its outcome is not
-        idle, for example a chat task of a bot that works every day. The rules above still keep what a lookup reads.
+        idle, for example a chat task of an agent that works every day. The rules above still keep what a lookup reads.
         """
         cutoff = current - RECEIPT_RETENTION_DAYS * 86400
         history = current - HISTORY_DAYS * 86400

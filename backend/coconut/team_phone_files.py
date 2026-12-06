@@ -201,9 +201,9 @@ class TeamPhoneFiles:
             view['files'] = files.get(view['id'], [])
         return views
 
-    def _team_take(self, room: str, bot: str, chat: str):
+    def _team_take(self, room: str, agent: str, chat: str):
         """The turn of a message of a phone member names each of its files with the path of its copy."""
-        turn = super()._team_take(room, bot, chat)
+        turn = super()._team_take(room, agent, chat)
         if isinstance(turn, dict) and not turn.get('late') and turn.get('direct') and self.team_phones:
             with self.lock:
                 files = self._phone_files_of(turn['direct'], [turn['entry']]).get(turn['entry'], [])
@@ -212,7 +212,7 @@ class TeamPhoneFiles:
             turn['text'] = '\n'.join(([turn['text']] if turn['text'] else []) + lines)
         return turn
 
-    def _phone_gateway_file(self, data: dict, target: str, chat: tuple, bot: dict) -> dict:
+    def _phone_gateway_file(self, data: dict, target: str, chat: tuple, agent: dict) -> dict:
         """POST /v1/gateway/files into the chat of a phone member: the file goes into `team_directs` of this Mac with
         a copy in the folder of the member, never into the log. Another direct chat takes no file."""
         room, bot_id, _, direct, thread = chat
@@ -224,7 +224,7 @@ class TeamPhoneFiles:
             with self.gateway_bridge.lock:
                 turn = self.gateway_bridge.turns.get(turn_id) if isinstance(turn_id, str) else None
                 if (turn is None or not turn.team or turn.state != 'active'
-                        or (turn.home, turn.chat_id, turn.task_id) != (bot['home'], target, f'team:{room}:{bot_id}')):
+                        or (turn.home, turn.chat_id, turn.task_id) != (agent['home'], target, f'team:{room}:{bot_id}')):
                     raise ServiceError(409, 'This file no longer belongs to an active turn of this chat.')
                 current = self._turns_replies.get(turn_id)
             if current is None or current.turn['direct'] != direct:

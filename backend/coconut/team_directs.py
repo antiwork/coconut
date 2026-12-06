@@ -1,16 +1,16 @@
-"""Direct messages: a private chat between two people of a team, or between a person and a bot of a Mac for a team only
+"""Direct messages: a private chat between two people of a team, or between a person and an agent of a Mac for a team only
 (docs/team-log.md, "Direct messages" and "Direct chat with an agent").
 
 A direct message is a `direct` entry of the log. Its text is in a box that only the writer and the member that the
 message is for can open: the pair key of the two Macs seals it a second time. The other members store the entry and
 show nothing. Each Mac keeps its direct chats in `team_directs` (team_store.py), apart from the Team chat. A message of
-a chat with a bot names the `bot` entry of the bot in its box, and the member is the Mac that runs the bot. The routes
+a chat with an agent names the `bot` entry of the agent in its box, and the member is the Mac that runs the agent. The routes
 are for the app of the person, and only a paired device reaches them on a person's Mac (team.tool_route). `<chat>` is
-the member ID of the other person, or the team bot ID of a bot (`t-<room ID>-<entry ID of the bot entry>`):
+the member ID of the other person, or the team agent ID of an agent (`t-<room ID>-<entry ID of the agent entry>`):
 
 - `GET /v1/team/rooms/<room>/directs/<chat>/messages?before=<first>&limit=<n>`: one page of the chat, newest first.
 - `POST /v1/team/rooms/<room>/directs/<chat>/messages` with `{text, reply_to?, preview?}`: send a direct message. A
-  message to a bot can also have `about_document_id`: the Library ID of a page of that bot.
+  message to an agent can also have `about_document_id`: the Library ID of a page of that agent.
 - `PATCH /v1/team/rooms/<room>/directs/<chat>/messages/<id>` with `{text}`: change a message of this Mac's person.
 - `DELETE /v1/team/rooms/<room>/directs/<chat>/messages/<id>`: remove a message of this Mac's person.
 - `POST /v1/team/rooms/<room>/directs/<chat>/read` with `{first}`: move the read position of the chat.
@@ -19,12 +19,12 @@ the member ID of the other person, or the team bot ID of a bot (`t-<room ID>-<en
 - `PUT /v1/team/rooms/<room>/directs/<chat>/messages/<id>/reaction` with `{emoji}`: the reaction of this Mac's person
   on a message of the chat (team_reactions.py).
 
-A chat with a bot has conversations (docs/team-log.md, "Conversations with an agent"): the routes of messages and
+A chat with an agent has conversations (docs/team-log.md, "Conversations with an agent"): the routes of messages and
 of the read position take an optional `thread` (`main`, `new` for a send, or the ID of a conversation), and
 `GET .../threads` and `PUT .../threads/<id>` with `{archived}` list and archive them. Without `thread`, each route
 answers as before.
 
-An answer names a chat of two people with `member`, and a chat with a bot with `bot` (the team bot ID). A team has
+An answer names a chat of two people with `member`, and a chat with an agent with `bot` (the team agent ID). A team has
 no chat of two people since 2026-12-04: team.py answers 410 to a route with a member ID, and only the history of such a
 chat stays in the store. A Mac for a team only has no person, so it answers 409. The text of a direct message is private, so no log line of this module
 has it.
@@ -49,8 +49,8 @@ LEFT = 'This person is no longer in the team.'
 BOT_ONLY = 'This Mac runs only agents for the team. Write to each agent in its direct chat.'
 NOT_YET = 'This person cannot get direct messages yet. Ask them to update the Coconut app.'
 NOT_ON = 'Direct messages are not on for this Mac yet. Open the Team screen of the Coconut app, then try again.'
-# The answers of a person's Mac when a bot cannot get a direct message now (docs/team-log.md, "Who can write to an
-# agent"), and when `about_document_id` does not name a page of the bot of the chat.
+# The answers of a person's Mac when an agent cannot get a direct message now (docs/team-log.md, "Who can write to an
+# agent"), and when `about_document_id` does not name a page of the agent of the chat.
 BOT_GONE = 'This agent is no longer in the team.'
 BOT_SILENT = 'This agent does not answer direct messages now.'
 CHOOSE_PAGE = 'Choose a page of this agent in the Library.'
@@ -82,8 +82,8 @@ def card_kind(row: dict) -> str | None:
 class TeamDirects:
     """The routes of the direct messages. Team mixes this class in.
 
-    A chat is (member, bot): the other member and None for a chat of two people, or the member of the `bot` entry and
-    the entry ID of that entry for a chat with a bot. Each route finds the chat at its start (_team_direct_chat), and
+    A chat is (member, agent): the other member and None for a chat of two people, or the member of the `bot` entry and
+    the entry ID of that entry for a chat with an agent. Each route finds the chat at its start (_team_direct_chat), and
     then runs one path for both kinds."""
 
     def _team_direct_route(self, method: str, parts: list[str], data: dict, repeat: str) -> dict:
@@ -107,23 +107,23 @@ class TeamDirects:
         route = routes.get((method, shape))
         if route is None:
             raise ServiceError(404, 'This route was not found.')
-        if self._team_bot_only:
+        if self._team_agent_only:
             raise ServiceError(409, TEAM_ONLY)
         return route()
 
     def team_direct_messages(self, room_id: str, chat: str, data: dict) -> dict:
-        """One page of a direct chat, newest first, as a page of the Team chat. A chat with a member or a bot that left
+        """One page of a direct chat, newest first, as a page of the Team chat. A chat with a member or an agent that left
         keeps its history."""
-        member, bot = self._team_direct_chat(room_id, chat)
+        member, agent = self._team_direct_chat(room_id, chat)
         before = query_number(data, 'before', None, 1, MAX_NUMBER, 'Use a whole number for before.')
         limit = query_number(data, 'limit', PAGE, 1, MAX_PAGE, f'Ask for 1 to {MAX_PAGE} messages.')
         with self.lock:
-            thread = self._team_direct_thread(room_id, member, bot, data.get('thread'))
+            thread = self._team_direct_thread(room_id, member, agent, data.get('thread'))
             room = self.team_store.room(room_id)
-            rows = self.team_store.directs(room_id, member, before, limit + 1, bot, thread)
-            messages = self._team_direct_views(room, member, bot, rows[:limit], thread is not None)
+            rows = self.team_store.directs(room_id, member, before, limit + 1, agent, thread)
+            messages = self._team_direct_views(room, member, agent, rows[:limit], thread is not None)
         older = rows[limit - 1]['first'] if len(rows) > limit else None
-        return {'room': room_id, **self._team_direct_key(room_id, member, bot), **thread_field(thread),
+        return {'room': room_id, **self._team_direct_key(room_id, member, agent), **thread_field(thread),
                 'messages': messages, 'before': older}
 
     def team_direct_send(self, room_id: str, chat: str, data: dict, repeat: str = '', answer: str | None = None,
@@ -131,7 +131,7 @@ class TeamDirects:
         """Write a direct message of this Mac's person in a chat, and return it as the chat shows it.
 
         With an `Idempotency-Key`, the entry ID comes from the room, the device and the key. So a repeat after a write
-        without an answer finds that write and sends no second message. In a chat with a bot, `about_document_id` names the page that the message is about.
+        without an answer finds that write and sends no second message. In a chat with an agent, `about_document_id` names the page that the message is about.
         `answer` is the option of a question of the agent that the message answers, from its card (team_asks.py), and
         goes into the box. `check` runs under the room lock before a new write, and can refuse it. `by` is the mark of a
         message that the Coconut agent wrote for the person (team_seat), and goes into the box only.
@@ -145,29 +145,29 @@ class TeamDirects:
         reply_to = data.get('reply_to')
         if reply_to is not None and not entry_id(reply_to):
             raise ServiceError(400, GONE_MESSAGE)
-        member, bot = self._team_direct_chat(room_id, chat)
+        member, agent = self._team_direct_chat(room_id, chat)
         entry = hashlib.sha256(f'{room_id}:direct:{repeat}'.encode()).hexdigest()[:32] if repeat else token_hex(16)
         with team_errors(), self._team_room_lock(room_id):
             room = self._team_writable(room_id)
             with self.lock:
-                if bot is not None:
+                if agent is not None:
                     # The read of _team_writable can bring the `bot` entry, so the member of the chat comes again from
                     # the store under the lock.
-                    member = self.team_store.bot_member(room_id, bot)
+                    member = self.team_store.bot_member(room_id, agent)
                 if self.team_store.entry(room_id, entry) is not None:
-                    return self._team_direct_answer(room_id, member, bot, entry, 'thread' in data)
+                    return self._team_direct_answer(room_id, member, agent, entry, 'thread' in data)
                 if check is not None:
                     check()
-                agreement = self._team_direct_reachable(room, member, bot)
+                agreement = self._team_direct_reachable(room, member, agent)
                 # A new conversation is the entry ID of its first message. A reply in it can answer a message of
                 # another conversation of the chat: "Reply in chat" of a card answers the question there.
-                thread = self._team_direct_thread(room_id, member, bot, data.get('thread'), entry)
-                if reply_to is not None and not self.team_store.directs_of(room_id, member, [reply_to], bot):
+                thread = self._team_direct_thread(room_id, member, agent, data.get('thread'), entry)
+                if reply_to is not None and not self.team_store.directs_of(room_id, member, [reply_to], agent):
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
-                page = self._team_direct_page(room, bot, data) if bot is not None else None
-            self._team_write_direct(room, entry, member, agreement, {'kind': 'direct'}, text, reply_to, bot, page,
+                page = self._team_direct_page(room, agent, data) if agent is not None else None
+            self._team_write_direct(room, entry, member, agreement, {'kind': 'direct'}, text, reply_to, agent, page,
                                     preview=preview, extra={'answer': answer, 'thread': thread or None, 'by': by})
-        return self._team_direct_answer(room_id, member, bot, entry, 'thread' in data)
+        return self._team_direct_answer(room_id, member, agent, entry, 'thread' in data)
 
     def team_seat(self, task_id: str, arguments: dict) -> dict:
         """coconut_team_direct: the Coconut agent writes in the person's own chat with an agent of another Mac, or reads
@@ -184,7 +184,7 @@ class TeamDirects:
         if not is_coconut(self, task['bot_id']) or any(task.get(name) for name in (
                 '_bot_messages', '_agent_mail', '_outside_origin', '_technical_lane')):
             raise ServiceError(403, "Only the Coconut chat writes in the person's chats, when the person asks there.")
-        if self._team_bot_only:
+        if self._team_agent_only:
             raise ServiceError(409, TEAM_ONLY)
         wanted = require_text(arguments, 'agent', 200).strip().casefold()
         team = str(arguments.get('team') or '').strip().casefold()
@@ -193,20 +193,20 @@ class TeamDirects:
             for room in self.team_store.rooms():
                 if team and room['name'].casefold() != team:
                     continue
-                for bot in self.team_store.bots(room['room']):
-                    names.add(f'{bot["name"]} ({room["name"]})')
-                    if bot['name'].casefold() == wanted:
-                        found.append((room, bot))
+                for agent in self.team_store.bots(room['room']):
+                    names.add(f'{agent["name"]} ({room["name"]})')
+                    if agent['name'].casefold() == wanted:
+                        found.append((room, agent))
         if len(found) != 1:
             raise ServiceError(400, f'Name one agent of another member exactly, with its team when two have its name. '
                                     f'The agents: {", ".join(sorted(names)) or "none"}.')
-        room, bot = found[0]
-        chat = team_id(room['room'], bot['entry'])
+        room, agent = found[0]
+        chat = team_id(room['room'], agent['entry'])
         thread = arguments.get('thread')
         if arguments.get('text') is None:
             page = self.team_direct_messages(room['room'], chat, {'thread': thread or MAIN, 'limit': '10'})
-            return {'team': room['name'], 'agent': bot['name'], 'thread': page['thread'],
-                    'messages': [{'id': m['id'], 'from': 'you' if m['this_mac'] else bot['name'], 'text': m['text'],
+            return {'team': room['name'], 'agent': agent['name'], 'thread': page['thread'],
+                    'messages': [{'id': m['id'], 'from': 'you' if m['this_mac'] else agent['name'], 'text': m['text'],
                                   'card': m.get('card'), 'at': m['created_at']} for m in reversed(page['messages'])]}
         with self.lock:
             # A write needs a message that the person typed in this turn: a routine, a resume or a merge has none. A
@@ -225,46 +225,46 @@ class TeamDirects:
         text = f'Coconut, for {person["name"] if person else "the person"}: {message_text(arguments["text"])}'
         repeat = hashlib.sha256(f'{task_id}:{chat}:{thread}:{text}'.encode()).hexdigest()
         sent = self.team_direct_send(room['room'], chat, {'text': text, 'thread': thread or 'new'}, repeat, by='coconut')
-        return {'status': 'sent', 'team': room['name'], 'agent': bot['name'], 'thread': sent['thread'],
+        return {'status': 'sent', 'team': room['name'], 'agent': agent['name'], 'thread': sent['thread'],
                 'message_id': sent['message']['id'],
                 'note': ('Read the answer later with the same agent and this thread, and no text. An agent on an older '
                          'Mac answers in thread main.')}
 
     def team_direct_edit(self, room_id: str, chat: str, entry: str, data: dict) -> dict:
-        """Change the text of a direct message of this Mac's person. The reply, the bot and the page stay. The link
+        """Change the text of a direct message of this Mac's person. The reply, the agent and the page stay. The link
         preview stays only while the new text still contains its `url`. The same text writes nothing.
 
         As for an edit in the Team chat, the Mac first reads the room to its end, so the store has the time of the
         relay before the edit replaces the write. The new box needs the agreement key of the other member, so a member
-        or a bot that can no longer get a direct message answers 409.
+        or an agent that can no longer get a direct message answers 409.
         """
         from .team import team_errors
         text = message_text(data.get('text'))
-        member, bot = self._team_direct_chat(room_id, chat)
+        member, agent = self._team_direct_chat(room_id, chat)
         with team_errors(), self._team_room_lock(room_id):
             while self._team_read(room_id):
                 pass
-            room, existing, row = self._team_own_direct(room_id, member, bot, entry)
+            room, existing, row = self._team_own_direct(room_id, member, agent, entry)
             if row['text'] != text:
                 with self.lock:
-                    agreement = self._team_direct_reachable(room, member, bot)
+                    agreement = self._team_direct_reachable(room, member, agent)
                 fields = {name: value for name, value in json.loads(existing['payload']).items()
                           if name not in ('rev', 'at', 'box')}
-                self._team_write_direct(room, entry, member, agreement, fields, text, row['reply_to'], bot, row['page'],
+                self._team_write_direct(room, entry, member, agreement, fields, text, row['reply_to'], agent, row['page'],
                                         preview=preview_fields(preview_view(row['preview']), text),
                                         extra={'thread': row['thread'], 'answer': row['answer']})
-        return self._team_direct_answer(room_id, member, bot, entry)
+        return self._team_direct_answer(room_id, member, agent, entry)
 
     def team_direct_unsend(self, room_id: str, chat: str, entry: str) -> dict:
         """Remove a direct message of this Mac's person with a `delete` entry. A repeat after a delete without an
         answer finds the `delete` entry of this Mac, and gets the same answer without a write."""
         from .team import team_errors
-        member, bot = self._team_direct_chat(room_id, chat)
+        member, agent = self._team_direct_chat(room_id, chat)
         with team_errors(), self._team_room_lock(room_id):
-            room, existing, _ = self._team_own_direct(room_id, member, bot, entry, deleted=True)
+            room, existing, _ = self._team_own_direct(room_id, member, agent, entry, deleted=True)
             if existing['kind'] != 'delete':
                 self._team_write(room, entry, False, {'kind': 'delete'}, tries=2)
-        return {'room': room_id, **self._team_direct_key(room_id, member, bot), 'id': entry, 'deleted': True}
+        return {'room': room_id, **self._team_direct_key(room_id, member, agent), 'id': entry, 'deleted': True}
 
     def team_direct_mark_read(self, room_id: str, chat: str, data: dict) -> dict:
         """Move the read position of a direct chat to `first`. It only moves forward, and never past the newest message
@@ -273,26 +273,26 @@ class TeamDirects:
         first = data.get('first')
         if not number(first):
             raise ServiceError(400, 'Give the first of the newest message that the person read.')
-        member, bot = self._team_direct_chat(room_id, chat)
-        key = self._team_direct_key(room_id, member, bot)
+        member, agent = self._team_direct_chat(room_id, chat)
+        key = self._team_direct_key(room_id, member, agent)
         with self.transaction():
             if self.team_store.room(room_id) is None:
                 raise ServiceError(404, 'This Mac is not in this team.')
-            thread = self._team_direct_thread(room_id, member, bot, data.get('thread'))
+            thread = self._team_direct_thread(room_id, member, agent, data.get('thread'))
             if thread is not None:
                 # The read position of one conversation: only its unread count counts here.
-                if self.team_store.mark_direct_thread(room_id, member, bot, thread, first):
+                if self.team_store.mark_direct_thread(room_id, member, agent, thread, first):
                     self._event(BOT_DIRECTS_EVENT, {'team': room_id, **key})
                 return {'room': room_id, **key, **thread_field(thread),
-                        'read': self.team_store.direct_read_position(room_id, member, bot, thread),
-                        'unread': self.team_store.direct_thread_unread(room_id, member, bot, thread)}
-            if self.team_store.mark_direct_read(room_id, member, first, bot) is not None:
-                self._event(DIRECTS_EVENT if bot is None else BOT_DIRECTS_EVENT, {'team': room_id, **key})
-            return {'room': room_id, **key, 'read': self.team_store.direct_read_position(room_id, member, bot),
-                    'unread': self.team_store.direct_unread(room_id, member, bot)}
+                        'read': self.team_store.direct_read_position(room_id, member, agent, thread),
+                        'unread': self.team_store.direct_thread_unread(room_id, member, agent, thread)}
+            if self.team_store.mark_direct_read(room_id, member, first, agent) is not None:
+                self._event(DIRECTS_EVENT if agent is None else BOT_DIRECTS_EVENT, {'team': room_id, **key})
+            return {'room': room_id, **key, 'read': self.team_store.direct_read_position(room_id, member, agent),
+                    'unread': self.team_store.direct_unread(room_id, member, agent)}
 
     def team_direct_pin(self, room_id: str, chat: str, data: dict) -> dict:
-        """Pin or unpin a direct chat of this Mac's person: the chat with a member, or the chat with a bot. The choice
+        """Pin or unpin a direct chat of this Mac's person: the chat with a member, or the chat with an agent. The choice
         is the person's, so it stays on this Mac and never goes into the log. Only a person's Mac has it, and TEAM_EVENT
         tells the other devices of the person. A chat that this Mac knows answers; another value answers 404."""
         from .service_base import ServiceError
@@ -300,8 +300,8 @@ class TeamDirects:
         pinned = data.get('pinned')
         if type(pinned) is not bool:
             raise ServiceError(400, 'Supply true or false for pinned.')
-        member, bot = self._team_direct_chat(room_id, chat)
-        key = self._team_direct_key(room_id, member, bot)
+        member, agent = self._team_direct_chat(room_id, chat)
+        key = self._team_direct_key(room_id, member, agent)
         with self.transaction():
             if self.team_store.room(room_id) is None:
                 raise ServiceError(404, 'This Mac is not in this team.')
@@ -310,50 +310,50 @@ class TeamDirects:
         return {'room': room_id, **key, 'pinned': pinned}
 
     def team_direct_threads(self, room_id: str, chat: str) -> dict:
-        """The conversations of a chat with a bot (docs/team-log.md, "Conversations with an agent"), newest first: each
+        """The conversations of a chat with an agent (docs/team-log.md, "Conversations with an agent"), newest first: each
         one with a message that shows and that the person did not archive since its newest message. The title is the
         first line of the oldest message that shows; the original conversation has none. The last message is the
         newest one that is no question of a card and no answer of a card, while the conversation has one."""
         from .service_base import ServiceError
-        member, bot = self._team_direct_chat(room_id, chat)
-        if bot is None:
+        member, agent = self._team_direct_chat(room_id, chat)
+        if agent is None:
             raise ServiceError(404, NO_THREADS)
         items = []
         with self.lock:
             room = self.team_store.room(room_id)
-            for thread, archived in self.team_store.direct_threads(room_id, member, bot) if member else []:
-                rows = self.team_store.directs(room_id, member, None, PAGE, bot, thread)
+            for thread, archived in self.team_store.direct_threads(room_id, member, agent) if member else []:
+                rows = self.team_store.directs(room_id, member, None, PAGE, agent, thread)
                 if not rows or archived is not None and rows[0]['first'] <= archived:
                     continue
                 last = next((row for row in rows if not card_kind(row)), rows[0])
-                oldest = self.team_store.direct_thread_first(room_id, member, bot, thread) if thread else None
+                oldest = self.team_store.direct_thread_first(room_id, member, agent, thread) if thread else None
                 items.append({'id': thread or MAIN,
                               'title': oldest and (oldest['text'].strip().splitlines() or [''])[0][:PREVIEW],
-                              'unread': self.team_store.direct_thread_unread(room_id, member, bot, thread),
+                              'unread': self.team_store.direct_thread_unread(room_id, member, agent, thread),
                               'last_message': {'first': last['first'], 'this_mac': last['writer'] == room['member'],
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at'],
                                                'card': card_kind(last)}})
         items.sort(key=lambda item: item['last_message']['first'], reverse=True)
-        return {'room': room_id, **self._team_direct_key(room_id, member, bot), 'threads': items}
+        return {'room': room_id, **self._team_direct_key(room_id, member, agent), 'threads': items}
 
     def team_direct_archive(self, room_id: str, chat: str, thread: str, data: dict) -> dict:
-        """Archive a conversation of a chat with a bot, or show it again. The mark stays on this Mac: the messages stay
+        """Archive a conversation of a chat with an agent, or show it again. The mark stays on this Mac: the messages stay
         in the log. A new message in the conversation shows it again."""
         from .service_base import ServiceError
         archived = data.get('archived')
         if type(archived) is not bool:
             raise ServiceError(400, 'Supply true or false for archived.')
-        member, bot = self._team_direct_chat(room_id, chat)
-        key = self._team_direct_key(room_id, member, bot)
+        member, agent = self._team_direct_chat(room_id, chat)
+        key = self._team_direct_key(room_id, member, agent)
         with self.transaction():
-            thread = self._team_direct_thread(room_id, member, bot, thread)
-            if self.team_store.mark_direct_thread(room_id, member, bot, thread, archived=archived):
+            thread = self._team_direct_thread(room_id, member, agent, thread)
+            if self.team_store.mark_direct_thread(room_id, member, agent, thread, archived=archived):
                 self._event(BOT_DIRECTS_EVENT, {'team': room_id, **key})
         return {'room': room_id, **key, **thread_field(thread), 'archived': archived}
 
     # Steps
 
-    def _team_direct_thread(self, room_id: str, member: str | None, bot: str | None, value,
+    def _team_direct_thread(self, room_id: str, member: str | None, agent: str | None, value,
                             new: str | None = None) -> str | None:
         """The conversation that a route names: None without the parameter, an empty text for `main` (the original
         conversation), the entry ID `new` of the message that a send writes for `new`, or a conversation of the chat
@@ -361,19 +361,19 @@ class TeamDirects:
         from .service_base import ServiceError
         if value is None:
             return None
-        if bot is None:
+        if agent is None:
             raise ServiceError(404, NO_THREADS)
         if value == 'new' and new is not None:
             return new
         # A chat whose `bot` entry the store never showed has no message, so it has no conversation either.
         if member is None or not (value == MAIN or entry_id(value) and self.team_store.direct_thread_known(
-                room_id, member, bot, value)):
+                room_id, member, agent, value)):
             raise ServiceError(404, NO_THREAD)
         return '' if value == MAIN else value
 
     def _team_direct_chat(self, room_id: str, chat) -> tuple[str | None, str | None]:
-        """The chat that a route names, as (member, bot). A member ID is a chat of two people. A team bot ID of this
-        room is a chat with that bot, and its member is the member that team_names has for the `bot` entry: None when
+        """The chat that a route names, as (member, agent). A member ID is a chat of two people. A team agent ID of this
+        room is a chat with that agent, and its member is the member that team_names has for the `bot` entry: None when
         the store never showed the entry, so the chat has no message. Another value answers 404."""
         from .service_base import ServiceError
         from .team_pages import team_ids
@@ -387,23 +387,23 @@ class TeamDirects:
             return self.team_store.bot_member(room_id, ids[1]), ids[1]
 
     @staticmethod
-    def _team_direct_key(room_id: str, member: str | None, bot: str | None) -> dict:
-        """The field that names a chat in an answer: `member` for a chat of two people, `bot` (the team bot ID) for a
-        chat with a bot."""
+    def _team_direct_key(room_id: str, member: str | None, agent: str | None) -> dict:
+        """The field that names a chat in an answer: `member` for a chat of two people, `bot` (the team agent ID) for a
+        chat with an agent."""
         from .team_pages import team_id
-        return {'member': member} if bot is None else {'bot': team_id(room_id, bot)}
+        return {'member': member} if agent is None else {'bot': team_id(room_id, agent)}
 
-    def _team_direct_reachable(self, room: dict, member: str | None, bot: str | None = None) -> str:
+    def _team_direct_reachable(self, room: dict, member: str | None, agent: str | None = None) -> str:
         """The public agreement key of the member of a chat when this Mac can send it a direct message now, else a 409
-        with the reason. For a chat with a bot, the store has a valid `bot` entry with `direct`, and its member is
+        with the reason. For a chat with an agent, the store has a valid `bot` entry with `direct`, and its member is
         another member of the list now. The caller holds the service lock."""
         from .service_base import ServiceError
-        if bot is not None:
+        if agent is not None:
             if not self._team_reads_directs:
                 raise ServiceError(409, NOT_ON)
-            row = next((row for row in self.team_store.bots(room['room']) if row['entry'] == bot), None)
-            if row is None and self.team_store.bot_member(room['room'], bot) == room['member']:
-                # A bot of this Mac: a person's Mac never marks its own bot.
+            row = next((row for row in self.team_store.bots(room['room']) if row['entry'] == agent), None)
+            if row is None and self.team_store.bot_member(room['room'], agent) == room['member']:
+                # An agent of this Mac: a person's Mac never marks its own agent.
                 raise ServiceError(409, BOT_SILENT)
             peer = self.team_store.member(room['room'], row['member']) if row else None
             if peer is None:
@@ -424,9 +424,9 @@ class TeamDirects:
             raise ServiceError(409, NOT_YET)
         return row['agreement']
 
-    def _team_direct_page(self, room: dict, bot: str, data: dict) -> str | None:
-        """The entry ID of the page that a message to a bot is about, from `about_document_id`, or None without the
-        field. The value is the Library ID of a team page of this room that shows now and whose bot is the bot of the
+    def _team_direct_page(self, room: dict, agent: str, data: dict) -> str | None:
+        """The entry ID of the page that a message to an agent is about, from `about_document_id`, or None without the
+        field. The value is the Library ID of a team page of this room that shows now and whose agent is the agent of the
         chat. Each other value answers 409. The caller holds the service lock."""
         from .service_base import ServiceError
         from .team_pages import team_ids
@@ -435,7 +435,7 @@ class TeamDirects:
             return None
         ids = team_ids(value)
         page = self._team_shown_page(room['room'], ids[1]) if ids and ids[0] == room['room'] else None
-        if page is None or page['bot'] != bot:
+        if page is None or page['bot'] != agent:
             raise ServiceError(409, CHOOSE_PAGE)
         return ids[1]
 
@@ -447,14 +447,14 @@ class TeamDirects:
         return page if page is not None and not expired(page, self._now()) else None
 
     def _team_write_direct(self, room: dict, entry: str, member: str, agreement: str, fields: dict, text: str,
-                           reply_to: str | None, bot: str | None = None, page: str | None = None,
+                           reply_to: str | None, agent: str | None = None, page: str | None = None,
                            tries: int = 2, preview: dict | None = None, extra: dict | None = None) -> None:
         """Seal the box of a direct message to `member` and write its entry. `fields` are the other fields of the
-        payload. A message to a bot names its `bot` entry, and the page that it is about. `preview` is the checked link
+        payload. A message to an agent names its `bot` entry, and the page that it is about. `preview` is the checked link
         preview of a message of the person. `extra` has the fields of a question (`ask`) or of its answer (`answer`)
         for the box (team_asks.py). The caller holds the lock of the room, and no lock of the service."""
         plaintext = {'to': member, 'text': text}
-        for name, value in (('bot', bot), ('reply_to', reply_to), ('page', page), ('preview', preview),
+        for name, value in (('bot', agent), ('reply_to', reply_to), ('page', page), ('preview', preview),
                             *(extra or {}).items()):
             if value is not None:
                 plaintext[name] = value
@@ -463,11 +463,11 @@ class TeamDirects:
                                            agreement, json.dumps(plaintext, ensure_ascii=False,
                                                                  separators=(',', ':')).encode())
         self._team_write(room, entry, False, dict(fields, box=box), tries=tries,
-                         direct={'member': member, 'text': text, 'reply_to': reply_to, 'bot': bot, 'page': page,
+                         direct={'member': member, 'text': text, 'reply_to': reply_to, 'bot': agent, 'page': page,
                                  'preview': preview, **{name: (extra or {}).get(name)
                                                         for name in ('ask', 'thread', 'answer')}})
 
-    def _team_own_direct(self, room_id: str, member: str | None, bot: str | None, entry: str,
+    def _team_own_direct(self, room_id: str, member: str | None, agent: str | None, entry: str,
                          deleted: bool = False) -> tuple[dict, dict, dict | None]:
         """The room, the entry and the row of a direct message that this Mac's person wrote in a chat. With `deleted`,
         also a `delete` entry of this Mac, without a row. The caller holds the lock of the room."""
@@ -481,35 +481,35 @@ class TeamDirects:
         if deleted and existing and existing['kind'] == 'delete' and existing['member'] == room['member']:
             return room, existing, None
         if (existing is None or existing['kind'] != 'direct' or row is None or row['member'] != member
-                or row['bot'] != bot):
+                or row['bot'] != agent):
             raise ServiceError(404, GONE_MESSAGE)
         if row['writer'] != room['member']:
             raise ServiceError(403, 'You can change only your own messages.')
         return room, existing, row
 
-    def _team_direct_answer(self, room_id: str, member: str | None, bot: str | None, entry: str,
+    def _team_direct_answer(self, room_id: str, member: str | None, agent: str | None, entry: str,
                             threads: bool = False) -> dict:
         from .service_base import ServiceError
         with self.lock:
             room = self.team_store.room(room_id)
             row = self.team_store.direct(room_id, entry) if room else None
-            if row is None or row['member'] != member or row['bot'] != bot:
+            if row is None or row['member'] != member or row['bot'] != agent:
                 raise ServiceError(404, GONE_MESSAGE)
-            return {'room': room_id, **self._team_direct_key(room_id, member, bot),
+            return {'room': room_id, **self._team_direct_key(room_id, member, agent),
                     **(thread_field(row['thread'] or '') if threads else {}),
-                    'message': self._team_direct_views(room, member, bot, [row], threads)[0]}
+                    'message': self._team_direct_views(room, member, agent, [row], threads)[0]}
 
-    def _team_direct_views(self, room: dict, member: str | None, bot: str | None, rows: list[dict],
+    def _team_direct_views(self, room: dict, member: str | None, agent: str | None, rows: list[dict],
                            threads: bool = False) -> list[dict]:
         """The messages of a direct chat as the app gets them. `reply` quotes the message of the same chat that
         `reply_to` names, or is null when the chat does not show it. One query reads the answered messages of the
-        page, and one query its reactions. A message of a chat with a bot also has `page`: null, the ID and the title of
+        page, and one query its reactions. A message of a chat with an agent also has `page`: null, the ID and the title of
         a page that the Library shows now, or `{"id": null, "title": null}` for a page that no longer shows. The caller
         holds the service lock."""
         from .team_pages import team_id
         answered = self.team_store.directs_of(room['room'], member,
-                                              [row['reply_to'] for row in rows if row['reply_to']], bot)
-        reactions = self.team_store.reactions_of(room['room'], [row['entry'] for row in rows], member, bot)
+                                              [row['reply_to'] for row in rows if row['reply_to']], agent)
+        reactions = self.team_store.reactions_of(room['room'], [row['entry'] for row in rows], member, agent)
 
         def quote(entry):
             row = answered.get(entry)
@@ -526,7 +526,7 @@ class TeamDirects:
                   'preview': preview_view(row['preview']),
                   'created_at': row['created_at'], 'edited_at': row['updated_at'] if row['edited'] else None}
                  for row in rows]
-        if bot is not None:
+        if agent is not None:
             for view, row in zip(views, rows):
                 view['page'] = about(row['page'])
                 # Only an app that asks for conversations gets their fields, so the answers of today stay the same.
@@ -534,12 +534,12 @@ class TeamDirects:
                     view.update(thread=row['thread'] or MAIN, card=card_kind(row))
         return views
 
-    def _team_bot_direct_summary(self, room: dict) -> list[dict]:
-        """The direct chats with a bot of a room for GET /v1/team/rooms: one item for each chat with a message that
-        shows, newest chat first. A chat with a bot that left stays. `member` and `member_name` name the Mac of the
+    def _team_agent_direct_summary(self, room: dict) -> list[dict]:
+        """The direct chats with an agent of a room for GET /v1/team/rooms: one item for each chat with a message that
+        shows, newest chat first. A chat with an agent that left stays. `member` and `member_name` name the Mac of the
         `bot` entry: a reader does not check that this Mac runs Coconut for a team only. `typing` is the whole number
-        of seconds that are left of the typing sign of the bot, or null. A sign shows only while the room is active and
-        the member of the bot is in the member list. On a person's Mac each item also has `pinned`: true when the
+        of seconds that are left of the typing sign of the agent, or null. A sign shows only while the room is active and
+        the member of the agent is in the member list. On a person's Mac each item also has `pinned`: true when the
         person pinned the chat. The caller holds the service lock."""
         from .team_pages import team_id
 

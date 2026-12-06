@@ -50,7 +50,7 @@ def require_merge_risk(decision):
 
 
 def needs_attention_now(payload):
-    """Whether the bot says this card must reach the person before their next work hours. Missing is false."""
+    """Whether the agent says this card must reach the person before their next work hours. Missing is false."""
     from .service import ServiceError
     value = payload.get('needs_attention_now', False)
     if type(value) is not bool:
@@ -109,8 +109,8 @@ def decision_options(options):
 
 
 def require_recommended_first(options, recommended_id):
-    """A card lists its recommended choice first. The bot must put it there: Coconut does not reorder the choices,
-    because a bot often letters them and quotes the letter in the text that a choice posts."""
+    """A card lists its recommended choice first. The agent must put it there: Coconut does not reorder the choices,
+    because an agent often letters them and quotes the letter in the text that a choice posts."""
     from .service import ServiceError
     if recommended_id is not None and options and options[0]['id'] != recommended_id:
         raise ServiceError(400, RECOMMENDED_FIRST.format(recommended=recommended_id))
@@ -118,7 +118,7 @@ def require_recommended_first(options, recommended_id):
 
 def closed_reason(decision, text):
     """The text of a refusal for a card that is no longer pending. For a card that Coconut closed because its GitHub
-    source ended, the outcome follows, so that the bot and the person learn why. The first sentence stays as it is."""
+    source ended, the outcome follows, so that the agent and the person learn why. The first sentence stays as it is."""
     if decision.get('status') == 'resolved' and decision.get('resolution') in ('source_changed', 'asker_closed') \
             and decision.get('outcome'):
         return text + ' ' + decision['outcome']
@@ -241,8 +241,8 @@ class DecisionInbox:
         return dict(previous_decision_id=previous_id)
 
     def decision_origin(self, task):
-        # Read only the messages of each task in the chain, in the history order of the first task's bot.
-        # Reading the whole history of the bot cost about 0.1 s for each bot with a card.
+        # Read only the messages of each task in the chain, in the history order of the first task's agent.
+        # Reading the whole history of the agent cost about 0.1 s for each agent with a card.
         # Cards of one read share the chains of their parent tasks.
         bot_id, seen, cache = task['bot_id'], set(), getattr(self, '_read_cache', None)
         while task and task['id'] not in seen:
@@ -330,7 +330,7 @@ class DecisionInbox:
         with no entry in `_answers` and no `decided_at`. Nothing goes to a source, and no follow-up turn starts.
         Only a waiting party learns that the card closed, so that it does not wait forever:
         - The tool call that asked the card records the resolution `dismissed`. A dismissed approval never runs its tool.
-        - A task that only waited for this card ends without a turn. A bot that assigned the task gets its result.
+        - A task that only waited for this card ends without a turn. An agent that assigned the task gets its result.
         A dismissed card about a source covers that source until the source changes (work_sources.coverage).
         """
         decision['outcome'] = DISMISSED_OUTCOME
@@ -386,7 +386,7 @@ class DecisionInbox:
     def _history_decision_ids(self, bot_id):
         """Return the IDs of the cards that messages in the bot's history name. This is the _history filter.
 
-        Inside _shared_reads, Coconut reads each bot once, and a write to messages drops the answer.
+        Inside _shared_reads, Coconut reads each agent once, and a write to messages drops the answer.
         """
         cache = self._shared_cache()
         key = ('history decisions', bot_id)

@@ -20,9 +20,9 @@ OLD_NAME = 'arrangement.json'
 LIMIT = 16 * 1024
 
 
-def _home(bots: list[dict], profiles) -> Path:
+def _home(agents: list[dict], profiles) -> Path:
     from .service_base import ServiceError
-    coconut = next((b for b in bots if b.get('coconut_chat') and not b.get('chat_of') and not b.get('_deleted')), None)
+    coconut = next((b for b in agents if b.get('coconut_chat') and not b.get('chat_of') and not b.get('_deleted')), None)
     if coconut is None:
         raise ServiceError(409, 'This Mac has no Coconut agent to keep the arrangement.')
     return profiles.existing_home(coconut)

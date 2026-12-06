@@ -1,19 +1,19 @@
-"""The bots and the pages that a Mac shares with its teams (docs/team-log.md, "Agents and pages").
+"""The agents and the pages that a Mac shares with its teams (docs/team-log.md, "Agents and pages").
 
 A Mac has two ways to share, one for each kind of Mac:
 
-- A person's Mac (Service): the bots are the person's. The person shares a page with a team by one act on the page
-  (`PUT /v1/team/rooms/<room>/pages/<document>`), and stops with `DELETE` on the same path. The bot of the page then
-  needs an author entry in the room: its share row comes with the first shared page of the bot there and goes with the
-  last one (TeamStore.share_page and stop_page). A bot cannot share: a save that names an audience gets an error
+- A person's Mac (Service): the agents are the person's. The person shares a page with a team by one act on the page
+  (`PUT /v1/team/rooms/<room>/pages/<document>`), and stops with `DELETE` on the same path. The agent of the page then
+  needs an author entry in the room: its share row comes with the first shared page of the agent there and goes with the
+  last one (TeamStore.share_page and stop_page). An agent cannot share: a save that names an audience gets an error
   (Documents._page_audience).
-- A Mac that runs Coconut for a team only (team_only.py): its bots are the team's. A tool shares a bot with a room
-  (`POST /v1/team/rooms/<room>/bots`), and each page of the bot with the audience "team" goes to each room of the bot.
+- A Mac that runs Coconut for a team only (team_only.py): its agents are the team's. A tool shares an agent with a room
+  (`POST /v1/team/rooms/<room>/bots`), and each page of the agent with the audience "team" goes to each room of the agent.
 
-The Mac keeps one kept `bot` entry for each bot in the log of the room, and one kept `page` entry for each shared
+The Mac keeps one kept `bot` entry for each agent in the log of the room, and one kept `page` entry for each shared
 page. A save or a share changes only the store and calls team_wake, because it holds a transaction and no call to
 the relay or the helper holds the lock of the service. The sync pass then makes the log equal to what this Mac wants
-to share (TeamPages._team_publish). It derives both sides each time, from the bots, the pages, the shares and the
+to share (TeamPages._team_publish). It derives both sides each time, from the agents, the pages, the shares and the
 own entries of the store, so it keeps no second copy of that state.
 
 The Library of the phone also shows the team pages of the other Macs (team_library and team_page). TeamStore keeps
@@ -37,12 +37,12 @@ MAX_PAYLOAD = 1024 * 1024 - 97
 WIDEST = {'version': MAX_NUMBER, 'expires_at': '0000-00-00T00:00:00Z'}
 WIDEST_BOT = '0' * 32
 WIDEST_AT = '0000-00-00T00:00:00.000000Z'
-# The ID that the phone gets for a team page or a team bot: "t-", the room ID, "-", the entry ID. It is unique for
+# The ID that the phone gets for a team page or a team agent: "t-", the room ID, "-", the entry ID. It is unique for
 # each entry of each room and safe in a URL path. The ID of a local page is a UUID, which never starts with "t".
 TEAM_ID = re.compile(r't-([a-f0-9]{64})-([a-f0-9]{32})')
-# The longest bot ID or page ID that a share takes, so a long value does not reach SQLite. Each is a UUID.
+# The longest agent ID or page ID that a share takes, so a long value does not reach SQLite. Each is a UUID.
 MAX_BOT_ID = 200
-# The answer of the routes of a bot share on a person's Mac. An app of today still shows "Add one of your bots", and
+# The answer of the routes of an agent share on a person's Mac. An app of today still shows "Add one of your bots", and
 # `coconut team add-agent` prints the same text.
 PERSONAL_BOTS = ('The agents of this Mac stay yours, so a team does not get them. To share a page with the team, open it '
                  'in the Library of the Coconut app.')
@@ -63,13 +63,13 @@ def team_ids(value) -> tuple[str, str] | None:
 
 
 def bot_entry(bot: dict, open: bool = False) -> dict:
-    """The fields of the `bot` entry of a bot of this Mac.
+    """The fields of the `bot` entry of an agent of this Mac.
 
-    A bot can have a longer name, avatar or color than a `member` entry takes, so the entry gets the start of each.
+    An agent can have a longer name, avatar or color than a `member` entry takes, so the entry gets the start of each.
     A lone surrogate becomes U+FFFD, because UTF-8 cannot encode it and the other Macs refuse it.
 
-    `open` marks a bot that answers each member in the team chat: only a team-only Mac writes it, for a bot whose
-    record has `chat` true (team_only.py). The same bot answers direct messages, so the entry also gets `direct`. A bot
+    `open` marks an agent that answers each member in the team chat: only a team-only Mac writes it, for an agent whose
+    record has `chat` true (team_only.py). The same agent answers direct messages, so the entry also gets `direct`. An agent
     of a person answers only that person, so the entry of a full Mac has neither mark.
     """
     fields = {'kind': 'bot'}
@@ -84,7 +84,7 @@ def bot_entry(bot: dict, open: bool = False) -> dict:
 
 
 def page_entry(page: dict, content: str, bot: str) -> dict:
-    """The fields of the `page` entry of a page. `bot` is the entry ID of the `bot` entry of its bot."""
+    """The fields of the `page` entry of a page. `bot` is the entry ID of the `bot` entry of its agent."""
     return {'kind': 'page', 'bot': bot, 'key': page['key'], 'title': page['title'],
             'format': page['format'], 'summary': page.get('summary'), 'content': content,
             'version': page['version'], 'expires_at': page.get('expires_at')}
@@ -118,16 +118,16 @@ def team_document(row: dict) -> dict:
 
 
 def team_bot(row: dict) -> dict:
-    """A team bot as the Library of the phone gets it, with its team and the member of the Mac that runs it."""
+    """A team agent as the Library of the phone gets it, with its team and the member of the Mac that runs it."""
     return {'id': team_id(row['room'], row['entry']), 'name': row['name'], 'avatar': row['avatar'],
             'color': row['color'], 'team': {'room': row['room'], 'name': row['team']},
             'member': {'id': row['member'], 'name': row['member_name']}}
 
 
 def team_library(db, current: str) -> tuple[list[dict], list[dict]]:
-    """The team pages and the team bots for GET /v1/documents."""
-    pages, bots = TeamStore(db).library(current)
-    return [team_document(row) for row in pages], [team_bot(row) for row in bots]
+    """The team pages and the team agents for GET /v1/documents."""
+    pages, agents = TeamStore(db).library(current)
+    return [team_document(row) for row in pages], [team_bot(row) for row in agents]
 
 
 def team_page(db, page_id: str, current: str, *, content: bool = False) -> dict:
@@ -148,7 +148,7 @@ def team_page(db, page_id: str, current: str, *, content: bool = False) -> dict:
 
 
 class TeamPages:
-    """The bots that this Mac shares, and the sync step that writes their entries. Team mixes this class in."""
+    """The agents that this Mac shares, and the sync step that writes their entries. Team mixes this class in."""
 
     def _init_team_pages(self):
         # For each room: the writes that the relay refused, by entry ID, each with the form that it refused. The Mac
@@ -156,8 +156,8 @@ class TeamPages:
         self._team_refusals: dict[str, dict[str, dict]] = {}
 
     def team_share(self, room_id: str, data: dict) -> dict:
-        """Share a bot of a Mac that runs Coconut for a team only with a room. The next pass writes its `bot` entry and
-        its team pages. On a person's Mac, the person shares a page and never a bot (team_share_page)."""
+        """Share an agent of a Mac that runs Coconut for a team only with a room. The next pass writes its `bot` entry and
+        its team pages. On a person's Mac, the person shares a page and never an agent (team_share_page)."""
         from .service_base import ServiceError
         from .team_sync import INACTIVE, TEAM_EVENT
         if self.library_reader:
@@ -169,10 +169,10 @@ class TeamPages:
         if not unicode_text(bot_id) or not 0 < len(bot_id) <= MAX_BOT_ID:
             raise ServiceError(400, 'Choose an agent of this Mac.')
         with self.transaction():
-            bot = self._team_bot(bot_id)
-            if bot is None or bot.get('_deleted'):
+            agent = self._team_agent(bot_id)
+            if agent is None or agent.get('_deleted'):
                 raise ServiceError(404, 'This agent is no longer on this Mac.')
-            if bot.get('archived'):
+            if agent.get('archived'):
                 raise ServiceError(409, 'The agent is archived. Restore it, then add it to the team.')
             if self.team_store.room(room_id) is None:
                 raise ServiceError(404, 'This Mac is not in this team.')
@@ -182,8 +182,8 @@ class TeamPages:
         return self._team_answer(room_id)
 
     def team_unshare(self, room_id: str, bot_id: str) -> dict:
-        """Stop sharing a bot of a Mac that runs Coconut for a team only with a room. The next pass replaces its entries
-        with `delete` entries. On a person's Mac the author entry of a bot goes with its last shared page."""
+        """Stop sharing an agent of a Mac that runs Coconut for a team only with a room. The next pass replaces its entries
+        with `delete` entries. On a person's Mac the author entry of an agent goes with its last shared page."""
         from .service_base import ServiceError
         from .team_sync import TEAM_EVENT
         if self.library_reader:
@@ -196,8 +196,8 @@ class TeamPages:
         return self._team_answer(room_id)
 
     def team_share_page(self, room_id: str, page_id: str) -> dict:
-        """PUT /v1/team/rooms/<room>/pages/<document>: the person shares a page of a bot of this Mac with a room. The
-        page goes to the room with its bot as the author, and so does each later version. A second share changes
+        """PUT /v1/team/rooms/<room>/pages/<document>: the person shares a page of an agent of this Mac with a room. The
+        page goes to the room with its agent as the author, and so does each later version. A second share changes
         nothing. The next pass writes the entries."""
         from .documents import expired
         from .service_base import ServiceError
@@ -213,10 +213,10 @@ class TeamPages:
             if room['state'] != ACTIVE:
                 raise ServiceError(409, INACTIVE[room['state']])
             page = self._team_document(page_id)
-            bot = self._team_bot(page['bot_id'])
-            if bot is None or bot.get('_deleted') or expired(page, self._now()):
+            agent = self._team_agent(page['bot_id'])
+            if agent is None or agent.get('_deleted') or expired(page, self._now()):
                 raise ServiceError(404, 'Page was not found.')
-            if bot.get('archived'):
+            if agent.get('archived'):
                 raise ServiceError(409, 'The agent of this page is archived. Restore the agent, then share the page.')
             problem = payload_problem(page_entry(dict(WIDEST, key=page['key'], title=page['title'],
                                                       format=page['format'], summary=page.get('summary')),
@@ -224,14 +224,14 @@ class TeamPages:
             if problem:
                 raise ServiceError(413, f'Coconut did not share the page. {problem}')
             self._team_page_events(room_id, page, *self.team_store.share_page(
-                room_id, page['id'], bot['id'], token_hex(16)))
+                room_id, page['id'], agent['id'], token_hex(16)))
             answer = self._team_shared_page(page)
         self.team_wake()
         return {'document': answer}
 
     def team_stop_page(self, room_id: str, page_id: str) -> dict:
         """DELETE /v1/team/rooms/<room>/pages/<document>: the person stops sharing a page with a room. The next pass
-        removes the page from the room, and the author entry of its bot when the bot has no other shared page there.
+        removes the page from the room, and the author entry of its agent when the agent has no other shared page there.
         A stop of a page that the room does not have changes nothing and answers as a stop that worked."""
         from .service_base import ServiceError
         if not self.library_reader:
@@ -256,13 +256,13 @@ class TeamPages:
             raise ServiceError(404, 'Page was not found.')
         return page
 
-    def _team_page_events(self, room_id: str, document: dict, page: bool, bot: bool) -> None:
-        """The events of a share or a stop: the Library shows the teams of a page, and the Team screen shows the bots
+    def _team_page_events(self, room_id: str, document: dict, page: bool, agent: bool) -> None:
+        """The events of a share or a stop: the Library shows the teams of a page, and the Team screen shows the agents
         of a team. A share or a stop that changes nothing adds no event. The caller holds the transaction."""
         from .team_sync import TEAM_EVENT
         if page:
             self._event('document.updated', {'id': document['id'], 'team': room_id})
-        if bot:
+        if agent:
             self._event(TEAM_EVENT, {'team': room_id})
 
     def _team_shared_page(self, page: dict) -> dict:
@@ -271,7 +271,7 @@ class TeamPages:
         return dict(page, **page_audience(TeamStore(self.db).page_teams(page['id'])))
 
     def _team_forget_page(self, page: dict) -> None:
-        """Remove the shares of a page that goes. The author entry of its bot goes with its last shared page. The
+        """Remove the shares of a page that goes. The author entry of its agent goes with its last shared page. The
         caller holds the transaction."""
         rooms = self.team_store.rooms_of_page(page['id'])
         for room in rooms:
@@ -281,11 +281,11 @@ class TeamPages:
             self.team_wake()
 
     def _team_migrate_page_shares(self) -> None:
-        """The one step from the bots that a person shared to the pages that a person shares, on a person's Mac.
+        """The one step from the agents that a person shared to the pages that a person shares, on a person's Mac.
 
-        Before, a bot that the person added to a team sent each page with the audience "team" to that team. Each such
+        Before, an agent that the person added to a team sent each page with the audience "team" to that team. Each such
         page stays shared with each of these teams, with the same entry IDs, so the log needs no new write. Then the
-        audience leaves the page, because only a share makes a page a team page now. A bot without a shared page
+        audience leaves the page, because only a share makes a page a team page now. An agent without a shared page
         loses its share row, and the next pass replaces its `bot` entry with a `delete` entry. After its first run the
         step finds nothing to do. Pages as files came after this step (page_files.py), so they skip it. The caller
         holds the transaction.
@@ -301,45 +301,45 @@ class TeamPages:
                     self.db.execute('INSERT OR IGNORE INTO team_page_shares (room, document) VALUES (?, ?)',
                                     (room, page['id']))
             self._put('documents', page)
-        for room, bot in self.db.execute('SELECT room, bot FROM team_shares').fetchall():
-            self.team_store.drop_idle_bot(room, bot, self._team_page_ids(bot))
+        for room, agent in self.db.execute('SELECT room, bot FROM team_shares').fetchall():
+            self.team_store.drop_idle_bot(room, agent, self._team_page_ids(agent))
 
     def _team_page_ids(self, bot_id: str) -> set[str] | None:
-        """The IDs of the pages of a bot, for TeamStore.drop_idle_bot. None when one cannot be read now, so the share
-        of the bot stays (FilePages.of_bot)."""
+        """The IDs of the pages of an agent, for TeamStore.drop_idle_bot. None when one cannot be read now, so the share
+        of the agent stays (FilePages.of_bot)."""
         store = self._pages
         ids = {page['id'] for page in store.of_bot(bot_id)}
         return None if getattr(store, 'failed', None) else ids
 
-    def _team_opens(self, bot: dict) -> bool:
-        """True for a bot that answers each member in the team chat, so its entry has `open`: a bot of a team-only
-        Mac whose record has `chat` true. The step that connects the bot to its agent sets `chat`. A bot of a person
+    def _team_opens(self, agent: dict) -> bool:
+        """True for an agent that answers each member in the team chat, so its entry has `open`: an agent of a team-only
+        Mac whose record has `chat` true. The step that connects the agent to its agent sets `chat`. An agent of a person
         answers only that person, so a full Mac never writes the mark."""
-        return getattr(self, 'team_only', False) is True and bot.get('chat') is True
+        return getattr(self, 'team_only', False) is True and agent.get('chat') is True
 
-    def _team_bot(self, bot_id: str) -> dict | None:
+    def _team_agent(self, bot_id: str) -> dict | None:
         row = self.db.execute('SELECT data FROM bots WHERE id=?', (bot_id,)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def _team_live_bots(self, room_id: str) -> dict[str, tuple[str, dict]]:
-        """The bots that this Mac shares with a room and that exist and are not archived, each with the entry ID of
+    def _team_live_agents(self, room_id: str) -> dict[str, tuple[str, dict]]:
+        """The agents that this Mac shares with a room and that exist and are not archived, each with the entry ID of
         its `bot` entry. The caller holds the service lock."""
         live = {}
         for bot_id, entry in self.team_store.shares(room_id).items():
-            bot = self._team_bot(bot_id)
-            if bot and not bot.get('archived') and not bot.get('_deleted'):
-                live[bot_id] = entry, bot
+            agent = self._team_agent(bot_id)
+            if agent and not agent.get('archived') and not agent.get('_deleted'):
+                live[bot_id] = entry, agent
         return live
 
-    def _team_bots(self, room: dict, members: list[dict], sends: bool | None = None) -> list[dict]:
-        """The bots of the team as a person sees them, for GET /v1/team/rooms. The caller holds the service lock.
+    def _team_agents(self, room: dict, members: list[dict], sends: bool | None = None) -> list[dict]:
+        """The agents of the team as a person sees them, for GET /v1/team/rooms. The caller holds the service lock.
 
-        As in the Library, a bot shows only while the room is active and its member is in the member list. A bot of
-        another Mac has the ID of its team bot in GET /v1/documents. A bot of this Mac also has its `bot_id`, and
-        its profile comes from the bot of this Mac, so a change shows before the next pass writes it.
+        As in the Library, an agent shows only while the room is active and its member is in the member list. An agent of
+        another Mac has the ID of its team agent in GET /v1/documents. An agent of this Mac also has its `bot_id`, and
+        its profile comes from the agent of this Mac, so a change shows before the next pass writes it.
 
-        With `sends` (not None), for an app that knows direct messages, each bot has `direct`: true when this Mac reads
-        direct messages (`sends`) and the `bot` entry of another member has the mark `direct`. A bot of this Mac never
+        With `sends` (not None), for an app that knows direct messages, each agent has `direct`: true when this Mac reads
+        direct messages (`sends`) and the `bot` entry of another member has the mark `direct`. An agent of this Mac never
         has it.
         """
         if room['state'] != ACTIVE:
@@ -348,19 +348,19 @@ class TeamPages:
 
         def mark(value: bool) -> dict:
             return {} if sends is None else {'direct': bool(sends and value)}
-        bots = [dict(id=team_id(room['room'], row['entry']), name=row['name'], avatar=row['avatar'], color=row['color'],
+        agents = [dict(id=team_id(room['room'], row['entry']), name=row['name'], avatar=row['avatar'], color=row['color'],
                      member=row['member'], member_name=names[row['member']], this_mac=False, open=bool(row['open']),
                      **mark(row['direct']))
                 for row in self.team_store.bots(room['room']) if row['member'] in names]
         if room['member'] in names:
-            for bot_id, (entry, bot) in self._team_live_bots(room['room']).items():
-                fields = bot_entry(bot)
-                bots.append(dict(id=team_id(room['room'], entry), name=fields['name'], avatar=fields['avatar'],
+            for bot_id, (entry, agent) in self._team_live_agents(room['room']).items():
+                fields = bot_entry(agent)
+                agents.append(dict(id=team_id(room['room'], entry), name=fields['name'], avatar=fields['avatar'],
                                  color=fields['color'], member=room['member'], member_name=names[room['member']],
-                                 this_mac=True, bot_id=bot_id, open=self._team_opens(bot), **mark(False)))
-        # The bots follow the order of the members, then their names.
+                                 this_mac=True, bot_id=bot_id, open=self._team_opens(agent), **mark(False)))
+        # The agents follow the order of the members, then their names.
         order = {member: index for index, member in enumerate(names)}
-        return sorted(bots, key=lambda bot: (order[bot['member']], bot['name'], bot['id']))
+        return sorted(agents, key=lambda agent: (order[agent['member']], agent['name'], agent['id']))
 
     def _team_publish(self, room_id: str) -> None:
         """Make the log of the room equal to what this Mac shares. The caller holds the lock of the room.
@@ -411,27 +411,27 @@ class TeamPages:
         """The writes that make the log equal to what this Mac shares, each as (entry ID, form, label, source). Also
         the new entry IDs of pages, and the pages whose entry ID has no more use.
 
-        The form is what tells whether the entry of the log is current: the profile of a bot, or the bot and the
+        The form is what tells whether the entry of the log is current: the profile of an agent, or the agent and the
         version of a page. A save of a page always gives a new version. The caller holds the service lock.
         """
         from .documents import expired
         room_id = room['room']
-        live = self._team_live_bots(room_id)
+        live = self._team_live_agents(room_id)
         shares = {bot_id: entry for bot_id, (entry, _) in live.items()}
-        bots = {bot_id: bot for bot_id, (_, bot) in live.items()}
+        agents = {bot_id: agent for bot_id, (_, agent) in live.items()}
         current = self._now()
         store = self._pages
         pages = store.all()
         # The entries of an agent with a page that Coconut cannot read now stay in this pass (FilePages.all).
         kept = {shares[bot_id] for bot_id in getattr(store, 'failed', ()) if bot_id in shares}
         shared = self.team_store.page_shares(room_id) if self.library_reader else None
-        documents = [page for page in pages if page['bot_id'] in bots
+        documents = [page for page in pages if page['bot_id'] in agents
                      and (page['id'] in shared if self.library_reader else page.get('audience') == 'team')
                      and not expired(page, current)]
         if self.library_reader:
-            # On a person's Mac a bot is the author of its shared pages, so its entry stays only while one shows.
+            # On a person's Mac an agent is the author of its shared pages, so its entry stays only while one shows.
             authors = {page['bot_id'] for page in documents}
-            bots = {bot_id: bot for bot_id, bot in bots.items() if bot_id in authors}
+            agents = {bot_id: agent for bot_id, agent in agents.items() if bot_id in authors}
         entries = self.team_store.page_entries(room_id)
         added = {page['id']: token_hex(16) for page in documents if page['id'] not in entries}
         written = self.team_store.written(room_id, room['member'])
@@ -441,8 +441,8 @@ class TeamPages:
                 and page_id not in present]
         entries.update(added)
         wanted = {}
-        for bot_id, bot in bots.items():
-            fields = bot_entry(bot, open=self._team_opens(bot))
+        for bot_id, agent in agents.items():
+            fields = bot_entry(agent, open=self._team_opens(agent))
             wanted[shares[bot_id]] = (('bot', fields['name'], fields['avatar'], fields['color'], 'open' in fields,
                                        'direct' in fields), {'bot_id': bot_id}, fields)
         for page in documents:

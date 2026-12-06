@@ -274,7 +274,7 @@ class GoogleConnections:
             return result
 
 
-# The Google initializer of a bot, `<data>/bots/<uuid>/terminal/coconut-google.sh`. A tool of the bot sources it to read
+# The Google initializer of an agent, `<data>/bots/<uuid>/terminal/coconut-google.sh`. A tool of the agent sources it to read
 # Gmail and Calendar. When this file fails, even before main runs, the shell keeps no earlier token and the source fails.
 INITIALIZER = ('# Managed by Coconut. Google sign-in stays in the phone app.\n'
                'eval "$({command} || echo \'unset GOG_ACCESS_TOKEN GOG_ACCOUNT; false\')"\n')

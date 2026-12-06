@@ -170,7 +170,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self.db.executescript(TEAM_SCHEMA)
         # The committed task states that the writer and the read views share. See task_cache.py.
         self._task_states = TaskStates()
-        # The kept history of each bot, with the message changes that update it. See history_cache.py.
+        # The kept history of each agent, with the message changes that update it. See history_cache.py.
         self.db.executescript(MESSAGE_CHANGES_SCHEMA)
         self._history_states = HistoryStates()
         self.db.executescript('''
@@ -229,7 +229,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_relay_callback_owner ON tasks (json_extract(data,'$._relay_callback_owner'))")
         self.db.execute('CREATE INDEX IF NOT EXISTS messages_human ON messages (id) WHERE ' + HUMAN_MESSAGE)
         self.db.execute('CREATE INDEX IF NOT EXISTS messages_streaming ON messages (id) WHERE ' + STREAMING_MESSAGE)
-        # The turn context reads the newest turn start of a bot session and the status tasks of a session.
+        # The turn context reads the newest turn start of an agent session and the status tasks of a session.
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_turn_started ON tasks (json_extract(data,'$.bot_id'), "
                         "json_extract(data,'$.session_id'), json_extract(data,'$._turn_started_at')) "
                         "WHERE NOT coalesce(json_extract(data,'$._work_status_only'),0)")
@@ -254,7 +254,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self.bot_locks: dict[str, threading.Lock] = {}
         self.context_threads: dict[str, threading.Thread] = {}
         self.dispatcher: threading.Thread | None = None
-        # Bots whose session store a VACUUM rewrites. A bot in this set starts no new turn (see session_maintenance).
+        # Agents whose session store a VACUUM rewrites. An agent in this set starts no new turn (see session_maintenance).
         self._store_hold = set()
         self.pr_poller: threading.Thread | None = None
         self.process_poller: threading.Thread | None = None
@@ -282,7 +282,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 index_exchange_audience(self.db)
             with self.transaction():
                 self._migrate_threads()
-                self._migrate_bot_exchanges()
+                self._migrate_agent_exchanges()
                 self._migrate_activity_notices()
                 self._migrate_decision_link_notices()
                 self._team_migrate_page_shares()
@@ -306,11 +306,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             release_data_folder(self.process_lock)
             raise
         with self.transaction():
-            for bot in self._all('bots'):
-                bot.pop('memory', None)
-                bot.pop('preferences', None)
-                bot.setdefault('notifications', True)
-                self._put('bots', bot)
+            for agent in self._all('bots'):
+                agent.pop('memory', None)
+                agent.pop('preferences', None)
+                agent.setdefault('notifications', True)
+                self._put('bots', agent)
             self.db.execute('DROP TABLE IF EXISTS policies')
             self.db.execute('DROP TABLE IF EXISTS preference_receipts')
         if start_workers:
@@ -345,7 +345,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._profile_pending = {}
                 # A message that this rollback removes asks no model for a title (_title_chat).
                 self.__dict__.pop('_titles_on_commit', None)
-                # A rollback removes the bot events of this transaction. Forget what only they said.
+                # A rollback removes the agent events of this transaction. Forget what only they said.
                 for bot_id in self.__dict__.pop('_published_in_transaction', set()):
                     self.__dict__.get('_published_bots', {}).pop(bot_id, None)
                 self.__dict__.pop('_forget_bots_on_commit', None)
@@ -356,9 +356,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     self._reload_profile_rows()
                 raise
             pending, self._profile_pending = self._profile_pending, {}
-            for bot in pending.values():
+            for agent in pending.values():
                 try:
-                    self.profiles.sync(bot)
+                    self.profiles.sync(agent)
                 except (ProfileError, OSError) as error:
                     raise ServiceError(503, 'The agent settings were saved, but its agent folder could not sync.') from error
 
@@ -556,7 +556,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 obj['process_notice'] = parts
         if table == 'decisions' and obj.get('status') == 'pending':
             # The time of the newest revision of a card (decision_sources.source_change). Each write that raises the
-            # revision sets it: a revision by the bot, a check or the person, an Undo, a restored card.
+            # revision sets it: a revision by the agent, a check or the person, an Undo, a restored card.
             row = self.db.execute("SELECT json_extract(data,'$.revision') FROM decisions WHERE id=?", (obj['id'],)).fetchone()
             if row and isinstance(row[0], int) and isinstance(obj.get('revision'), int) and obj['revision'] > row[0]:
                 obj['_revised_at'] = now()
@@ -615,17 +615,17 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self._put('messages', message)
             return message
         # A chat from before read marks gets its mark before the new message lands (unread.ensure_mark).
-        bot = self._get('bots', display_bot_id)
-        unread.ensure_mark(self.db, bot)
+        agent = self._get('bots', display_bot_id)
+        unread.ensure_mark(self.db, agent)
         self._put('messages', message)
         if not message.get('reaction_event'):
-            bot['last_message'] = text[:160]
+            agent['last_message'] = text[:160]
         if human_authored and role == 'user' and not decision_id and not message.get('reaction_event'):
             # A person who writes in the chat has read it, as in Slack. An answer from the Inbox does not read it.
-            unread.mark_read(self.db, bot, message['id'])
+            unread.mark_read(self.db, agent, message['id'])
         elif role == 'assistant':
-            unread.recount(self.db, bot)
-        self._put('bots', bot)
+            unread.recount(self.db, agent)
+        self._put('bots', agent)
         self._event('message.created', self._public(message), display_bot_id, task_id)
         return message
 
@@ -656,12 +656,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             return self._reply_reference(reply)
         return None
 
-    def _sync_profile(self, bot: dict):
+    def _sync_profile(self, agent: dict):
         if self.db.in_transaction:
-            self._profile_pending[bot['id']] = dict(bot)
+            self._profile_pending[agent['id']] = dict(agent)
             return
         try:
-            self.profiles.sync(bot)
+            self.profiles.sync(agent)
         except ProfileError as error:
             raise ServiceError(409, str(error)) from error
         except OSError as error:
@@ -704,14 +704,14 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return {'_bot_deletion_sources': sources,
                 '_bot_deletion_receipts': [record['receipt'] for record in self._all('bot_deletion_receipts')
                                             if record['source_message_id'] in source_ids],
-                '_deletable_bots': [{'id': bot['id'], 'name': bot['name'], 'role': bot['role'], 'archived': bot['archived']}
-                                    for bot in self._all('bots') if not bot.get('_deleted') and bot['id'] not in kept]}
+                '_deletable_bots': [{'id': agent['id'], 'name': agent['name'], 'role': agent['role'], 'archived': agent['archived']}
+                                    for agent in self._all('bots') if not agent.get('_deleted') and agent['id'] not in kept]}
 
     def _own_agents(self, task: dict) -> set:
-        """The bots of a turn and their agents. A chat of any agent can start a turn (agent_chats._new_chat), so the
-        agent of its chat is not the bot of the turn, and the turn must not delete it either."""
-        bots = {task['bot_id'], task['conversation_bot_id']}
-        return bots | {bot.get('chat_of') for bot in self._all('bots') if bot['id'] in bots} - {None}
+        """The agents of a turn and their agents. A chat of any agent can start a turn (agent_chats._new_chat), so the
+        agent of its chat is not the agent of the turn, and the turn must not delete it either."""
+        agents = {task['bot_id'], task['conversation_bot_id']}
+        return agents | {agent.get('chat_of') for agent in self._all('bots') if agent['id'] in agents} - {None}
 
     def _delete_bot_from_chat(self, task_id: str, payload: dict) -> dict:
         if not isinstance(payload, dict) or set(payload) != {'source_message_id', 'target_bot_id', 'expected_name'}:
@@ -730,8 +730,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             source = self._human_source(task, source_id, task, 'delete agents')
             if target_id in self._own_agents(task):
                 raise ServiceError(409, 'Use another chat to delete this agent. An agent cannot delete itself.')
-            bot = self._get('bots', target_id)
-            if bot['name'] != name:
+            agent = self._get('bots', target_id)
+            if agent['name'] != name:
                 raise ServiceError(409, 'The target agent changed its name. Refresh before requesting deletion.')
             self._refuse_project_removal(target_id)
             row = self.db.execute('SELECT data FROM bot_deletion_receipts WHERE id=?', (receipt_id,)).fetchone()
@@ -740,18 +740,18 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 if receipt['name'] != name:
                     raise ServiceError(409, 'Retry the exact deletion request.')
                 receipt = receipt | {'status': 'duplicate'}
-                callbacks.append(lambda: self._finish_bot_deletion(target_id))
+                callbacks.append(lambda: self._finish_agent_deletion(target_id))
             else:
                 if sum(record['source_message_id'] == source_id for record in self._all('bot_deletion_receipts')) >= self.BOT_CHANGE_LIMIT:
                     raise ServiceError(409, 'This message deleted eight agents. Send a new request to delete more.')
                 audit = {'source_message_id': source_id, 'source_task_id': task_id, 'deleted_by': source['_human_device_id']}
-                if task_id in self._bot_deletion_scope(target_id):
+                if task_id in self._agent_deletion_scope(target_id):
                     raise ServiceError(409, 'Request deletion in a separate task. This task depends on that agent.')
                 # The chats of the agent stay, each a contact of its own: work can still run in them. The apps list a
                 # chat whose agent is gone by itself (AgentChats.orphans).
-                self._delete_bot(bot, callbacks, audit=audit)
-                receipt = dict(status='deleted', bot_id=target_id, profile_id=bot['profile_id'], name=name,
-                               source_message_id=source_id, cancelled_task_ids=bot.get('_delete_task_ids', []))
+                self._delete_bot(agent, callbacks, audit=audit)
+                receipt = dict(status='deleted', bot_id=target_id, profile_id=agent['profile_id'], name=name,
+                               source_message_id=source_id, cancelled_task_ids=agent.get('_delete_task_ids', []))
                 self._put('bot_deletion_receipts', dict(id=receipt_id, source_message_id=source_id,
                           source_task_id=task_id, source_bot_id=task['bot_id'], deleted_by=source['_human_device_id'],
                           created_at=now(), receipt=receipt))
@@ -765,19 +765,19 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
 
     def _refresh_bot(self, bot_id: str):
-        """Set the status of a bot from its tasks and contexts, and publish the bot when its public row changed.
+        """Set the status of an agent from its tasks and contexts, and publish the agent when its public row changed.
 
         Two indexed queries read the states. The event goes out only when the public row differs from the one that
-        this service published last. The phone replays message events by themselves, and a bot event tells it to
-        read the bots again, so a new last message or unread count still publishes. A rolled back transaction clears
-        the record, and a restart starts without it, so the first refresh of each bot publishes.
+        this service published last. The phone replays message events by themselves, and an agent event tells it to
+        read the agents again, so a new last message or unread count still publishes. A rolled back transaction clears
+        the record, and a restart starts without it, so the first refresh of each agent publishes.
 
-        The sync response sends every bot with any change, so a suppressed event is safe while each write to the public
-        row of a bot comes with another event: a message, a task, a read mark, or this event. Keep that pairing.
+        The sync response sends every agent with any change, so a suppressed event is safe while each write to the public
+        row of an agent comes with another event: a message, a task, a read mark, or this event. Keep that pairing.
         """
-        bot = self._get('bots', bot_id)
+        agent = self._get('bots', bot_id)
         states = {row[0] for row in self.db.execute(BOT_TASK_STATES, (bot_id,))}
-        # The latest task of the bot decides whether a failure still shows.
+        # The latest task of the agent decides whether a failure still shows.
         latest = self.db.execute(BOT_LATEST_TASK, (bot_id,)).fetchone()
         if latest and latest[0] == 'failed':
             states.add('failed')
@@ -787,10 +787,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         # replies of a run count when it ends (unread.HOLD). A run works while a task or a context of the chat works,
         # also while a card of another task makes the status Needs you.
         running = bool(answering) or 'working' in states
-        if unread.hold(self.db, bot, running) | unread.recount(self.db, bot) | (bot.get('status') != status):
-            bot['status'] = status
-            self._put('bots', bot)
-        public = self._public(bot)
+        if unread.hold(self.db, agent, running) | unread.recount(self.db, agent) | (agent.get('status') != status):
+            agent['status'] = status
+            self._put('bots', agent)
+        public = self._public(agent)
         fingerprint = encoded(public)
         published = self.__dict__.setdefault('_published_bots', {})
         if published.get(bot_id) == fingerprint:
@@ -799,7 +799,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self._note_published(bot_id, fingerprint)
 
     def _note_published(self, bot_id: str, fingerprint: str):
-        """Record the public row that a bot event carried, and which transaction wrote it."""
+        """Record the public row that an agent event carried, and which transaction wrote it."""
         self.__dict__.setdefault('_published_bots', {})[bot_id] = fingerprint
         self.__dict__.setdefault('_published_in_transaction', set()).add(bot_id)
 
@@ -837,24 +837,24 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         except ValueError as error:
             raise ServiceError(503, str(error)) from None
 
-    def _bot_view(self, bot: dict, catalog: dict | None) -> dict:
+    def _agent_view(self, agent: dict, catalog: dict | None) -> dict:
         from .coconut_chat import view
-        result = view(self, bot, self._public(bot))
-        if not bot.get('chat_of'):
+        result = view(self, agent, self._public(agent))
+        if not agent.get('chat_of'):
             # The apps list only projects under Projects and in the message box (bot_profiles.PROJECTS). The key names
             # the project whatever the person renamed it to, so the Chats list of the iPhone can put its section in the
             # order of PROJECTS, with Personal at the bottom.
-            key = self._project_ids().get(bot['id'])
+            key = self._project_ids().get(agent['id'])
             result['project'] = key is not None
             if key:
                 result['project_key'] = key
             # `chats`: POST /v1/bots/<id>/chats makes a new chat of this agent now (agent_chats._new_chat). A Mac
             # without it takes new chats only in a project.
-            row = self.profiles.rows.get(bot['id'])
-            result['chats'] = not bot.get('archived') and row is not None and row['state'] == 'active'
+            row = self.profiles.rows.get(agent['id'])
+            result['chats'] = not agent.get('archived') and row is not None and row['state'] == 'active'
         if catalog is not None:
             try:
-                route = self.provider.resolve_model(bot, catalog)
+                route = self.provider.resolve_model(agent, catalog)
                 result['effective_model'] = {key: route.get(key) for key in ('model', 'provider', 'reasoning_effort')}
             except ValueError as error:
                 result.update(effective_model=None, model_error=str(error))
@@ -862,7 +862,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         # other work.
         try:
             from .mote_runtime import chat_model
-            model = chat_model(self, self.profiles.home(bot), bot['id'])
+            model = chat_model(self, self.profiles.home(agent), agent['id'])
         except (ProfileError, OSError):
             model = None
         if model is not None:
@@ -958,7 +958,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                                    "(type IN ('settings.updated','bot.created','bot.deleted') OR type LIKE 'routine.%') LIMIT 1", (settings_cursor,)).fetchone():
                     continue
                 data_started = time.perf_counter()
-                bots = [self._bot_view(dict(b, **{key: value for key, value in observed.get(b['id'], {}).items() if key in ('approval_override', 'effective_approval', 'worker_limit', 'model_override', '_native_effective_model', '_model_error')}), catalog) for b in self._all('bots') if not b.get('_deleted')]
+                bots = [self._agent_view(dict(b, **{key: value for key, value in observed.get(b['id'], {}).items() if key in ('approval_override', 'effective_approval', 'worker_limit', 'model_override', '_native_effective_model', '_model_error')}), catalog) for b in self._all('bots') if not b.get('_deleted')]
                 visible = {b['id'] for b in bots}
                 state = {'bots': bots}
                 for table in self.TABLES[1:]:
@@ -1124,7 +1124,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     raise ServiceError(409, 'This idempotency key belongs to a different request.')
                 response = json.loads(previous[1])
                 if method == 'DELETE' and len(parts) == 3 and parts[:2] == ['v1', 'bots']:
-                    callbacks.append(lambda: self._finish_bot_deletion(parts[2]))
+                    callbacks.append(lambda: self._finish_agent_deletion(parts[2]))
             else:
                 self._request_device_id = device_id
                 self._request_key = key
@@ -1152,15 +1152,15 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         observed = None
         if not error and intent and intent.get('bot_id'):
             with self.lock:
-                bot = self._model_intent_bot(self._get('bots', intent['bot_id']), intent)
-            observed = self.provider.observe_bot(bot) if hasattr(self.provider, 'observe_bot') else dict(bot, instructions=self.profiles.read_instructions(bot))
+                agent = self._model_intent_agent(self._get('bots', intent['bot_id']), intent)
+            observed = self.provider.observe_bot(agent) if hasattr(self.provider, 'observe_bot') else dict(agent, instructions=self.profiles.read_instructions(agent))
         with self.transaction():
             if not error and intent and intent.get('bot_id'):
                 self._request_model_catalog = catalog
                 self._request_device_id = intent['device_id']
                 try:
                     response = self._write('PATCH', ['v1', 'bots', intent['bot_id']], intent['data'], intent['device_id'], [])
-                    response = self._bot_view(dict(response, **{field: value for field, value in observed.items() if field in ('name', 'role', 'instructions', 'approval_override', 'effective_approval', 'worker_limit', 'model_override', '_native_effective_model', '_model_error')}), catalog)
+                    response = self._agent_view(dict(response, **{field: value for field, value in observed.items() if field in ('name', 'role', 'instructions', 'approval_override', 'effective_approval', 'worker_limit', 'model_override', '_native_effective_model', '_model_error')}), catalog)
                 finally:
                     self._request_model_catalog = None
                     self._request_device_id = None
@@ -1183,10 +1183,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             if intent.get('bot_id'):
                 try:
                     with self.lock:
-                        bot = self._model_intent_bot(self._get('bots', intent['bot_id']), intent)
-                    observed = self.provider.observe_bot(bot) if hasattr(self.provider, 'observe_bot') else dict(bot, instructions=self.profiles.read_instructions(bot))
+                        agent = self._model_intent_agent(self._get('bots', intent['bot_id']), intent)
+                    observed = self.provider.observe_bot(agent) if hasattr(self.provider, 'observe_bot') else dict(agent, instructions=self.profiles.read_instructions(agent))
                     actual = {field: observed.get(field) for field in intent['expected']}
-                    matches = not bot.get('_deleted') and actual == intent['expected']
+                    matches = not agent.get('_deleted') and actual == intent['expected']
                 except (ValueError, ServiceError):
                     matches = False
             else:
@@ -1196,11 +1196,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self._finish_model_update(key, catalog, error=message, intent=intent)
 
     @staticmethod
-    def _model_intent_bot(bot: dict, intent: dict) -> dict:
-        """The bot as the pending change leaves it. A model_override of null makes it follow the default model."""
+    def _model_intent_agent(agent: dict, intent: dict) -> dict:
+        """The agent as the pending change leaves it. A model_override of null makes it follow the default model."""
         if 'model_override' in intent.get('expected', {}):
-            return dict(bot, model_follows_default=intent['expected']['model_override'] is None)
-        return bot
+            return dict(agent, model_follows_default=intent['expected']['model_override'] is None)
+        return agent
 
     def _previous_request(self, key: str, fingerprint: str) -> dict | None:
         with self.lock:
@@ -1257,7 +1257,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 raise ServiceError(503, 'The Mac could not confirm the model change. Retry with the same request key.') from None
             return self._finish_model_update(key, catalog)
 
-    def _bot_deletion_scope(self, bot_id: str) -> set[str]:
+    def _agent_deletion_scope(self, bot_id: str) -> set[str]:
         tasks = self._all('tasks')
         affected = {task['id'] for task in tasks if bot_id in (task['bot_id'], task['conversation_bot_id'])}
         while True:
@@ -1266,9 +1266,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 return affected
             affected = expanded
 
-    def _delete_bot(self, bot: dict, callbacks: list, *, audit: dict | None = None):
-        if not bot.get('_deleted'):
-            affected = self._bot_deletion_scope(bot['id'])
+    def _delete_bot(self, agent: dict, callbacks: list, *, audit: dict | None = None):
+        if not agent.get('_deleted'):
+            affected = self._agent_deletion_scope(agent['id'])
             cancelled = []
             for task_id in sorted(affected):
                 task = self._get('tasks', task_id)
@@ -1278,21 +1278,21 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     cancelled.append(task_id)
                     self._cancel_one(task, [])
             for routine in self._all('routines'):
-                if routine['bot_id'] == bot['id'] and routine['enabled']:
+                if routine['bot_id'] == agent['id'] and routine['enabled']:
                     routine.update(enabled=False, next_run_at=None, updated_at=now())
                     self._put('routines', routine)
-                    self._event('routine.updated', self._public(routine), bot['id'])
-            bot.update(_deleted=True, archived=True, _delete_task_ids=cancelled)
-            self._put('bots', bot)
-            if self.team_store.shared(bot['id']):
-                # The team sync replaces the entries of the bot with `delete` entries (team_pages.py).
+                    self._event('routine.updated', self._public(routine), agent['id'])
+            agent.update(_deleted=True, archived=True, _delete_task_ids=cancelled)
+            self._put('bots', agent)
+            if self.team_store.shared(agent['id']):
+                # The team sync replaces the entries of the agent with `delete` entries (team_pages.py).
                 self.team_wake()
-            self._remove_bot_pages(bot['id'])
+            self._remove_agent_pages(agent['id'])
             # Remove from Coconut keeps the agent folder and its sessions.
-            self._remove_profile_row(bot['id'])
-            self._event('bot.deleted', {'id': bot['id']} | (audit or {}), bot['id'], (audit or {}).get('source_task_id'))
-            # A deleted bot publishes no more rows, so its record has no use. Forget it when the transaction commits.
-            self.__dict__.setdefault('_forget_bots_on_commit', set()).add(bot['id'])
+            self._remove_profile_row(agent['id'])
+            self._event('bot.deleted', {'id': agent['id']} | (audit or {}), agent['id'], (audit or {}).get('source_task_id'))
+            # A deleted agent publishes no more rows, so its record has no use. Forget it when the transaction commits.
+            self.__dict__.setdefault('_forget_bots_on_commit', set()).add(agent['id'])
             for task_id in affected:
                 task = self._get('tasks', task_id)
                 owner_id = task.get('_reply_to_task_id')
@@ -1301,7 +1301,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 owner = self._get('tasks', owner_id)
                 if task_id not in owner.get('_waiting_on', []):
                     continue
-                text = f'{bot["name"]} was deleted. Its dependency work cannot continue.'
+                text = f'{agent["name"]} was deleted. Its dependency work cannot continue.'
                 task['_dependency_cancelled'] = True
                 self._prepare_return(task, text, 'failed')
                 task['_return_pending'] = dict(target_bot_id=owner['bot_id'], text=text, result_status='failed')
@@ -1311,17 +1311,17 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     self._store_bot_message(task_id, task['_return_pending'], returning=True)
                     task.pop('_return_pending', None)
                     self._put('tasks', task)
-        callbacks.append(lambda: self._finish_bot_deletion(bot['id']))
+        callbacks.append(lambda: self._finish_agent_deletion(agent['id']))
 
-    def _finish_bot_deletion(self, bot_id: str):
+    def _finish_agent_deletion(self, bot_id: str):
         with self.lock:
-            bot = self._get('bots', bot_id)
-            if not bot.get('_deleted'):
+            agent = self._get('bots', bot_id)
+            if not agent.get('_deleted'):
                 raise ServiceError(409, 'This agent has no recorded deletion.')
             bot_lock = self.bot_locks.setdefault(bot_id, threading.Lock())
         # Cancellation waits outside the database lock so worker receipts can finish.
         errors = []
-        for task_id in bot.get('_delete_task_ids', []):
+        for task_id in agent.get('_delete_task_ids', []):
             try:
                 self.provider.cancel_task(task_id)
             except Exception as error:
@@ -1333,11 +1333,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             if not bot_lock.acquire(timeout=5):
                 raise TimeoutError('The deleted agent is still stopping.')
             try:
-                self.profiles.sync(bot)
+                self.profiles.sync(agent)
                 if hasattr(self.provider, 'native_settings'):
                     for routine in self._all('routines'):
                         if routine['bot_id'] == bot_id and routine.get('_native_id'):
-                            self.provider.native_settings('routine_update', [bot], bot_id=bot_id, native_id=routine['_native_id'], changes={'enabled': False})
+                            self.provider.native_settings('routine_update', [agent], bot_id=bot_id, native_id=routine['_native_id'], changes={'enabled': False})
             finally:
                 bot_lock.release()
         except Exception as error:
@@ -1394,12 +1394,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def _read_all(self) -> dict:
         """Mark all as read (POST /v1/read), as Shift-Esc in Slack: each agent chat, also a muted or archived one, and
         each chat of each team is read through its newest message. A card stays: it waits for an answer, not a read."""
-        for bot in self._all('bots'):
-            if bot.get('_deleted') or not bot.get('unread_count'):
+        for agent in self._all('bots'):
+            if agent.get('_deleted') or not agent.get('unread_count'):
                 continue
-            unread.mark_read(self.db, bot)
-            self._put('bots', bot)
-            self._event('bot.read', {'id': bot['id']}, bot['id'])
+            unread.mark_read(self.db, agent)
+            self._put('bots', agent)
+            self._event('bot.read', {'id': agent['id']}, agent['id'])
         self.team_read_all()
         return {'ok': True}
 
@@ -1423,57 +1423,57 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if parts == ['v1', 'read'] and method == 'POST':
             return self._read_all()
         if len(parts) >= 3 and parts[1] == 'bots':
-            bot = self._get('bots', parts[2])
-            if bot.get('_deleted'):
+            agent = self._get('bots', parts[2])
+            if agent.get('_deleted'):
                 raise ServiceError(404, 'This agent was deleted.')
             if len(parts) == 3 and method == 'PATCH':
-                self._check_chat_change(bot, data)
+                self._check_chat_change(agent, data)
                 if 'chat_title' in data:
-                    bot['chat_title'] = data['chat_title'].strip()
+                    agent['chat_title'] = data['chat_title'].strip()
                 self._check_shared_settings(data)
-                if 'profile_id' in data and data['profile_id'] != bot['profile_id']:
+                if 'profile_id' in data and data['profile_id'] != agent['profile_id']:
                     raise ServiceError(409, 'An agent keeps its original agent folder ID.')
                 # `avatar` and `color` from an older app are ignored: a project has no face.
                 if 'name' in data:
-                    bot['name'] = require_text(data, 'name', 160)
+                    agent['name'] = require_text(data, 'name', 160)
                 if 'role' in data:
                     if not isinstance(data['role'], str) or len(data['role']) > 160:
                         raise ServiceError(400, 'The label must contain at most 160 characters.')
-                    bot['role'] = data['role']
+                    agent['role'] = data['role']
                 for field in ('archived', 'pinned', 'notifications'):
                     if field in data:
                         if not isinstance(data[field], bool):
                             raise ServiceError(400, f'{field} must be true or false.')
-                        if field == 'archived' and bot['archived'] and not data[field]:
-                            self._note_restore(bot)
-                        bot[field] = data[field]
-                self._sync_profile(bot)
-                self._put('bots', bot)
-                self._follow_agent(bot)
-                if self.team_store.shared(bot['id']):
-                    # The team sync writes the `bot` entry again, or deletes it for an archived bot (team_pages.py).
+                        if field == 'archived' and agent['archived'] and not data[field]:
+                            self._note_restore(agent)
+                        agent[field] = data[field]
+                self._sync_profile(agent)
+                self._put('bots', agent)
+                self._follow_agent(agent)
+                if self.team_store.shared(agent['id']):
+                    # The team sync writes the `bot` entry again, or deletes it for an archived agent (team_pages.py).
                     self.team_wake()
                 # Publish the public row, as _refresh_bot does, so that the record and the event agree by construction.
-                self._event('bot.updated', self._public(bot), bot['id'])
-                self._note_published(bot['id'], encoded(self._public(bot)))
-                self._event('settings.updated', {'bot_id': bot['id']}, bot['id'])
-                return self._bot_view(bot, self._request_model_catalog)
+                self._event('bot.updated', self._public(agent), agent['id'])
+                self._note_published(agent['id'], encoded(self._public(agent)))
+                self._event('settings.updated', {'bot_id': agent['id']}, agent['id'])
+                return self._agent_view(agent, self._request_model_catalog)
             if len(parts) == 3 and method == 'DELETE':
-                self._delete_bot(bot, callbacks, audit={'deleted_by': device})
-                self._delete_agent_chats(bot, callbacks, audit={'deleted_by': device})
+                self._delete_bot(agent, callbacks, audit={'deleted_by': device})
+                self._delete_agent_chats(agent, callbacks, audit={'deleted_by': device})
                 return {'ok': True}
             if parts[3:] == ['chats'] and method == 'POST':
                 # A new chat: a fresh chat with the same agent (agent_chats.py).
-                return self._bot_view(self._new_chat(bot), self._request_model_catalog)
+                return self._agent_view(self._new_chat(agent), self._request_model_catalog)
             if parts[3:] == ['merge'] and method == 'POST':
-                return self.merge_chat(bot, data, callbacks)
+                return self.merge_chat(agent, data, callbacks)
             if parts[3:] == ['read'] and method == 'POST':
-                unread.mark_read(self.db, bot, unread.named(self.db, bot, data))
-                self._put('bots', bot)
-                self._event('bot.read', {'id': bot['id']}, bot['id'])
+                unread.mark_read(self.db, agent, unread.named(self.db, agent, data))
+                self._put('bots', agent)
+                self._event('bot.read', {'id': agent['id']}, agent['id'])
                 return {'ok': True}
             if parts[3:] == ['messages'] and method == 'POST':
-                return self._send_message_interaction(bot, data)
+                return self._send_message_interaction(agent, data)
         if len(parts) == 4 and parts[1] == 'messages' and parts[3] == 'reactions' and method == 'POST':
             return self._react_to_message(parts[2], data)
         if len(parts) == 4 and parts[1] == 'tasks' and parts[3] == 'replies' and method == 'POST':
@@ -1588,8 +1588,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         previous = self.db.execute('SELECT data FROM routine_occurrences WHERE id=?', (occurrence_id,)).fetchone()
         if previous:
             return self._public(self._get('tasks', json.loads(previous[0])['task_id']))
-        bot = self._get('bots', routine['bot_id'])
-        task = self._send(bot, {'text': routine['prompt'], 'mode': 'queue'}, human_authored=False)
+        agent = self._get('bots', routine['bot_id'])
+        task = self._send(agent, {'text': routine['prompt'], 'mode': 'queue'}, human_authored=False)
         task = self._get('tasks', task['id'])
         task.update(routine_id=routine['id'], routine_occurrence_id=occurrence_id)
         self._put('tasks', task)
@@ -1599,10 +1599,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if not manual:
             routine['next_run_at'] = self._utc_string(next_run(routine['cron'], routine['timezone'], current))
         self._put('routines', routine)
-        self._message(bot['id'], f'Routine: {routine["name"]}', task_id=task['id'], role='system', kind='activity')
-        self._event('routine.triggered', {'routine_id': routine['id'], 'occurrence_id': occurrence_id, 'task_id': task['id'], 'scheduled_at': occurrence['scheduled_at'], 'manual': manual}, bot['id'], task['id'])
-        self._event('routine.updated', self._public(routine), bot['id'], task['id'])
-        self._event('task.updated', self._public(task), bot['id'], task['id'])
+        self._message(agent['id'], f'Routine: {routine["name"]}', task_id=task['id'], role='system', kind='activity')
+        self._event('routine.triggered', {'routine_id': routine['id'], 'occurrence_id': occurrence_id, 'task_id': task['id'], 'scheduled_at': occurrence['scheduled_at'], 'manual': manual}, agent['id'], task['id'])
+        self._event('routine.updated', self._public(routine), agent['id'], task['id'])
+        self._event('task.updated', self._public(task), agent['id'], task['id'])
         return self._public(task)
 
     def tick_routines(self, current: datetime | None = None):
@@ -1617,17 +1617,17 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 if self.stopping.is_set() or routine.get('_deleted') or not routine['enabled'] or not routine.get('next_run_at'):
                     continue
                 scheduled = datetime.fromisoformat(routine['next_run_at'].replace('Z', '+00:00'))
-                bot = self._get('bots', routine['bot_id'])
+                agent = self._get('bots', routine['bot_id'])
                 # The grouping of the tasks is built for the first due routine. A tick with none due reads no task.
-                if scheduled > current or bot['archived'] or bot.get('_deleted') or self._active_routine_task(routine['id'], index := index or self._routine_index()):
+                if scheduled > current or agent['archived'] or agent.get('_deleted') or self._active_routine_task(routine['id'], index := index or self._routine_index()):
                     continue
                 self._queue_routine(routine, scheduled, current)
 
-    def _deliver_bot_message(self, source_task_id: str, payload: dict, *, returning: bool = False, record_message: bool = True) -> dict:
+    def _deliver_agent_message(self, source_task_id: str, payload: dict, *, returning: bool = False, record_message: bool = True) -> dict:
         with self.transaction():
             return self._store_bot_message(source_task_id, payload, returning=returning, record_message=record_message)
 
-    def _bot_continuation_owner(self, source, target_id, identity):
+    def _agent_continuation_owner(self, source, target_id, identity):
         from .work_capacity import execution_key
         previous = self._get('tasks', identity)
         tasks = {t['id']: t for t in self._all('tasks')}
@@ -1674,14 +1674,14 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return previous
 
     def _continued_context(self, previous):
-        """The context of a failed turn of the bot's chat that a bot asks to continue.
+        """The context of a failed turn of the bot's chat that an agent asks to continue.
 
-        Such a turn ran in the person's chat, in the session of that chat. Its retry is bot traffic and runs in a
-        work session of the bot, which has none of that history. So the retry gets the request of the person, the last
-        reply of the bot, and why the turn stopped (native_conversation.exchange_note)."""
+        Such a turn ran in the person's chat, in the session of that chat. Its retry is agent traffic and runs in a
+        work session of the agent, which has none of that history. So the retry gets the request of the person, the last
+        reply of the agent, and why the turn stopped (native_conversation.exchange_note)."""
         messages = self._task_messages(previous['id'])
         requests = [m['text'] for m in messages if m['role'] == 'user' and m['kind'] == 'text' and not m.get('_hidden')]
-        # A delivered message of another bot records no message of the person. Its request is the delivered text.
+        # A delivered message of another agent records no message of the person. Its request is the delivered text.
         requests = requests or [m.get('text', '') for m in previous.get('_bot_messages', []) if isinstance(m, dict)]
         replies = [m['text'] for m in messages if m['role'] == 'assistant' and m['kind'] == 'text' and not m.get('_hidden')]
         return dict(task_id=previous['id'], title=previous['title'], request='\n\n'.join(requests[-3:])[-4000:],
@@ -1702,7 +1702,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if existing:
             receipt = json.loads(existing[0])['receipt']
             return receipt | {'status': 'duplicate' if receipt['task_id'] else receipt['status']}
-        continuation_owner = self._bot_continuation_owner(source, target_id, continuation_id) if continuation_id else None
+        continuation_owner = self._agent_continuation_owner(source, target_id, continuation_id) if continuation_id else None
         progress_only = False
         exchange = self._get('exchanges', source['exchange_id'])
         cancellation_result = returning and source.get('_dependency_cancelled')
@@ -1851,7 +1851,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 previous = self._get('tasks', continuation_id)
                 if previous['bot_id'] == task['bot_id'] and previous['status'] == 'failed':
                     task['_continued_from'] = self._continued_context(previous)
-            # The message or the return is bot traffic. It runs in a work session of the target bot (the dispatchers
+            # The message or the return is agent traffic. It runs in a work session of the target agent (the dispatchers
             # give it one), never as a turn of the person's chat (gateway_chat.join_chat).
         if native_return:
             pass
@@ -2013,7 +2013,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     continue
                 recipients = [self._get('bots', identity) for identity in {payload['target_bot_id'], task['conversation_bot_id']}]
                 cancelled = (task['status'] == 'cancelled' and not task.get('_dependency_cancelled')) or self._get('exchanges', task['exchange_id']).get('cancelled')
-                if not cancelled and not any(bot.get('_deleted') for bot in recipients) and any(bot['archived'] for bot in recipients):
+                if not cancelled and not any(agent.get('_deleted') for agent in recipients) and any(agent['archived'] for agent in recipients):
                     continue
                 # Recovery can queue a new turn while an earlier reply remains saved.
                 # Keep that reply pending without blocking unrelated native claims.
@@ -2036,8 +2036,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             raise ServiceError(400, 'recipient_bot_ids must contain at most 20 agent IDs.')
         recipients = list(dict.fromkeys(values))
         for recipient_id in recipients:
-            bot = self._get('bots', recipient_id)
-            if bot.get('_deleted') or bot['archived']:
+            agent = self._get('bots', recipient_id)
+            if agent.get('_deleted') or agent['archived']:
                 raise ServiceError(409, 'Choose agents that are active and not archived.')
         return recipients
 
@@ -2050,17 +2050,17 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 or message.get('reaction_event') or message.get('exchange_recipient_bot_ids')
                 or (bot_id is not None and message['bot_id'] != bot_id)):
             raise ServiceError(409, 'Choose a finished message from this chat.')
-        bot = self._get('bots', message['bot_id'])
-        if bot.get('_deleted') or bot['archived']:
+        agent = self._get('bots', message['bot_id'])
+        if agent.get('_deleted') or agent['archived']:
             raise ServiceError(409, 'Restore this chat first.')
         return message
 
-    def _page_reference(self, bot, page_id):
-        """A message about a Library page of the bot (\"Ask the bot about this page\"). It quotes the page as a reply
-        quotes a message, and the bot reads the page by its key."""
+    def _page_reference(self, agent, page_id):
+        """A message about a Library page of the agent (\"Ask the agent about this page\"). It quotes the page as a reply
+        quotes a message, and the agent reads the page by its key."""
         from .documents import expired
         page = self._pages.get(page_id) if isinstance(page_id, str) else None
-        if page is None or page['bot_id'] != bot['id'] or expired(page, now()):
+        if page is None or page['bot_id'] != agent['id'] or expired(page, now()):
             raise ServiceError(409, 'Choose a page of this agent in the Library.')
         return dict(message_id='', text=page['title'], author='Library', role='document',
                     document_id=page['id'], document_key=page['key'])
@@ -2070,12 +2070,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return dict(message_id=message['id'], text=message['text'], author=author, role=message['role'],
                     author_bot_id=message.get('sender_bot_id') if message['role'] == 'assistant' else None)
 
-    def _send_message_interaction(self, bot, data, *, task=None):
+    def _send_message_interaction(self, agent, data, *, task=None):
         # A message of the person brings an archived chat back (agent_chats._bring_back).
-        self._bring_back(bot)
+        self._bring_back(agent)
         if task and task.get('_work_status_only'):
             data = dict(data, work_artifact_id=task['_work_context_id'], work_status_only=False, mode='queue')
-        work_item = self._work_message_target(bot, data) if data.get('work_artifact_id') else None
+        work_item = self._work_message_target(agent, data) if data.get('work_artifact_id') else None
         target_id = data.get('reply_to_message_id')
         mentioned = self._recipient_ids(data.get('mentioned_bot_ids', []))
         if mentioned and data.get('recipient_bot_ids'):
@@ -2083,17 +2083,17 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         interaction = dict(bot_mentions=[dict(id=identity, name=self._get('bots', identity)['name'])
                                          for identity in mentioned]) if mentioned else None
         if target_id is not None:
-            # A saved cross-chat quote supplies context; the requested bot remains the recipient.
+            # A saved cross-chat quote supplies context; the requested agent remains the recipient.
             target = self._interaction_target(target_id)
             interaction = (interaction or {}) | dict(reply_to=self._reply_reference(target))
         elif data.get('about_document_id') is not None:
-            interaction = (interaction or {}) | dict(reply_to=self._page_reference(bot, data['about_document_id']))
+            interaction = (interaction or {}) | dict(reply_to=self._page_reference(agent, data['about_document_id']))
         if work_item:
             interaction = (interaction or {}) | dict(work_context=dict(id=work_item['id'], title=work_item['title']))
             data = dict(data, mode='queue')
         self._message_interaction = interaction
         try:
-            return self._send(bot, data, work_item=work_item) if work_item else (self._reply(task, data) if task else self._send(bot, data))
+            return self._send(agent, data, work_item=work_item) if work_item else (self._reply(task, data) if task else self._send(agent, data))
         finally:
             self._message_interaction = None
 
@@ -2149,26 +2149,26 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         with self.transaction():
             if self.stopping.is_set():
                 return
-            bot = self._get('bots', bot_id)
-            pending = bot.get('_pending_reactions', {})
+            agent = self._get('bots', bot_id)
+            pending = agent.get('_pending_reactions', {})
             for item in feedback:
                 current = pending.get(item['message_id'])
                 if current and current['event_id'] == item['event_id']:
                     del pending[item['message_id']]
-            self._put('bots', bot)
+            self._put('bots', agent)
             task = self._get('tasks', task_id)
             if task.get('_reaction_feedback') == feedback:
                 task.pop('_reaction_feedback', None)
                 self._put('tasks', task)
 
-    def _send(self, bot: dict, data: dict, *, thread_id: str | None = None, parent_task_id: str | None = None, conversation_bot_id: str | None = None, exchange_id: str | None = None, source_task: dict | None = None, record_message: bool = True, human_authored: bool = True, text_limit: int | None = 20000, work_item: dict | None = None) -> dict:
+    def _send(self, agent: dict, data: dict, *, thread_id: str | None = None, parent_task_id: str | None = None, conversation_bot_id: str | None = None, exchange_id: str | None = None, source_task: dict | None = None, record_message: bool = True, human_authored: bool = True, text_limit: int | None = 20000, work_item: dict | None = None) -> dict:
         text = require_text(data, 'text', text_limit)
         mode = data.get('mode', 'queue')
         if mode not in ('auto', 'steer', 'queue'):
             raise ServiceError(400, 'Unsupported message mode.')
-        if bot['archived'] or bot.get('_deleted'):
+        if agent['archived'] or agent.get('_deleted'):
             raise ServiceError(409, 'Restore this agent before sending work.')
-        conversation_bot_id = conversation_bot_id or bot['id']
+        conversation_bot_id = conversation_bot_id or agent['id']
         origin = self._get('bots', conversation_bot_id)
         if origin['archived'] or origin.get('_deleted'):
             raise ServiceError(409, 'Restore this chat before sending work.')
@@ -2181,9 +2181,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             return self._dispatch_user(origin, data, recipients, thread_id=thread_id, parent_task_id=parent_task_id)
         attachments = self._validate_attachments(conversation_bot_id, data.get('attachment_ids', []))
         if mode == 'auto' and not data.get('scheduled_at'):
-            # Route from current server state. A bot exchange never owns a new human message.
+            # Route from current server state. An agent exchange never owns a new human message.
             current = next((task for task in reversed(self._all('tasks'))
-                            if task['bot_id'] == bot['id'] and task['conversation_bot_id'] == conversation_bot_id
+                            if task['bot_id'] == agent['id'] and task['conversation_bot_id'] == conversation_bot_id
                             and (not self._chat_sessions() or task.get('_chat_session'))
                             and not task.get('source_bot_id') and not task.get('scheduled_at') and not task.get('_work_status_only')
                             and not task.get('_source_audit_prompt') and not task.get('_native_job')
@@ -2223,7 +2223,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         blocked = None
         if record_message and human_authored and not work_item:
             blocked = next((prior for prior in reversed(self._all('tasks'))
-                if prior['bot_id'] == bot['id'] and prior['status'] == 'failed' and prior.get('_blocked_followup')
+                if prior['bot_id'] == agent['id'] and prior['status'] == 'failed' and prior.get('_blocked_followup')
                 and (prior['id'] == parent_task_id if parent_task_id else
                      (prior['bot_id'] if prior.get('source_bot_id') else prior['conversation_bot_id']) == conversation_bot_id)
                 and (thread_id is None or prior['thread_id'] == thread_id)), None)
@@ -2232,7 +2232,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         status = 'scheduled' if scheduled else 'queued'
         parent = self._get('tasks', parent_task_id) if parent_task_id and not source_task else None
         title = work_item['title'] if work_item else (parent['title'] if parent and parent['status'] == 'failed' else text[:72])
-        task = dict(id=task_id, thread_id=thread_id or task_id, parent_task_id=parent_task_id, bot_id=bot['id'], conversation_bot_id=conversation_bot_id, session_id=bot['session_id'], source_bot_id=source_task['bot_id'] if source_task else None, source_task_id=source_task['id'] if source_task else None, exchange_id=exchange_id or self._new_exchange(), exchange_depth=source_task.get('exchange_depth', 0) + 1 if source_task else 0, title=title, status=status, summary='Waiting for its scheduled time.' if scheduled else 'Queued', created_at=now(), updated_at=now(), scheduled_at=scheduled, _attachment_ids=attachments)
+        task = dict(id=task_id, thread_id=thread_id or task_id, parent_task_id=parent_task_id, bot_id=agent['id'], conversation_bot_id=conversation_bot_id, session_id=agent['session_id'], source_bot_id=source_task['bot_id'] if source_task else None, source_task_id=source_task['id'] if source_task else None, exchange_id=exchange_id or self._new_exchange(), exchange_depth=source_task.get('exchange_depth', 0) + 1 if source_task else 0, title=title, status=status, summary='Waiting for its scheduled time.' if scheduled else 'Queued', created_at=now(), updated_at=now(), scheduled_at=scheduled, _attachment_ids=attachments)
         if getattr(self.provider, 'supports_native_outcomes', False) and source_task:
             task['_native_intake'] = True
         if (self._chat_sessions() and human_authored
@@ -2269,14 +2269,14 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self._event('task.updated', self._public(blocked), blocked['conversation_bot_id'], blocked['id'])
         self._put('tasks', task)
         if record_message:
-            message = self._message(bot['id'], text, task_id=task['id'], role='user', human_authored=human_authored)
+            message = self._message(agent['id'], text, task_id=task['id'], role='user', human_authored=human_authored)
             task.setdefault('_preference_source_ids', [])
             if message.get('_human_device_id'):
                 task['_preference_source_ids'].append(message['id'])
             self._record_attachments(conversation_bot_id, task, attachments)
             self._put('tasks', task)
         self._event('task.created', self._public(task), conversation_bot_id, task['id'])
-        self._refresh_bot(bot['id'])
+        self._refresh_bot(agent['id'])
         return self._public(task)
 
     def _release_followups_after_card(self, task_id):
@@ -2298,8 +2298,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                        and m['id'] not in consumed and m['text'] in task['_steering']]
             if not waiting:
                 return
-            bot = self._get('bots', task['bot_id'])
-            created = self._send(bot, dict(text=waiting[-1]['text'], mode='queue'),
+            agent = self._get('bots', task['bot_id'])
+            created = self._send(agent, dict(text=waiting[-1]['text'], mode='queue'),
                                  conversation_bot_id=task['conversation_bot_id'], record_message=False)
             followup = self._get('tasks', created['id'])
             followup['_shared_message_ids'] = [m['id'] for m in waiting]
@@ -2496,8 +2496,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _task_paused(self, task: dict) -> bool:
         for identity in {task['bot_id'], task['conversation_bot_id']}:
-            bot = self._get('bots', identity)
-            if bot['archived'] or bot.get('_deleted'):
+            agent = self._get('bots', identity)
+            if agent['archived'] or agent.get('_deleted'):
                 return True
         return False
 
@@ -2529,8 +2529,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _reply(self, task: dict, data: dict) -> dict:
         text = require_text(data, 'text', 20000)
-        bot = self._get('bots', task['bot_id'])
-        if bot.get('_deleted') or bot['archived']:
+        agent = self._get('bots', task['bot_id'])
+        if agent.get('_deleted') or agent['archived']:
             raise ServiceError(409, 'Restore this agent before replying.')
         origin = self._get('bots', task['conversation_bot_id'])
         if origin['archived'] or origin.get('_deleted'):
@@ -2564,7 +2564,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._advance_input(task)
                 task['status'] = 'queued'
             waits = was_waiting or task.get('_steering') or '_turn_message_ids' in task
-            message = self._message(bot['id'], text, task_id=task['id'], role='user', human_authored=True,
+            message = self._message(agent['id'], text, task_id=task['id'], role='user', human_authored=True,
                                     delivery='pending' if waits else None)
             # A human message replaces a queued blocked-work check. It is not a service check.
             self._end_block_context(task)
@@ -2573,7 +2573,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             task.setdefault('_preference_source_ids', [])
             if message.get('_human_device_id'):
                 task['_preference_source_ids'].append(message['id'])
-            self._record_attachments(bot['id'], task, attachments)
+            self._record_attachments(agent['id'], task, attachments)
             task.update(updated_at=now(), summary='Your reply is queued with this task.', exchange_id=self._new_exchange(), exchange_depth=0)
             if task['status'] == 'scheduled' and task.get('_self_recovery'):
                 task.update(status='queued', scheduled_at=None)
@@ -2581,16 +2581,16 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             if task['status'] == 'paused' and not self._task_paused(task):
                 task['status'] = 'queued'
             self._put('tasks', task)
-            self._event('task.updated', self._public(task), bot['id'], task['id'])
+            self._event('task.updated', self._public(task), agent['id'], task['id'])
             return self._public(task) | {'reply_status': 'queued'}
         if task['status'] == 'needs_you':
             raise ServiceError(409, 'Refresh this thread before replying.')
         work_context = self._native_continuation_item(task) if task.get('_native_outcome_id') else None
         if work_context:
-            result = self._send(bot, dict(text=text, mode='queue', attachment_ids=attachments),
+            result = self._send(agent, dict(text=text, mode='queue', attachment_ids=attachments),
                 conversation_bot_id=task['conversation_bot_id'], work_item=work_context)
         else:
-            result = self._send(bot, dict(text=text, mode='queue', attachment_ids=attachments), thread_id=task['thread_id'], parent_task_id=task['id'], conversation_bot_id=task['conversation_bot_id'])
+            result = self._send(agent, dict(text=text, mode='queue', attachment_ids=attachments), thread_id=task['thread_id'], parent_task_id=task['id'], conversation_bot_id=task['conversation_bot_id'])
         return result | {'reply_status': 'queued_continuation'}
 
     def _record_attachments(self, bot_id: str, task: dict, artifact_ids: list[str], *, recipient_bot_ids: list[str] | None = None):
@@ -2782,7 +2782,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return self._public(decision)
 
     def _attachment(self, data: dict) -> dict:
-        bot = self._get('bots', require_text(data, 'bot_id', 100))
+        agent = self._get('bots', require_text(data, 'bot_id', 100))
         filename = require_text(data, 'filename', 160)
         if Path(filename).name != filename or filename in ('.', '..'):
             raise ServiceError(400, 'The attachment file name is invalid.')
@@ -2794,10 +2794,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             raise ServiceError(413, 'Attachments must contain between 1 byte and 4 MB.')
         artifact_id = uid()
         # Store uploaded bytes in SQLite with the request, avoiding orphan files on retries.
-        artifact = dict(id=artifact_id, bot_id=bot['id'], task_id=None, title=filename, kind='file', status='attached', preview=f'{len(content):,} bytes', url=None, created_at=now(), _attachment=True)
+        artifact = dict(id=artifact_id, bot_id=agent['id'], task_id=None, title=filename, kind='file', status='attached', preview=f'{len(content):,} bytes', url=None, created_at=now(), _attachment=True)
         self._put('artifacts', artifact)
         self.store_artifact_content(artifact_id, content)
-        self._event('artifact.created', self._public(artifact), bot['id'])
+        self._event('artifact.created', self._public(artifact), agent['id'])
         return self._public(artifact)
 
     def store_artifact_content(self, artifact_id: str, content: bytes):
@@ -2822,7 +2822,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         """Return the content of an attachment for a turn: its bytes as base64, or the reason that it has none.
 
         A damaged inline value must not stop the turn, and a decision context that fails while it assembles its
-        attachments would retry without end. The turn gets the reason in place of the preview, so the bot knows.
+        attachments would retry without end. The turn gets the reason in place of the preview, so the agent knows.
         """
         artifact = self._get('artifacts', artifact_id)
         try:
@@ -2850,8 +2850,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def artifact_content(self, artifact_id: str) -> tuple[bytes, str]:
         with self.lock:
             artifact = self._get('artifacts', artifact_id)
-            bot = self._get('bots', artifact['bot_id'])
-            if bot.get('_deleted'):
+            agent = self._get('bots', artifact['bot_id'])
+            if agent.get('_deleted'):
                 raise ServiceError(404, 'This artifact was removed.')
             stored = self.artifact_bytes(artifact)
             if stored is not None:
@@ -2899,32 +2899,32 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         url = f'https://github.com/{owner}/{repo}/pull/{number}'
         with self.lock, self._shared_reads():
             task = self._get('tasks', task_id) if task_id else dict(bot_id=bot_id, status='working')
-            bot = self._get('bots', task['bot_id'])
-            if bot.get('_deleted'):
+            agent = self._get('bots', task['bot_id'])
+            if agent.get('_deleted'):
                 raise ServiceError(404, 'This agent was deleted.')
             if task['status'] != 'working' or self.stopping.is_set():
                 raise YieldForDecision('This task no longer accepts provider output.')
-            review_task = self._pr_review_source(bot['id'], task_id or payload.get('review_task_id'))
-            existing = self._bot_pr_artifact(bot['id'], url)
+            review_task = self._pr_review_source(agent['id'], task_id or payload.get('review_task_id'))
+            existing = self._agent_pr_artifact(agent['id'], url)
             if existing and existing.get('pr_state') not in ('closed', 'merged') and existing['status'] != 'merged':
                 self._bind_pr_review(existing, review_task, transfer=task_id is None and bool(payload.get('review_task_id')))
                 with self.transaction():
                     self._set_work_activity(existing, task, payload)
                 self.pr_refresh_requested.set()
                 return self._public(existing)
-        # GitHub reads must not hold the service lock or delay other bots.
+        # GitHub reads must not hold the service lock or delay other agents.
         observation = self._pr_tracker_for(task['bot_id']).observe(url)
         if not observation.observed:
             raise ServiceError(502, observation.detail)
         with self.transaction(), self._shared_reads():
             task = self._get('tasks', task_id) if task_id else dict(bot_id=bot_id, status='working')
-            bot = self._get('bots', task['bot_id'])
-            if bot.get('_deleted'):
+            agent = self._get('bots', task['bot_id'])
+            if agent.get('_deleted'):
                 raise ServiceError(404, 'This agent was deleted.')
             if task['status'] != 'working' or self.stopping.is_set():
                 raise YieldForDecision('This task no longer accepts provider output.')
-            review_task = self._pr_review_source(bot['id'], task_id or payload.get('review_task_id'))
-            existing = self._bot_pr_artifact(bot['id'], url)
+            review_task = self._pr_review_source(agent['id'], task_id or payload.get('review_task_id'))
+            existing = self._agent_pr_artifact(agent['id'], url)
             if existing:
                 existing.update(observation.fields(), title=(observation.title or existing['title'])[:200],
                                 preview=observation.detail, checked_at=observation.checked_at,
@@ -2958,8 +2958,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             # Remove expired trackers, so their tokens do not stay in memory.
             for key in [key for key, value in self._profile_trackers.items() if value[0] <= time.monotonic()]:
                 del self._profile_trackers[key]
-        # The old sign-in of Coconut, on a Mac that kept one from an earlier version, serves every bot. Without it, each
-        # bot keeps its own gh login. Reading it is a file read. A removed sign-in uses a new cache entry at once.
+        # The old sign-in of Coconut, on a Mac that kept one from an earlier version, serves every agent. Without it, each
+        # agent keeps its own gh login. Reading it is a file read. A removed sign-in uses a new cache entry at once.
         shared = self.github.token()
         key = (home, hashlib.sha256(shared.encode()).hexdigest() if shared else None)
         with self.lock:
@@ -3213,8 +3213,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self.running = {k: v for k, v in self.running.items() if v.is_alive()}
             active = self._start_contexts()
             for task in self._dispatch_order(self._all('tasks')):
-                bot = self._get('bots', task['bot_id'])
-                if bot['archived'] or bot.get('_deleted') or task['id'] in self.running:
+                agent = self._get('bots', task['bot_id'])
+                if agent['archived'] or agent.get('_deleted') or task['id'] in self.running:
                     continue
                 if not self._dispatch_eligible(task, time.time()):
                     continue
@@ -3313,9 +3313,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self.db.execute("INSERT INTO settings VALUES ('message_audience_indexed','true')")
 
     def _history(self, bot_id: str, *, task_id=None, shared_message_ids=()) -> list[dict]:
-        # Threads organize Inbox decisions. They never restrict a bot's own recall.
+        # Threads organize Inbox decisions. They never restrict an bot's own recall.
         if task_id is None:
-            # Each turn reads the whole history of its bot. The kept history reads only the changed messages.
+            # Each turn reads the whole history of its agent. The kept history reads only the changed messages.
             kept = self._kept_history(bot_id)
             if kept is not None:
                 return kept
@@ -3350,18 +3350,18 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         for message in self._task_messages(task_id):
             if not message.get('streaming') or message.get('_hidden'):
                 continue
-            bot = self._get('bots', message['bot_id'])
+            agent = self._get('bots', message['bot_id'])
             visible = [json.loads(row[0]) for row in self.db.execute(
                 "SELECT data FROM messages WHERE json_extract(data, '$.bot_id')=? "
                 "AND COALESCE(json_extract(data, '$._hidden'),0)=0 "
-                "AND COALESCE(json_extract(data, '$._deleted'),0)=0 ORDER BY rowid DESC", (bot['id'],))]
-            bot['last_message'] = next((m['text'][:160] for m in visible
+                "AND COALESCE(json_extract(data, '$._deleted'),0)=0 ORDER BY rowid DESC", (agent['id'],))]
+            agent['last_message'] = next((m['text'][:160] for m in visible
                 if m['id'] != message['id'] and not m.get('reaction_event')), '')
             message.update(_hidden=True, streaming=False)
             self._put('messages', message)
-            unread.recount(self.db, bot)
-            self._put('bots', bot)
-            self._event('message.updated', message, bot['id'], task_id)
+            unread.recount(self.db, agent)
+            self._put('bots', agent)
+            self._event('message.updated', message, agent['id'], task_id)
 
     @staticmethod
     def _advance_input(task):
@@ -3428,8 +3428,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     task = self._get('tasks', task_id)
                     if task['status'] not in ('queued', 'scheduled') or self.stopping.is_set():
                         return
-                    bot = self._get('bots', task['bot_id'])
-                    if bot.get('_deleted') or bot['archived']:
+                    agent = self._get('bots', task['bot_id'])
+                    if agent.get('_deleted') or agent['archived']:
                         return
                     assignment = self._assignment(task)
                     if task.get('_assignment_task_id') and assignment['status'] in ('failed', 'cancelled'):
@@ -3437,7 +3437,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                             task.update(status=assignment['status'], summary='The original assignment stopped. Reply to continue.', updated_at=now())
                             self._prepare_return(task, task['summary'], task['status'])
                             self._put('tasks', task)
-                            self._event('task.updated', self._public(task), bot['id'], task_id)
+                            self._event('task.updated', self._public(task), agent['id'], task_id)
                         return
                     if self._task_paused(task) or self._continuation_blocked(task) or self._automatic_work_is_paused(task):
                         return
@@ -3445,13 +3445,13 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                         task.update(status='failed', summary='A previous tool has no receipt. Check its result before starting new work.')
                         self._finish_assignment_turn(task, 'Task failed: ' + task['summary'], 'failed')
                         self._put('tasks', task)
-                        self._event('task.updated', self._public(task), bot['id'], task_id)
-                        self._refresh_bot(bot['id'])
+                        self._event('task.updated', self._public(task), agent['id'], task_id)
+                        self._refresh_bot(agent['id'])
                         return
                     task.setdefault('_native_turn_id', uid())
                     task.setdefault('_conversation_epoch', self._setting('conversation_epoch'))
                     if '_turn_message_ids' not in task:
-                        messages = [m for m in self._history(bot['id'], task_id=task_id,
+                        messages = [m for m in self._history(agent['id'], task_id=task_id,
                                     shared_message_ids=task.get('_shared_message_ids', []))
                                     if m['role'] == 'user' and m['kind'] == 'text' and not m.get('decision_id')]
                         after = task.get('_input_after_message_id')
@@ -3464,7 +3464,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     task.pop('_after_card', None)
                     task.pop('_after_card_sealed', None)
                     self._record_direct_reply(task)
-                    task.setdefault('_reaction_feedback', [] if task.get('_work_status_only') else list(bot.get('_pending_reactions', {}).values()))
+                    task.setdefault('_reaction_feedback', [] if task.get('_work_status_only') else list(agent.get('_pending_reactions', {}).values()))
                     task.setdefault('_turn_attachment_ids', list(task.get('_attachment_ids', [])))
                     task.pop('error_code', None)
                     task.pop('_error_detail', None)
@@ -3477,8 +3477,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     # as data (native_conversation.decision_context).
                     closed_cards = self._closed_cards(task, task['_resume_decision']) if task.get('_resume_decision') else []
                     self._put('tasks', task)
-                    self._event('task.updated', self._public(task), bot['id'], task_id)
-                    self._refresh_bot(bot['id'])
+                    self._event('task.updated', self._public(task), agent['id'], task_id)
+                    self._refresh_bot(agent['id'])
                     decision = self._get('decisions', task['_resume_decision']) if task.get('_resume_decision') else None
                     started = (task.get('_resume_decision'), task['_native_turn_id'])
                 if decision and decision['status'] == 'approved' and not decision.get('_native'):
@@ -3490,10 +3490,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     if task['status'] != 'working' or self.stopping.is_set():
                         return
                     if task.pop('_routine_pending_bot_result', None):
-                        # This exact snapshot supplies the bot messages to the provider.
+                        # This exact snapshot supplies the agent messages to the provider.
                         # A later delivery writes its own pending marker under the same lock.
                         self._put('tasks', task)
-                    history = self._with_merges(self._history(bot['id']), task)
+                    history = self._with_merges(self._history(agent['id']), task)
                     visible_replies = ({identity: self._get('messages', identity).get('_visible_reply_context')
                                         for identity in task.get('_turn_message_ids', [])}
                                        if task.get('_chat_session') else {})
@@ -3544,7 +3544,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 timing.mark('receipts')
                 # The context readers below only read. Each would parse every task again without the shared block.
                 with self._read_view() as view, view._read_transaction(), view._shared_reads():
-                    bot = view._get('bots', task['bot_id'])
+                    agent = view._get('bots', task['bot_id'])
                     if not task.get('_chat_session') and not task.get('_native_outcome_id'):
                         provider_task['_tracked_prs'] = view._tracked_work_input(task)
                         provider_task['_tracked_work'] = view._tracked_items_input(task)
@@ -3562,7 +3562,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     timing.mark('context_decisions')
                     provider_task.update(view._bot_deletion_input(task))
                     provider_task['attachments'] = [view._public(view._get('artifacts', a)) | {'content_base64': None} | view.turn_attachment_content(a) for a in task['_turn_attachment_ids']]
-                    provider_task['_available_bots'] = [{'id': b['id'], 'name': b['name'], 'role': b['role']} for b in view._all('bots') if b['id'] != bot['id'] and not b['archived'] and not b.get('_deleted') and not b.get('chat_of')]
+                    provider_task['_available_bots'] = [{'id': b['id'], 'name': b['name'], 'role': b['role']} for b in view._all('bots') if b['id'] != agent['id'] and not b['archived'] and not b.get('_deleted') and not b.get('chat_of')]
                     if task.get('_is_return') and task.get('source_task_id'):
                         rows = view.db.execute(
                             "SELECT data FROM messages WHERE json_extract(data,'$.task_id')=? "
@@ -3583,7 +3583,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     if assignment.get('_work_todos'):
                         provider_task['_work_todos'] = assignment['_work_todos']
                     if task.get('_assignment_task_id'):
-                        instructions = [m['text'] for m in view._history(bot['id'], task_id=assignment['id'])
+                        instructions = [m['text'] for m in view._history(agent['id'], task_id=assignment['id'])
                                         if m['role'] == 'user' and m['kind'] == 'text' and not m.get('decision_id')]
                         provider_task['_handoff_assignment'] = {
                             'task_id': assignment['id'], 'request': '\n\n'.join([*[m['text'] for m in assignment.get('_bot_messages', [])], *instructions]) or assignment['title'],
@@ -3605,7 +3605,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                         for row in deliveries for d in [json.loads(row[0])]]
 
                 timing.mark('context')
-                # Every turn passes here. Read the linked GitHub threads outside the lock, so the bot sees new comments before it acts.
+                # Every turn passes here. Read the linked GitHub threads outside the lock, so the agent sees new comments before it acts.
                 from .decision_sources import read_source_activity
                 source_activity, source_seen = read_source_activity(self, task_id)
                 if source_activity:
@@ -3625,12 +3625,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 timing.report()
                 emit = lambda kind, payload: self.emit(task_id, kind, payload)
                 if decision:
-                    if not self.run_gateway_resume(provider_task, bot, history, decision, emit):
+                    if not self.run_gateway_resume(provider_task, agent, history, decision, emit):
                         if not self.gateway_unsupported(emit):
-                            self.provider.resume_task(provider_task, self._public(bot), history, self._public(decision) | {'action': decision.get('_action')}, emit)
-                elif not self.run_gateway_chat(provider_task, bot, history, emit):
+                            self.provider.resume_task(provider_task, self._public(agent), history, self._public(decision) | {'action': decision.get('_action')}, emit)
+                elif not self.run_gateway_chat(provider_task, agent, history, emit):
                     if not self.gateway_unsupported(emit):
-                        self.provider.start_task(provider_task, self._public(bot), history, emit)
+                        self.provider.start_task(provider_task, self._public(agent), history, emit)
                 with self.lock:
                     current = self._get('tasks', task_id)
                 # A worker can fail before it constructs or receives the prompt.
@@ -3638,11 +3638,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 if current['status'] not in ('failed', 'cancelled'):
                     self._record_source_seen(task_id, source_seen, source_activity)
                 if current['status'] not in ('failed', 'cancelled'):
-                    self._ack_reaction_feedback(bot['id'], task_id, reaction_feedback)
+                    self._ack_reaction_feedback(agent['id'], task_id, reaction_feedback)
                 if current['status'] == 'working':
                     self.emit(task_id, 'completed', {'summary': 'Ready to review.'})
             except YieldForDecision as pause:
-                # The provider received the turn and paused it. The bot saw the source activity.
+                # The provider received the turn and paused it. The agent saw the source activity.
                 self._record_source_seen(task_id, source_seen, source_activity)
                 if pause.decision_id:
                     self._ack_reaction_feedback(task['bot_id'], task_id, reaction_feedback)
@@ -3776,7 +3776,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if kind == 'bot_delete':
             return self._delete_bot_from_chat(task_id, payload)
         if kind == 'bot_message':
-            return self._deliver_bot_message(task_id, payload)
+            return self._deliver_agent_message(task_id, payload)
         if kind == 'artifact' and payload.get('kind') == 'work':
             return self._register_work(task_id, payload)
         if kind == 'artifact' and payload.get('kind') == 'pr':
@@ -3824,9 +3824,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 if previous:
                     previous['text'] = text if replacing else previous['text'] + text
                     self._put('messages', previous)
-                    bot = self._get('bots', previous['bot_id'])
-                    bot['last_message'] = previous['text'][:160]
-                    self._put('bots', bot)
+                    agent = self._get('bots', previous['bot_id'])
+                    agent['last_message'] = previous['text'][:160]
+                    self._put('bots', agent)
                     self._event('message.updated', previous, bot_id, task_id)
                 else:
                     message = self._message(bot_id, text, task_id=task_id, streaming=True)
@@ -3966,9 +3966,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     turn_started_at = task.get('_turn_started_at', task['created_at'])
                     result = next((message for message in reversed(self._task_messages(task_id)) if message['task_id'] == task_id and message['role'] == 'assistant' and message['kind'] in ('text', 'artifact') and not message.get('_hidden') and not message.get('_interim') and message['created_at'] >= turn_started_at and message['text'].strip()), None)
                     if result:
-                        bot = self._get('bots', task['bot_id'] if task.get('source_bot_id') else task['conversation_bot_id'])
-                        bot['last_message'] = result['text'][:160]
-                        self._put('bots', bot)
+                        agent = self._get('bots', task['bot_id'] if task.get('source_bot_id') else task['conversation_bot_id'])
+                        agent['last_message'] = result['text'][:160]
+                        self._put('bots', agent)
                     else:
                         self._message(bot_id, task['summary'], task_id=task_id, kind='activity')
                 else:
@@ -4002,7 +4002,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             content_hash = digest(decision['_action']['content'])
             self.db.execute('INSERT INTO receipts VALUES (?,?,?,?,?) ON CONFLICT(decision_id) DO NOTHING', (decision_id, 'executing', artifact_id, content_hash, 'Local file creation'))
             self._event('execution.started', {'decision_id': decision_id, 'artifact_id': artifact_id, 'option_id': decision.get('selected_option_id')}, task['bot_id'], task['id'])
-        # Revalidate at the execution boundary. Bot lifecycle changes share this lock.
+        # Revalidate at the execution boundary. Agent lifecycle changes share this lock.
         with self.lock:
             with self.transaction():
                 decision = self._get('decisions', decision_id)
@@ -4051,12 +4051,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self._event('execution.completed', {'decision_id': decision['id'], 'artifact_id': artifact_id}, decision['bot_id'], decision['task_id'])
 
     def _migrate_threads(self):
-        for bot in self._all('bots'):
-            bot.setdefault('pinned', False)
-            bot.setdefault('model_override', None)
-            bot['profile_id'] = profile_id(bot)
-            self._sync_profile(bot)
-            self._put('bots', bot)
+        for agent in self._all('bots'):
+            agent.setdefault('pinned', False)
+            agent.setdefault('model_override', None)
+            agent['profile_id'] = profile_id(agent)
+            self._sync_profile(agent)
+            self._put('bots', agent)
         # Only these tasks can change below. SQLite finds them, so the start parses no other task (110 MB of JSON on the
         # Mac mini). The conditions are wider than the checks below, which decide each change as before.
         rows = self.db.execute(
@@ -4110,7 +4110,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         row = self.db.execute('SELECT data FROM tasks WHERE id=?', (task_id,)).fetchone() if task_id is not None else None
         return json.loads(row[0]) if row else None
 
-    def _migrate_bot_exchanges(self):
+    def _migrate_agent_exchanges(self):
         """Reclassify stored messages without changing native chat history.
 
         SQLite selects the messages and deliveries that can change, so the start parses neither table nor the tasks.
@@ -4134,7 +4134,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             + truthy.format("json_extract(m.data,'$.recipient_bot_ids')") + " END) "
             "OR (json_extract(m.data,'$.kind')='bot_exchange' "
             "AND json_extract(m.data,'$.bot_id') IS NOT json_extract(m.data,'$.sender_bot_id')) "
-            # An exchange message takes its sender as its bot (above), and a direct reply keeps its bot.
+            # An exchange message takes its sender as its agent (above), and a direct reply keeps its agent.
             "OR (" + truthy.format("json_extract(t.data,'$.source_bot_id')")
             + " AND json_extract(m.data,'$.role') IS NOT 'user' AND json_extract(m.data,'$.kind') IS NOT 'bot_exchange' "
             "AND NOT " + truthy.format("json_extract(m.data,'$._direct_reply_message_id')") + " "
@@ -4217,7 +4217,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     continue
                 if uncertain:
                     if recovery := task.get('_self_recovery'):
-                        # A service interruption does not consume a bot's recovery attempt.
+                        # A service interruption does not consume an bot's recovery attempt.
                         task['_self_recovery'] = dict(recovery, attempt=max(0, recovery.get('attempt', 0) - 1))
                     self._finish_assignment_turn(task, 'Task failed: ' + task['summary'], 'failed')
                     if not task.get('_native_outcome_id'):
@@ -4246,8 +4246,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self.db.execute('UPDATE receipts SET state=? WHERE decision_id=?', ('uncertain', decision_id))
                 self._event('execution.uncertain', self._public(decision), task['bot_id'], task['id'])
             # An absent private file can safely retry with O_EXCL and the same ID.
-        for bot in self._all('bots'):
-            self._refresh_bot(bot['id'])
+        for agent in self._all('bots'):
+            self._refresh_bot(agent['id'])
 
     def _rows_in_order(self, statement, parameters=()):
         """The parsed rows of a query that selects rowid and data, in row order."""
@@ -4271,13 +4271,13 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             with self.lock:
                 context = self._get('contexts', context_id)
                 task = self._get('tasks', context['task_id'])
-                bot = self._get('bots', task['bot_id'])
+                agent = self._get('bots', task['bot_id'])
                 bot_lock = self.bot_locks.setdefault(execution_key(task), threading.Lock())
             with bot_lock:
                 with self.transaction():
                     context = self._get('contexts', context_id)
                     task = self._get('tasks', context['task_id'])
-                    bot = self._get('bots', task['bot_id'])
+                    agent = self._get('bots', task['bot_id'])
                     if context['status'] != 'queued' or task['status'] == 'cancelled' or self._task_paused(task) or self.stopping.is_set():
                         return
                     if context.get('_decision_refresh'):
@@ -4286,25 +4286,25 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                                 or context.get('_conversation_epoch') != task.get('_conversation_epoch')):
                             context['status'] = 'cancelled'
                             self._put('contexts', context)
-                            self._refresh_bot(bot['id'])
-                            self._event('context.cancelled', {'id': context_id, 'decision_id': decision['id']}, bot['id'], task['id'])
+                            self._refresh_bot(agent['id'])
+                            self._event('context.cancelled', {'id': context_id, 'decision_id': decision['id']}, agent['id'], task['id'])
                             return
                     if context.get('_background_completion'):
                         decision = self._get('decisions', context['decision_id'])
                         if (decision['status'] != 'pending'
-                                or not self._process_observation_current(task, bot)
+                                or not self._process_observation_current(task, agent)
                                 or context.get('_conversation_epoch') != task.get('_conversation_epoch')):
                             context['status'] = 'cancelled'
                             self._put('contexts', context)
-                            self._event('context.cancelled', {'id': context_id, 'decision_id': decision['id']}, bot['id'], task['id'])
+                            self._event('context.cancelled', {'id': context_id, 'decision_id': decision['id']}, agent['id'], task['id'])
                             return
                         context['_decision_revision'] = decision['revision']
                     if self._block_uncertain_context(context):
                         return
                     context['status'] = 'working'
                     self._put('contexts', context)
-                    self._refresh_bot(bot['id'])
-                    history = self._history(bot['id'])
+                    self._refresh_bot(agent['id'])
+                    history = self._history(agent['id'])
                     decision = self._get('decisions', context['decision_id'])
                     provider_task = self._public(task) | {'_execution_session_id': task.get('_execution_session_id')}
                     provider_task['_conversation_epoch'] = context.get('_conversation_epoch', task.get('_conversation_epoch', self._setting('conversation_epoch')))
@@ -4345,9 +4345,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     if kind != 'activity' and text:
                         chunks.append(text)
                 try:
-                    if not self.run_gateway_context(task, provider_task, bot, history, context, emit):
+                    if not self.run_gateway_context(task, provider_task, agent, history, context, emit):
                         if not self.gateway_unsupported(emit):
-                            self.provider.answer_context(provider_task, self._public(bot), history, context['question'], emit)
+                            self.provider.answer_context(provider_task, self._public(agent), history, context['question'], emit)
                     answer = context_failure.get('summary') or ''.join(chunks).strip('\r\n') or 'No further context was returned. The decision remains available.'
                     status = 'failed' if context_failure else 'completed'
                 except Exception:
@@ -4368,11 +4368,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     if context_failure:
                         context['error_code'] = context_failure['error_code']
                     self._put('contexts', context)
-                    self._refresh_bot(bot['id'])
+                    self._refresh_bot(agent['id'])
                     if not context.get('_decision_refresh'):
-                        self._message(bot['id'], answer, task_id=task['id'], decision_id=context['decision_id'],
+                        self._message(agent['id'], answer, task_id=task['id'], decision_id=context['decision_id'],
                                       direct_reply_message_id=context.get('_message_id'))
-                    self._event('context.completed' if status == 'completed' else 'context.failed', {'id': context_id, 'decision_id': context['decision_id'], 'status': status, 'error_code': context.get('error_code')}, bot['id'], task['id'])
+                    self._event('context.completed' if status == 'completed' else 'context.failed', {'id': context_id, 'decision_id': context['decision_id'], 'status': status, 'error_code': context.get('error_code')}, agent['id'], task['id'])
         def finish_run():
             try:
                 run()

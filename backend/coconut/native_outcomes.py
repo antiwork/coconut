@@ -87,11 +87,11 @@ class NativeOutcomes:
         return execution == execution_key(requester)
 
     def _live_turn(self, task):
-        """The task's current turn in the current chat of a live bot."""
-        bot = self._get('bots', task['bot_id'])
+        """The task's current turn in the current chat of a live agent."""
+        agent = self._get('bots', task['bot_id'])
         return not (task['status'] != 'working' or not task.get('_native_turn_id')
-                    or bot.get('archived') or bot.get('_deleted')
-                    or task.get('session_id') != bot.get('session_id')
+                    or agent.get('archived') or agent.get('_deleted')
+                    or task.get('session_id') != agent.get('session_id')
                     or task.get('_conversation_epoch') != self._setting('conversation_epoch'))
 
     def _calling_native_turn(self, caller, snapshots):
@@ -407,7 +407,7 @@ class NativeOutcomes:
         def registered_delegation(root):
             # The Work's own task made its native outcome wait for a native run of this exact owner.
             # kanban_complete names the card of the owner's own run, and kanban_link names the edge that the Work's
-            # task added. A shared PR URL, bot, comment, or ancestor does not prove that the Work waits for this owner.
+            # task added. A shared PR URL, agent, comment, or ancestor does not prove that the Work waits for this owner.
             identity = root.get('_native_outcome_id')
             row = self.db.execute('SELECT data FROM tasks WHERE id=?', (root['task_id'],)).fetchone()
             work = json.loads(row[0]) if row else None
@@ -849,7 +849,7 @@ class NativeOutcomes:
     def _execution_tasks(self, key):
         """Return the tasks with this execution key (see execution_key), in row order.
 
-        A key is an execution session, a bot, or a status task. Indexes find the candidates, so a continuation does not
+        A key is an execution session, an agent, or a status task. Indexes find the candidates, so a continuation does not
         parse the whole task table under the service lock.
         """
         from .work_capacity import execution_key
@@ -906,8 +906,8 @@ class NativeOutcomes:
                 return dict(task_id=None, native_task_id=identity, status='not_sent', note=self.agent_fuse_refusal(gate))
             if owner.get('_native_job') and not owner.get('_native_job_finished'):
                 raise ServiceError(409, 'Wait for the original routine occurrence to finish reconciling with the harness.')
-            bot = self._get('bots', owner['bot_id'])
-            if (self._task_paused(owner) or owner['session_id'] != bot['session_id']
+            agent = self._get('bots', owner['bot_id'])
+            if (self._task_paused(owner) or owner['session_id'] != agent['session_id']
                     or owner.get('_conversation_epoch') != self._setting('conversation_epoch')
                     or self._continuation_blocked(owner)
                     or self._get('exchanges', owner['exchange_id']).get('cancelled')
@@ -919,7 +919,7 @@ class NativeOutcomes:
             # The board of an older build kept a scheduled card for a queued owner while Coconut held its dispatch.
             queued = native.get('status') in ('ready', 'scheduled') and owner['status'] == 'queued'
             # The assignment pass ends idle work whose sources closed, and that stays the rule. Only the owner or its
-            # requesting bot can still ask for that same work, and only explicitly. Its archive comes first, so no
+            # requesting agent can still ask for that same work, and only explicitly. Its archive comes first, so no
             # other archive check continues that work without the explicit choice.
             closed = (native.get('status') == 'archived'
                       and self.settled_closed_source(owner, native, lambda: completion(identity)))
@@ -1102,16 +1102,16 @@ class NativeOutcomes:
                 task.pop('_self_recovery', None)
 
     def _block_check_related(self, task):
-        # Without an execution session, execution_key falls back to the bot. Keep the check to this outcome.
+        # Without an execution session, execution_key falls back to the agent. Keep the check to this outcome.
         session = task.get('_execution_session_id')
         return {t['id'] for t in self._all('tasks') if session and t.get('_execution_session_id') == session} | {task['id']}
 
     def _block_check_delegates(self, task, card, related):
         # Map each delegate execution this outcome waits for to the tasks whose human direction ends its pause.
         # This outcome's own execution added a native edge to the delegate's outcome, the board still has that edge,
-        # and the service delivered the delegate's request from this bot through an audited native relay, to the
+        # and the service delivered the delegate's request from this agent through an audited native relay, to the
         # outcome's owner or to the intake whose kanban_create made it (see _block_check_relay_lineage).
-        # An ancestor, sibling, comment, or bot report does not prove that this outcome waits for that delegate.
+        # An ancestor, sibling, comment, or agent report does not prove that this outcome waits for that delegate.
         identity = task.get('_native_outcome_id')
         parents = set(card.get('parent_ids') or ()) if card and identity and card.get('id') == identity else set()
         if not parents:
@@ -1158,7 +1158,7 @@ class NativeOutcomes:
         return delegates
 
     def _block_check_relay_lineage(self, task, owner, tasks, depth=0):
-        # Return [owner, ..., intake] when the intake received an audited message from this bot: a message of
+        # Return [owner, ..., intake] when the intake received an audited message from this agent: a message of
         # coconut_message_bot that the service delivered (_block_check_message_intake), or the native relay of an
         # earlier worker. An owner that holds the message is its own intake. Otherwise an older build made the owner for
         # an outcome that its parent task created: the owner ID derives from that parent and the outcome
@@ -1175,10 +1175,10 @@ class NativeOutcomes:
                     and source.get('bot_id') == task['bot_id'] and source.get('session_id') == task.get('session_id')):
                 return None
             row = self._read_one('SELECT data FROM bots WHERE id=?', (owner['bot_id'],))
-            bot = json.loads(row[0]) if row else {}
+            agent = json.loads(row[0]) if row else {}
             row = self._read_one('SELECT data FROM deliveries WHERE id=?', (digest(encoded([source['id'], relay['envelope_id']])),))
             delivery = json.loads(row[0]) if row else {}
-            if (not bot or bot.get('_deleted') or owner.get('session_id') != bot.get('session_id')
+            if (not agent or agent.get('_deleted') or owner.get('session_id') != agent.get('session_id')
                     or delivery.get('source_task_id') != source['id'] or delivery.get('target_bot_id') != owner['bot_id']
                     or (delivery.get('receipt') or {}).get('task_id') != owner['id']):
                 return None
@@ -1218,9 +1218,9 @@ class NativeOutcomes:
         return [owner] + lineage
 
     def _block_check_message_intake(self, task, owner, tasks):
-        """[owner] when the owner is the intake of a message of coconut_message_bot from this bot, else None.
+        """[owner] when the owner is the intake of a message of coconut_message_bot from this agent, else None.
 
-        The task of this bot that sent the message is in the session of the task, and the service recorded the delivery
+        The task of this agent that sent the message is in the session of the task, and the service recorded the delivery
         of exactly this message to the owner (`deliveries`). The service records a delivery only for the tool call of
         the sending turn, so the record is the proof, as the receipt of a relay call was for a worker."""
         source = tasks.get(owner.get('source_task_id'), {})
@@ -1229,8 +1229,8 @@ class NativeOutcomes:
                 and source.get('session_id') == task.get('session_id')):
             return None
         row = self._read_one('SELECT data FROM bots WHERE id=?', (owner['bot_id'],))
-        bot = json.loads(row[0]) if row else {}
-        if not bot or bot.get('_deleted') or owner.get('session_id') != bot.get('session_id'):
+        agent = json.loads(row[0]) if row else {}
+        if not agent or agent.get('_deleted') or owner.get('session_id') != agent.get('session_id'):
             return None
         deliveries = (json.loads(raw) for raw, in self.db.execute(
             "SELECT data FROM deliveries WHERE json_extract(data,'$.receipt.task_id')=?", (owner['id'],)))
@@ -1259,7 +1259,7 @@ class NativeOutcomes:
     def _delegated_block_answers(self, task, card, related):
         # Answered decisions of the delegates this outcome waits for, while no later human direction from this
         # execution, the delegate, or its requester overrides them. The check, its record, and its later
-        # revalidation all use this one rule. A pending card of another bot stays with that bot.
+        # revalidation all use this one rule. A pending card of another agent stays with that agent.
         delegates = self._block_check_delegates(task, card, related)
         owners = {identity: delegate for delegate in delegates.values() for identity in delegate['tasks']}
         answers = {}

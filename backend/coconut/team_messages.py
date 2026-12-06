@@ -60,7 +60,7 @@ class TeamMessages:
     """The read of all direct chats, and the room of a write. Team mixes this class in."""
 
     def team_read_all(self) -> None:
-        """Read each direct chat with a bot of each team through its newest message (Service._read_all). Each move
+        """Read each direct chat with an agent of each team through its newest message (Service._read_all). Each move
         tells the apps, as the read route of one chat does. The caller holds the service transaction."""
         store = self.team_store
         for room in store.rooms():

@@ -37,7 +37,7 @@ REFRESH_INSTRUCTIONS = (
     'Do not create another card for this check. Return no chat message when nothing needs to change.'
 )
 
-# Each turn that continues a card gets the cards of its task, and the suggestions of its bot and chat, that closed
+# Each turn that continues a card gets the cards of its task, and the suggestions of its agent and chat, that closed
 # for their source in the last CLOSED_CARDS_HOURS: at most CLOSED_CARDS_KEEP, each text cut to CLOSED_CARD_TEXT characters
 # (_closed_cards).
 CLOSED_CARDS_KEEP = 5
@@ -138,7 +138,7 @@ class DecisionFreshness:
         The person chose nothing. Each party that waits for the card learns it, as for a withdrawal: the tool call that
         asked the card gets `response`, and a task that waits only for this card continues with _resume_decision. A task
         that waits for another card too keeps waiting. A suggestion, an ended task and a cancelled task get no turn. A
-        later turn of the bot in this chat gets this card as data (_closed_cards). A check of the card stops.
+        later turn of the agent in this chat gets this card as data (_closed_cards). A check of the card stops.
         `fields` holds the outcome that the person reads. No card of a waiting gateway question comes here: such a card
         is not native and has no GitHub link or merge PR.
         """
@@ -177,10 +177,10 @@ class DecisionFreshness:
         """The cards that Coconut closed because their GitHub source ended, newest first, at most CLOSED_CARDS_KEEP,
         without the card that the turn continues. A card that closed as "Already merged." counts too. The list has:
         - the cards of this task, and
-        - the suggestions of the same bot in the same chat. The chat is `conversation_bot_id` of the
+        - the suggestions of the same agent in the same chat. The chat is `conversation_bot_id` of the
           task of a card: the same key decides which cards a turn can see (decision_inbox._decision_visible_to_task).
         A card that closed more than CLOSED_CARDS_HOURS before the turn is left out. Each turn derives the list again,
-        so a restart or an archived bot loses nothing. The list starts no turn: it is data in the record of the card
+        so a restart or an archived agent loses nothing. The list starts no turn: it is data in the record of the card
         that a turn continues (native_conversation.decision_context). A title and an outcome are cut to CLOSED_CARD_TEXT.
         """
         from datetime import datetime, timedelta, timezone
@@ -325,7 +325,7 @@ class DecisionFreshness:
         A message counts when it answers this card, or when a person sent it in the card's own outcome without binding it
         to another card or quoting another chat. Only `reply_to`, the message that the person chose to quote, scopes
         a message. `_visible_reply_context` is the bot's latest visible reply in any thread, frozen automatically at send
-        time, so it never removes the person's direction from its own outcome. The bot audience, the time, and the text alone
+        time, so it never removes the person's direction from its own outcome. The agent audience, the time, and the text alone
         never make a message relevant. A reply on another outcome's card cannot answer this one.
         """
         assignment = self._assignment(task)
@@ -456,8 +456,8 @@ class DecisionFreshness:
         self._put('decisions', decision)
 
     def _decision_profile_changed(self, decision):
-        """Whether the bot's instructions changed after the bot made this card. A card without a saved revision gives
-        False. An unreadable profile gives True: Coconut cannot rule out a change, so the bot reads its files again."""
+        """Whether the bot's instructions changed after the agent made this card. A card without a saved revision gives
+        False. An unreadable profile gives True: Coconut cannot rule out a change, so the agent reads its files again."""
         from .profiles import ProfileError
         if not decision.get('_profile_revision'):
             return False
@@ -519,7 +519,7 @@ class DecisionFreshness:
         return any(json.loads(row[0]).get('_human_device_id') for row in rows)
 
     def _human_reply_pending(self, task, contexts):
-        # Only a queued, working or waiting task of the bot can hold a reply. An index finds these few tasks, so the check
+        # Only a queued, working or waiting task of the agent can hold a reply. An index finds these few tasks, so the check
         # reads neither the whole task table nor every message.
         with self.lock:
             active = [json.loads(row[0]) for row in self.db.execute(
@@ -587,7 +587,7 @@ class DecisionFreshness:
             plan(self, _DirectWrites(self))
 
     def _profile_revisions_current(self, revisions):
-        """True when each bot profile still has the revision that a card pass read, by bot and runtime
+        """True when each agent profile still has the revision that a card pass read, by agent and runtime
         (_plan_decision_refreshes). None stands for a failed read."""
         from .profiles import ProfileError
         for (bot_id, runtime), revision in revisions.items():
@@ -717,7 +717,7 @@ class DecisionFreshness:
         from .runtimes import card_runtime
 
         def read_profile(decision):
-            # One bot can have cards that the harness checks and cards that another harness checks, each against its own
+            # One agent can have cards that the harness checks and cards that another harness checks, each against its own
             # instructions.
             key = (decision['bot_id'], card_runtime(self, decision))
             if key not in profile_revisions:

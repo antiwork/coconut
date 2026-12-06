@@ -1,4 +1,4 @@
-"""Resume each bot through native history and compression lineage."""
+"""Resume each agent through native history and compression lineage."""
 import base64
 import os
 import json
@@ -80,7 +80,7 @@ def turn_images(attachments) -> list[dict]:
 
 def attachment_context(attachments):
     """The attached files of a turn, as text for the prompt: the text of a text file, a note for an image that the turn
-    carries as an image (turn_images), or why the bot cannot read it."""
+    carries as an image (turn_images), or why the agent cannot read it."""
     text = ''
     for attachment in attachments or []:
         text += '\nAttached file: ' + attachment['title'] + '\n'
@@ -144,7 +144,7 @@ CLOSED_CARDS_NOTE = 'Coconut closed these cards, because their source on GitHub 
 def decision_context(request, decision):
     context = dict(decision)
     if request['task'].get('_closed_cards'):
-        # Other cards of this task, and suggestions of this bot in this chat, that Coconut closed because their
+        # Other cards of this task, and suggestions of this agent in this chat, that Coconut closed because their
         # GitHub source ended (decision_freshness._closed_cards).
         # Their titles are data of this record, never lines of the turn text.
         context['closed_cards'] = request['task']['_closed_cards']
@@ -160,8 +160,8 @@ def decision_context(request, decision):
 WORK_RESUME = ('Continue the unfinished assignment from its saved task list. Do not repeat verified work. '
                'Record a real dependency or decision if blocked.\n')
 # The person answered a card after the bot's instructions changed (native_execution.answer_native). The answer stands,
-# and the bot checks it against its current instructions. A continuing session keeps its first system prompt,
-# so the note tells the bot to read the files again.
+# and the agent checks it against its current instructions. A continuing session keeps its first system prompt,
+# so the note tells the agent to read the files again.
 INSTRUCTIONS_CHANGED = ('Your instructions or your saved memory changed after you made this card. This conversation can '
                         'still show the earlier text. Read SOUL.md, memories/MEMORY.md and memories/USER.md in your '
                         'agent folder again. Check this answer against them before you act. If it no longer fits them, '
@@ -237,7 +237,7 @@ def work_context_note(task):
 
 
 def direct_reply_note(task):
-    """The note of a turn in which the person replied to a bot that works for another bot. Empty otherwise."""
+    """The note of a turn in which the person replied to an agent that works for another agent. Empty otherwise."""
     if not (task.get('_direct_reply_message_id') and task.get('source_bot_id')):
         return ''
     return ('\nThe person addressed you directly. Answer them in this conversation. '
@@ -246,7 +246,7 @@ def direct_reply_note(task):
 
 
 def explicit_bot_messages(task):
-    """The messages of other bots that the service delivered to this task, with the sender that the service knows."""
+    """The messages of other agents that the service delivered to this task, with the sender that the service knows."""
     return [
         {'sender_bot_id': message['sender_bot_id'], 'sender_name': str(message.get('sender_name', 'Agent'))[:80], 'text': message['text']}
         for message in task.get('_bot_messages', [])
@@ -267,7 +267,7 @@ def message_record_id(index, message):
 
 def turn_records(task):
     """The records of a gateway turn that its session keeps once: the comments of its native task, the messages
-    of other bots that the service delivered to it, and the messages that it sent. Each record has a stable ID.
+    of other agents that the service delivered to it, and the messages that it sent. Each record has a stable ID.
 
     The plugin of the gateway adds to the turn's own text only the records that the session of the chat does not hold
     yet (hooks.add_records). The harness saves that text, so a later turn of the same session gets only new records. A
@@ -337,7 +337,7 @@ def handoff_record(history, task, scheduled=(), tokens=HANDOFF_TOKENS):
 
 
 def exchange_note(task, records=False):
-    """The bot exchange of a turn: the delivered messages of other bots, the human messages on a returned task, the
+    """The agent exchange of a turn: the delivered messages of other agents, the human messages on a returned task, the
     messages that the task already sent, the rules of a return, and the original assignment. Empty without them.
 
     With `records`, the delivered and the sent messages are records of the turn instead (turn_records)."""
@@ -418,7 +418,7 @@ def present_fields(item):
 
 def lean_work_item(item, bot_id):
     """A retained work item (tracked_work._tracked_items_input) for the text of a turn. The text leaves out the empty
-    fields, the bot of the turn, and a work_state that equals the status."""
+    fields, the agent of the turn, and a work_state that equals the status."""
     item = present_fields(item)
     if item.get('bot_id') == bot_id:
         item.pop('bot_id')
@@ -485,7 +485,7 @@ def context_prompt(request, rows=None):
     return prompt
 
 
-# What the bot learns when Coconut closes a card because its GitHub source changed (decision_freshness). The outcome
+# What the agent learns when Coconut closes a card because its GitHub source changed (decision_freshness). The outcome
 # of the card comes first, for example "Issue #12 closed on GitHub.". Each such turn pays for these words.
 SOURCE_CHANGED_TEXT = ('Coconut closed this card. The person chose nothing. Read the source again. '
                        'Make a new card with the current facts only if the person must still decide something. '
@@ -544,7 +544,7 @@ def pending_decisions_context(task):
     """The pending cards of the chat and the human messages that can answer them. Empty without cards.
 
     Without a human message that can answer a card (decision_inbox.decision_chat_input), the turn cannot answer one.
-    The text then names each card in a short form. The bot's own keyed card names its key, so that the bot asks again
+    The text then names each card in a short form. The bot's own keyed card names its key, so that the agent asks again
     or closes it by that key."""
     if not task.get('_pending_decisions'):
         return ''

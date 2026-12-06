@@ -35,8 +35,8 @@ class PlainTurns(NativeOutcomes):
             "SELECT data FROM tasks WHERE json_extract(data,'$.status') IN ('queued','scheduled') AND "
             "(json_extract(data,'$.source_task_id') IS NOT NULL OR json_extract(data,'$._is_return')) ORDER BY rowid")]
         for task in self._dispatch_order([t for t in mail if t['id'] not in self.running]):
-            bot = self._get('bots', task['bot_id'])
-            if (bot['archived'] or bot.get('_deleted') or not mail_turn(task)
+            agent = self._get('bots', task['bot_id'])
+            if (agent['archived'] or agent.get('_deleted') or not mail_turn(task)
                     or not self._dispatch_eligible(task, time.time())):
                 continue
             self._ensure_execution_session(task)

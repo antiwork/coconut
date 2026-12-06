@@ -10,7 +10,7 @@ The routes have the paths and the answers that the app uses on a full Mac (Docum
   module keeps no table. An ended page is not shown.
 - Each page is shown as a page of another Mac of the team (`team`), so the app offers no edit, pin or share for it.
   Its `id` is the team page ID of its `page` entry (`t-<room>-<entry>`, team_page_entries), and its `bot_id` the team
-  bot ID that the room lists for the agent (TeamPhones._phone_room), as the Library of a full Mac shows a page of
+  agent ID that the room lists for the agent (TeamPhones._phone_room), as the Library of a full Mac shows a page of
   another Mac. `team_bots` lists the agents of the room. A page that the sync did not write yet has no entry and is not shown.
 - A read holds the service lock for the share state, the page and its content, and reads the page again after the
   content, because an agent can edit its folder without the lock. A change answers 404.
@@ -30,7 +30,7 @@ class TeamPhonePages:
     """The page routes of a phone member. TeamPhones.phone_request calls `_phone_pages`."""
 
     def _phone_scope(self, room: str) -> tuple[dict, dict, dict]:
-        """The room, the agents that it sees (bot ID -> the agent as the Library lists it, with `share`, the entry of its
+        """The room, the agents that it sees (agent ID -> the agent as the Library lists it, with `share`, the entry of its
         `bot` entry), and the entry of each page (page ID -> entry ID). The caller holds the service lock, and keeps
         it while it reads the pages, so a share and a page are of one moment."""
         row = self.team_store.room(room)
@@ -39,10 +39,10 @@ class TeamPhonePages:
             return {}, {}, {}
         names, records = self._phone_names(row), {found['id']: found for found in self._all('bots')}
         owner = self.team_store.last_name(room, row['member']) or ''
-        by_bot = {bot: {'share': share, 'id': team_id(room, share), 'name': names[share],
-                        'avatar': records[bot]['avatar'], 'color': records[bot]['color'],
+        by_bot = {agent: {'share': share, 'id': team_id(room, share), 'name': names[share],
+                        'avatar': records[agent]['avatar'], 'color': records[agent]['color'],
                         'team': {'room': room, 'name': row['name']}, 'member': {'id': row['member'], 'name': owner}}
-                  for bot, share in self.team_store.shares(room).items() if share in names and bot in records}
+                  for agent, share in self.team_store.shares(room).items() if share in names and agent in records}
         return row, by_bot, self.team_store.page_entries(room)
 
     def _phone_shown(self, room: str, scope: tuple[dict, dict, dict], page: dict) -> dict | None:
@@ -69,8 +69,8 @@ class TeamPhonePages:
             shown = [view for page in self._pages.all() if (view := self._phone_shown(room, scope, page))
                      and not view['key'].startswith(APP_PAGES)]
         shown.sort(key=lambda page: (page['updated_at'], page['id']), reverse=True)
-        return {'documents': shown, 'team_bots': [{name: value for name, value in bot.items() if name != 'share'}
-                                                   for bot in scope[1].values()]}
+        return {'documents': shown, 'team_bots': [{name: value for name, value in agent.items() if name != 'share'}
+                                                   for agent in scope[1].values()]}
 
     def _phone_find(self, room: str, value: str) -> tuple[dict, str] | None:
         """The page that a team page ID or a key names (the newest with the key), as the phone shows it, with its

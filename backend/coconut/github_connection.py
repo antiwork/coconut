@@ -1,8 +1,8 @@
-"""One shared GitHub login for all bots, made with GitHub's device sign-in from the phone.
+"""One shared GitHub login for all agents, made with GitHub's device sign-in from the phone.
 
 Other GitHub logins on the Mac stay untouched and unused. Coconut does not run gh auth commands: they read and change the
 account's shared Keychain entry for github.com, even with insecure storage. Coconut keeps its own token in a private
-file. Bots get it through GH_TOKEN, and git gets it through a command-scope credential helper in the environment.
+file. Agents get it through GH_TOKEN, and git gets it through a command-scope credential helper in the environment.
 Nothing writes to ~/.config/gh, ~/.gitconfig or the Keychain.
 """
 from pathlib import Path
@@ -268,7 +268,7 @@ def git_settings(token_file, count=0):
 
 
 def bot_environment(env, token_file):
-    """Give a new bot process Coconut's login when it exists. Without it, the environment stays unchanged."""
+    """Give a new agent process Coconut's login when it exists. Without it, the environment stays unchanged."""
     try:
         token = Path(token_file).read_text().strip()
     except OSError:

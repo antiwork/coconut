@@ -35,7 +35,7 @@ class FixtureProvider:
         emit('completed', {'summary': 'Complete.'})
 
     @staticmethod
-    def _team_milestone(task, bot, prompt, emit):
+    def _team_milestone(task, agent, prompt, emit):
         from .native_conversation import explicit_bot_messages
         incoming = explicit_bot_messages(task)
         message = incoming[-1] if incoming else None
@@ -47,7 +47,7 @@ class FixtureProvider:
         if not text.startswith(('TEAM_MILESTONE_HANDOFF:', 'TEAM_MILESTONE_REQUEST:')):
             return False
         directory = [peer for peer in task.get('_available_bots', [])
-                     if isinstance(peer, dict) and peer.get('id') != bot.get('id')]
+                     if isinstance(peer, dict) and peer.get('id') != agent.get('id')]
         if text.startswith('TEAM_MILESTONE_REQUEST:') and message:
             target = message['sender_bot_id']
             shared = 'TEAM_MILESTONE_RESULT: 17 multiplied by 19 equals 323.'

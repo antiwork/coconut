@@ -77,7 +77,7 @@ def take_data_folder(data_dir: str | Path) -> tuple[Path, IO]:
 
 
 # A team-only service (team_only.py) writes this mark in its store at its first start. Only the mark tells the mode of a
-# folder: a folder that a team-only service opened is its folder, also before it has a bot or a room.
+# folder: a folder that a team-only service opened is its folder, also before it has an agent or a room.
 TEAM_MODE = 'team'
 FULL_MODE = 'full'
 MODE_MARK = '''CREATE TABLE IF NOT EXISTS service_mode (mode TEXT PRIMARY KEY);
@@ -94,7 +94,7 @@ WRONG_FOLDER = {
 
 def folder_mode(db) -> str | None:
     """The mode of the service that owns a store: TEAM_MODE with the mark, FULL_MODE with the data of a full install
-    (a phone, a task, a message, an agent folder or a bot), or None for a store that no service used."""
+    (a phone, a task, a message, an agent folder or an agent), or None for a store that no service used."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if 'service_mode' in tables and db.execute('SELECT 1 FROM service_mode WHERE mode=?', (TEAM_MODE,)).fetchone():
         return TEAM_MODE
@@ -122,7 +122,7 @@ def team_folder(data_dir) -> bool:
 
 def check_data_folder(root: Path, process_lock: IO, mode: str) -> None:
     """Stop the start of a service of `mode` on the folder of the other mode, before the service writes anything.
-    The full service and the refuse mode would read the bot records of a team-only Mac that they do not understand,
+    The full service and the refuse mode would read the agent records of a team-only Mac that they do not understand,
     and a team-only service never takes over a full install. The caller holds the service lock. A refusal releases it."""
     path = root / 'coconut.sqlite3'
     if not path.exists():

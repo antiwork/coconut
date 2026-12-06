@@ -162,7 +162,7 @@ class TeamAsks:
             store.asked.pop(room_id, None)
         # The own `member` entry can be missing for a while in an active room (_team_announce). The questions wait.
         own = store.member(room_id, room['member']) if active else None
-        bot = self._agent_fuse_chat() if own and entries else None
+        agent = self._agent_fuse_chat() if own and entries else None
         for entry in dict.fromkeys(entries) if own else []:
             ask, row, message = self._team_ask_of(room_id, entry)
             # A question that is gone, too old, of a member who left, or with its card already makes none. A close of
@@ -187,7 +187,7 @@ class TeamAsks:
             if 'closed' in ask:
                 queue.remove(entry)
                 continue
-            if bot is None:
+            if agent is None:
                 # A Mac without its Coconut chat has no place for the card. It waits for the chat.
                 continue
             context = ask_context(message['text'], ask)
@@ -197,7 +197,7 @@ class TeamAsks:
             # A card names the agent (`bot`, its `bot` entry) and its Mac (`peer`). A question with a key names it, and
             # the time of its newest line (_team_ask_keyed).
             where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {}))
-            self._lone_card(bot, ask['title'], text, options, {'type': 'team_ask'}, **ask_labels(ask),
+            self._lone_card(agent, ask['title'], text, options, {'type': 'team_ask'}, **ask_labels(ask),
                             _team_ask=dict(room=room_id, entry=entry, chat=None, members=members, **where))
         for decision in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
             ask = decision['_team_ask']
@@ -214,12 +214,12 @@ class TeamAsks:
                 self._team_ask_close(decision, GONE_DIRECT if message is None else ANSWERED_DIRECT,
                                      bump=answer is None or answer != (room or {}).get('member'))
 
-    def _team_ask_keyed(self, room_id: str, bot: str, key: str, ask: dict, row: dict, message: dict) -> bool:
+    def _team_ask_keyed(self, room_id: str, agent: str, key: str, ask: dict, row: dict, message: dict) -> bool:
         """A direct question or close with a key of the agent of the `bot` entry: one card for each room, `bot` entry
         and key. True when the line needs no new card: the card of the key has this line or a newer one, a question
         changed the open card in place (its answer replies to the newest question), or a close resolved it with
         "Handled: <reason>.". A close without an open card does nothing. The caller holds the transaction."""
-        found = self.db.execute(KEYED, (room_id, bot, key)).fetchone()
+        found = self.db.execute(KEYED, (room_id, agent, key)).fetchone()
         card = json.loads(found[0]) if found else None
         if card is None or card['_team_ask']['at'] >= row['at']:
             return card is not None

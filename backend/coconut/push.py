@@ -1,8 +1,8 @@
 """Durable, private notification delivery through Apple APNs.
 
-Each bot event that can notify becomes one item per phone in `push_items`, and so does each fresh message of another
+Each agent event that can notify becomes one item per phone in `push_items`, and so does each fresh message of another
 member in a team chat (`record_team`) or in a direct chat (`record_direct`). A team item and a direct item have the room
-in `team` and the entry ID in `message_id`, and no bot, task or turn. Their kind tells them apart: `team` or `direct`.
+in `team` and the entry ID in `message_id`, and no agent, task or turn. Their kind tells them apart: `team` or `direct`.
 The other member of a direct chat comes from the row of the message. A notification of GitHub or Gmail
 (`record_source`, kinds `github` and `mail`) keeps what it shows and opens in `data`. Coconut decides when items notify
 (`push_schedule.due`) and writes one `push_outbox` row per notification: one urgent card, or one group of the items
@@ -47,7 +47,7 @@ URGENT_DECISION = "json_extract(data,'$.needs_attention_now') IS 1"
 # The text of a direct message whose chat no longer shows it. Every other alert has the real sender and text, with or
 # without a relay route.
 DIRECT_BODY = 'You have a new direct message.'
-# The kinds of the items of the chats of a team: no bot, task or turn.
+# The kinds of the items of the chats of a team: no agent, task or turn.
 CHAT_KINDS = ('team', 'direct', 'notice')
 # A phone reaches the Mac only through the relay tunnel, which needs the phone's static key. A device without one is an
 # old version 1 pairing or a tool on this Mac, so it is not paired for notifications.
@@ -58,12 +58,12 @@ def direct_location(store, room, chat, entry):
     """The chat screen of a direct message in the Exact app: `dm-<room>-<member>` with a person, `dm-t-<room>-<bot>`
     with a team agent, and `-<thread>` after it for a further conversation with that agent (directChatId and
     threadChatId of exact/app.ts)."""
-    member, bot = chat
-    if not bot:
+    member, agent = chat
+    if not agent:
         return chat_location(f'dm-{room}-{member}')
     message = store.direct(room, entry)
     thread = message.get('thread') if message else None
-    return chat_location(f'dm-t-{room}-{bot}' + (f'-{thread}' if thread and thread != 'main' else ''))
+    return chat_location(f'dm-t-{room}-{agent}' + (f'-{thread}' if thread and thread != 'main' else ''))
 
 
 def iso(stamp):
@@ -327,7 +327,7 @@ class PushDelivery:
             WHERE {URGENT_DECISION.replace('data', 'd.data')} ORDER BY json_extract(d.data,'$.created_at') DESC LIMIT ?''',
             (examples,)).fetchall()
         return {'week_urgent': urgent, 'week_total': total,
-                'examples': [{'title': title, 'bot_name': bot, 'created_at': created} for title, bot, created in rows]}
+                'examples': [{'title': title, 'bot_name': agent, 'created_at': created} for title, agent, created in rows]}
 
     def remove_stale(self, current):
         """Remove registrations of devices that are not paired phones, or that did not refresh for a long time."""
@@ -350,7 +350,7 @@ class PushDelivery:
         phone, and a finished task then notifies with its reply only.
 
         Before, the phone's preferences decide. A team message and a direct message need preferences that the phone
-        sent and a level other than Only urgent. The switch for bot replies does not decide it. A phone without stored
+        sent and a level other than Only urgent. The switch for agent replies does not decide it. A phone without stored
         preferences has an app from before team notifications, and it keeps that rule after the settings too."""
         chosen = self.stored_preferences(device_id)
         settings = self.service.stored_notification_settings()
@@ -398,9 +398,9 @@ class PushDelivery:
             if not self.visible_message(message, task):
                 return
             bot_id = message['bot_id']
-        bot = self.service._get('bots', bot_id)
+        agent = self.service._get('bots', bot_id)
         # A muted chat notifies only its cards: a card asks the person, as a mention does in a muted team chat.
-        if (not bot.get('notifications', True) and kind != 'decision') or bot.get('archived') or bot.get('_deleted'):
+        if (not agent.get('notifications', True) and kind != 'decision') or agent.get('archived') or agent.get('_deleted'):
             return
         if kind == 'completed' and task.get('_silent_completion'):
             return
@@ -464,7 +464,7 @@ class PushDelivery:
             item['team'], message['member'], message['bot'], thread_key(message))
 
     def direct_chat(self, item):
-        """The direct chat of an item as (other member, bot entry or None), or None when the chat no longer shows its
+        """The direct chat of an item as (other member, agent entry or None), or None when the chat no longer shows its
         message."""
         message = self.service.team_store.direct(item['team'], item['message_id'])
         return (message['member'], message['bot']) if message else None
@@ -483,11 +483,11 @@ class PushDelivery:
             return (self.allows(item['device_id'], item['kind'])
                     and service.notification_sources.relevant(json.loads(item['data'] or '{}')))
         task = service._get('tasks', item['task_id'])
-        bot = service._get('bots', item['bot_id'])
-        chat = service._get('bots', task.get('conversation_bot_id', bot['id']))
+        agent = service._get('bots', item['bot_id'])
+        chat = service._get('bots', task.get('conversation_bot_id', agent['id']))
         # A muted chat still notifies its cards (record).
-        muted = not bot.get('notifications', True) or not chat.get('notifications', True)
-        if (bot.get('_deleted') or bot.get('archived') or chat.get('_deleted') or chat.get('archived')
+        muted = not agent.get('notifications', True) or not chat.get('notifications', True)
+        if (agent.get('_deleted') or agent.get('archived') or chat.get('_deleted') or chat.get('archived')
                 or (muted and not item['decision_id'])
                 or not self.allows(item['device_id'], item['kind'], item['urgent'])):
             return False
@@ -498,7 +498,7 @@ class PushDelivery:
             # A reply that the person read on another device, for example in the chat open on the Mac, notifies no
             # more, as a team message before the read position of its chat.
             return (self.visible_message(service._get('messages', item['message_id']), task)
-                    and not unread.read_through(service.db, bot, item['message_id']))
+                    and not unread.read_through(service.db, agent, item['message_id']))
         turn = task.get('_native_turn_id') or task.get('updated_at') or task['created_at']
         return task['status'] == item['kind'] and turn == item['turn_id']
 
@@ -601,7 +601,7 @@ class PushDelivery:
                                 'thread-id': direct_thread(room, member)},
                         'coconut': {'version': 1, 'device_id': device_id, 'kind': 'group', 'count': len(items),
                                     'direct': direct_target(room, member)}}, None
-            # Apps before groups need a bot, task, and card to open a notification. They open the first card in Inbox.
+            # Apps before groups need an agent, task, and card to open a notification. They open the first card in Inbox.
             # A direct item has none, so they come from another item. A group of such items only has
             # none.
             first = next((item for item in items if item['decision_id']), None) or next(
@@ -636,18 +636,18 @@ class PushDelivery:
                 payload['navigate'] = direct_location(service.team_store, room, chat, item['message_id'])
             return payload, item['message_id']
         task = service._get('tasks', item['task_id'])
-        bot = service._get('bots', item['bot_id'])
-        chat = service._get('bots', task.get('conversation_bot_id', bot['id']))
+        agent = service._get('bots', item['bot_id'])
+        chat = service._get('bots', task.get('conversation_bot_id', agent['id']))
         decision = service._get('decisions', item['decision_id']) if item['decision_id'] else None
         # A tap opens the chat at the message that the notification shows. A finished task shows its newest reply, so it
         # names that reply: before, the tap opened the chat at its end, which can be far below the reply.
         message_id = item['message_id']
         if message_id is None and item['kind'] == 'completed':
             from .push_relay import turn_replies
-            replies = turn_replies(service, task, bot)
+            replies = turn_replies(service, task, agent)
             message_id = replies[0]['id'] if replies else None
         # The real text, also when the Mac sends to Apple itself with its own key: no relay reads it there.
-        payload = {'aps': {'alert': notification_alert(service, item, bot, task, decision), 'sound': 'default',
+        payload = {'aps': {'alert': notification_alert(service, item, agent, task, decision), 'sound': 'default',
                            'thread-id': task.get('thread_id', task['id'])},
                    'coconut': {'version': 1, 'device_id': device_id, 'bot_id': task['bot_id'] if task.get('source_bot_id') else chat['id'],
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
@@ -701,7 +701,7 @@ class PushDelivery:
                 return True
             items = self._items('delivery_id=?', (job['id'],))
             live = [item for item in items if self.relevant(item)]
-            # Every send checks again, so a muted bot or category stops a retry too. A sealed retry keeps its bytes.
+            # Every send checks again, so a muted agent or category stops a retry too. A sealed retry keeps its bytes.
             if job['expires'] <= time.time() or not device or not device[2] or not live:
                 service.db.execute("UPDATE push_outbox SET status='discarded',reason='NoLongerRelevant' WHERE id=?", (job['id'],))
                 service.db.execute("UPDATE push_items SET status='dropped',reason='NoLongerRelevant' WHERE delivery_id=? AND status='queued'",

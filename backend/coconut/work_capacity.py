@@ -30,9 +30,9 @@ def mail_turn(task):
 def person_turn(task):
     """Whether a chat turn answers the person: a message, a reaction or a card answer of the person.
 
-    A turn of a bot exchange (`source_task_id`, `_bot_messages`), the return of delegated work (`_is_return`) and the
+    A turn of an agent exchange (`source_task_id`, `_bot_messages`), the return of delegated work (`_is_return`) and the
     result of a background process (`_background_completion`) are turns of the bot's chat too, but no person
-    waits on them. An answer of the person to a card (`_resume_decision`) is a person's turn, also when a bot
+    waits on them. An answer of the person to a card (`_resume_decision`) is a person's turn, also when an agent
     exchange asked the card: it keeps the task and its reply route. A person's turn goes first in dispatch
     (service._dispatch_order).
     """
@@ -40,7 +40,7 @@ def person_turn(task):
 
 
 def bot_input_turn(task):
-    """Whether no person waits on a turn: its input is a bot exchange, the return of delegated work, the result of a
+    """Whether no person waits on a turn: its input is an agent exchange, the return of delegated work, the result of a
     background process, the processes that a restart of the harness stopped (stopped_processes.py) or a routine, and not an
     answer of the person to a card. Such a turn may end in silence (gateway_chat), and a message of the person stops it
     and runs first."""

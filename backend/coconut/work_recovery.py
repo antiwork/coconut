@@ -76,9 +76,9 @@ class WorkRecovery:
                 if old.get('_decision_refresh') or old['status'] != 'failed' or old.get('_recovery_context_id') or old.get('_recovery_attempt', 0) >= 2:
                     continue
                 task = self._get('tasks', old['task_id'])
-                bot = self._get('bots', task['bot_id'])
+                agent = self._get('bots', task['bot_id'])
                 decision = self._get('decisions', old['decision_id'])
-                if (not self._process_observation_current(task, bot) or self._task_paused(task)
+                if (not self._process_observation_current(task, agent) or self._task_paused(task)
                         or decision['status'] != 'pending' or old.get('_decision_revision') != decision['revision']
                         or old.get('_conversation_epoch') != task.get('_conversation_epoch')
                         or any(c['decision_id'] == old['decision_id'] and c['id'] != old['id']

@@ -1,4 +1,4 @@
-"""Continue PR review through the bot that owns its work."""
+"""Continue PR review through the agent that owns its work."""
 import json
 import re
 import threading
@@ -16,7 +16,7 @@ MERGED_PRS = ("SELECT json_extract(data,'$.bot_id','$.url','$.observed_at','$.re
               "WHERE json_extract(data,'$.kind')='pr' AND json_extract(data,'$.pr_state')='merged'")
 # The PR rows, in row order. A PR poll decodes these rows and not the work and file rows.
 PR_ARTIFACTS = "SELECT data FROM artifacts WHERE json_extract(data,'$.kind')='pr' ORDER BY rowid"
-# _bot_pr_artifact finds the records of one PR URL through this index. Service.__init__ creates it.
+# _agent_pr_artifact finds the records of one PR URL through this index. Service.__init__ creates it.
 PR_URL_INDEX = """
 CREATE INDEX IF NOT EXISTS artifacts_pr_url ON artifacts (lower(json_extract(data,'$.url'))) WHERE json_extract(data,'$.kind')='pr';
 """
@@ -197,7 +197,7 @@ class PullRequestReviews:
 
     def _wait_started_before(self, work, decided_at):
         """Whether the waited work began before the answer. A continuation of that work counts: a task of the same exchange
-        and bot, that the card's agent requested, may start after the answer when the first task already ended."""
+        and agent, that the card's agent requested, may start after the answer when the first task already ended."""
         if work['created_at'] < decided_at:
             return True
         exchange = work.get('exchange_id')
@@ -231,8 +231,8 @@ class PullRequestReviews:
             artifact['_review_task_id'] = task['id']
             self._put('artifacts', artifact)
 
-    def _bot_pr_artifact(self, bot_id, url):
-        """The first PR record of this bot for this URL. It reads only the records of the URL, not every artifact."""
+    def _agent_pr_artifact(self, bot_id, url):
+        """The first PR record of this agent for this URL. It reads only the records of the URL, not every artifact."""
         rows = self.db.execute("SELECT data FROM artifacts WHERE json_extract(data,'$.kind')='pr' "
                                "AND lower(json_extract(data,'$.url'))=? ORDER BY rowid", (url.lower(),)).fetchall()
         return next((artifact for artifact in (json.loads(row[0]) for row in rows)
@@ -257,14 +257,14 @@ class PullRequestReviews:
         if self._setting('work.cancelled.' + self._work_identity(artifact)) or not artifact.get('_review_task_id'):
             return False
         task = self._get('tasks', artifact['_review_task_id'])
-        bot = self._get('bots', task['bot_id'])
+        agent = self._get('bots', task['bot_id'])
         origin = self._get('bots', task['conversation_bot_id'])
         assignment = self._assignment(task)
-        # A pending decision or archived bot keeps ownership. A reset or deletion ends it.
-        return (not bot.get('_deleted') and not origin.get('_deleted')
+        # A pending decision or archived agent keeps ownership. A reset or deletion ends it.
+        return (not agent.get('_deleted') and not origin.get('_deleted')
                 and task['status'] != 'cancelled' and assignment['status'] != 'cancelled'
                 and not self._get('exchanges', task['exchange_id']).get('cancelled')
-                and task['session_id'] == bot['session_id']
+                and task['session_id'] == agent['session_id']
                 and task.get('_conversation_epoch') == self._setting('conversation_epoch'))
 
     def _pr_report_superseded(self, artifact, task):
@@ -400,7 +400,7 @@ class PullRequestReviews:
             bot_ids = {a['bot_id'] for a in reviewed if artifact_ids is None or a['id'] in artifact_ids}
         if moved:
             # A retry keeps the native execution and its delegated return route.
-            # Repair saved retry bindings before comparing owners across bots.
+            # Repair saved retry bindings before comparing owners across agents.
             with self.transaction():
                 for identity in moved:
                     artifact = self._get('artifacts', identity)
@@ -419,7 +419,7 @@ class PullRequestReviews:
                 with self.transaction():
                     if self.stopping.is_set() or self.restart_pending:
                         return
-                    bot = self._get('bots', bot_id)
+                    agent = self._get('bots', bot_id)
                     # Read the PR rows once. This loop changes only the artifact that it reviews, and that object
                     # is also in its peer list, so later peers see the change. The pause and merge checks read
                     # their few decisions through indexes.
@@ -441,9 +441,9 @@ class PullRequestReviews:
                         task = self._get('tasks', artifact['_review_task_id'])
                         if terminal and task.get('_native_outcome_id'):
                             continue
-                        if not self._can_resume_process(task, bot) or self._task_paused(task):
+                        if not self._can_resume_process(task, agent) or self._task_paused(task):
                             continue
-                        # One outstanding review per PR, even when several bots register it.
+                        # One outstanding review per PR, even when several agents register it.
                         peers = by_url.get(artifact['url'].lower(), [])
                         if self._work_pause(artifact, peers=peers):
                             continue

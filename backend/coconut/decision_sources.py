@@ -147,7 +147,7 @@ def source_change(decision, url, *, state, ended_at=None):
     """Return the outcome of a card whose GitHub source ended after the card was made, or None.
 
     A closed issue, and a merged or closed PR, count only when GitHub's time of the end is later than the time of the
-    card. That time is the later of two: the source revision that the bot read before Coconut made the card
+    card. That time is the later of two: the source revision that the agent read before Coconut made the card
     (`_source_seen`, a GitHub time), and the newest revision of the card (`_revised_at`, else `created_at`, a time of
     this Mac, with CLOCK_MARGIN_SECONDS). Each doubt keeps the card: a card that stays is answerable, and a card that
     closes wrongly is lost. The caller gives only facts that GitHub returned.
@@ -197,7 +197,7 @@ SOURCE_READ_SECONDS = 6
 # activity and the recorded revision are the ones that a read at the turn returns. Any new activity reads the thread at
 # the turn, as before. A change after the kept read shows at the next turn, because a turn records only what it saw.
 #
-# All bots share one GitHub login with 5,000 requests an hour. The refresher reads with conditional requests, and GitHub
+# All agents share one GitHub login with 5,000 requests an hour. The refresher reads with conditional requests, and GitHub
 # does not count a 304 answer against the limit, so an unchanged thread costs nothing. The refresher sends at most
 # THREAD_REFRESH_BUDGET requests that GitHub can count in any hour: each request counts against the budget before it
 # goes out, and a request beyond the budget stops the read. It also stops while GitHub reports fewer than
@@ -233,7 +233,7 @@ class ThreadRecords:
     def kept(self, tracker, bot_id, url, operator, since, delivered):
         """What a read at the turn returns when the kept read shows nothing new for this turn, else None.
 
-        The refresher keeps the bot, not its tracker, so a token stays in memory no longer than the service keeps it.
+        The refresher keeps the agent, not its tracker, so a token stays in memory no longer than the service keeps it.
         """
         import time
         key = self.key(tracker, url, operator)
@@ -389,7 +389,7 @@ def operator_owners(service):
     A repository role is trusted only in these repositories. They come from
     configured work-source assignments (the exact owner/repo) and the optional
     COCONUT_GITHUB_TRUSTED_OWNERS list, which accepts owner or owner/repo
-    entries (comma-separated). A bot can track any PR, so tracked PRs do not
+    entries (comma-separated). An agent can track any PR, so tracked PRs do not
     make a repository trusted.
     """
     import json
@@ -409,10 +409,10 @@ def operator_owners(service):
             if not isinstance(source, dict) or not isinstance(source.get('id'), str):
                 continue
             try:
-                bot = service._get('bots', source.get('bot_id'))
+                agent = service._get('bots', source.get('bot_id'))
             except (KeyError, ServiceError):
                 continue
-            if bot.get('_deleted') or bot.get('archived'):
+            if agent.get('_deleted') or agent.get('archived'):
                 continue
             state = service._setting('work-source:' + source['id'], {})
             if isinstance(state, dict) and state.get('trusted_repositories_source') == source_fingerprint(source):
@@ -479,7 +479,7 @@ def read_source_activity(service, task_id, limit=3):
         if isinstance(source, dict) and github_source(source.get('id')):
             candidates.append((source['id'], source.get('updated_at')))
     for decision in decisions:
-        # Use the revision that the bot proved when Coconut stored the card.
+        # Use the revision that the agent proved when Coconut stored the card.
         # Do not use _source_facts. The background refresh changes it while the card waits.
         seen = decision.get('_source_seen', {})
         for url in github_links(decision):

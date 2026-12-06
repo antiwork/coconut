@@ -258,12 +258,12 @@ def view(bot_id: str, profile, entry: dict, zone: str) -> dict:
 
 
 def merge(routines: list, bots: list, home_of) -> list:
-    """`routines`, then the routines of the files of every bot. Several chats share one profile, and a file belongs
+    """`routines`, then the routines of the files of every agent. Several chats share one profile, and a file belongs
     to its `chat`, else to the first chat of the profile."""
     by_home: dict[str, list] = {}
-    for bot in bots:
+    for agent in bots:
         try:
-            by_home.setdefault(os.path.realpath(home_of(bot)), []).append(bot['id'])
+            by_home.setdefault(os.path.realpath(home_of(agent)), []).append(agent['id'])
         except Exception:
             continue
     zone, added = local_zone(), []

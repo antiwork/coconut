@@ -248,7 +248,7 @@ class MoteProvider(FixtureProvider):
                 result.update(self.native_settings('read', bots))
             return result
         if operation == 'read':
-            return {'profiles': {bot['id']: self._profile(bot['id']) for bot in bots},
+            return {'profiles': {agent['id']: self._profile(agent['id']) for agent in bots},
                     'fallback': {'models': []},
                     'approvals': {'default': 'off', 'modes': [dict(
                         id='off', label='Full access', description='mote asks for no approval.')]},
@@ -270,16 +270,16 @@ class MoteProvider(FixtureProvider):
         return self.observe_bots(bots, settings=settings['profiles']), settings
 
     def observe_bots(self, bots, *, settings=None):
-        native = self.catalog.read_profiles([bot['id'] for bot in bots])
+        native = self.catalog.read_profiles([agent['id'] for agent in bots])
         result = {}
-        for bot in bots:
-            observed = dict(bot)
-            values = native.get(bot['id'], {})
+        for agent in bots:
+            observed = dict(agent)
+            values = native.get(agent['id'], {})
             observed['model_override'] = values.get('model_override')
             if values.get('effective_model'):
                 observed['_native_effective_model'] = values['effective_model']
             observed.update(approval_override=None, effective_approval='off', worker_limit=None)
-            result[bot['id']] = observed
+            result[agent['id']] = observed
         return result
 
     def environment(self, bot_id):

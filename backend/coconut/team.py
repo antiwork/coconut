@@ -11,7 +11,7 @@ main listener with the token of <data>/gateway/bridge.json, as scripts/team.py d
 person's Mac the token reaches only the routes of tool_route, and each other route answers 403. The error texts are
 for a person, because the app shows them.
 
-- `GET /v1/team/rooms`: the rooms with their members, their bots and their sync state, and the bots of this Mac.
+- `GET /v1/team/rooms`: the rooms with their members, their agents and their sync state, and the agents of this Mac.
 - `POST /v1/team/rooms` with `{name, member_name, avatar, color, relay}`: make a room. This Mac is its admin.
 - `PATCH /v1/team/rooms/<room>` with `{member_name, avatar, color}`: change what the team sees for this Mac.
 - `POST /v1/team/rooms/<room>/invites` with `{ttl, uses}`: make an invite link. Each member of an active room can do
@@ -22,12 +22,12 @@ for a person, because the app shows them.
 - `POST /v1/team/sync`: read each room from the relay now, and return the rooms.
 - `PUT /v1/team/rooms/<room>/pages/<document>`: the person shares a page of this Mac with the room (team_pages.py).
 - `DELETE /v1/team/rooms/<room>/pages/<document>`: the person stops sharing the page with the room.
-- `POST /v1/team/rooms/<room>/bots` with `{bot_id}`: share a bot with the room, only on a Mac that runs Coconut for a
-  team only. A person's Mac answers 409, because its bots stay the person's.
-- `DELETE /v1/team/rooms/<room>/bots/<bot_id>`: stop sharing the bot with the room, with the same rule.
+- `POST /v1/team/rooms/<room>/bots` with `{bot_id}`: share an agent with the room, only on a Mac that runs Coconut for a
+  team only. A person's Mac answers 409, because its agents stay the person's.
+- `DELETE /v1/team/rooms/<room>/bots/<bot_id>`: stop sharing the agent with the room, with the same rule.
 - `PUT /v1/team/rooms/<room>/notifications` with `{enabled}`: the person turns the notifications of the room on or off
   for the phones of this Mac. Only a person's Mac has phones, so a Mac for a team only answers 409.
-- The routes of a direct chat with a bot under `/v1/team/rooms/<room>/directs/<team bot ID>` (team_directs.py). A
+- The routes of a direct chat with an agent under `/v1/team/rooms/<room>/directs/<team agent ID>` (team_directs.py). A
   `GET /v1/team/rooms` with `X-Coconut-Team: direct` from a paired device sets the mark of direct messages on this Mac.
 
 A team has no chat of people: people write to people in Messages (docs/exact.md). The routes of the Team chat, of
@@ -142,7 +142,7 @@ def member_profile(data: dict, current: dict | None = None, *, field: str = 'mem
     """What this Mac writes about itself in its `member` entry: name, avatar and color. `current` is the profile of
     the room for a change: a field that the caller leaves out keeps its value.
 
-    The bot of a team-only Mac (team_only.py) has the same three fields with the same rules: `field` names the name
+    The agent of a team-only Mac (team_only.py) has the same three fields with the same rules: `field` names the name
     in the data, and `noun` names it in the text of an error."""
     from .service_base import ServiceError
     current = current or {'name': MEMBER_NAME, 'avatar': '', 'color': ''}
@@ -160,7 +160,7 @@ def tool_route(method: str, parts: list[str]) -> bool:
     tool needs there. `parts` are the parts of the route after `/v1/team`, as _team_route reads them.
 
     Only the person acts for a person's Mac in a team, through the app. The token of the bridge file is for the gateway
-    adapter and the tools of this Mac, and a bot can read that file. So the token gets the list of the teams, a join, a
+    adapter and the tools of this Mac, and an agent can read that file. So the token gets the list of the teams, a join, a
     leave and a sync, and no other route. A route that a later change adds stays closed until it is in this list. The
     rule closes the plain path only: a process of the same macOS account can still read other files of this Mac."""
     return (method, parts) in (('GET', ['rooms']), ('POST', ['join']), ('POST', ['sync'])) or (
@@ -382,19 +382,19 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
     # Reads
 
     def team_rooms(self, direct: bool = False) -> dict:
-        """The rooms, `helper`, and `mac_bots`: the bots of this Mac that a room can take, so a tool can find a bot by
-        its name (`coconut team add-agent`). An archived or deleted bot is not in that list. With `direct`, each member
-        and each bot has `direct`, and each room has `directs` and `bot_directs` (TeamDirects)."""
+        """The rooms, `helper`, and `mac_bots`: the agents of this Mac that a room can take, so a tool can find an agent by
+        its name (`coconut team add-agent`). An archived or deleted agent is not in that list. With `direct`, each member
+        and each agent has `direct`, and each room has `directs` and `bot_directs` (TeamDirects)."""
         with self.lock:
             rooms = [self._team_view(room, direct) for room in self.team_store.rooms()]
-            bots = sorted(({'id': bot['id'], 'name': bot['name']} for bot in self._all('bots')
+            agents = sorted(({'id': bot['id'], 'name': bot['name']} for bot in self._all('bots')
                            if not bot.get('archived') and not bot.get('_deleted') and not bot.get('chat_of')),
                           key=lambda bot: (bot['name'].casefold(), bot['id']))
-        return {'rooms': rooms, 'helper': self.team_helper.available, 'mac_bots': bots}
+        return {'rooms': rooms, 'helper': self.team_helper.available, 'mac_bots': agents}
 
     def _team_view(self, room: dict, direct: bool = False) -> dict:
         """What the Team screen and a tool read about a room, with no key. With `direct`, for an app that knows direct
-        messages, each member and each bot has `direct` (this Mac can send it one now), and the room has `directs` and
+        messages, each member and each agent has `direct` (this Mac can send it one now), and the room has `directs` and
         `bot_directs`. The caller holds the service lock."""
         entries, waiting = self.team_store.counts(room['room'])
         status = self._team_status.get(room['room'], {})
@@ -418,7 +418,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
                 # A team has no chat of people, so no message to delete. An older app reads the field.
                 'can_delete_messages': False,
                 'created_at': room['created_at'], 'members': members,
-                'bots': self._team_bots(room, members, sends if direct else None),
+                'bots': self._team_agents(room, members, sends if direct else None),
                 # A team has no chat of people (GONE_CHAT). An older app reads these fields, and shows no chat.
                 'chats': [], 'can_make_chats': False, 'can_manage_chats': False,
                 'sync': {'seq': room['seq'], 'entries': entries, 'waiting': waiting,
@@ -428,14 +428,14 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         if self._team_has_phones:
             view['notifications'] = bool(room['notifications'])
         if direct:
-            view['bot_directs'] = self._team_bot_direct_summary(room)
+            view['bot_directs'] = self._team_agent_direct_summary(room)
         return view
 
     def _team_direct_asked(self) -> bool:
         """An app of the person asked for the rooms with direct messages. The first ask sets the lasting mark of this
         Mac, and the next pass of each room writes the `member` entry of this Mac with `direct` (_team_announce). A
         Mac for a team only has no person, so it never sets the mark. True when the answer has the direct fields."""
-        if self._team_bot_only:
+        if self._team_agent_only:
             return False
         with self.lock:
             if self.team_store.direct_on():
@@ -884,7 +884,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
     def _team_forget(self, room_id: str) -> None:
         """Delete what this Mac has of a room: the rows of the store first, then the key file."""
         with self.transaction():
-            # The bots and the pages of the room go from the Library, and the shared pages of this Mac lose the room,
+            # The agents and the pages of the room go from the Library, and the shared pages of this Mac lose the room,
             # so the phone reads the list again.
             if self.team_store.shows(room_id):
                 self._event('document.updated', {'team': room_id})

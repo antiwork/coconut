@@ -1,5 +1,5 @@
-"""The card tools, the wait tool, the card correction tool and the bot change tools of a bot turn: their schemas,
-and the rules for cards, merges and bot changes.
+"""The card tools, the wait tool, the card correction tool and the agent change tools of an agent turn: their schemas,
+and the rules for cards, merges and agent changes.
 
 The coconut plugin of the agent runner offers the tools with these schemas. The
 plugin loads this file by its path, so it imports nothing.
@@ -217,7 +217,7 @@ CHAT_REPLY_SCHEMA = dict(REPLY_SCHEMA, parameters=dict(
                     source_message_id={'type': 'string', 'description': 'Required with decision_id. Use the supplied human message ID.'}),
     required=REPLY_SCHEMA['parameters']['required'] + ['decision_id', 'decision_revision', 'source_message_id']))
 
-# The refusal of a card whose recommended choice is not first (decision_inbox.require_recommended_first). Bots often
+# The refusal of a card whose recommended choice is not first (decision_inbox.require_recommended_first). Agents often
 # letter their choices and quote the letter in the text that a choice posts, so Coconut does not reorder the choices.
 RECOMMENDED_FIRST = ('List the recommended choice first. Move the option with id "{recommended}" to the start of options '
                      'and send the card again. If you letter or number the choices, letter them again in the new order, '
@@ -254,7 +254,7 @@ PR_MERGE_INSTRUCTIONS = (
     'Merge permission does not expand deployment or other external-action permission. '
 )
 
-# Delete a Coconut bot from a chat, for a direct human request (service._delete_bot_from_chat).
+# Delete a Coconut agent from a chat, for a direct human request (service._delete_bot_from_chat).
 BOT_DELETION_SCHEMA = {
     'name': 'coconut_delete_bot',
     'description': 'Delete another Coconut agent when a listed direct human message requests deletion. Use its listed ID and current name. Ask which agent when the name is ambiguous. Coconut, Gumroad and Personal, the projects, cannot be deleted. This removes the agent from Coconut and stops its work and routines. Its folder stays on the Mac. Wait for a confirmed receipt before claiming success.',
@@ -270,7 +270,7 @@ BOT_DELETION_SCHEMA = {
 }
 
 
-# The harness lists plugin tools behind its tool search, so a bot does not see the document tools unless something names
+# The harness lists plugin tools behind its tool search, so an agent does not see the document tools unless something names
 # them. This rule names them in each Coconut session.
 LIBRARY_INSTRUCTIONS = (
     '\nCoconut has a Library: documents that the person reads in the app, outside the chat. Every agent can use it. '

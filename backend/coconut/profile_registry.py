@@ -1,8 +1,8 @@
-"""Map each Coconut bot to the agent folder that runs it.
+"""Map each Coconut agent to the agent folder that runs it.
 
-The `profiles` table in coconut.sqlite3 maps a bot UUID to a profile name and its folder. `default` is the agent folder
+The `profiles` table in coconut.sqlite3 maps an agent UUID to a profile name and its folder. `default` is the agent folder
 itself (the agents folder). Each other profile is `<agents folder>/profiles/<name>`. A project and each of its
-chats (bots with `chat_of`) have a row each, with the name and the folder of the project's profile, so several rows
+chats (agents with `chat_of`) have a row each, with the name and the folder of the project's profile, so several rows
 share a name. Coconut writes no marker file into a profile.
 
 This module uses the standard library only, so the service and a script that runs by its path can import it.
@@ -16,8 +16,8 @@ import sqlite3
 
 SCHEMA = ('CREATE TABLE IF NOT EXISTS profiles (bot_id TEXT PRIMARY KEY, name TEXT NOT NULL, home TEXT NOT NULL, '
           'state TEXT NOT NULL, seen_at TEXT NOT NULL)')
-# active: the bot runs on the profile. missing: a row of an earlier release whose folder was gone.
-# removed: the person removed the bot from Coconut. The folder stays.
+# active: the agent runs on the profile. missing: a row of an earlier release whose folder was gone.
+# removed: the person removed the agent from Coconut. The folder stays.
 STATES = ('active', 'missing', 'removed')
 DEFAULT = 'default'
 
@@ -30,7 +30,7 @@ def ensure_table(db: sqlite3.Connection) -> None:
     db.execute(SCHEMA)
     found = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='profiles'").fetchone()
     if found and 'UNIQUE' in found[0]:
-        # An earlier table allowed one bot for each profile name. The chats of an agent share its name.
+        # An earlier table allowed one agent for each profile name. The chats of an agent share its name.
         db.execute('ALTER TABLE profiles RENAME TO profiles_unique_name')
         db.execute(SCHEMA)
         db.execute('INSERT INTO profiles SELECT bot_id,name,home,state,seen_at FROM profiles_unique_name ORDER BY rowid')

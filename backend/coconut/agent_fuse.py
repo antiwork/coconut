@@ -116,15 +116,15 @@ class AgentFuse:
         # The count has the turns that already started, so the turn that would pass the bound is the first to wait.
         if recent < max(FLOOR, FACTOR * average):
             return None
-        bot = self._agent_fuse_chat()
-        if bot is None:
+        agent = self._agent_fuse_chat()
+        if agent is None:
             return None
         if not self.db.execute("SELECT 1 FROM decisions WHERE json_extract(data,'$._agent_fuse_card') "
                                "AND json_extract(data,'$.created_at') >= ? LIMIT 1", (_iso(now - WINDOW),)).fetchone():
-            self._agent_fuse_card(bot, recent, average)
+            self._agent_fuse_card(agent, recent, average)
         return 'hold'
 
-    def _agent_fuse_card(self, bot: dict, recent: int, average: float) -> None:
+    def _agent_fuse_card(self, agent: dict, recent: int, average: float) -> None:
         from .decision_inbox import decision_options
         from .service_base import now as stamp
         moment = stamp()
@@ -144,7 +144,7 @@ class AgentFuse:
                                     dict(id='stop', label='Stop', explanation=STOP)])
         options[1]['answer'] = 'reject'
         # A typed reply quotes the card in the Coconut chat (_agent_fuse_reply).
-        self._lone_card(bot, title, text, options, {'type': 'agent_fuse'}, _agent_fuse_card=True)
+        self._lone_card(agent, title, text, options, {'type': 'agent_fuse'}, _agent_fuse_card=True)
 
     def agent_fuse_refusal(self, gate: str) -> str:
         """The answer that a sending agent gets when the fuse holds its request."""
@@ -198,12 +198,12 @@ class AgentFuse:
         Coconut agent answers it. The card stays open, and only a tap on it chooses."""
         from .service_base import require_text
         text = require_text(data, 'correction', 20000)
-        bot = self._get('bots', decision['bot_id'])
-        self._bring_back(bot)
+        agent = self._get('bots', decision['bot_id'])
+        self._bring_back(agent)
         self._message_interaction = dict(reply_to=dict(message_id=decision.get('_message_id'), text=decision['title'],
-                                                       author=bot['name'], role='assistant', author_bot_id=None))
+                                                       author=agent['name'], role='assistant', author_bot_id=None))
         try:
-            self._send(bot, {'text': text, 'mode': 'queue'})
+            self._send(agent, {'text': text, 'mode': 'queue'})
         finally:
             self._message_interaction = None
         return self._public(decision)

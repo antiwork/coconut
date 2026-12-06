@@ -5,7 +5,7 @@ to set up the connection"). The Mac uses the gh login that its account already h
 gh auth login, logout or setup-git. A Mac that signed in to GitHub in Coconut in an earlier version keeps that login
 (github_connection.py) while it works. A Mac with neither has no GitHub notifications.
 
-The agents do not use this: each bot keeps the GitHub login of its terminal (providers.py, Service.pr_tracker_for).
+The agents do not use this: each agent keeps the GitHub login of its terminal (providers.py, Service.pr_tracker_for).
 """
 from __future__ import annotations
 

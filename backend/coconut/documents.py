@@ -1,12 +1,12 @@
-"""Pages that a bot keeps in the Library of the phone.
+"""Pages that an agent keeps in the Library of the phone.
 
-A page belongs to the bot that saved it, under a key that the bot chooses. A save with the same key replaces the
-content and adds a version, so a bot updates one page and never makes a copy of it. A page is Markdown, which
+A page belongs to the agent that saved it, under a key that the agent chooses. A save with the same key replaces the
+content and adds a version, so an agent updates one page and never makes a copy of it. A page is Markdown, which
 the phone draws natively, or HTML, which the phone shows in a closed web view with the design tokens of Coconut.
 
-Coconut owns the style of a page and the bot owns its structure. A save of HTML fails when the code of the page sets
+Coconut owns the style of a page and the agent owns its structure. A save of HTML fails when the code of the page sets
 its own font, writes a color as a value and not as a token, or loads something from the network. The reason goes back
-to the bot, which then fixes the page. A save of Markdown always works, and its answer can have notes: what the page
+to the agent, which then fixes the page. A save of Markdown always works, and its answer can have notes: what the page
 can do better, for the rules that Coconut can check exactly (page_notes). A page can end on a date. After that
 date the Library no longer shows it. The person can pin a page, and the Library shows the pinned pages first.
 
@@ -37,10 +37,10 @@ MAX_SUMMARY = 200
 KEPT_VERSIONS = 10
 LONGEST_LIFE = timedelta(days=366)
 # The audience of a page on a Mac that runs Coconut for a team only (team_only.py): "team" sends the page to each team
-# of its bot. On a person's Mac only the person shares a page, so a save there names no audience (team_pages.py).
+# of its agent. On a person's Mac only the person shares a page, so a save there names no audience (team_pages.py).
 AUDIENCES = ('private', 'team')
 BOT_SHARE = 'Only the person can share a page with a team. Save the page without audience.'
-# What a save outside a Coconut chat turn tells the bot. No chat shows a card for the page, so the bot must say where
+# What a save outside a Coconut chat turn tells the agent. No chat shows a card for the page, so the agent must say where
 # the person finds it.
 OUTSIDE_SAVE_NOTE = ('Coconut keeps this page in the Library of the Coconut app. No chat shows a card for it. Tell the '
                      'person that the page is in the Library.')
@@ -48,7 +48,7 @@ OUTSIDE_SAVE_NOTE = ('Coconut keeps this page in the Library of the Coconut app.
 # The page rules of HTML read only the code of a page, which an HTML parser finds: the CSS of its <style> elements
 # and style attributes, its scripts and event attributes, its tags, and the color attributes of its tags. The text of
 # the page can say anything, for example "PR #377", "Last fetch: 10:00" or 'style="color:red"'. The content security
-# policy of the phone is the real guard against loads. These rules tell the bot what to fix.
+# policy of the phone is the real guard against loads. These rules tell the agent what to fix.
 _COLOR_NAMES = ('red|green|blue|black|white|gray|grey|orange|yellow|purple|pink|brown|cyan|magenta|navy|teal|maroon|'
                 'olive|lime|aqua|silver|gold|indigo|violet|crimson|coral|salmon|tomato|orchid|turquoise|khaki|beige|'
                 'lavender|steelblue|skyblue|darkblue|darkred|darkgreen|lightblue|lightgray|lightgrey|darkgray|darkgrey')
@@ -94,7 +94,7 @@ _LOAD_ATTRIBUTES = {'src', 'srcset', 'poster', 'action', 'data', 'href', 'xlink:
 _REMOTE = re.compile(r'^\s*(?:[a-z][a-z0-9+.-]*:)?//', re.I)
 # (the part of the page, the pattern, the reason). "css" is the text of each <style> element and style attribute
 # without its selectors, and "scripts" the text of each script and event attribute without its comments. "code" is both. The rules are wide
-# on purpose: a refused page costs the bot one fix, and a page with its own colors breaks the look of the Library.
+# on purpose: a refused page costs the agent one fix, and a page with its own colors breaks the look of the Library.
 HTML_RULES = (
     ('code', re.compile(r'font-family|fontFamily|\bfont\s*:', re.I), _FONT),
     ('css', re.compile(_HEX, re.I), _HEX_REASON),
@@ -144,7 +144,7 @@ def _declarations(css: str) -> str:
     return ''.join('' if index + 1 < len(parts) and parts[index + 1] == '{' else part
                    for index, part in enumerate(parts))
 
-# The recipe of a page and its blocks (page.js in the app). The save tool names them, so each bot knows them. The
+# The recipe of a page and its blocks (page.js in the app). The save tool names them, so each agent knows them. The
 # coconut skill has the full recipe with an example (skills/coconut/references/pages.md).
 BLOCKS = ('Write a page like a short report. First, one or two sentences that state the point. Then the key '
           'numbers: a table with one row of numbers shows them large, with a label in each header. Then sections, '
@@ -550,7 +550,7 @@ def _with_notes(answer: dict, notes: list[str]) -> dict:
 
 def end_time(value: str, current: datetime) -> str:
     """The end of a temporary page as UTC text. A date without a time ends at the end of that day on the Mac,
-    and a time without a zone is the time of the Mac. Raise ValueError with the reason for the bot."""
+    and a time without a zone is the time of the Mac. Raise ValueError with the reason for the agent."""
     text = value.strip()
     try:
         if len(text) == 10:
@@ -581,7 +581,7 @@ def page_key(arguments: dict) -> str:
 
 
 def page_to_save(arguments: dict, agent: bool = False) -> tuple[str, str, str, str, str | None]:
-    """The key, title, format, content and summary of a page, or the reason to refuse it. The tools of a bot turn
+    """The key, title, format, content and summary of a page, or the reason to refuse it. The tools of an agent turn
     and the tooling of the Mac save a page through this, so both follow the page rules."""
     from .service_base import ServiceError, require_text
     key = page_key(arguments)
@@ -665,7 +665,7 @@ class RowPages:
 
 
 class Documents:
-    """The pages of the bots: the tools of a bot turn, the tooling of the Mac and the routes of the phone."""
+    """The pages of the agents: the tools of an agent turn, the tooling of the Mac and the routes of the phone."""
 
     @property
     def _pages(self):
@@ -680,7 +680,7 @@ class Documents:
         return (FilePages if self.__dict__['_pages_in_files'] else RowPages)(self)
 
     # True when a person on this Mac reads the Library. A Mac that runs Coconut for a team only has no reader, so a
-    # team page of a bot that no team has yet waits on this Mac until the bot is shared (team_only.py).
+    # team page of an agent that no team has yet waits on this Mac until the agent is shared (team_only.py).
     library_reader = True
 
     def _now(self) -> str:
@@ -689,7 +689,7 @@ class Documents:
         return now()
 
     def save_document(self, task_id: str, arguments: dict) -> dict:
-        """coconut_save_document of a bot turn: create the page of the key, or replace its content."""
+        """coconut_save_document of an agent turn: create the page of the key, or replace its content."""
         from .service_base import ServiceError
         key, title, page_format, content, summary = page_to_save(arguments, agent=True)
         ends = page_end(arguments, datetime.now(timezone.utc))
@@ -697,18 +697,18 @@ class Documents:
         with self.transaction():
             task = self._running_task(task_id)
             # A chat of an agent keeps its pages in the Library of the agent.
-            bot = self._get('bots', self._agent_id(task['bot_id']))
-            if bot['archived'] or bot.get('_deleted'):
+            agent = self._get('bots', self._agent_id(task['bot_id']))
+            if agent['archived'] or agent.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
-            audience = self._page_audience(arguments, self._pages.of_key(bot['id'], key),
+            audience = self._page_audience(arguments, self._pages.of_key(agent['id'], key),
                                            (key, title, page_format, content, summary))
-            page = self._write_page(task, bot, key, title, page_format, content, summary, expires=ends,
+            page = self._write_page(task, agent, key, title, page_format, content, summary, expires=ends,
                                             audience=audience)
         return _with_notes({'status': 'saved', 'key': key, 'version': page['version'],
                             'expires_at': page.get('expires_at')}, notes)
 
     def publish_page(self, bot_id: str, arguments: dict) -> dict:
-        """A page that the tooling of the Mac keeps for a bot, without a turn.
+        """A page that the tooling of the Mac keeps for an agent, without a turn.
 
         No turn asked for the page, so there is no chat card: the person finds it in the Library. A save that
         changes nothing writes nothing, because the tooling runs on a timer and the page should keep its version
@@ -719,8 +719,8 @@ class Documents:
         ends = page_end(arguments, datetime.now(timezone.utc))
         notes = page_notes(page_format, content)
         with self.transaction():
-            bot = self._get('bots', bot_id)
-            if bot['archived'] or bot.get('_deleted'):
+            agent = self._get('bots', bot_id)
+            if agent['archived'] or agent.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
             page = self._pages.of_key(bot_id, key)
             audience = self._page_audience(arguments, page, (key, title, page_format, content, summary))
@@ -728,7 +728,7 @@ class Documents:
                     and self._page_is_like(page, title, page_format, content, summary, ends, audience)):
                 return _with_notes({'status': 'unchanged', 'key': key, 'version': page['version'],
                                     'expires_at': page.get('expires_at')}, notes)
-            page, _ = self._store_page(bot, key, title, page_format, content, summary, ends, audience)
+            page, _ = self._store_page(agent, key, title, page_format, content, summary, ends, audience)
         return _with_notes({'status': 'saved', 'key': key, 'version': page['version'],
                             'expires_at': page.get('expires_at')}, notes)
 
@@ -751,14 +751,14 @@ class Documents:
         of the existing page, else private. On a person's Mac a save names no audience and keeps the shares of the
         page, so the answer is None.
 
-        A team page must fit in one entry of the log, so the save refuses a page that does not fit, and the bot can
+        A team page must fit in one entry of the log, so the save refuses a page that does not fit, and the agent can
         make it smaller.
         """
         from .service_base import ServiceError
         from .team_pages import WIDEST, WIDEST_BOT, page_entry, payload_problem
         audience = arguments.get('audience')
         if self.library_reader:
-            # Only the person shares a page (team_pages.py). The bot learns that in the error, and saves again.
+            # Only the person shares a page (team_pages.py). The agent learns that in the error, and saves again.
             if audience is not None:
                 raise ServiceError(400, BOT_SHARE)
             # The limit holds while an active room has the page (TeamStore.shared_pages).
@@ -771,7 +771,7 @@ class Documents:
             team = audience == 'team'
         if team:
             key, title, page_format, content, summary = page
-            # The bot, the version and the end date of the entry are not known yet, so the check takes the longest.
+            # The agent, the version and the end date of the entry are not known yet, so the check takes the longest.
             problem = payload_problem(page_entry(
                 dict(WIDEST, key=key, title=title, format=page_format, summary=summary), content, WIDEST_BOT))
             if problem:
@@ -789,18 +789,18 @@ class Documents:
                 and (self._pages.content(page) or '') == content)
 
     def read_document(self, task_id: str, arguments: dict) -> dict:
-        """coconut_read_document of a bot turn: one page of the bot with its content, or the list of them."""
+        """coconut_read_document of an agent turn: one page of the agent with its content, or the list of them."""
         with self._read_view() as view, view._read_transaction():
             return view._read_pages(view._agent_id(view._get('tasks', task_id)['bot_id']), arguments)
 
     def read_page(self, bot_id: str, arguments: dict) -> dict:
-        """coconut_read_document outside a Coconut chat turn, for the bot of the profile that runs the chat."""
+        """coconut_read_document outside a Coconut chat turn, for the agent of the profile that runs the chat."""
         with self._read_view() as view, view._read_transaction():
             view._get('bots', bot_id)
             return view._read_pages(bot_id, arguments)
 
     def _read_pages(self, bot_id: str, arguments: dict) -> dict:
-        """One page of the bot with its content, or the list of them. The caller holds the read transaction."""
+        """One page of the agent with its content, or the list of them. The caller holds the read transaction."""
         from .service_base import ServiceError
         key = arguments.get('key')
         if not key:
@@ -815,7 +815,7 @@ class Documents:
         return dict(self._page_summary(page), content=self._pages.content(page) or '')
 
     def _page_summary(self, page: dict) -> dict:
-        """What a bot reads about one of its pages. On a person's Mac the audience is "team" while the person
+        """What an agent reads about one of its pages. On a person's Mac the audience is "team" while the person
         shares the page with a team."""
         from .team_store import TeamStore
         summary = _summary(page)
@@ -825,7 +825,7 @@ class Documents:
         return summary
 
     def delete_bot_document(self, task_id: str, arguments: dict) -> dict:
-        """coconut_delete_document of a bot turn."""
+        """coconut_delete_document of an agent turn."""
         with self.transaction():
             return self._delete_key(self._agent_id(self._running_task(task_id)['bot_id']), arguments.get('key'), task_id)
 
@@ -834,13 +834,13 @@ class Documents:
         task, as a delete from the phone."""
         from .service_base import ServiceError
         with self.transaction():
-            bot = self._get('bots', bot_id)
-            if bot['archived'] or bot.get('_deleted'):
+            agent = self._get('bots', bot_id)
+            if agent['archived'] or agent.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
             return self._delete_key(bot_id, arguments.get('key'), None)
 
     def unpublish_page(self, bot_id: str, arguments: dict) -> dict:
-        """A page that the tooling of the Mac deletes for a bot, without a turn (DELETE /v1/gateway/document).
+        """A page that the tooling of the Mac deletes for an agent, without a turn (DELETE /v1/gateway/document).
 
         The delete removes the page with all its versions, as a delete from the phone does, also when the page
         has ended. A key without a page answers "absent" and writes nothing, so the tooling can repeat a delete.
@@ -848,8 +848,8 @@ class Documents:
         from .service_base import ServiceError
         key = page_key(arguments)
         with self.transaction():
-            bot = self._get('bots', bot_id)
-            if bot['archived'] or bot.get('_deleted'):
+            agent = self._get('bots', bot_id)
+            if agent['archived'] or agent.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
             page = self._pages.of_key(bot_id, key)
             if page is None:
@@ -858,7 +858,7 @@ class Documents:
         return {'status': 'deleted', 'key': key}
 
     def _delete_key(self, bot_id: str, key, task_id: str | None) -> dict:
-        """Delete the page of a key of the bot. The caller holds the transaction."""
+        """Delete the page of a key of the agent. The caller holds the transaction."""
         from .service_base import ServiceError
         page = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
         if page is None:
@@ -867,23 +867,23 @@ class Documents:
         return {'status': 'deleted', 'key': key}
 
     def documents(self) -> dict:
-        """GET /v1/documents: the pages of the bots that the phone shows, without content. The pinned pages
+        """GET /v1/documents: the pages of the agents that the phone shows, without content. The pinned pages
         come first. Each part has its newest page first.
 
         The list also has the team pages of the other Macs of each team (team_pages.py). `team_bots` names their
-        bots. A phone that does not know these bots hides their pages.
+        agents. A phone that does not know these agents hides their pages.
         """
         from .team_pages import page_audience, team_library
         from .team_store import TeamStore
         current = self._now()
         with self._read_view() as view, view._read_transaction():
-            bots = {bot['id'] for bot in view._all('bots') if not bot.get('_deleted')}
+            agents = {agent['id'] for agent in view._all('bots') if not agent.get('_deleted')}
             rows = view._pages.all()
             team_pages, team_bots = team_library(view.db, current)
             teams = TeamStore(view.db).shared_pages()
         # A local page has its teams, and `audience` for an app of today.
         shown = [dict(page, **page_audience(teams.get(page['id'], []))) for page in rows
-                 if page['bot_id'] in bots and not expired(page, current)]
+                 if page['bot_id'] in agents and not expired(page, current)]
         shown += team_pages
         shown.sort(key=lambda page: (page.get('pinned') is True, page['updated_at'], page['id']),
                    reverse=True)
@@ -912,8 +912,8 @@ class Documents:
         with self._read_view() as view, view._read_transaction():
             photo = None
             if not team_ids(page_id):
-                bot = view._get('bots', document['bot_id'])
-                photo = view.page_photos(bot.get('chat_of') or bot['id'])
+                agent = view._get('bots', document['bot_id'])
+                photo = view.page_photos(agent.get('chat_of') or agent['id'])
             try:
                 return page(document, document.get('content') or '', photo, app=True)
             except OSError:
@@ -931,9 +931,9 @@ class Documents:
             if view._pages.get(value) is not None:
                 return value
             current = view._now()
-            bots = {bot['id'] for bot in view._all('bots') if not bot.get('_deleted')}
+            agents = {agent['id'] for agent in view._all('bots') if not agent.get('_deleted')}
             own = [page for page in view._pages.all() if page.get('key') == value
-                   and page['bot_id'] in bots and not expired(page, current)]
+                   and page['bot_id'] in agents and not expired(page, current)]
             if own:
                 return max(own, key=lambda page: page['updated_at'])['id']
             row = TeamStore(view.db).keyed_page(value, current)
@@ -966,7 +966,7 @@ class Documents:
         """PATCH /v1/documents/<id> from the phone: pin the page in the Library, or remove its pin.
 
         A pin is how this Mac shows the Library to its person. It is not content of the page: it changes no version
-        and no update time, a bot does not read it, and a save of the page keeps it. A change of a pin adds one
+        and no update time, an agent does not read it, and a save of the page keeps it. A change of a pin adds one
         page event, so that each other app of the person loads the Library list again: the Mac sidebar shows the
         pinned pages.
         """
@@ -990,28 +990,28 @@ class Documents:
                 self._event('document.updated', {'id': page_id}, page['bot_id'])
             return self._team_shared_page(page)
 
-    def _write_page(self, task: dict, bot: dict, key: str, title: str, page_format: str, content: str,
+    def _write_page(self, task: dict, agent: dict, key: str, title: str, page_format: str, content: str,
                         summary: str | None, *, expires, audience: str | None = None) -> dict:
         """Create the page of the key, or add a version to it, and show it in the chat. `expires` is the new end
         date, None to remove it, or ... to keep it. `audience` None keeps the audience of the page. The caller
         holds the transaction."""
         from .library_replies import show_card
-        page, created = self._store_page(bot, key, title, page_format, content, summary, expires, audience,
+        page, created = self._store_page(agent, key, title, page_format, content, summary, expires, audience,
                                              task_id=task['id'])
         show_card(self, task, page, created)
         return page
 
-    def _store_page(self, bot: dict, key: str, title: str, page_format: str, content: str, summary: str | None,
+    def _store_page(self, agent: dict, key: str, title: str, page_format: str, content: str, summary: str | None,
                     expires, audience: str | None = None, task_id: str | None = None) -> tuple[dict, bool]:
         """Create the page of the key, or add a version to it, with its version record and its event. task_id is the
         turn that asked for the page, or None for a page that the tooling of the Mac keeps. The caller holds the
         transaction and returns the page and whether the save created it."""
         from .service_base import uid
         current = self._now()
-        page = self._pages.of_key(bot['id'], key)
+        page = self._pages.of_key(agent['id'], key)
         created = page is None
         if created:
-            page = dict(id=uid(), bot_id=bot['id'], key=key, version=0, created_at=current)
+            page = dict(id=uid(), bot_id=agent['id'], key=key, version=0, created_at=current)
         elif expired(page, current):
             # A save brings back an ended page. Its old end date would hide it again at once.
             page['expires_at'] = None
@@ -1031,7 +1031,7 @@ class Documents:
         if expires is not ...:
             page['expires_at'] = expires
         self._pages.save(page, content)
-        self._event('document.created' if created else 'document.updated', page, bot['id'], task_id)
+        self._event('document.created' if created else 'document.updated', page, agent['id'], task_id)
         return page, created
 
     def _running_task(self, task_id: str) -> dict:
@@ -1059,20 +1059,20 @@ class Documents:
         if page.get('audience') == 'team':
             # The next pass of the team sync deletes the page entry.
             self.team_wake()
-        # The shares of the page go with it, and so does the author entry of a bot without another shared page.
+        # The shares of the page go with it, and so does the author entry of an agent without another shared page.
         self._team_forget_page(page)
         self._pages.remove(page)
         self._event('document.deleted', {'id': page['id']}, page['bot_id'], task_id)
 
-    def _remove_bot_pages(self, bot_id: str):
-        """The pages of a deleted bot go with it. The files of a chat are the pages of its agent, so they stay. The
+    def _remove_agent_pages(self, bot_id: str):
+        """The pages of a deleted agent go with it. The files of a chat are the pages of its agent, so they stay. The
         caller holds the transaction."""
         for page in self._pages.of_bot(bot_id):
             self._remove_page(page, None)
 
 
 def _summary(page: dict) -> dict:
-    """What a bot reads about one of its pages."""
+    """What an agent reads about one of its pages."""
     return dict({name: page.get(name) for name in
                  ('key', 'title', 'format', 'summary', 'version', 'updated_at', 'expires_at')},
                 audience=page.get('audience', 'private'))

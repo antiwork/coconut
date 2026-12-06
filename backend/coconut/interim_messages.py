@@ -39,9 +39,9 @@ def confirm(service, task, text):
     service._put('messages', last)
     service._event('message.updated', service._public(last), last['bot_id'], task['id'])
     service.push.record('message.completed', last, last['bot_id'], task['id'])
-    bot = service._get('bots', last['bot_id'])
-    bot['last_message'] = text[:160]
-    service._put('bots', bot)
+    agent = service._get('bots', last['bot_id'])
+    agent['last_message'] = text[:160]
+    service._put('bots', agent)
     service._put('tasks', task)
     service._refresh_bot(task['bot_id'])
     return True

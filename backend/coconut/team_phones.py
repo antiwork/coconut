@@ -238,8 +238,8 @@ class TeamPhones:
         return int(moment.timestamp() * 1000) if moment else None
 
     def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
-        """A message of a bot in the chat of a phone member goes into `team_directs` of this Mac only. Each other
-        direct message goes into the log (TeamTurns._team_say). The checks are those of the log: the bot still answers there,
+        """A message of an agent in the chat of a phone member goes into `team_directs` of this Mac only. Each other
+        direct message goes into the log (TeamTurns._team_say). The checks are those of the log: the agent still answers there,
         and the request still stands."""
         with self.lock:
             phone = direct is not None and self._phone_room_of(direct) == room
@@ -360,7 +360,7 @@ class TeamPhones:
         return row[0] if row else None
 
     def _phone_share(self, room: str, value: str) -> str:
-        """The entry ID of the `bot` entry of an agent of this Mac that a team bot ID names, while the phone sees the
+        """The entry ID of the `bot` entry of an agent of this Mac that a team agent ID names, while the phone sees the
         agent (_phone_names). Another value answers 404."""
         ids = team_ids(value)
         with self.lock:
@@ -406,7 +406,7 @@ class TeamPhones:
         member with them. The caller holds the service lock."""
         names = self._phone_names(room)
         answering = {share for _, share in self.team_store.answering(room['room']) if share in names}
-        bots = [{'id': team_id(room['room'], share), 'name': names[share], 'direct': True,
+        agents = [{'id': team_id(room['room'], share), 'name': names[share], 'direct': True,
                  'this_mac': False} for share in sorted(answering, key=lambda share: names[share])]
         chats = []
         for share in names:
@@ -432,7 +432,7 @@ class TeamPhones:
                                         if self._team_phone_of(room['room'], p['member']) not in here))
                   if not other['bot_only'] and other['direct'] and other['member'] not in reader]
         return {'room': room['room'], 'name': room['name'], 'state': room['state'], 'member': member, 'members': people,
-                'bots': bots, 'directs': [], 'bot_directs': chats, 'chats': []}
+                'bots': agents, 'directs': [], 'bot_directs': chats, 'chats': []}
 
     def _phone_typing(self, room: str, member: str, share: str, thread: str | None = None) -> int | None:
         """The typing sign of the agent in the chat, or in one conversation: the seconds that the newest turn of a
@@ -529,8 +529,8 @@ class TeamPhones:
                 room_row = self.team_store.room(room)
                 if room_row is None or room_row['state'] != ACTIVE:
                     raise ServiceError(409, NOT_ACTIVE)
-                bots = [bot for bot, entry_of in self.team_store.answering(room) if entry_of == share]
-                if not bots:
+                agents = [agent for agent, entry_of in self.team_store.answering(room) if entry_of == share]
+                if not agents:
                     raise ServiceError(409, BOT_SILENT)
                 if reply_to is not None and not check and not self._phone_rows(room, member, share, 'AND d.entry=?',
                                                                                 (reply_to,)):
@@ -541,10 +541,10 @@ class TeamPhones:
                 # full queue, the phone retries later.
                 closes = check or reply_to is not None and any(
                     card['id'] == reply_to for card in self._phone_cards(room, member))
-                if closes and any(self.team_store.full(room, bot) for bot in bots):
+                if closes and any(self.team_store.full(room, agent) for agent in agents):
                     raise ServiceError(503, 'The agent has too many messages that wait. Try again in a minute.')
                 thread = self._phone_card_thread(room, member, share, reply_to) if closes else \
-                    self._phone_about(room, member, share, bots, about_card, about) if about else None
+                    self._phone_about(room, member, share, agents, about_card, about) if about else None
                 if thread is None:
                     thread = self._phone_thread(room, member, share, asked, entry)
                 if thread and thread == entry:
@@ -554,8 +554,8 @@ class TeamPhones:
                 self._phone_write(room, entry, member, member, share, text, reply_to, thread or None, answer=answer,
                                   page=about)
                 self._phone_files_bind(room, member, entry, files)
-                for bot in bots:
-                    self.team_store._queue(room, bot, entry)
+                for agent in agents:
+                    self.team_store._queue(room, agent, entry)
                 # A turn that the full queue skipped gets no title call either.
                 named = named and self.db.execute('SELECT 1 FROM team_triggers WHERE room=? AND entry=?',
                                                   (room, entry)).fetchone() is not None
@@ -652,7 +652,7 @@ class TeamPhones:
                                 (room, copy, room, member, share, thread))
         return thread
 
-    def _phone_about(self, room: str, member: str, share: str, bots: list[str], card: str | None, entry: str) -> str:
+    def _phone_about(self, room: str, member: str, share: str, agents: list[str], card: str | None, entry: str) -> str:
         """The conversation of a message about an open card of the member (`card`, _phone_card_thread) or about a
         team page of the agent of the chat (`entry`): one conversation for each page and member, with the title of the
         page. The card stays open: only an answer closes it. The caller holds the transaction."""
@@ -665,7 +665,7 @@ class TeamPhones:
         page = next((page for page, of in self.team_store.page_entries(room).items() if of == entry), None)
         page = self._pages.get(page) if page else None
         # Only a team page: a page that its agent made private keeps its entry ID (TeamPages._team_publish).
-        if (page is None or page.get('bot_id') not in bots or page.get('audience') != 'team'
+        if (page is None or page.get('bot_id') not in agents or page.get('audience') != 'team'
                 or expired(page, self._now())):
             raise ServiceError(409, CHOOSE_PAGE)
         thread = page_thread(room, member, share, entry)

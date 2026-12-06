@@ -12,7 +12,7 @@ import re
 
 def report_key(title: str) -> str:
     """The key of a kept report. Only the same title shares a page. The hash keeps apart titles with the same
-    start, and titles in letters that the slug leaves out. A bot never makes this key, so it also marks a page that
+    start, and titles in letters that the slug leaves out. An agent never makes this key, so it also marks a page that
     Coconut kept."""
     slug = re.sub(r'[^a-z0-9]+', '-', title.casefold()).strip('-')[:48].strip('-') or 'report'
     digest = hashlib.sha256(title.casefold().encode()).hexdigest()[:8]
@@ -41,14 +41,14 @@ def show_card(service, task: dict, page: dict, created: bool):
 def remove_unasked_reports(service):
     """Remove once the pages that Coconut kept from turns that no person asked for, with their chat cards.
 
-    Coconut 0.1.0 (642) kept a page for every structured reply: bot exchanges, work intake and pull request gates
-    each made one. A page that the bot saved itself stays, and so does a kept report that a person asked for. The
+    Coconut 0.1.0 (642) kept a page for every structured reply: agent exchanges, work intake and pull request gates
+    each made one. A page that the agent saved itself stays, and so does a kept report that a person asked for. The
     caller holds the transaction."""
     if service._setting('unasked_reports_removed'):
         return
     removed = set()
     for page in [page for page in service._pages.all() if page['key'].startswith('reply-')]:
-        # Only a page that Coconut kept. A bot can choose a key that starts with reply-, but not the hash of its title.
+        # Only a page that Coconut kept. An agent can choose a key that starts with reply-, but not the hash of its title.
         if page['key'] != report_key(page['title']):
             continue
         # The task of the latest save can be a later routine. The first card of the page names the task that made

@@ -93,9 +93,9 @@ class AgentSDKProvider(FixtureProvider):
             loop, client = running
             asyncio.run_coroutine_threadsafe(client.interrupt(), loop)
 
-    def _options(self, bot):
+    def _options(self, agent):
         from claude_agent_sdk import ClaudeAgentOptions
-        workspace = self.data_dir / 'bots' / bot['id'] / 'workspace'
+        workspace = self.data_dir / 'bots' / agent['id'] / 'workspace'
         workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
         env = {
             'CLAUDE_CODE_USE_BEDROCK': '1',
@@ -110,22 +110,22 @@ class AgentSDKProvider(FixtureProvider):
         }
         return ClaudeAgentOptions(
             model=self.model, system_prompt=SYSTEM, tools=TOOLS, allowed_tools=TOOLS,
-            setting_sources=[], cwd=str(workspace), env=env, max_turns=30, resume=self._session(bot['id']),
+            setting_sources=[], cwd=str(workspace), env=env, max_turns=30, resume=self._session(agent['id']),
             stderr=lambda line: LOG.info('agent sdk: %s', line.rstrip()[:400]))
 
-    def _turn(self, task, bot, prompt, emit):
+    def _turn(self, task, agent, prompt, emit):
         from claude_agent_sdk import AssistantMessage, ClaudeSDKClient, ResultMessage, SystemMessage, TextBlock
         result: dict = {}
 
         async def run():
-            async with ClaudeSDKClient(options=self._options(bot)) as client:
+            async with ClaudeSDKClient(options=self._options(agent)) as client:
                 self._running[task['id']] = (asyncio.get_running_loop(), client)
                 await client.query(prompt)
                 async for message in client.receive_response():
                     if isinstance(message, SystemMessage) and message.subtype == 'init':
                         session = (message.data or {}).get('session_id')
                         if session:
-                            self._save_session(bot['id'], session)
+                            self._save_session(agent['id'], session)
                     elif isinstance(message, AssistantMessage):
                         for block in message.content:
                             if isinstance(block, TextBlock) and block.text.strip():
@@ -141,7 +141,7 @@ class AgentSDKProvider(FixtureProvider):
         finally:
             self._running.pop(task['id'], None)
         if result.get('session'):
-            self._save_session(bot['id'], result['session'])
+            self._save_session(agent['id'], result['session'])
         LOG.info('agent sdk turn: task %s, %s, cost %s', task['id'], result.get('subtype'), result.get('cost'))
         if result.get('error'):
             emit('failed', {'summary': f'The agent stopped: {result.get("subtype")}.'})

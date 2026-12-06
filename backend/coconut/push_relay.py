@@ -90,16 +90,16 @@ class RelayTransport:
 
 def direct_thread(room, chat):
     """The thread of the alerts of one direct chat (PushDelivery.direct_chat): the room ID, a colon, and the member ID
-    of the other member, or the entry ID of the `bot` entry of a chat with a bot."""
-    member, bot = chat or (None, None)
-    return f'{room}:{bot or member}'
+    of the other member, or the entry ID of the `bot` entry of a chat with an agent."""
+    member, agent = chat or (None, None)
+    return f'{room}:{agent or member}'
 
 
 def direct_target(room, chat):
     """The `direct` part of the `coconut` part of one direct chat: the room and the other member, or the room and the
-    team bot ID of a chat with a bot. The second has no `member`, so an older app opens the app and nothing more."""
-    member, bot = chat or (None, None)
-    return {'team': room, 'bot': f't-{room}-{bot}'} if bot else {'team': room, 'member': member}
+    team agent ID of a chat with an agent. The second has no `member`, so an older app opens the app and nothing more."""
+    member, agent = chat or (None, None)
+    return {'team': room, 'bot': f't-{room}-{agent}'} if agent else {'team': room, 'member': member}
 
 
 def chat_location(chat, **params):
@@ -229,7 +229,7 @@ def notification_alert(service, job, bot, task, decision):
 
 def direct_alert(store, room, entry):
     """The alert of a direct message, in the pattern of a chat with one person: the writer in the title and the text in
-    the body, with no subtitle. The writer of a message of a chat with a bot is the bot. When the store has no name for
+    the body, with no subtitle. The writer of a message of a chat with an agent is the agent. When the store has no name for
     the writer, the title is the name of the team."""
     return message_alert(store.direct(room, entry), store.room(room)['name'])
 
@@ -270,7 +270,7 @@ def group_lines(lines, total):
 
 
 def group_text(items):
-    """The count of a group, for example "3 cards and 1 message are waiting". It names no bot and no content."""
+    """The count of a group, for example "3 cards and 1 message are waiting". It names no agent and no content."""
     counts = {kind: sum(item['kind'] == kind for item in items) for kind, _, _ in GROUP_NOUNS}
     parts = [f'{counts[kind]} {one if counts[kind] == 1 else many}' for kind, one, many in GROUP_NOUNS if counts[kind]]
     text = parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' and ' + parts[-1]

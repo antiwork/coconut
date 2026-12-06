@@ -1,4 +1,4 @@
-"""The agent runner that runs the chat turns of the bots.
+"""The agent runner that runs the chat turns of the agents.
 
 A chat turn (gateway_bridge.plain_chat_turn) always goes to the `coconut` platform of the agent runner. When no
 adapter of the bot's profile is connected, for example while the supervised gateway starts again, the turn waits for
@@ -6,9 +6,9 @@ one, at most GATEWAY_WAIT_SECONDS, and the task says so. Then the task fails wit
 native conversation of its chat. A service without an agent folder (fixture mode) has no
 gateway, and its provider runs every turn.
 
-The harness also runs a bot's chat by itself, for example when a background process of an earlier turn finishes. The adapter
+The harness also runs an bot's chat by itself, for example when a background process of an earlier turn finishes. The adapter
 asks for a Coconut turn for such a run so its messages go to the chat and the coconut tools act
-for it. A send that still comes outside any turn (gateway_message) becomes a message of the bot in a finished task of its chat.
+for it. A send that still comes outside any turn (gateway_message) becomes a message of the agent in a finished task of its chat.
 
 A gateway turn reaches Coconut in two more ways. A question of the harness (clarify, command approval, coconut_ask) becomes a
 decision card, and its answer returns to the waiting turn (record_gateway_question, answer_gateway_question). A tool of
@@ -19,7 +19,7 @@ in that process. The service starts the process with its own start, stops it wit
 to `<data>/gateway/gateway.log`. When the process stops, the service starts it again after RESTART_SECONDS. When a
 gateway that the service did not start already runs for that home, the service uses it and starts no second one.
 
-The gateway's cron fires the routines of each bot that it serves, and each run is a Coconut turn (gateway_cron). A bot
+The gateway's cron fires the routines of each agent that it serves, and each run is a Coconut turn (gateway_cron). An agent
 whose profile no gateway serves, for example a profile that the person parked in the harness, has its routines paused, with
 the reason (routine_coordinator._pause_unserved_routines).
 """
@@ -44,7 +44,7 @@ LOG = logging.getLogger(__name__)
 # Messages outside a turn that arrive this close together share one task, for example a Kanban notice and the reply of
 # the harness turn that it woke.
 OUTSIDE_GROUP_SECONDS = 10 * 60
-# A cron delivery repeats the answer of its run. A run in a bot's profile is a routine task in its chat (gateway_cron),
+# A cron delivery repeats the answer of its run. A run in an bot's profile is a routine task in its chat (gateway_cron),
 # so the delivery of a job with such a task in this time shows nothing new.
 CRON_DELIVERY_SECONDS = 24 * 3600
 # A chat turn waits this long for an adapter of the bot's profile, for example while the gateway starts again.
@@ -77,7 +77,7 @@ def gateway_turn_text(request) -> str | None:
     """The text of a chat turn for the gateway, with the context that the worker gives the same turn, or None for a
     message about a Work item in a turn without that item (WORK_MESSAGE_FIELDS) or a turn without input.
 
-    A quote, a reaction and a bot mention go into the text of each message (native_conversation.message_content). A
+    A quote, a reaction and an agent mention go into the text of each message (native_conversation.message_content). A
     reaction-only turn may stay silent. Earlier emoji feedback, the attached files and the work notes follow the
     messages (work_notes). A turn that continues an unfinished assignment starts with the worker's text for it, also
     when no new message came.
@@ -101,7 +101,7 @@ def gateway_turn_text(request) -> str | None:
         text = task['_source_audit_prompt'] + ('\nNew message from the person:\n' + text if text.strip() else '')
     if not text.strip() and (task.get('_work_resume') or task.get('_bot_messages') or task.get('_is_return')
                              or task.get('_native_outcome_id')):
-        # The worker names the task when no message of the person starts the turn, for example a message of another bot
+        # The worker names the task when no message of the person starts the turn, for example a message of another agent
         # or a run of a native outcome. A mail turn on another harness has the whole message instead (harness_mail).
         text = (request.get('mail') or {}).get('text') or task['title']
     if not text.strip() and task.get('_routine_text'):
@@ -127,7 +127,7 @@ def gateway_turn_text(request) -> str | None:
 
 def gateway_turn_own(request) -> str:
     """The turn's own text, which the harness saves in the session: the person's messages with their attached files, or the
-    title of a turn that no message starts, for example bot traffic or an audit.
+    title of a turn that no message starts, for example agent traffic or an audit.
 
     The rest of the turn text is context of this turn only: the notes of the service, the rules of the turn and the live
     state (gateway_turn_text, work_notes, cards_note). Later turns get their own context, so the session does not keep
@@ -163,8 +163,8 @@ def harness_mail(task: dict) -> dict | None:
 
 def work_notes(request) -> str:
     """The work context of a gateway turn, as the worker gives it: a recovery context, the recent work updates of the
-    chat, the note of a direct reply, the bot exchange, GitHub source activity, the other work of the exchange that the
-    turn can wait for, the tracked PRs and their observations, the bot changes that the turn can make, the rules of a
+    chat, the note of a direct reply, the agent exchange, GitHub source activity, the other work of the exchange that the
+    turn can wait for, the tracked PRs and their observations, the agent changes that the turn can make, the rules of a
     tracked assignment with its saved task list, and the pending cards.
 
     The harness restores the task list of a session from its history (`todo_list` results). The text repeats the saved list
@@ -201,7 +201,7 @@ def work_notes(request) -> str:
         from .card_tools import WORKSPACE_INSTRUCTIONS
         text += '\n' + WORKSPACE_INSTRUCTIONS.strip()
     if request.get('bot') and request['operation'] in ('start', 'resume'):
-        # The bot changes that the person's messages in this turn can request.
+        # The agent changes that the person's messages in this turn can request.
         from .bot_changes import bot_deletion_context
         text += bot_deletion_context(request)
     if work_enabled(request['operation'], task):
@@ -261,14 +261,14 @@ STATUS_TEXT = ('Answer a work status question from saved evidence. Report verifi
                'Do not call tools. The saved context follows:\n')
 # The most cards that cards_note names. The rest is a count.
 CARDS_NOTE_LIMIT = 20
-# In an older build, a bot-originated turn stopped for a message of the person and ran again after the reply
+# In an older build, an bot-originated turn stopped for a message of the person and ran again after the reply
 # (_requeue_if_preempted).
 PREEMPTED = ('Your earlier turn on this input stopped, so you could answer the person first. Continue it from the '
              'conversation. Do not repeat a step that already finished.\n')
 # A turn that the gateway left unfinished runs again with the same input (Service._retry_stopped_turn, resumed_note).
 RESUMED = ('Your earlier turn on this input stopped before its end. Its steps can be missing from this conversation. '
            'Check what already happened before you act, and do not repeat a step that already finished.\n')
-# The rules and the skills of a bot name the board tools of the harness. An older build ran them on Coconut's board, for the
+# The rules and the skills of an agent name the board tools of the harness. An older build ran them on Coconut's board, for the
 # Kanban claim of the turn. Coconut has no board now, so the service refuses them (mote_tool.BLOCKED).
 OUTCOME_BOARD_TOOLS = (
     '\nIn this chat, each board tool has a Coconut name: call coconut_kanban_show, coconut_kanban_comment, '
@@ -293,13 +293,13 @@ TRACK_WORK_CHAT = ('coconut_track_work tracks the work of a work session. In the
                    'cannot finish it yourself, write one blocker file (your instructions say where and how) and go on.')
 TRACK_WORK_OUTCOME = ('A native outcome reports its progress on its card with coconut_kanban_heartbeat, and its PRs with '
                       'coconut_track_pr. coconut_track_work tracks the work of a work session.')
-# The Coconut tools that act without a turn, for the bot of an agent folder (gateway_page_tool). A save outside a turn
+# The Coconut tools that act without a turn, for the agent of an agent folder (gateway_page_tool). A save outside a turn
 # goes to POST /v1/gateway/document, which an older service also has.
 OUTSIDE_PAGE_TOOLS = ('read_document', 'delete_document')
 
 
 def chat_bot(chat_id: str) -> str:
-    """The bot of a chat of the coconut platform: the chat of a work session or a status question belongs to it."""
+    """The agent of a chat of the coconut platform: the chat of a work session or a status question belongs to it."""
     for marker in (WORK_CHAT, STATUS_CHAT):
         if marker in chat_id:
             return chat_id.split(marker, 1)[0]
@@ -329,8 +329,8 @@ class GatewayChat:
         """Make the continuation of a proposal that the person accepted a turn of the bot's chat. The caller
         holds the transaction and saves the task.
 
-        The person's chat gets only the turns that the person starts: messages, card answers and their follow-ups. Bot
-        traffic (a message of another bot, a return, a delegated result) runs in a work session of the bot instead:
+        The person's chat gets only the turns that the person starts: messages, card answers and their follow-ups. Agent
+        traffic (a message of another agent, a return, a delegated result) runs in a work session of the agent instead:
         the dispatchers give it one (`_ensure_execution_session`), and the gateway runs it in the chat of that session
         (gateway_work_turn, `<bot>:work:<id>`). Its reply still reaches the person's chat in Coconut. A task that already
         has a work session keeps it, and fixture mode keeps the worker's way.
@@ -375,7 +375,7 @@ class GatewayChat:
         text = self.resumed_note(task) + text
         with self.lock:
             text += self.cards_note(task)
-        # No person waits on bot traffic, so it may end in silence, for example when the bot's own rules ask for silence
+        # No person waits on agent traffic, so it may end in silence, for example when the bot's own rules ask for silence
         # when nothing needs the person. A message or steering of the person in the turn needs a reply.
         unattended = bot_input_turn(task) and not current_messages(request) and not task.get('_steering')
         if work:
@@ -712,7 +712,7 @@ class GatewayChat:
                 if self.gateway_bridge.connected(home):
                     self._gateway_wait_summary(task['id'], None)
                     try:
-                        # The session of a bot's chat resumes from this root (hooks.join_conversation).
+                        # The session of an bot's chat resumes from this root (hooks.join_conversation).
                         self.gateway_bridge.run_turn(
                             task['id'], home, chat or bot['id'], text, emit,
                             chat_name=named(self, bot, dict(bot)).get('name') or 'Coconut',
@@ -747,7 +747,7 @@ class GatewayChat:
         finally:
             self._gateway_wait_summary(task['id'], None)
 
-    def _instructions_record(self, bot: dict, own: str, runtime: str = OWN) -> list[dict]:
+    def _instructions_record(self, agent: dict, own: str, runtime: str = OWN) -> list[dict]:
         """The record of the bot's SOUL.md, as a list of one record, or none without a readable SOUL.md. A continuing
         The harness session keeps its first system prompt, which holds SOUL.md. The plugin gives a running session the note
         once for each change of `revision` (hooks.add_records). A session without a revision on record gets it only
@@ -758,7 +758,7 @@ class GatewayChat:
                                           SESSION_INSTRUCTIONS_CHANGED, harness_instructions)
         from .profiles import ProfileError
         try:
-            soul = self.profiles.soul_revision(bot)
+            soul = self.profiles.soul_revision(agent)
         except (OSError, ProfileError):
             return []
         if soul is None:
@@ -767,13 +767,13 @@ class GatewayChat:
         changed = INSTRUCTIONS_CHANGED.strip()
         from .runtimes import capable, instruction_files
         if not capable(runtime, 'plugin'):
-            files = instruction_files(self.profiles.home(bot))
+            files = instruction_files(self.profiles.home(agent))
             text = HARNESS_SESSION_INSTRUCTIONS_CHANGED.format(soul=files[0])
             changed = harness_instructions(changed, files)
         record = {'id': 'instructions:' + soul[0], 'kind': 'instructions', 'revision': soul[0], 'changed_at': soul[1],
                   'text': text}
         if changed in own:
-            # The answer to a card already tells the bot to read its files again (resume_prompt).
+            # The answer to a card already tells the agent to read its files again (resume_prompt).
             record['noted'] = True
         return [record]
 
@@ -849,7 +849,7 @@ class GatewayChat:
         tool = data.get('tool')
         context_id = self.gateway_bridge.context_of(data.get('turn_id'))
         if tool in LANE_EVENTS:
-            # A technical lane cannot create or answer cards, wait, or change bots, as for the worker.
+            # A technical lane cannot create or answer cards, wait, or change agents, as for the worker.
             self._refuse_technical_event(task_id, LANE_EVENTS[tool])
         if context_id is not None:
             # A follow-up on a pending card answers the question and can record a typed answer to that card. An
@@ -933,14 +933,14 @@ class GatewayChat:
             target = require_text(arguments, 'bot', 200).strip()
             with self.lock:
                 source = self._get('tasks', task_id)
-                bots = [named(self, bot, dict(bot)) for bot in self._all('bots') if not bot['archived']
-                        and not bot.get('_deleted') and bot['id'] != source['bot_id']]
+                agents = [named(self, agent, dict(agent)) for agent in self._all('bots') if not agent['archived']
+                        and not agent.get('_deleted') and agent['id'] != source['bot_id']]
             # A name means the agent before its chats, which copy its name.
-            named_bots = [bot for bot in bots if bot['name'].casefold() == target.casefold()]
-            match = [bot for bot in bots if bot['id'] == target] or [
-                bot for bot in named_bots if not bot.get('chat_of')] or named_bots
+            named_bots = [agent for agent in agents if agent['name'].casefold() == target.casefold()]
+            match = [agent for agent in agents if agent['id'] == target] or [
+                agent for agent in named_bots if not agent.get('chat_of')] or named_bots
             if len(match) != 1:
-                names = ', '.join(sorted(bot['name'] for bot in bots)) or 'none'
+                names = ', '.join(sorted(agent['name'] for agent in agents)) or 'none'
                 raise ServiceError(400, f'Name one other agent exactly. The other agents: {names}.')
             receipt = self.emit(task_id, 'bot_message', {'target_bot_id': match[0]['id'],
                                                          'text': require_text(arguments, 'text', 20000)})
@@ -1012,23 +1012,23 @@ class GatewayChat:
         return read_receipts(list({r['id']: r for r in carried + receipts}.values()), arguments)
 
     def gateway_document(self, data: dict) -> dict:
-        """POST /v1/gateway/document: a page that the tooling of this Mac keeps for a bot, without a turn.
+        """POST /v1/gateway/document: a page that the tooling of this Mac keeps for an agent, without a turn.
 
         The tooling names the agent folder of the bot's profile and the page. The page follows the rules of a page
-        that a bot saves, and the Library shows it as such, but no turn asked for it, so it shows no card in the
+        that an agent saves, and the Library shows it as such, but no turn asked for it, so it shows no card in the
         chat and a save that changes nothing writes nothing.
         """
-        return self.publish_page(self._gateway_home_bot(data), data)
+        return self.publish_page(self._gateway_home_agent(data), data)
 
     def gateway_document_delete(self, data: dict) -> dict:
-        """DELETE /v1/gateway/document: the tooling of this Mac deletes a page of a bot, without a turn.
+        """DELETE /v1/gateway/document: the tooling of this Mac deletes a page of an agent, without a turn.
 
         The tooling names the agent folder of the bot's profile and the key of the page (Documents.unpublish_page).
         """
-        return self.unpublish_page(self._gateway_home_bot(data), data)
+        return self.unpublish_page(self._gateway_home_agent(data), data)
 
-    def _gateway_home_bot(self, data: dict) -> str:
-        """The bot whose active profile has the agent folder of the request, or the reason to refuse it."""
+    def _gateway_home_agent(self, data: dict) -> str:
+        """The agent whose active profile has the agent folder of the request, or the reason to refuse it."""
         from .service import ServiceError, require_text
         profile = self._gateway_profile(os.path.realpath(require_text(data, 'home', 4096)))
         if profile is None:
@@ -1037,30 +1037,30 @@ class GatewayChat:
 
     def gateway_page_tool(self, data: dict) -> dict:
         """POST /v1/gateway/tools without a turn: coconut_read_document or coconut_delete_document in a chat of
-        a bot that is not a Coconut chat turn, for example a chat of another messaging app.
+        an agent that is not a Coconut chat turn, for example a chat of another messaging app.
 
         The plugin names the agent folder of the profile that runs the chat, as for POST /v1/gateway/document,
-        which keeps the page of a save. The home names the bot, so a bot reads and deletes only its own pages. The
+        which keeps the page of a save. The home names the agent, so an agent reads and deletes only its own pages. The
         other Coconut tools act for the task of a turn, so they refuse here."""
         from .service import ServiceError
         tool = data.get('tool')
         if tool not in OUTSIDE_PAGE_TOOLS:
             raise ServiceError(409, 'This Coconut tool works only during a Coconut chat turn.')
-        bot_id = self._gateway_home_bot(data)
+        bot_id = self._gateway_home_agent(data)
         arguments = data.get('arguments') if isinstance(data.get('arguments'), dict) else {}
         if tool == 'read_document':
             return self.read_page(bot_id, arguments)
         return self.delete_page(bot_id, arguments)
 
     def gateway_file(self, data: dict) -> dict:
-        """POST /v1/gateway/files: a photo or a file that a bot of the adapter's profile saved on the Mac.
+        """POST /v1/gateway/files: a photo or a file that an agent of the adapter's profile saved on the Mac.
 
-        The service keeps the bytes as an attachment of the bot, as for a file from the phone, and returns its
+        The service keeps the bytes as an attachment of the agent, as for a file from the phone, and returns its
         artifact. For a photo the adapter then sends `![caption](coconut-file://<artifact id>)`, and the phone loads
         the bytes through the artifact content route. Only PNG, JPEG, GIF, WebP and HEIC data of at most 4 MB count.
 
         With `document` true the bytes can be any file of at most 4 MB, for example a PDF or a CSV. The service then
-        posts the file itself in the chat of the bot as a file card that opens it: the message of the running turn
+        posts the file itself in the chat of the agent as a file card that opens it: the message of the running turn
         (`turn_id`) when there is one. Before, the harness sent only "Couldn't deliver the file attachment."
         """
         import base64
@@ -1081,7 +1081,7 @@ class GatewayChat:
 
     def keep_bot_file(self, chat_id: str, filename: str, content: bytes, *, document: bool = False,
                       task_id: str | None = None) -> dict:
-        """Keep the bytes as an attachment of the bot: a photo, or with `document` any file, of at most 4 MB. Return
+        """Keep the bytes as an attachment of the agent: a photo, or with `document` any file, of at most 4 MB. Return
         {id} of the artifact, and for a document also {message_id} of its file card in the chat (gateway_file). A runner
         turn keeps the photos of its answer here too (runner.answer_parts)."""
         from .service import ServiceError, now, uid
@@ -1090,8 +1090,8 @@ class GatewayChat:
         if not document and not is_photo_data(content):
             raise ServiceError(415, 'Send a PNG, JPEG, GIF, WebP or HEIC photo.')
         with self.transaction():
-            bot = self._get('bots', chat_id)
-            if bot['archived'] or bot.get('_deleted'):
+            agent = self._get('bots', chat_id)
+            if agent['archived'] or agent.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
             if task_id is not None and self._get('tasks', task_id).get('conversation_bot_id', chat_id) != chat_id:
                 task_id = None
@@ -1109,7 +1109,7 @@ class GatewayChat:
     def gateway_message(self, data: dict) -> dict:
         """POST /v1/gateway/messages: a send, an edit or a delete of the gateway outside a Coconut turn.
 
-        The chat must be the bot of the adapter's profile. A send becomes a message of the bot, and the push rules
+        The chat must be the agent of the adapter's profile. A send becomes a message of the agent, and the push rules
         apply to it as to a reply. Return {recorded: false, reason} for a send that the chat does not show.
         """
         from .gateway_bridge import MAX_TEXT
@@ -1119,14 +1119,14 @@ class GatewayChat:
             raise ServiceError(400, 'Send a send, an edit or a delete with a text.')
         home = os.path.realpath(require_text(data, 'home', 4096))
         chat_id, message_id = require_text(data, 'chat_id', 200), require_text(data, 'message_id', 200)
-        # The chat of a work session or of a status question belongs to its bot. The message goes to the bot's chat.
+        # The chat of a work session or of a status question belongs to its agent. The message goes to the bot's chat.
         # The harness chat stays on the message, so a message ID belongs to one harness chat.
         turn_chat, chat_id = chat_id, chat_bot(chat_id)
         if not self._gateway_serves(home, chat_id):
             raise ServiceError(404, 'This chat is not the agent of this agent folder.')
         with self.transaction():
-            bot = self._get('bots', chat_id)
-            if bot['archived'] or bot.get('_deleted'):
+            agent = self._get('bots', chat_id)
+            if agent['archived'] or agent.get('_deleted'):
                 return {'recorded': False, 'reason': 'The agent is archived or deleted.'}
             row = self.db.execute(
                 "SELECT data FROM messages WHERE json_extract(data,'$.bot_id')=? "
@@ -1138,30 +1138,30 @@ class GatewayChat:
             if kind != 'send':
                 if message is None:
                     return {'recorded': False, 'reason': 'The chat does not show this message.'}
-                return self._change_gateway_message(bot, message, kind, text)
+                return self._change_gateway_message(agent, message, kind, text)
             if message is not None:
                 return {'recorded': True, 'task_id': message['task_id']}
             if not text.strip():
                 return {'recorded': False, 'reason': 'The message has no text.'}
-            task = self._gateway_outside_task(bot, text)
+            task = self._gateway_outside_task(agent, text)
             # The harness streams no partial text to the platform, so each send is a complete message.
-            message = self._message(bot['id'], text, task_id=task['id'])
+            message = self._message(agent['id'], text, task_id=task['id'])
             message['_gateway_message_id'], message['_gateway_chat_id'] = message_id, turn_chat
             self._put('messages', message)
-            self._refresh_bot(bot['id'])
+            self._refresh_bot(agent['id'])
         LOG.info('The agent runner sent a message to bot %s outside a Coconut turn (task %s).', chat_id, task['id'])
         return {'recorded': True, 'task_id': task['id']}
 
     def _gateway_serves(self, home: str, bot_id: str) -> bool:
-        """True when the bot runs in the profile of this agent folder: the agent of the profile or one of its chats."""
+        """True when the agent runs in the profile of this agent folder: the agent of the profile or one of its chats."""
         row = (self.profiles.rows or {}).get(bot_id)
         return bool(row) and row.get('state') == 'active' and os.path.realpath(row['home']) == home
 
     def _gateway_profile(self, home: str, chat_id: str | None = None) -> dict | None:
-        """The active profile row of an agent folder (a real path), or None for a home that is not a bot's profile.
+        """The active profile row of an agent folder (a real path), or None for a home that is not an bot's profile.
 
-        Every chat runs on one profile, so a home has the rows of many bots. `chat_id` picks the row of that chat, for
-        example the origin of a cron job. Without a match, the oldest bot answers for the home, as for its routines
+        Every chat runs on one profile, so a home has the rows of many agents. `chat_id` picks the row of that chat, for
+        example the origin of a cron job. Without a match, the oldest agent answers for the home, as for its routines
         (native_routines.worker).
         """
         rows = [row for row in list((self.profiles.rows or {}).values())
@@ -1170,11 +1170,11 @@ class GatewayChat:
             return None
         return next((row for row in rows if chat_id and row['bot_id'] == chat_id), rows[0])
 
-    def _change_gateway_message(self, bot: dict, message: dict, kind: str, text: str) -> dict:
+    def _change_gateway_message(self, agent: dict, message: dict, kind: str, text: str) -> dict:
         """Edit or delete a message outside a turn, and keep the bot's preview and unread count true. The caller holds
         the transaction.
 
-        The newest visible message that is not a reaction gives the preview (Service._message). The refresh of the bot
+        The newest visible message that is not a reaction gives the preview (Service._message). The refresh of the agent
         counts its unread replies again (unread.py).
         """
         if message.get('_hidden'):
@@ -1183,47 +1183,47 @@ class GatewayChat:
                    "AND COALESCE(json_extract(data,'$._deleted'),0)=0")
         previews = [json.loads(raw) for (raw,) in self.db.execute(
             f"SELECT data FROM messages WHERE {visible} AND json_extract(data,'$.reaction_event') IS NULL "
-            "ORDER BY rowid DESC LIMIT 2", (bot['id'],))]
+            "ORDER BY rowid DESC LIMIT 2", (agent['id'],))]
         newest = bool(previews) and previews[0]['id'] == message['id']
         if kind == 'delete' or not text.strip():
             message['_hidden'] = True
             if newest:
-                bot['last_message'] = previews[1]['text'][:160] if len(previews) > 1 else ''
+                agent['last_message'] = previews[1]['text'][:160] if len(previews) > 1 else ''
         else:
             message['text'] = text
             if newest:
-                bot['last_message'] = text[:160]
-        self._put('bots', bot)
+                agent['last_message'] = text[:160]
+        self._put('bots', agent)
         self._put('messages', message)
         self._event('message.updated', dict(self._public(message), _hidden=bool(message.get('_hidden'))),
                     message['bot_id'], message['task_id'])
         self._refresh_bot(message['bot_id'])
         return {'recorded': True, 'task_id': message['task_id']}
 
-    def _gateway_outside_task(self, bot: dict, text: str) -> dict:
+    def _gateway_outside_task(self, agent: dict, text: str) -> dict:
         """The finished task in the bot's chat for a message outside a turn. The caller holds the transaction.
 
-        The newest task of the bot takes the message when it holds a message outside a turn from a short time ago.
+        The newest task of the agent takes the message when it holds a message outside a turn from a short time ago.
         Otherwise a new task starts. It has no request of the person and no run.
         """
         from .service import now, uid
         row = self.db.execute("SELECT data FROM tasks WHERE json_extract(data,'$.bot_id')=? ORDER BY rowid DESC LIMIT 1",
-                              (bot['id'],)).fetchone()
+                              (agent['id'],)).fetchone()
         task = json.loads(row[0]) if row else None
-        if (task is not None and task.get('_gateway_outside') and task['conversation_bot_id'] == bot['id']
+        if (task is not None and task.get('_gateway_outside') and task['conversation_bot_id'] == agent['id']
                 and time.time() - task['_gateway_outside'] < OUTSIDE_GROUP_SECONDS):
             task.update(_gateway_outside=time.time(), updated_at=now())
         else:
             task_id = uid()
             # The message pushes as a reply. A push for the completion would only repeat it.
-            task = dict(id=task_id, thread_id=task_id, parent_task_id=None, bot_id=bot['id'],
-                        conversation_bot_id=bot['id'], session_id=bot['session_id'], source_bot_id=None,
+            task = dict(id=task_id, thread_id=task_id, parent_task_id=None, bot_id=agent['id'],
+                        conversation_bot_id=agent['id'], session_id=agent['session_id'], source_bot_id=None,
                         source_task_id=None, exchange_id=self._new_exchange(), exchange_depth=0,
                         title=' '.join(text.split())[:72], status='completed', summary='Complete.', created_at=now(),
                         updated_at=now(), scheduled_at=None, _attachment_ids=[], _gateway_outside=time.time(),
                         _silent_completion=True)
         self._put('tasks', task)
-        self._event('task.updated', self._public(task), bot['id'], task['id'])
+        self._event('task.updated', self._public(task), agent['id'], task['id'])
         return task
 
     def _scheduled_task_ids(self) -> set:

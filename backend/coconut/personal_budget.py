@@ -131,7 +131,7 @@ class PersonalBudget:
             json.dump({'token': token, 'bot_id': bot_id}, handle)
         os.replace(temporary, path)
 
-    def _personal_bot(self):
+    def _personal_agent(self):
         bot_id = next((bot_id for bot_id, key in self._project_ids().items() if key == 'personal'), None)
         return self._get('bots', bot_id) if bot_id else None
 
@@ -144,7 +144,7 @@ class PersonalBudget:
         The apps show the line and the button only in the chats of that project (PersonalBudget.shows). While the relay
         does not offer the budget, the state names no project for a person who has not turned it on, so every app hides
         both, also the builds that came out before this rule. A person who turned it on keeps the line and its menu."""
-        personal = self._personal_bot()
+        personal = self._personal_agent()
         saved = self._budget_saved_state()
         shown = saved.get('signed_in') or self._setting(OFFERED) is True
         return dict(saved, bot_id=personal['id'] if personal and shown else None)
@@ -165,8 +165,8 @@ class PersonalBudget:
         """Personal on the agent folder with the budget on: the home's model belongs to the budget."""
         if not self.personal_budget_state().get('signed_in'):
             return False
-        bot = self._personal_bot()
-        row = self.profiles.rows.get(bot['id']) if bot else None
+        agent = self._personal_agent()
+        row = self.profiles.rows.get(agent['id']) if agent else None
         return bool(row) and Path(row['home']) == Path(self.agents_home)
 
     def mutate_personal_budget(self, method, data):
@@ -175,18 +175,18 @@ class PersonalBudget:
             raise ServiceError(409, NOT_AVAILABLE)
         with self.budget_lock:
             with self.lock:
-                bot = self._personal_bot()
-            if bot is None:
+                agent = self._personal_agent()
+            if agent is None:
                 raise ServiceError(409, NO_PERSONAL)
             try:
                 if method == 'DELETE':
-                    return self._budget_sign_out(bot)
+                    return self._budget_sign_out(agent)
                 # The iPhone builds with Sign in with Apple still send an identity token, which nothing reads now.
-                return self._budget_sign_in(bot)
+                return self._budget_sign_in(agent)
             except BudgetError as error:
                 raise ServiceError(error.status if error.status in (401, 403, 409, 429) else 503, str(error)) from None
 
-    def _budget_sign_in(self, bot):
+    def _budget_sign_in(self, agent):
         from .service_base import now
         state = self.personal_budget_state()
         # A budget that is on stays on: a second tap or a retry opens no second account.
@@ -194,22 +194,22 @@ class PersonalBudget:
             return state
         # The Coconut agent can run on the agent folder too (bot_profiles._ensure_projects). The budget pays only for
         # Personal, so it needs a profile that serves Personal alone.
-        home = (self.profiles.rows.get(bot['id']) or {}).get('home')
+        home = (self.profiles.rows.get(agent['id']) or {}).get('home')
         if any(key != 'personal' and (self.profiles.rows.get(other) or {}).get('home') == home
                for other, key in self._project_ids().items()):
             raise BudgetError(409, SHARED_HOME)
         account = self.budget_relay.sign_in()
         token = account['token']
         # The Mac keeps the token before it changes the profile, so turning it off can always revoke it.
-        self._save_budget_token(token, bot['id'])
-        self.provider.native_settings('budget_on', bots=[bot], token=token, base_url=self.budget_relay.proxy_url,
+        self._save_budget_token(token, agent['id'])
+        self.provider.native_settings('budget_on', bots=[agent], token=token, base_url=self.budget_relay.proxy_url,
                                       model=account['model'])
-        state = dict(public_usage(account), signed_in=True, bot_id=bot['id'], checked_at=now())
+        state = dict(public_usage(account), signed_in=True, bot_id=agent['id'], checked_at=now())
         self._start_budget_poller()
         return self._publish_budget(state)
 
-    def _budget_sign_out(self, bot):
-        self.provider.native_settings('budget_off', bots=[bot])
+    def _budget_sign_out(self, agent):
+        self.provider.native_settings('budget_off', bots=[agent])
         token = self._budget_token()
         if token:
             try:

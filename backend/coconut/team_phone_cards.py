@@ -7,7 +7,7 @@ each state.
 
 - An open question has a title and options, no reply of the member, no newer line of its key, and is less than
   team_asks.ASK_SECONDS old. A close of its key ("Handled: <reason>.") is a newer line, so it ends the card.
-- The card names the direct chat of the phone with the agent (`dm-<team bot ID>`), so it waits in the Inbox of the app
+- The card names the direct chat of the phone with the agent (`dm-<team agent ID>`), so it waits in the Inbox of the app
   (exact/app.ts). Its ID is the entry of the question, and its revision is 1: an ask again with the key is a new card.
 - POST /v1/decisions/<card>/answer writes "Chose: <option>" or the typed reply as a reply of the member to the question
   (TeamPhones._phone_send), in the conversation of the card (TeamPhones._phone_card_thread), and the reply starts
@@ -168,8 +168,8 @@ class TeamPhoneCards:
             row = self.db.execute('SELECT member, thread, ask, bot FROM team_directs WHERE room=? AND entry=? '
                                   'AND ask IS NOT NULL', (room, card)).fetchone()
             ask = ask_fields(json.loads(row[2])) if row else None
-            bots = [bot for bot, entry in self.team_store.answering(room) if row and entry == row[3]]
-        if of is None or not ask or row[0] != of or not linked_card(ask) or not bots:
+            agents = [agent for agent, entry in self.team_store.answering(room) if row and entry == row[3]]
+        if of is None or not ask or row[0] != of or not linked_card(ask) or not agents:
             return
 
         def open_there(refresh):
@@ -177,7 +177,7 @@ class TeamPhoneCards:
                 if not any(entry == card for entry, *_ in self.db.execute(OPEN, (room, of, ask_cutoff()))):
                     raise Closed
         try:
-            said = self._team_say(room, bots[0], card, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=of,
+            said = self._team_say(room, agents[0], card, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=of,
                                   ask={'key': ask['key'], 'closed': ON_PHONE}, thread=row[1], check=open_there)
         except Closed:
             return
@@ -191,7 +191,7 @@ class TeamPhoneCards:
         with self.lock:
             return self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone() is None
 
-    def _card_reassign(self, room: str, bot: str, entry: str, member: str, ask: dict) -> None:
+    def _card_reassign(self, room: str, agent: str, entry: str, member: str, ask: dict) -> None:
         """After an agent asked `member` with a key (entry `entry`; docs/blockers.md, "Reassign"): close each open
         question with that key of the same agent for another person of the space, "Handled: Reassigned to <name>.",
         through the same close as a close of the agent (team_asks._team_ask_keyed). Phone members with the same `of`, and
@@ -203,7 +203,7 @@ class TeamPhoneCards:
         from .team_sync import ROOM_ERRORS
         key = ask['key']
         with self.lock:
-            share = dict(self.team_store.answering(room)).get(bot)
+            share = dict(self.team_store.answering(room)).get(agent)
             new = self.db.execute('SELECT created_at FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone()
             if share is None or new is None:
                 return
@@ -245,7 +245,7 @@ class TeamPhoneCards:
                 if not line or line[3] != last[3] or line[4] or phone:
                     raise ServiceError(409, 'The card of this key changed.')
             try:
-                result = self._team_say(room, bot, entry, f'reassign:{other}', f'Handled: {reason}.', request=False,
+                result = self._team_say(room, agent, entry, f'reassign:{other}', f'Handled: {reason}.', request=False,
                                         direct=other, ask={'key': key, 'closed': reason}, thread=last[1],
                                         check=open_still)
             except ServiceError:

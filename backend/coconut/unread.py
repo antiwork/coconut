@@ -68,10 +68,10 @@ def ensure_mark(db, bot: dict):
     bot[MARK] = row[1] if row else None
 
 
-def _mark_row(db, bot: dict) -> int:
-    if not bot.get(MARK):
+def _mark_row(db, agent: dict) -> int:
+    if not agent.get(MARK):
         return 0
-    row = db.execute('SELECT rowid FROM messages WHERE id=?', (bot[MARK],)).fetchone()
+    row = db.execute('SELECT rowid FROM messages WHERE id=?', (agent[MARK],)).fetchone()
     return row[0] if row else 0
 
 

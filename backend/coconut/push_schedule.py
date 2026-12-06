@@ -1,4 +1,4 @@
-"""Work-hours schedule for push timing. Code enforces it; a bot only marks a card that needs attention now."""
+"""Work-hours schedule for push timing. Code enforces it; an agent only marks a card that needs attention now."""
 from __future__ import annotations
 
 from datetime import datetime, time as clock, timedelta
@@ -13,7 +13,7 @@ DEFAULT_SCHEDULE = {'enabled': True, 'start': '09:00', 'end': '18:00', 'timezone
 OUTSIDE = ('urgent', 'nothing')
 # Older apps still send this field. It no longer has an effect.
 RETIRED_FIELDS = ('honor_routine',)
-# Inside work hours, the first item after a quiet period waits SETTLE seconds, so a burst from one bot run becomes one
+# Inside work hours, the first item after a quiet period waits SETTLE seconds, so a burst from one agent run becomes one
 # notification. After a notification, the phone waits INTERVAL seconds before the next one. Ten minutes keeps a busy
 # day to at most six notifications an hour; a card that needs attention now never waits.
 SETTLE = {'every': 2, 'grouped': 30}

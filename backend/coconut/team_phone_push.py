@@ -67,7 +67,7 @@ class TeamPhonePush:
             return
         self.db.executescript(SCHEMA)
         self._push_relay = RelayTransport(self.root)
-        # (time, number, room, member, bot entry, message entry, device or None, tries[, what the first try made])
+        # (time, number, room, member, agent entry, message entry, device or None, tries[, what the first try made])
         self._push_due: list[tuple] = []
         self._push_number = 0
         self._push_wake = threading.Condition()

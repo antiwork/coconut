@@ -105,10 +105,10 @@ class BackgroundProcesses:
                 self._put('tasks', task)
                 self._event('task.updated', self._public(task), task['bot_id'], task['id'])
 
-    def _process_observation_current(self, task, bot):
-        return (not bot.get('_deleted') and not bot['archived'] and task['status'] != 'cancelled'
+    def _process_observation_current(self, task, agent):
+        return (not agent.get('_deleted') and not agent['archived'] and task['status'] != 'cancelled'
                 and not self._get('exchanges', task['exchange_id']).get('cancelled')
-                and task['session_id'] == bot['session_id']
+                and task['session_id'] == agent['session_id']
                 and task.get('_conversation_epoch') == self._setting('conversation_epoch'))
 
     def _callbacks_ready(self, task, result_status, finishing=None):
@@ -150,7 +150,7 @@ class BackgroundProcesses:
                 ready = False
         return ready
 
-    def _can_resume_process(self, task, bot):
+    def _can_resume_process(self, task, agent):
         assignment = self._assignment(task)
         if any(item.get('_return_pending') for item in (task, assignment)):
             return False
@@ -160,10 +160,10 @@ class BackgroundProcesses:
             if assignment['status'] == 'failed' and (assignment.get('_result_task_id') != task['id']
                     or self._has_uncertain_receipt(assignment['id'], assignment.get('_native_turn_id'))):
                 return False
-        return (not bot.get('_deleted') and not bot['archived']
+        return (not agent.get('_deleted') and not agent['archived']
                 and task['status'] in ('completed', 'waiting', 'failed')
                 and not self._get('exchanges', task['exchange_id']).get('cancelled')
-                and task['session_id'] == bot['session_id']
+                and task['session_id'] == agent['session_id']
                 and task.get('_conversation_epoch') == self._setting('conversation_epoch')
                 and not self._has_uncertain_receipt(task['id'], task.get('_native_turn_id'))
                 and not self._continuation_blocked(task))

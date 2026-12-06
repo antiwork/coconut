@@ -35,10 +35,10 @@ class SilentResponses:
                 message['_hidden'] = True
                 self._put('messages', message)
                 self._event('message.updated', dict(self._public(message), _hidden=True), message['bot_id'], message.get('task_id'))
-        for bot in self._all('bots'):
-            if is_silent_response(bot.get('last_message')):
+        for agent in self._all('bots'):
+            if is_silent_response(agent.get('last_message')):
                 latest = next((m for m in reversed(messages) if not m.get('_hidden') and not m.get('_deleted')
-                               and not m.get('reaction_event') and (m['bot_id'] == bot['id'] or bot['id'] in m.get('recipient_bot_ids', []))), None)
-                bot['last_message'] = latest['text'][:160] if latest else ''
-                self._put('bots', bot)
+                               and not m.get('reaction_event') and (m['bot_id'] == agent['id'] or agent['id'] in m.get('recipient_bot_ids', []))), None)
+                agent['last_message'] = latest['text'][:160] if latest else ''
+                self._put('bots', agent)
         self.db.execute("INSERT INTO settings VALUES ('silent_responses_migrated','true')")

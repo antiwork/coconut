@@ -242,7 +242,7 @@ class WorkProgress:
                                                        'selected_option_label', 'correction', 'context')}, ensure_ascii=False))
 
     def work_dependencies(self, task):
-        """Expose existing owners before a bot can start duplicate work."""
+        """Expose existing owners before an agent can start duplicate work."""
         # A listing is read-only. The wait-registration guard applies only to an explicit coconut_wait.
         with self.lock:
             tasks = self._task_map()

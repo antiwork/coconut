@@ -227,7 +227,7 @@ class NativeExecution:
         choice = option['answer'] if option else data.get('choice')
         if choice not in ('approve', 'reject', 'modify', 'reply') or (choice == 'approve' and not option):
             raise ServiceError(400, 'Choose one of the current options.')
-        # A change of the bot instructions does not block an answer. The person answers the card that the app shows, and
+        # A change of the agent instructions does not block an answer. The person answers the card that the app shows, and
         # the choice keeps its own scope. A continuing session keeps its first system prompt, so the turn that
         # continues gets a note to read the instructions again (native_conversation.INSTRUCTIONS_CHANGED).
         instructions_changed = (choice == 'approve' and decision['action_type'] in ('question', 'draft_message')

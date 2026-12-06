@@ -1,6 +1,6 @@
-"""Keep the visible history of each bot between turns. Read again only the messages that changed.
+"""Keep the visible history of each agent between turns. Read again only the messages that changed.
 
-Each turn reads the whole visible history of its bot. On the Mac mini copy, Desk had 26,000 visible messages (26 MB of
+Each turn reads the whole visible history of its agent. On the Mac mini copy, Desk had 26,000 visible messages (26 MB of
 JSON), and the read took about 0.4 s on a laptop. SQLite triggers write the ID of each changed message to
 `message_changes` with a rising number, as `task_changes` does for tasks (see task_cache.py). A later read applies only
 those messages. The audience of a message changes only with a write of the message, so its ID is in the changes too.
@@ -30,7 +30,7 @@ CREATE TRIGGER IF NOT EXISTS message_changes_delete AFTER DELETE ON messages BEG
 END;
 """
 
-# The visibility rule of _history: the bot is in the audience, and the message is neither hidden nor deleted.
+# The visibility rule of _history: the agent is in the audience, and the message is neither hidden nor deleted.
 VISIBLE = ("EXISTS (SELECT 1 FROM message_audience a WHERE a.bot_id=? AND a.message_id=m.id) "
            "AND COALESCE(json_extract(m.data, '$._hidden'),0)=0 AND COALESCE(json_extract(m.data, '$._deleted'),0)=0")
 
@@ -40,7 +40,7 @@ CATCH_UP_LIMIT = 2000
 
 
 class HistoryStates:
-    """The latest committed history state of each bot: (change number, [rowid], [public message])."""
+    """The latest committed history state of each agent: (change number, [rowid], [public message])."""
 
     def __init__(self):
         self.guard = threading.Lock()
@@ -66,7 +66,7 @@ class HistoryStates:
 
 class HistoryCache:
     def _kept_history(self, bot_id):
-        """The visible history of the bot as _history returns it, or None when the caller has open writes."""
+        """The visible history of the agent as _history returns it, or None when the caller has open writes."""
         shared = getattr(self, '_history_states', None)
         view = getattr(self, '_history_generation', None) is not None
         if shared is None or (not view and self.db.in_transaction):

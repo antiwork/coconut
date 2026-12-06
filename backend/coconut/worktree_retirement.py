@@ -42,7 +42,7 @@ DISCARD_IDLE_SECONDS = 2 * 24 * 60 * 60
 # the outcome is idle. A full disk stops the database and every turn, which costs more than the lost build files.
 LOW_DISK_BYTES = 20 * 1024 ** 3
 LOW_DISK_INTERVAL_SECONDS = 10 * 60
-# A bot keeps its own files in bots/<id>/workspace: clones, review checkouts, evidence. Its tools write temporary files
+# An agent keeps its own files in bots/<id>/workspace: clones, review checkouts, evidence. Its tools write temporary files
 # to bots/<id>/tmp (TMPDIR). Nothing else removes them. An entry that nothing in it changed for this long goes, unless
 # a Git checkout in it holds work that no remote has. Below LOW_DISK_BYTES the wait is the shorter one.
 BOT_WORKSPACE_STALE_SECONDS = 14 * 24 * 60 * 60
@@ -50,13 +50,13 @@ BOT_WORKSPACE_LOW_DISK_STALE_SECONDS = 3 * 24 * 60 * 60
 # The folders of bots/<id> that the stale entry cleanup reads.
 BOT_FILE_FOLDERS = ('workspace', 'tmp')
 # bots/<id>/tmp holds only temporary files, so its entries go after this shorter wait. The shorter wait applies only
-# while no turn of the bot runs. During a turn, the tmp folder gets the wait of the workspace folder.
+# while no turn of the agent runs. During a turn, the tmp folder gets the wait of the workspace folder.
 BOT_TMP_STALE_SECONDS = 3 * 24 * 60 * 60
 # An empty scratch workspace that nothing changed for this long goes. A turn creates its scratch workspace again.
 EMPTY_SCRATCH_SECONDS = 24 * 60 * 60
 # One pass deletes at most this many empty scratch workspaces, so it holds the service lock only briefly.
 EMPTY_SCRATCH_BATCH = 2000
-# A scratch workspace is named by its outcome. execution_key gives a task id, a session id, or a bot id.
+# A scratch workspace is named by its outcome. execution_key gives a task id, a session id, or an agent id.
 SCRATCH_NAME = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|t_[0-9a-f]{8}')
 # A pull request in one of these states holds no more work for its outcome.
 DONE_PR_STATES = ('merged', 'closed')
@@ -132,7 +132,7 @@ MOVED_NAME = re.compile(r'.+-\d{16,20}')
 
 
 def empty_moved(parent):
-    """Delete the entries that Coconut moved to the trash folder of parent. A bot's own files in it stay."""
+    """Delete the entries that Coconut moved to the trash folder of parent. An bot's own files in it stay."""
     trash = parent / work_workspace.SCRATCH_TRASH
     if trash.is_symlink() or not trash.is_dir():
         return
@@ -488,16 +488,16 @@ class WorktreeRetirement:
     def _clear_idle_scratch(self, root, eligible, current, saved, urgent=False):
         """Delete the files in the scratch workspaces (workspaces/<outcome>) of done or long idle outcomes.
 
-        Nothing else removes them, and a bot often clones a repository or builds there. The folder stays, empty, because
+        Nothing else removes them, and an agent often clones a repository or builds there. The folder stays, empty, because
         a later turn of the outcome uses it as its working directory. A folder that no task names goes after
-        DISCARD_IDLE_SECONDS without changes. A bot's own workspace and a folder that a process uses stay.
+        DISCARD_IDLE_SECONDS without changes. An bot's own workspace and a folder that a process uses stay.
         The cleanup of build folders in registered worktrees (free_rebuildable) is unaffected.
         """
         if not self.lock.acquire(timeout=SERVICE_WAIT_SECONDS):
             return
         try:
             known = {execution_key(task) for task in self._all('tasks')}
-            bots = {bot['id'] for bot in self._all('bots')}
+            agents = {agent['id'] for agent in self._all('bots')}
         finally:
             self.lock.release()
         # A tracked worktree that lies inside a scratch workspace is not scratch. Keep its folder.
@@ -507,7 +507,7 @@ class WorktreeRetirement:
             name = folder.name
             if holds_tracked(folder, tracked):
                 continue
-            if (not SCRATCH_NAME.fullmatch(name) or name in bots or folder.is_symlink() or not folder.is_dir()
+            if (not SCRATCH_NAME.fullmatch(name) or name in agents or folder.is_symlink() or not folder.is_dir()
                     or (name in known and name not in eligible)):
                 continue
             if name not in known and current - folder.stat().st_mtime < DISCARD_IDLE_SECONDS:
@@ -543,7 +543,7 @@ class WorktreeRetirement:
         work_workspace.empty_scratch_trash(root)
         if cleared:
             logging.getLogger(__name__).warning('Coconut cleared %s idle scratch workspaces.', len(cleared))
-            # A bot can create a worktree of another repository in a scratch workspace. Drop the records of the deleted ones.
+            # An agent can create a worktree of another repository in a scratch workspace. Drop the records of the deleted ones.
             for repository in repositories(saved):
                 with contextlib.suppress(*work_workspace.GIT_ERRORS):
                     work_workspace.git(repository, 'worktree', 'prune', timeout=work_workspace.CHECKOUT_SECONDS)
@@ -552,7 +552,7 @@ class WorktreeRetirement:
         """Delete the empty scratch workspaces (workspaces/<outcome>) that nothing changed for EMPTY_SCRATCH_SECONDS.
 
         _clear_idle_scratch leaves an empty folder, and nothing removed it. A folder of an outcome with an active task
-        stays, and so do a bot's own folder and a folder that a binding names. A turn creates its scratch
+        stays, and so do an bot's own folder and a folder that a binding names. A turn creates its scratch
         workspace again (providers.py). rmdir deletes only an empty folder, so a file written since the check keeps it.
         """
         # A binding path and each folder above it stay. Compare both spellings, because a path can hold a link.
@@ -583,7 +583,7 @@ class WorktreeRetirement:
         removed = 0
         try:
             # A turn starts under this lock, so no outcome becomes active while the folders go.
-            keep = {bot['id'] for bot in self._all('bots')}
+            keep = {agent['id'] for agent in self._all('bots')}
             keep |= {execution_key(task) for task in self._all('tasks')
                      if task.get('status') in ACTIVE_STATUSES or task['id'] in self.running}
             # Skip the kept folders before the batch, so that they do not fill it on every pass.
@@ -600,24 +600,24 @@ class WorktreeRetirement:
             logging.getLogger(__name__).warning('Coconut removed %s empty scratch workspaces.', removed)
 
     def _routine_folders(self):
-        """The working folders of the enabled routines of the bots (cron/jobs.json of each profile).
+        """The working folders of the enabled routines of the agents (cron/jobs.json of each profile).
 
         The harness starts a routine in its folder by itself, without a Coconut turn, so no turn restores a retired worktree
         for it, and the harness refuses to start a routine whose folder is gone. These folders stay. A profile whose jobs
         Coconut cannot read protects nothing, and the pass goes on.
         """
         folders = set()
-        for bot in self._all('bots'):
-            if bot.get('_deleted'):
+        for agent in self._all('bots'):
+            if agent.get('_deleted'):
                 continue
             try:
-                data = json.loads((self.profiles.home(bot) / 'cron' / 'jobs.json').read_text())
+                data = json.loads((self.profiles.home(agent) / 'cron' / 'jobs.json').read_text())
             except (OSError, ValueError, TypeError, KeyError) as error:
                 if not isinstance(error, FileNotFoundError):
-                    logging.getLogger(__name__).warning('Coconut could not read the routines of bot %s: %s', bot['id'], error)
+                    logging.getLogger(__name__).warning('Coconut could not read the routines of bot %s: %s', agent['id'], error)
                 continue
-            except Exception as error:  # ProfileError: a bot without a profile has no routines.
-                logging.getLogger(__name__).debug('No routines for bot %s: %s', bot['id'], error)
+            except Exception as error:  # ProfileError: an agent without a profile has no routines.
+                logging.getLogger(__name__).debug('No routines for bot %s: %s', agent['id'], error)
                 continue
             jobs = data.get('jobs') if isinstance(data, dict) else None
             for job in jobs if isinstance(jobs, list) else []:
@@ -628,8 +628,8 @@ class WorktreeRetirement:
                     folders.add(Path(os.path.realpath(folder)))
         return folders
 
-    def _bots_with_turns(self):
-        """Return the IDs of the bots with a running turn, or None when Coconut cannot tell."""
+    def _agents_with_turns(self):
+        """Return the IDs of the agents with a running turn, or None when Coconut cannot tell."""
         from .service import ServiceError
         if not self.lock.acquire(timeout=SERVICE_WAIT_SECONDS):
             return None
@@ -643,7 +643,7 @@ class WorktreeRetirement:
         finally:
             self.lock.release()
 
-    def _clear_stale_bot_workspaces(self, current, saved, low_disk):
+    def _clear_stale_agent_workspaces(self, current, saved, low_disk):
         """Delete the entries of bots/<id>/workspace and bots/<id>/tmp that nothing has changed for BOT_WORKSPACE_STALE_SECONDS.
 
         An entry is a file or a folder of the workspace. A folder that has a newer file is not stale, so Coconut then
@@ -654,8 +654,8 @@ class WorktreeRetirement:
         other entries: Coconut judges them as if they were at the level of the folder. Without this rule, one protected
         file kept every old entry next to it, for example weeks of snapshots beside a bindings file. A work-source
         reader keeps its whole entry, because it can read the files next to it.
-        An entry of bots/<id>/tmp goes after BOT_TMP_STALE_SECONDS instead, while the bot runs no turn.
-        A bot with work in progress is cleaned too: it is busy all day on a busy install, and a rule that skips it would never
+        An entry of bots/<id>/tmp goes after BOT_TMP_STALE_SECONDS instead, while the agent runs no turn.
+        An agent with work in progress is cleaned too: it is busy all day on a busy install, and a rule that skips it would never
         free its disk. A turn can read an old entry without opening it during the pass, and a read changes no time.
         The age, the open-file check, and the Git work check are the protection. Coconut moves a folder to a
         trash folder of its parent first, and deletes it later, outside the lock.
@@ -696,31 +696,31 @@ class WorktreeRetirement:
                     for path in paths:
                         sealed.update((path.parent.resolve() / path.name, path.resolve()))
         except (OSError, ValueError, TypeError, KeyError) as error:
-            # Fail closed for bot files when their dependencies cannot be read, but
+            # Fail closed for agent files when their dependencies cannot be read, but
             # allow the caller to continue ordinary worktree retirement in this pass.
             logging.getLogger(__name__).warning('Skipping bot workspace cleanup: work sources could not be read (%s).',
                                                type(error).__name__)
             return
         found, cutoffs = [], {}
-        # A bot without a running turn loses its old temporary files sooner. A failed read gives every bot the long wait.
-        busy = self._bots_with_turns()
+        # An agent without a running turn loses its old temporary files sooner. A failed read gives every agent the long wait.
+        busy = self._agents_with_turns()
         tmp_before = max(stale_before, current - BOT_TMP_STALE_SECONDS)
-        for bot in sorted(place for name in BOT_FILE_FOLDERS for place in (self.root / 'bots').glob('*/' + name)):
-            if bot.is_symlink() or not bot.is_dir():
+        for agent in sorted(place for name in BOT_FILE_FOLDERS for place in (self.root / 'bots').glob('*/' + name)):
+            if agent.is_symlink() or not agent.is_dir():
                 continue
-            before = tmp_before if bot.name == 'tmp' and busy is not None and bot.parent.name not in busy else stale_before
-            # A folder that Coconut cannot read, or that goes while it reads, must not stop the pass for the other bots.
+            before = tmp_before if agent.name == 'tmp' and busy is not None and agent.parent.name not in busy else stale_before
+            # A folder that Coconut cannot read, or that goes while it reads, must not stop the pass for the other agents.
             try:
                 # A stop between a move and its deletion leaves trash. Empty it first, in the workspace and one level down.
-                for place in (bot, *(child for child in bot.iterdir() if child.is_dir() and not child.is_symlink())):
+                for place in (agent, *(child for child in agent.iterdir() if child.is_dir() and not child.is_symlink())):
                     settle_checking(place, before)
                     empty_moved(place)
                 # Each folder to read, and whether a fresh folder in it is read too. Only the top level, and a folder
                 # that is open because it holds a protected path, go one level down into a fresh folder.
-                pending = [(bot, True)]
+                pending = [(agent, True)]
                 while pending:
                     parent, deeper = pending.pop()
-                    if parent != bot and parent.parent != bot:
+                    if parent != agent and parent.parent != agent:
                         # The loop above settled the top level. A deeper folder gets a trash folder too.
                         settle_checking(parent, before)
                         empty_moved(parent)
@@ -741,11 +741,11 @@ class WorktreeRetirement:
                         if state is not None:
                             found.append((entry, *state))
                             if before != stale_before:
-                                cutoffs[entry] = (before, bot.parent.name)
+                                cutoffs[entry] = (before, agent.parent.name)
                         elif deeper and entry.is_dir() and not is_repository(entry):
                             pending.append((entry, False))
             except OSError as error:
-                logging.getLogger(__name__).warning('Coconut could not read the bot workspace %s: %s', bot, error)
+                logging.getLogger(__name__).warning('Coconut could not read the bot workspace %s: %s', agent, error)
         if not found:
             return
         kept = {}
@@ -777,8 +777,8 @@ class WorktreeRetirement:
                     # The full walk ran before, and it can take seconds, so the walk of the moved entry comes after the lock.
                     before, owner = cutoffs.get(entry, (stale_before, None))
                     if owner is not None:
-                        # The short tmp wait needs a bot without a running turn. Check again, because a turn can start.
-                        now_busy = self._bots_with_turns()
+                        # The short tmp wait needs an agent without a running turn. Check again, because a turn can start.
+                        now_busy = self._agents_with_turns()
                         if now_busy is None or owner in now_busy:
                             continue
                     if top_changed(entry, before):
@@ -953,7 +953,7 @@ class WorktreeRetirement:
         except (ValueError, OSError, subprocess.TimeoutExpired, sqlite3.Error) as error:
             logging.getLogger(__name__).warning('Coconut could not clear idle scratch workspaces: %s', error)
         try:
-            self._clear_stale_bot_workspaces(current, saved, low_disk)
+            self._clear_stale_agent_workspaces(current, saved, low_disk)
         except (ValueError, OSError, subprocess.TimeoutExpired, sqlite3.Error) as error:
             logging.getLogger(__name__).warning('Coconut could not clear stale bot workspaces: %s', error)
         try:

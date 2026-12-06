@@ -80,7 +80,7 @@ class TeamUsage:
     def _team_shares_usage(self) -> bool:
         """Only a person's Mac shares its usage: Service reads the harness stores of its agents (usage.py). A Mac for a
         team only opens none."""
-        return not self._team_bot_only and callable(getattr(self, 'usage_report', None))
+        return not self._team_agent_only and callable(getattr(self, 'usage_report', None))
 
     def _team_share_usage(self, room_id: str) -> None:
         """Write the `usage` entry of this Mac in the room when its days changed, at most every USAGE_SECONDS.

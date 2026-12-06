@@ -126,7 +126,7 @@ class TrackedWork:
             + [previous['task_id']] + check_ids
             + item.get('_work_previous_task_ids', [])))
 
-    def _work_message_target(self, bot, data):
+    def _work_message_target(self, agent, data):
         from .service import ServiceError, require_text
         item = self._canonical_work(self._get('artifacts', require_text(data, 'work_artifact_id', 100)))
         visible_pr = item['kind'] == 'work' and item.get('_hidden') and any(a['kind'] == 'pr' and not a.get('_hidden')
@@ -137,14 +137,14 @@ class TrackedWork:
         owners = {item['bot_id'], projected.get('activity_bot_id')}
         if item.get('_activity_task_id'):
             owners.add(self._get('tasks', item['_activity_task_id'])['bot_id'])
-        if bot['id'] not in owners:
+        if agent['id'] not in owners:
             raise ServiceError(400, 'Open this work item in its agent chat.')
         if data.get('mode') == 'steer' or data.get('scheduled_at') or data.get('recipient_bot_ids'):
             raise ServiceError(400, 'Send work questions now in the selected chat.')
         if not isinstance(data.get('work_status_only', False), bool):
             raise ServiceError(400, 'Use a valid update request.')
         outcome = self._work_outcome_artifact(item)
-        if outcome.get('_native_outcome_id') and outcome['bot_id'] != bot['id']:
+        if outcome.get('_native_outcome_id') and outcome['bot_id'] != agent['id']:
             raise ServiceError(400, 'Open this work item in its owning agent chat.')
         return outcome
 
@@ -200,7 +200,7 @@ class TrackedWork:
                                for d in self._all('decisions') if d['task_id'] in linked and d['status'] == 'pending'])
 
     def recent_work_updates(self, task):
-        # Two partial indexes answer both reads. Before, they read every task of the bot and every message, about 0.25 s
+        # Two partial indexes answer both reads. Before, they read every task of the agent and every message, about 0.25 s
         # of each turn context on a copy of the Mac mini data. The newest turn start comes first, and NULL comes last.
         rows = self.db.execute(
             "SELECT id, json_extract(data,'$._turn_started_at') FROM tasks INDEXED BY tasks_turn_started "
@@ -313,11 +313,11 @@ class TrackedWork:
             raise ServiceError(400, 'Use a stable work key, single-line text, and a supported work status.')
         with self.transaction():
             task = self._get('tasks', task_id)
-            bot = self._get('bots', task['bot_id'])
-            if bot.get('_deleted') or task['status'] != 'working' or self.stopping.is_set():
+            agent = self._get('bots', task['bot_id'])
+            if agent.get('_deleted') or task['status'] != 'working' or self.stopping.is_set():
                 raise YieldForDecision('This task no longer accepts provider output.')
             item = next((a for a in self._all('artifacts') if a['kind'] == 'work'
-                         and a['bot_id'] == bot['id'] and a.get('_work_key') == key), None)
+                         and a['bot_id'] == agent['id'] and a.get('_work_key') == key), None)
             # Retained legacy keys may predate the simple format; new keys must use it.
             if item is None and len(key) > WORK_KEY_LIMIT:
                 raise ServiceError(400, f'key must contain between 1 and {WORK_KEY_LIMIT} characters.')
@@ -350,7 +350,7 @@ class TrackedWork:
                     raise ServiceError(400, 'Use external_wait only with waiting work.')
                 external_wait = dict(job_id=require_text(external_wait, 'job_id', 100),
                                      source=require_text(external_wait, 'source', 500))
-                if not self._external_work_routine(dict(bot_id=bot['id'], status=state, external_wait=external_wait)):
+                if not self._external_work_routine(dict(bot_id=agent['id'], status=state, external_wait=external_wait)):
                     raise ServiceError(409, 'Choose an enabled, synchronized routine with a next run in this agent.')
             binding = item.get('external_wait') if item else None
             routine_report = bool(binding and
@@ -370,7 +370,7 @@ class TrackedWork:
                 if owner['id'] != task_id and not report_only:
                     self._carry_work_history(item, dict(item))
             else:
-                item = dict(id=uid(), bot_id=bot['id'], kind='work', url=None, preview='', created_at=now(), _work_key=key)
+                item = dict(id=uid(), bot_id=agent['id'], kind='work', url=None, preview='', created_at=now(), _work_key=key)
             if item.get('_same_outcome_as') and item.get('task_id') != task_id and not report_only and not payload.get('same_outcome_as'):
                 parent = self._get('artifacts', item['_same_outcome_as'])
                 tasks = {t['id']: t for t in self._all('tasks')}
@@ -432,11 +432,11 @@ class TrackedWork:
                         and automatic.get('task_id') == task_id and automatic['id'] != item['id']):
                     automatic['_hidden'] = True
                     self._put('artifacts', automatic)
-                    self._event('artifact.updated', dict(self._public(automatic), _hidden=True), bot['id'], task_id)
+                    self._event('artifact.updated', dict(self._public(automatic), _hidden=True), agent['id'], task_id)
             self._sync_delegated_work({t['id']: t for t in self._all('tasks')}, self._all('artifacts'))
             item = self._get('artifacts', item['id'])
             self._event('artifact.created' if created else 'artifact.updated',
-                        dict(self._public(item), _hidden=bool(item.get('_hidden'))), bot['id'], task_id)
+                        dict(self._public(item), _hidden=bool(item.get('_hidden'))), agent['id'], task_id)
             return dict(self._public(item), key=key)
 
     def _tracked_items_input(self, task):

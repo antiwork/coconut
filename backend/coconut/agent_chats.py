@@ -1,6 +1,6 @@
 """An agent can have more than one chat. Each chat starts fresh on the same agent folder.
 
-A chat is a bot of its own with `chat_of`, the ID of its agent: a project, or any other agent of this Mac. It has a new
+A chat is an agent of its own with `chat_of`, the ID of its agent: a project, or any other agent of this Mac. It has a new
 ID and a new session, so the harness starts a new chat, and it has a row in the `profiles` table with the name and
 the folder of the agent's profile (profile_registry). Coconut creates no profile for it and copies no file. The Library
 is that of the agent too (`_agent_id`).
@@ -157,12 +157,12 @@ def merge_transcript(messages: list[dict], cards: list[dict]) -> str:
 
 class AgentChats:
     def _agent_id(self, bot_id: str) -> str:
-        """The agent of a bot: the bot itself, or the agent of a chat."""
+        """The agent of an agent: the agent itself, or the agent of a chat."""
         return self._get('bots', bot_id).get('chat_of') or bot_id
 
     def _same_agent(self, first: str, second: str) -> bool:
-        """Whether two bots are one agent: the same bot, two chats of one agent, or an agent and one of its chats. A
-        bot that is not on the Mac is no agent."""
+        """Whether two agents are one agent: the same agent, two chats of one agent, or an agent and one of its chats. A
+        agent that is not on the Mac is no agent."""
         from .service_base import ServiceError
         if first == second:
             return True
@@ -172,20 +172,20 @@ class AgentChats:
             return False
 
     def _agent_chats(self, agent_id: str) -> list[dict]:
-        return [bot for bot in self._all('bots') if bot.get('chat_of') == agent_id and not bot.get('_deleted')]
+        return [agent for agent in self._all('bots') if agent.get('chat_of') == agent_id and not agent.get('_deleted')]
 
-    def _check_chat_change(self, bot: dict, data: dict) -> None:
+    def _check_chat_change(self, agent: dict, data: dict) -> None:
         from .service_base import ServiceError
-        if bot.get('chat_of') and isinstance(data, dict) and set(data) - OWN:
+        if agent.get('chat_of') and isinstance(data, dict) and set(data) - OWN:
             raise ServiceError(409, 'A chat shares the settings of its agent. Change them on the agent.')
         if 'chat_title' in data:
-            if not bot.get('chat_of'):
+            if not agent.get('chat_of'):
                 raise ServiceError(409, 'Only a chat of an agent has a title.')
             if not isinstance(data['chat_title'], str) or not data['chat_title'].strip() or len(data['chat_title']) > 160:
                 raise ServiceError(400, 'chat_title must contain 1 to 160 characters.')
 
     def _new_chat(self, bot: dict) -> dict:
-        """Start a new chat with the agent of this bot. The caller holds the transaction."""
+        """Start a new chat with the agent of this agent. The caller holds the transaction."""
         from .service_base import ServiceError, now, uid
         agent = self._get('bots', bot.get('chat_of') or bot['id'])
         if agent.get('_deleted'):
@@ -193,7 +193,7 @@ class AgentChats:
         if agent['archived']:
             raise ServiceError(409, 'Restore this agent before starting a new chat.')
         # Any agent of this Mac takes new chats, not only a project: the Exact app lists every agent (`chats` in the
-        # bot view, Service._bot_view).
+        # agent view, Service._agent_view).
         row = self.profiles.rows.get(agent['id'])
         if row is None or row['state'] != 'active':
             raise ServiceError(409, 'This agent has no agent folder to chat with.')
@@ -208,15 +208,15 @@ class AgentChats:
         self._event('bot.created', chat | {'chat_of': agent['id']}, chat['id'])
         return chat
 
-    def _title_chat(self, bot: dict, text: str) -> None:
+    def _title_chat(self, agent: dict, text: str) -> None:
         """The first message of the person names the chat."""
-        if bot.get('chat_of') and not bot.get('chat_title'):
-            bot['chat_title'] = chat_title(text)
-            self._put('bots', bot)
+        if agent.get('chat_of') and not agent.get('chat_title'):
+            agent['chat_title'] = chat_title(text)
+            self._put('bots', agent)
             # Files alone have no words to name (ATTACHMENT_ONLY: "Photo").
-            if bot['chat_title'] not in ('', ATTACHMENT_ONLY) and os.path.lexists(self.root / TITLE_SETTINGS):
+            if agent['chat_title'] not in ('', ATTACHMENT_ONLY) and os.path.lexists(self.root / TITLE_SETTINGS):
                 # The call starts only after the message commits (_start_titles in Service.transaction).
-                self.__dict__.setdefault('_titles_on_commit', []).append((bot['id'], bot['chat_title'], text))
+                self.__dict__.setdefault('_titles_on_commit', []).append((agent['id'], agent['chat_title'], text))
 
     def _start_titles(self) -> None:
         """Start the title calls of the messages that the last transaction kept. A failure loses only a better title."""
@@ -236,13 +236,13 @@ class AgentChats:
             return
         try:
             with self.transaction():
-                bot = self._get('bots', bot_id)
-                if title == first_line or bot.get('_deleted') or bot.get('chat_title') != first_line:
+                agent = self._get('bots', bot_id)
+                if title == first_line or agent.get('_deleted') or agent.get('chat_title') != first_line:
                     return
-                bot['chat_title'] = title
-                self._put('bots', bot)
-                self._event('bot.updated', self._public(bot), bot_id)
-                self._note_published(bot_id, encoded(self._public(bot)))
+                agent['chat_title'] = title
+                self._put('bots', agent)
+                self._event('bot.updated', self._public(agent), bot_id)
+                self._note_published(bot_id, encoded(self._public(agent)))
         except sqlite3.Error:
             # The service closed while the model answered.
             log.warning('chat-title: the title was not kept.')
@@ -295,31 +295,31 @@ class AgentChats:
         after = timedelta(hours=hours)
         archived = []
         with self.transaction():
-            candidates = [bot for bot in self._all('bots') if self._may_archive(bot)]
+            candidates = [agent for agent in self._all('bots') if self._may_archive(agent)]
             busy = self._busy_chats() if candidates else set()
-            for bot in candidates:
-                last = None if bot['id'] in busy else self._last_activity(bot)
+            for agent in candidates:
+                last = None if agent['id'] in busy else self._last_activity(agent)
                 if last is None or current - last < after:
                     continue
-                bot['archived'] = True
-                bot['_auto_archived_at'] = now()
-                self._publish_archive(bot)
-                archived.append(bot['id'])
+                agent['archived'] = True
+                agent['_auto_archived_at'] = now()
+                self._publish_archive(agent)
+                archived.append(agent['id'])
         if archived:
             logging.getLogger(__name__).info('Archived %d chats without activity for %d hours: %s',
                                              len(archived), hours, ', '.join(archived))
         return archived
 
     @staticmethod
-    def _may_archive(bot: dict) -> bool:
+    def _may_archive(agent: dict) -> bool:
         """A further chat that a list shows and that holds nothing for the person: no pin, no unread reply, and no
         work or card that its status shows."""
-        return (bool(bot.get('chat_of')) and not bot.get('archived') and not bot.get('_deleted')
-                and not bot.get('pinned') and not bot.get('unread_count')
-                and bot.get('status', 'idle') in ('idle', 'failed'))
+        return (bool(agent.get('chat_of')) and not agent.get('archived') and not agent.get('_deleted')
+                and not agent.get('pinned') and not agent.get('unread_count')
+                and agent.get('status', 'idle') in ('idle', 'failed'))
 
     def _busy_chats(self) -> set:
-        """The bots that still wait for something. The caller holds the transaction.
+        """The agents that still wait for something. The caller holds the transaction.
 
         An archived chat runs no task, takes no result of a wait or of another agent, fires no routine and sends no
         notification, not even for a card. So each of these keeps its chat out of Archived: a task that is queued,
@@ -357,43 +357,43 @@ class AgentChats:
         busy.discard(None)
         return busy
 
-    def _last_activity(self, bot: dict) -> datetime | None:
+    def _last_activity(self, agent: dict) -> datetime | None:
         """The newest activity of a chat, or None for a chat that nobody wrote in: no list shows such a chat, and the
         next first message of its agent goes into it (AgentChats.spare in the apps), so it stays."""
-        newest = self.db.execute(NEWEST_MESSAGE, (bot['id'],)).fetchone()
+        newest = self.db.execute(NEWEST_MESSAGE, (agent['id'],)).fetchone()
         if newest is None:
             return None
-        task = self.db.execute(NEWEST_TASK, (bot['id'],)).fetchone()
-        times = (newest[0], task[0] if task else None, bot.get('created_at'), bot.get(READ_AT), bot.get('_restored_at'))
+        task = self.db.execute(NEWEST_TASK, (agent['id'],)).fetchone()
+        times = (newest[0], task[0] if task else None, agent.get('created_at'), agent.get(READ_AT), agent.get('_restored_at'))
         return max((value for value in map(moment, times) if value), default=None)
 
     @staticmethod
-    def _note_restore(bot: dict) -> None:
+    def _note_restore(agent: dict) -> None:
         """A restore from Archived counts as activity, so the next pass does not archive the chat again at once."""
         from .service_base import now
-        bot['_restored_at'] = now()
-        bot.pop('_auto_archived_at', None)
+        agent['_restored_at'] = now()
+        agent.pop('_auto_archived_at', None)
 
-    def _bring_back(self, bot: dict) -> None:
+    def _bring_back(self, agent: dict) -> None:
         """A message of the person brings an archived chat back, as in Telegram, where Coconut refused the message
         before ("Restore this chat"). The caller holds the transaction."""
-        if bot.get('archived') and not bot.get('_deleted'):
-            bot['archived'] = False
-            self._note_restore(bot)
-            self._publish_archive(bot)
+        if agent.get('archived') and not agent.get('_deleted'):
+            agent['archived'] = False
+            self._note_restore(agent)
+            self._publish_archive(agent)
 
-    def _publish_archive(self, bot: dict) -> None:
-        """Store an archive or a restore of a bot and tell the apps, as a PATCH of `archived` does. The caller holds
+    def _publish_archive(self, agent: dict) -> None:
+        """Store an archive or a restore of an agent and tell the apps, as a PATCH of `archived` does. The caller holds
         the transaction."""
         from .service_base import encoded
-        self._sync_profile(bot)
-        self._put('bots', bot)
-        if self.team_store.shared(bot['id']):
-            # The team sync writes the `bot` entry again, or deletes it for an archived bot (team_pages.py).
+        self._sync_profile(agent)
+        self._put('bots', agent)
+        if self.team_store.shared(agent['id']):
+            # The team sync writes the `bot` entry again, or deletes it for an archived agent (team_pages.py).
             self.team_wake()
-        self._event('bot.updated', self._public(bot), bot['id'])
-        self._note_published(bot['id'], encoded(self._public(bot)))
-        self._event('settings.updated', {'bot_id': bot['id']}, bot['id'])
+        self._event('bot.updated', self._public(agent), agent['id'])
+        self._note_published(agent['id'], encoded(self._public(agent)))
+        self._event('settings.updated', {'bot_id': agent['id']}, agent['id'])
 
     def merge_chat(self, into: dict, data, callbacks: list) -> dict:
         """POST /v1/bots/<id>/merge: the person pinched two cards of the grid together (ChatGridView in the apps), and
@@ -449,7 +449,7 @@ class AgentChats:
             self._send(self._get('bots', into['id']), dict(text=f'Merged “{title}”', mode='auto'))
         finally:
             self._message_interaction = None
-        return self._bot_view(chat, self._request_model_catalog)
+        return self._agent_view(chat, self._request_model_catalog)
 
     def _with_merges(self, history: list[dict], task: dict) -> list[dict]:
         """The history of a turn, with the transcript on each merge message of the turn (merge_chat). The history leaves

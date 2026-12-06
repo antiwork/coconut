@@ -7,8 +7,8 @@ does four things:
    helper of team.py, as on a full Mac.
 2. It serves the team routes on the main listener with the token of <data>/gateway/bridge.json, so `coconut team` and
    scripts/team.py work against it.
-3. It keeps the bots that this Mac declares for the team, and it saves their pages for the team.
-4. It gives the messages of the team chat that name a bot with its chat connected to the agent runner of that bot,
+3. It keeps the agents that this Mac declares for the team, and it saves their pages for the team.
+4. It gives the messages of the team chat that name an agent with its chat connected to the agent runner of that agent,
    and writes the replies into the chat (team_turns.py). The adapter of the `coconut` plugin in the mode `team` takes
    the turns with the routes poll, events and messages of the bridge (gateway_bridge.py).
 
@@ -17,34 +17,34 @@ under an agent folder, starts no gateway, loads no plugin, copies no key, runs n
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
 a team, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
-Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of a bot
-(scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the bot before the first change
+Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of an agent
+(scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the agent before the first change
 of the home, and `chat` after the last one.
-The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of a bot are files in
+The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of an agent are files in
 `<home>/pages/`.
 
-A bot of this Mac is a record that the person declares (`POST /v1/team/bots`): a name, an avatar and a color with the
-rules of a `member` entry, and the agent folder that the bot stands for. The service stores the path of the home and
-compares it. It never opens it. A page (`POST /v1/gateway/document`) names the home, so the home names the bot. No
-person reads the Library on this Mac, so each page names the audience "team". A page of a bot that no team has yet
-waits on this Mac, and the sync writes it when the bot is shared. The tooling deletes a page with
+An agent of this Mac is a record that the person declares (`POST /v1/team/bots`): a name, an avatar and a color with the
+rules of a `member` entry, and the agent folder that the agent stands for. The service stores the path of the home and
+compares it. It never opens it. A page (`POST /v1/gateway/document`) names the home, so the home names the agent. No
+person reads the Library on this Mac, so each page names the audience "team". A page of an agent that no team has yet
+waits on this Mac, and the sync writes it when the agent is shared. The tooling deletes a page with
 `DELETE /v1/gateway/document` and `{home, key}`, without an audience.
 
 Routes, each with the token of the bridge file:
 
-- `GET /v1/team/status`: the mode, the version of the code, whether the helper is there, the count of the bots and of
-  the bots that answer in their direct chats, and the rooms in short form.
+- `GET /v1/team/status`: the mode, the version of the code, whether the helper is there, the count of the agents and of
+  the agents that answer in their direct chats, and the rooms in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
   `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
-  true while the agent folder of the bot has, or may have, the changes of `coconut team connect-chat`. Each bot in `GET`
+  true while the agent folder of the agent has, or may have, the changes of `coconut team connect-chat`. Each agent in `GET`
   also has `adapter`: whether the adapter of its agent runner polls now.
 
-`chat` says that the bot answers in the team chat. A declared bot starts with false. The step that connects the bot
-to its harness agent sets it to true. While it is true, the `bot` entry of the bot has `open: true`, so the app offers
-the bot after `@`. A change of `chat` writes the entry again in each team of the bot at the next pass.
+`chat` says that the agent answers in the team chat. A declared agent starts with false. The step that connects the agent
+to its harness agent sets it to true. While it is true, the `bot` entry of the agent has `open: true`, so the app offers
+the agent after `@`. A change of `chat` writes the entry again in each team of the agent at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
 - `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run). `GET /v1/agents` stays
-  refused: the bots of this Mac are in `GET /v1/team/bots`.
+  refused: the agents of this Mac are in `GET /v1/team/bots`.
 - `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
 """
 from __future__ import annotations
@@ -148,7 +148,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True
-    # An update waits for a running turn of a bot (TeamTurns._team_poll_drain, host.drain_for_update).
+    # An update waits for a running turn of an agent (TeamTurns._team_poll_drain, host.drain_for_update).
     drains = True
     restart_enabled = False
     # No person reads the Library here (Documents._page_audience).
@@ -268,7 +268,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         return super()._team_route(method, path, data, repeat, device, direct)
 
     def team_rooms(self, direct: bool = False) -> dict:
-        """As on a full Mac, with the mode, so `coconut team add-agent` can say how to declare a missing bot. No person
+        """As on a full Mac, with the mode, so `coconut team add-agent` can say how to declare a missing agent. No person
         is at this Mac, so `direct` is always false here (Team._team_direct_asked)."""
         return dict(super().team_rooms(direct), mode=MODE)
 
@@ -279,43 +279,43 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                   'bots': len(room['bots']), 'synced_at': room['sync']['synced_at'], 'error': room['sync']['error'],
                   'socket': room['sync']['socket']} for room in answer['rooms']]
         with self.lock:
-            chat = sum(bot.get('chat') is True for bot in self._all('bots'))
+            chat = sum(agent.get('chat') is True for agent in self._all('bots'))
         return {'mode': MODE, 'version': self.version, 'helper': answer['helper'], 'bots': len(answer['mac_bots']),
                 'chat_bots': chat, 'rooms': rooms}
 
-    # `coconut usage record` names an agent as `coconut agent` does on a full Mac: the bots of this Mac.
+    # `coconut usage record` names an agent as `coconut agent` does on a full Mac: the agents of this Mac.
     agents_command = 'coconut team --json (field mac_bots)'
 
     def team_mac_bots(self) -> list[dict]:
         with self.lock:
-            return [self._bot_view(bot) for bot in self._all('bots')]
+            return [self._agent_view(agent) for agent in self._all('bots')]
 
-    def _bot_view(self, bot: dict) -> dict:
-        """A bot record with the rooms that it is shared with. The caller holds the service lock."""
-        return {'id': bot['id'], 'name': bot['name'], 'avatar': bot['avatar'], 'color': bot['color'],
-                'home': bot['home'], 'folder': bot.get('folder'), 'chat': bot.get('chat') is True,
-                'plugin': bot.get('plugin') is True,
-                'teams': self.team_store.rooms_of(bot['id']),
-                'adapter': self.gateway_bridge.connected(bot['home']),
-                'lacking': self.gateway_bridge.lacking_of(bot['home'])}
+    def _agent_view(self, agent: dict) -> dict:
+        """An agent record with the rooms that it is shared with. The caller holds the service lock."""
+        return {'id': agent['id'], 'name': agent['name'], 'avatar': agent['avatar'], 'color': agent['color'],
+                'home': agent['home'], 'folder': agent.get('folder'), 'chat': agent.get('chat') is True,
+                'plugin': agent.get('plugin') is True,
+                'teams': self.team_store.rooms_of(agent['id']),
+                'adapter': self.gateway_bridge.connected(agent['home']),
+                'lacking': self.gateway_bridge.lacking_of(agent['home'])}
 
     def team_declare_bot(self, data: dict) -> dict:
-        """Declare a bot for the agent folder that it stands for. One home has one bot, and one name one bot, because
-        a tool finds a bot by its name."""
+        """Declare an agent for the agent folder that it stands for. One home has one agent, and one name one agent, because
+        a tool finds an agent by its name."""
         fields = member_profile(data, NO_BOT, field='name', noun='the name of the agent')
         home = checked_home(data['home']) if 'home' in data else default_home()
         with self.transaction():
-            self._check_bot(fields['name'], home)
+            self._check_agent(fields['name'], home)
             self._check_folder(home)
-            # The bot answers in the team chat only after the step that connects it to its agent.
-            bot = dict(fields, id=uid(), home=home, chat=False, archived=False, created_at=now())
-            self._put('bots', bot)
-            return {'bot': self._bot_view(bot)}
+            # The agent answers in the team chat only after the step that connects it to its agent.
+            agent = dict(fields, id=uid(), home=home, chat=False, archived=False, created_at=now())
+            self._put('bots', agent)
+            return {'bot': self._agent_view(agent)}
 
     def team_change_bot(self, bot_id: str, data: dict) -> dict:
-        """Change the name, the avatar, the color or `chat` of a bot. The next pass writes its `bot` entry in each
+        """Change the name, the avatar, the color or `chat` of an agent. The next pass writes its `bot` entry in each
         room. Only `coconut team connect-chat` sets `chat` true, and `disconnect-chat` sets it false before it takes
-        the plugin away. A bot whose chat goes off stops its running turns and queues no new trigger."""
+        the plugin away. An agent whose chat goes off stops its running turns and queues no new trigger."""
         if 'home' in data:
             raise ServiceError(400, 'An agent keeps its agent folder. Remove the agent, then declare it again with the new '
                                     'home.')
@@ -323,52 +323,52 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             if flag in data and not isinstance(data[flag], bool):
                 raise ServiceError(400, f'Give {flag} as true or false.')
         with self.transaction():
-            bot = self._declared_bot(bot_id)
-            bot.update(member_profile(data, bot, field='name', noun='the name of the agent'))
+            agent = self._declared_agent(bot_id)
+            agent.update(member_profile(data, agent, field='name', noun='the name of the agent'))
             for flag in ('chat', 'plugin'):
                 if flag in data:
-                    bot[flag] = data[flag]
+                    agent[flag] = data[flag]
             if 'folder' in data:
                 folder = checked_folder(data['folder'])
-                if folder != bot.get('folder'):
-                    if isinstance(self._pages, FilePages) and any(scan(self._pages.home(bot), False)):
+                if folder != agent.get('folder'):
+                    if isinstance(self._pages, FilePages) and any(scan(self._pages.home(agent), False)):
                         raise ServiceError(409, 'Coconut found pages of the agent in its folder, or could not read it. '
                                                 'Move them with --back and --move.')
                     self._check_folder(folder, bot_id)
-                bot['folder'] = folder
-            self._check_bot(bot['name'], bot['home'], bot['id'])
-            self._put('bots', bot)
-            answer = {'bot': self._bot_view(bot)}
+                agent['folder'] = folder
+            self._check_agent(agent['name'], agent['home'], agent['id'])
+            self._put('bots', agent)
+            answer = {'bot': self._agent_view(agent)}
         if data.get('chat') is False:
             self._team_stop_turns(bot=bot_id)
         self.team_wake()
         return answer
 
     def team_remove_bot(self, bot_id: str) -> dict:
-        """Remove a bot and its pages. It first stops sharing the bot with each room, as team_unshare does, in the
+        """Remove an agent and its pages. It first stops sharing the agent with each room, as team_unshare does, in the
         same transaction. The next pass replaces its entries with `delete` entries."""
         with self.transaction():
-            bot = self._declared_bot(bot_id)
+            agent = self._declared_agent(bot_id)
             # The plugin in the agent folder would stay. Only the command that added it takes it away.
-            if bot.get('chat') is True or bot.get('plugin') is True:
-                raise ServiceError(409, CHAT_CONNECTED.format(name=bot['name']))
+            if agent.get('chat') is True or agent.get('plugin') is True:
+                raise ServiceError(409, CHAT_CONNECTED.format(name=agent['name']))
             for room in self.team_store.rooms_of(bot_id):
                 self.team_store.unshare(room, bot_id)
             # The page files of a team folder stay. The sync deletes their entries.
-            if not (isinstance(self._pages, FilePages) and bot.get('folder')):
-                self._remove_bot_pages(bot_id)
+            if not (isinstance(self._pages, FilePages) and agent.get('folder')):
+                self._remove_agent_pages(bot_id)
             self.db.execute('DELETE FROM bots WHERE id=?', (bot_id,))
         self.team_wake()
         return {'bot': bot_id, 'removed': True}
 
-    def _declared_bot(self, bot_id: str) -> dict:
-        bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
-        if bot is None:
+    def _declared_agent(self, bot_id: str) -> dict:
+        agent = self._team_agent(bot_id) if unicode_text(bot_id) else None
+        if agent is None:
             raise ServiceError(404, 'This Mac has no agent with this ID.')
-        return bot
+        return agent
 
-    def _check_bot(self, name: str, home: str, bot_id: str | None = None) -> None:
-        """Refuse a second bot for one home or one name. The caller holds the transaction."""
+    def _check_agent(self, name: str, home: str, bot_id: str | None = None) -> None:
+        """Refuse a second agent for one home or one name. The caller holds the transaction."""
         for other in self._all('bots'):
             if other['id'] == bot_id:
                 continue
@@ -388,21 +388,21 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             raise ServiceError(409, 'The folder has pages of another agent.')
 
     def gateway_document(self, data: dict) -> dict:
-        """POST /v1/gateway/document: a page of a declared bot for its teams. The rules are those of a full Mac
+        """POST /v1/gateway/document: a page of a declared agent for its teams. The rules are those of a full Mac
         (Documents.publish_page), and each page names the audience "team"."""
         # The raw text, as at the declaration: a strip would change a home whose folder name ends with a space.
         home = checked_home(data.get('home'))
         if data.get('audience') != 'team':
             raise ServiceError(400, TEAM_PAGE)
-        return self.publish_page(self._home_bot(home), data)
+        return self.publish_page(self._home_agent(home), data)
 
     def gateway_document_delete(self, data: dict) -> dict:
-        """DELETE /v1/gateway/document: the tooling deletes a page of a declared bot (Documents.unpublish_page). A
+        """DELETE /v1/gateway/document: the tooling deletes a page of a declared agent (Documents.unpublish_page). A
         delete names no audience. The next pass of the sync replaces the entry of a team page with a `delete` entry."""
-        return self.unpublish_page(self._home_bot(checked_home(data.get('home'))), data)
+        return self.unpublish_page(self._home_agent(checked_home(data.get('home'))), data)
 
-    def _home_bot(self, home: str) -> str:
-        """The ID of the declared bot of a checked home, or the reason to refuse it."""
+    def _home_agent(self, home: str) -> str:
+        """The ID of the declared agent of a checked home, or the reason to refuse it."""
         with self.lock:
             row = self.db.execute("SELECT id FROM bots WHERE json_extract(data, '$.home')=?", (home,)).fetchone()
         if row is None:
@@ -418,16 +418,16 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             raise ServiceError(400, 'Name the home and the chat.')
         bot_id, direct = chat[1], chat[3]
         with self.lock:
-            bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
-        if bot is None or bot['home'] != os.path.realpath(home):
+            agent = self._team_agent(bot_id) if unicode_text(bot_id) else None
+        if agent is None or agent['home'] != os.path.realpath(home):
             raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         if direct is None:
             raise ServiceError(409, NO_PERSON)
-        return self._phone_gateway_file(data, str(data.get('chat_id')), chat, bot)
+        return self._phone_gateway_file(data, str(data.get('chat_id')), chat, agent)
 
     def gateway_message(self, data: dict) -> dict:
         """POST /v1/gateway/messages: a send of the harness in a chat of the team outside a turn of Coconut, for example the
-        reply of its own turn after a background process. A send is a direct message of the bot to the person of the
+        reply of its own turn after a background process. A send is a direct message of the agent to the person of the
         direct chat of the chat ID, while that person is in the member list (TeamTurns._team_say). Its entry ID comes
         from the message ID of the harness, so a send that the adapter repeats adds none. A message is complete, so an
         edit and a delete change nothing. The answer is `recorded: false` with a reason when the log does not have each
@@ -452,8 +452,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             raise ServiceError(400, 'Name the home, the chat and the message.')
         room, bot_id, _, direct, thread = chat
         with self.lock:
-            bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
-        if bot is None or bot['home'] != os.path.realpath(home):
+            agent = self._team_agent(bot_id) if unicode_text(bot_id) else None
+        if agent is None or agent['home'] != os.path.realpath(home):
             raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         text = data.get('text')
         # A question can have no context: its title and options are the text.
@@ -524,7 +524,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             return {'recorded': False, 'reason': NO_PERSON}
         shown, result = 0, SAID
         for number, piece in enumerate(pieces):
-            # A send outside a turn answers no message, so no request must still stand: only the bot must answer.
+            # A send outside a turn answers no message, so no request must still stand: only the agent must answer.
             # A part that the log did not take stops the send, so the chat shows no later part before it.
             result = self._team_say(room, bot_id, message_id, number, piece, request=False, direct=direct,
                                     thread=thread, **fields)

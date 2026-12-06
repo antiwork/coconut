@@ -151,7 +151,7 @@ def chat_model(service, profile, bot_id=None) -> dict | None:
     """The model of the chat turns of the chat `bot_id` of the agent of a profile folder while they run on mote, as
     turn_home routes them: the harness of the chat is mote (runtimes.bot_harness) and the mote command exists. It comes
     from config.json of its home (home_model), so each agent can have its own model. None on another harness. The
-    bot view calls it for every bot, so on another harness it costs only the read of the settings."""
+    agent view calls it for every agent, so on another harness it costs only the read of the settings."""
     if bot_harness(service, bot_id) != 'mote' or command() is None:
         return None
     return home_model(profile)
@@ -167,7 +167,7 @@ def config_model(home) -> dict | None:
     """The model of a mote home, from its config.json. None for a config that is absent or unreadable."""
     from .profiles import ProfileError, read_regular
     try:
-        # The bot view reads this on each state read: only a regular, small file, so a pipe cannot hold a state read.
+        # The agent view reads this on each state read: only a regular, small file, so a pipe cannot hold a state read.
         config = json.loads(read_regular(Path(home) / 'config.json', 'config.json', limit=65536,
                                          kind='The mote config'))
     except (OSError, ValueError, ProfileError, RecursionError):

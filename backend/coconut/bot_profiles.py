@@ -1,12 +1,12 @@
 """Coconut has three projects, Coconut, Gumroad and Personal, and each is served by its own agent folder.
 
-A project is a bot without `chat_of`. Its chats are bots with `chat_of` (agent_chats.py), each a session of its
-own on the project's profile. Nobody creates a project: the service makes the bot of a project once, when one of its profile
-folders exists and no bot runs on it (`_ensure_projects`). Personal and Coconut are on every Mac with a person: without a
+A project is an agent without `chat_of`. Its chats are agents with `chat_of` (agent_chats.py), each a session of its
+own on the project's profile. Nobody creates a project: the service makes the agent of a project once, when one of its profile
+folders exists and no agent runs on it (`_ensure_projects`). Personal and Coconut are on every Mac with a person: without a
 profile of their own they run on the agent folder, the `default` profile, which every Coconut has. Coconut creates no
 profile, scans no profile folder, and deletes no profile.
 
-The `profiles` table (profile_registry) maps each bot to the agent folder that runs it. A bot of an earlier release that
+The `profiles` table (profile_registry) maps each agent to the agent folder that runs it. An agent of an earlier release that
 is no project keeps its row and its chats. It takes new chats as a project
 does (agent_chats._new_chat), but only the Exact app offers them.
 """
@@ -26,7 +26,7 @@ PROJECTS = (('coconut', 'Coconut', ('coconut',)), ('gumroad', 'Gumroad', ('gumro
 PROJECTS_STAY = 'Coconut, Gumroad and Personal stay: they are the projects of Coconut.'
 SHARED_SETTINGS = ('A project has no settings of its own in Coconut. Change the model and the access in the Coconut '
                    'chat.')
-# The fields that only a per-agent setting gave one bot.
+# The fields that only a per-agent setting gave one agent.
 PROFILE_FIELDS = ('instructions', 'approval_override', 'worker_limit')
 
 
@@ -60,10 +60,10 @@ class BotProfiles:
         profile_registry.write(self.db, row)
         self.profiles.rows[row['bot_id']] = dict(row, home=str(row['home']))
 
-    def _attach_profile(self, bot: dict, profile: dict) -> None:
-        """Run the bot on `profile` ({name, home})."""
-        self._write_profile_row(dict(bot_id=bot['id'], name=profile['name'], home=profile['home'], state='active'))
-        bot.update(profile=profile['name'], profile_state='active')
+    def _attach_profile(self, agent: dict, profile: dict) -> None:
+        """Run the agent on `profile` ({name, home})."""
+        self._write_profile_row(dict(bot_id=agent['id'], name=profile['name'], home=profile['home'], state='active'))
+        agent.update(profile=profile['name'], profile_state='active')
 
     def _remove_profile_row(self, bot_id: str) -> None:
         """Remove from Coconut: the row stays `removed`. The harness keeps the sessions of the chat."""
@@ -80,20 +80,20 @@ class BotProfiles:
             raise ServiceError(409, SHARED_SETTINGS)
 
     def _project_ids(self) -> dict[str, str]:
-        """The bot of each project: {bot ID: project key}. The Coconut project is the bot with the mark `coconut_chat`.
-        Else a project is the oldest bot without `chat_of` that runs on one of the project's profiles, the first
-        profile in PROJECTS first. A bot serves one project at most."""
-        bots = sorted((bot for bot in self._all('bots') if not bot.get('chat_of') and not bot.get('_deleted')
-                       and (row := self.profiles.rows.get(bot['id'])) and row['state'] == 'active'),
-                      key=lambda bot: bot.get('created_at') or '')
+        """The agent of each project: {agent ID: project key}. The Coconut project is the agent with the mark `coconut_chat`.
+        Else a project is the oldest agent without `chat_of` that runs on one of the project's profiles, the first
+        profile in PROJECTS first. An agent serves one project at most."""
+        agents = sorted((agent for agent in self._all('bots') if not agent.get('chat_of') and not agent.get('_deleted')
+                       and (row := self.profiles.rows.get(agent['id'])) and row['state'] == 'active'),
+                      key=lambda agent: agent.get('created_at') or '')
         # The Coconut agent can run on the agent folder (_ensure_projects), so its mark finds it, not its profile.
-        found = next(({bot['id']: 'coconut'} for bot in bots if bot.get('coconut_chat')), {})
+        found = next(({agent['id']: 'coconut'} for agent in agents if agent.get('coconut_chat')), {})
         for key, _, names in PROJECTS:
             if key in found.values():
                 continue
             for name in names:
-                match = next((bot for bot in bots if bot['id'] not in found
-                              and self.profiles.rows[bot['id']]['name'] == name), None)
+                match = next((agent for agent in agents if agent['id'] not in found
+                              and self.profiles.rows[agent['id']]['name'] == name), None)
                 if match:
                     found[match['id']] = key
                     break
@@ -114,7 +114,7 @@ class BotProfiles:
         return None
 
     def _ensure_projects(self) -> None:
-        """Make the bot of each project that has a profile and no bot yet, and mark the Coconut project as the Coconut
+        """Make the agent of each project that has a profile and no agent yet, and mark the Coconut project as the Coconut
         chat. The caller holds the transaction."""
         from .service_base import now, uid
         projects = {key: bot_id for bot_id, key in self._project_ids().items()}
@@ -131,23 +131,23 @@ class BotProfiles:
                 LOG.warning('No profile folder serves the project %s.', title)
                 continue
             # Older apps read `avatar` and `color`. A project has no face, so both stay empty.
-            bot = dict(id=uid(), session_id=uid(), name=title, role='', avatar='', color='', instructions='',
+            agent = dict(id=uid(), session_id=uid(), name=title, role='', avatar='', color='', instructions='',
                        notifications=True, status='idle', last_message='', unread_count=0, last_read_message_id=None,
                        archived=False, pinned=False, created_at=now(), model_override=None)
-            bot['profile_id'] = bot['id']
-            self._attach_profile(bot, dict(name=found[0], home=str(found[1])))
-            self._put('bots', bot)
-            self._event('bot.created', bot, bot['id'])
-            projects[key] = bot['id']
+            agent['profile_id'] = agent['id']
+            self._attach_profile(agent, dict(name=found[0], home=str(found[1])))
+            self._put('bots', agent)
+            self._event('bot.created', agent, agent['id'])
+            projects[key] = agent['id']
         coconut = projects.get('coconut')
-        for bot in self._all('bots'):
-            marked = bot['id'] == coconut
-            if bool(bot.get('coconut_chat')) != marked and not bot.get('chat_of'):
+        for agent in self._all('bots'):
+            marked = agent['id'] == coconut
+            if bool(agent.get('coconut_chat')) != marked and not agent.get('chat_of'):
                 if marked:
-                    bot['coconut_chat'] = True
+                    agent['coconut_chat'] = True
                 else:
-                    bot.pop('coconut_chat', None)
-                self._put('bots', bot)
+                    agent.pop('coconut_chat', None)
+                self._put('bots', agent)
 
     def _refuse_project_removal(self, bot_id: str, data: dict | None = None) -> None:
         """A project stays: no archive and no delete. A chat of a project can go."""
@@ -195,7 +195,7 @@ class BotProfiles:
         raise ServiceError(404, 'This route was not found.')
 
     def _tool_agents(self) -> list[dict]:
-        """Each agent of this Mac (a bot without `chat_of`): what a delete archives, stops and holds."""
+        """Each agent of this Mac (an agent without `chat_of`): what a delete archives, stops and holds."""
         from .coconut_chat import view as named
         from .profiles import ProfileError
         with self._read_view() as view, view._read_transaction():

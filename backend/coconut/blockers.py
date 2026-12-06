@@ -234,11 +234,11 @@ def answer_text(option: dict, task: bool) -> str:
 
 
 class Blockers:
-    def _blocker_home(self, bot: dict):
+    def _blocker_home(self, agent: dict):
         """The folder of the blocker files of the agent of a chat, or None when its profile has none."""
         from . import mote_repo
         try:
-            profile = Path(self.provider.catalog._profile_home(bot['id']))
+            profile = Path(self.provider.catalog._profile_home(agent['id']))
             # Not folder_of: a mote home that cannot be read now is no reason to read the folder of the profile, whose
             # empty list would resolve the cards of the files in the repository.
             home = mote_repo.home(profile) if profile.is_dir() else None
@@ -274,12 +274,12 @@ class Blockers:
         self._blockers_read = moment
         try:
             with self.lock:
-                bots = {bot['id']: bot for bot in self._all('bots') if not bot.get('_deleted')}
+                agents = {agent['id']: agent for agent in self._all('bots') if not agent.get('_deleted')}
             homes, files = {}, {}
-            for bot in bots.values():
-                home = self._blocker_home(bot)
+            for agent in agents.values():
+                home = self._blocker_home(agent)
                 if home is not None:
-                    homes[bot['id']] = (os.path.realpath(home), home)
+                    homes[agent['id']] = (os.path.realpath(home), home)
             for bot_id, (key, home) in homes.items():
                 # Several chats can share one home. A new file goes to the chat whose turn ended first in this pass,
                 # else to the first chat of the home.
@@ -291,8 +291,8 @@ class Blockers:
                     files[key] = (owner, found, home)
             callbacks = []
             with self.transaction():
-                moved = self._move_cards(bots)
-                moved |= self._move_board_tasks(bots, callbacks)
+                moved = self._move_cards(agents)
+                moved |= self._move_board_tasks(agents, callbacks)
             for callback in callbacks:
                 try:
                     callback()
@@ -306,19 +306,19 @@ class Blockers:
                     # The file of a moved card is a card of the chat of the old card.
                     files[key] = (bot_id, found, home)
             with self.transaction():
-                self._apply_blockers(bots, {bot_id: key for bot_id, (key, _) in homes.items()}, files)
+                self._apply_blockers(agents, {bot_id: key for bot_id, (key, _) in homes.items()}, files)
         except Exception:
             LOG.exception('Coconut could not read the blockers of the agents.')
 
-    def _move_cards(self, bots: dict) -> set:
+    def _move_cards(self, agents: dict) -> set:
         """Write each open card of the time before blockers as a blocker file, and resolve the card. What waited for
-        the card ends as for a card that its agent closed (_end_waiting_card). The bots whose folder got a file."""
+        the card ends as for a card that its agent closed (_end_waiting_card). The agents whose folder got a file."""
         from .service_base import now as stamp
         moved = set()
         for row in self.db.execute(MOVE).fetchall():
             card = json.loads(row[0])
-            bot = bots.get(card['bot_id'])
-            folder = self._blocker_home(bot) if bot else None
+            agent = agents.get(card['bot_id'])
+            folder = self._blocker_home(agent) if agent else None
             if folder is None:
                 continue
             words = re.sub(r'[^a-z0-9]+', '-', card['title'].lower()).strip('-')[:40].strip('-') or 'card'
@@ -355,17 +355,17 @@ class Blockers:
                                    MOVED_RESPONSE.format(path=path), 'moved_to_blocker')
             self._put('decisions', card)
             self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
-            moved.add(bot['id'])
+            moved.add(agent['id'])
         return moved
 
-    def _move_board_tasks(self, bots: dict, callbacks: list) -> set:
+    def _move_board_tasks(self, agents: dict, callbacks: list) -> set:
         """On a service without the harness, write each open task that only the harness runs as a blocker file, and end the
         task. Such a task (gateway_chat._run_in_gateway raises NO_RUNNER for its turn) has no runner on mote: the work
         of gateway_bridge.UNSERVED_WORK, such as a native outcome of the board of an older build, and a turn of the bot's
         chat that owns one. The file asks the person to start the work again in the chat or to drop it. The
         tasks of the chats and of the work sessions that run on mote (gateway_bridge.harness_work_turn), such as a
         question about a Work item or a PR review, stay, unless the turn answers a card that only the harness continues
-        (gateway_chat.card_route). The task ends as cancelled, so the next read does not see it. The bots whose folder
+        (gateway_chat.card_route). The task ends as cancelled, so the next read does not see it. The agents whose folder
         got a file."""
         from .gateway_bridge import gateway_claim_turn, harness_work_turn
         from .mote_provider import NO_RUNNER, on_mote
@@ -389,8 +389,8 @@ class Blockers:
                 card = json.loads(found[0]) if found else None
                 if not card or card.get('status') == 'dismissed' or not self.card_route(task, card).get('adapter'):
                     continue
-            bot = bots.get(task['bot_id'])
-            folder = self._blocker_home(bot) if bot else None
+            agent = agents.get(task['bot_id'])
+            folder = self._blocker_home(agent) if agent else None
             if folder is None:
                 continue
             title = ' '.join(str(task.get('title') or 'Task').split())
@@ -430,10 +430,10 @@ class Blockers:
                 self._event('task.updated', self._public(task), task['bot_id'], task['id'])
             else:
                 self._cancel_one(task, callbacks, summary=MOVED.format(name=name))
-            moved.add(bot['id'])
+            moved.add(agent['id'])
         return moved
 
-    def _apply_blockers(self, bots: dict, homes: dict, files: dict) -> None:
+    def _apply_blockers(self, agents: dict, homes: dict, files: dict) -> None:
         """`homes` is the home of each chat, `files` the files of each home that a read found, with the chat that gets
         a new card. A card belongs to its home and its file: the chat of a card never changes."""
         from .service_base import now as stamp
@@ -471,7 +471,7 @@ class Blockers:
                 card = cards.get((home, name))
                 if card is None:
                     fields = card_fields(blocker)
-                    self._lone_card(bots[owner], fields['title'], fields['explanation'], fields['options'],
+                    self._lone_card(agents[owner], fields['title'], fields['explanation'], fields['options'],
                                     {'type': 'blocker'}, recommended=fields['recommended_option_id'],
                                     _blocker=dict(file=name, mark=blocker['mark']))
                     continue
@@ -519,8 +519,8 @@ class Blockers:
                 raise ServiceError(409, 'This blocker changed. Read it again before you answer.')
             text = UNBLOCKED if option['id'] == 'unblocked' else \
                 answer_text(option, bool(option.get('task_hash')) and data.get('task_hash') == option['task_hash'])
-        bot = self._get('bots', decision['bot_id'])
-        folder, name = self._blocker_home(bot), decision['_blocker']['file']
+        agent = self._get('bots', decision['bot_id'])
+        folder, name = self._blocker_home(agent), decision['_blocker']['file']
         if folder is None or Path(name).name != name or folder.is_symlink():
             raise ServiceError(409, 'The agent removed this blocker. Nothing waits for you here.')
         message = form.format(folder=folder, name=name, text=text)
@@ -563,11 +563,11 @@ class Blockers:
         self._put('decisions', decision)
         self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
         # The answer goes to the agent now.
-        self._bring_back(bot)
+        self._bring_back(agent)
         self._message_interaction = dict(reply_to=dict(message_id=decision.get('_message_id'), text=decision['title'],
-                                                       author=bot['name'], role='assistant', author_bot_id=None))
+                                                       author=agent['name'], role='assistant', author_bot_id=None))
         try:
-            self._send(bot, {'text': message, 'mode': 'queue'})
+            self._send(agent, {'text': message, 'mode': 'queue'})
         finally:
             self._message_interaction = None
         return self._public(decision)

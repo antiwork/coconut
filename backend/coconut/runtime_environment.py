@@ -1,4 +1,4 @@
-"""Run bots under the Mac account, so the person's normal logins apply, and use the account's shared Claude login."""
+"""Run agents under the Mac account, so the person's normal logins apply, and use the account's shared Claude login."""
 import io
 import os
 from pathlib import Path

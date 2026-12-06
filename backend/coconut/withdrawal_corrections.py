@@ -113,7 +113,7 @@ class WithdrawalCorrections:
         ids = {task['id']}
         if task.get('_execution_session_id'):
             ids.update(row[0] for row in self.db.execute(
-                # SQLite chose the index by bot, and read every task of a busy bot: about 40 ms on each turn.
+                # SQLite chose the index by agent, and read every task of a busy agent: about 40 ms on each turn.
                 "SELECT id FROM tasks INDEXED BY tasks_execution "
                 "WHERE json_extract(data,'$._execution_session_id')=? AND json_extract(data,'$.bot_id')=?",
                 (task['_execution_session_id'], task['bot_id'])))
@@ -122,7 +122,7 @@ class WithdrawalCorrections:
     def _correction_owners(self, caller):
         """Return the task IDs whose cards this turn may reopen, and how it holds that authority.
 
-        The caller's own execution owns its cards. A bot that an execution genuinely delegated to (see _delegation_source)
+        The caller's own execution owns its cards. An agent that an execution genuinely delegated to (see _delegation_source)
         acts for that execution, in any turn of the same delegated execution. Nothing here comes from tool arguments.
         """
         owners = [(caller, 'owner')]

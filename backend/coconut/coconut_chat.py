@@ -78,16 +78,16 @@ SETTINGS_SCHEMA = {
 
 
 def is_coconut(service, bot_id) -> bool:
-    """True for the Coconut chat, the bot with the mark `coconut_chat`, and for a further chat of it."""
+    """True for the Coconut chat, the agent with the mark `coconut_chat`, and for a further chat of it."""
     try:
-        bot = service._get('bots', bot_id)
-        return bool(bot.get('coconut_chat') or (bot.get('chat_of') and service._get('bots', bot['chat_of']).get('coconut_chat')))
+        agent = service._get('bots', bot_id)
+        return bool(agent.get('coconut_chat') or (agent.get('chat_of') and service._get('bots', agent['chat_of']).get('coconut_chat')))
     except Exception:
         return False
 
 
 def view(service, bot: dict, result: dict) -> dict:
-    """The fields of the Coconut chat in a bot view: `coconut` true, and always the name Coconut. A stored name of an
+    """The fields of the Coconut chat in an agent view: `coconut` true, and always the name Coconut. A stored name of an
     earlier release ("the harness", "New chat") stays in the record, and a further chat copies it (agent_chats.SHARED)."""
     if is_coconut(service, bot['id']):
         result['name'] = NAME
@@ -115,13 +115,13 @@ def _agent(service, value):
     from .service_base import ServiceError
     text = str(value or '').strip()
     # A setting belongs to the agent, not to one of its chats.
-    bots = [bot for bot in service._all('bots') if not bot.get('_deleted') and not bot.get('chat_of')]
+    agents = [agent for agent in service._all('bots') if not agent.get('_deleted') and not agent.get('chat_of')]
     # The name Coconut always means the Coconut agent, whatever name another agent or its record has.
-    match = next((bot for bot in bots if bot['id'] == text), None) or next(
-        (bot for bot in bots if text.casefold() == NAME.casefold() and is_coconut(service, bot['id'])), None) or next(
-        (bot for bot in bots if bot['name'].casefold() == text.casefold()), None)
+    match = next((agent for agent in agents if agent['id'] == text), None) or next(
+        (agent for agent in agents if text.casefold() == NAME.casefold() and is_coconut(service, agent['id'])), None) or next(
+        (agent for agent in agents if agent['name'].casefold() == text.casefold()), None)
     if match is None:
-        names = ', '.join(sorted(view(service, bot, dict(bot))['name'] for bot in bots if not bot.get('archived')))
+        names = ', '.join(sorted(view(service, agent, dict(agent))['name'] for agent in agents if not agent.get('archived')))
         raise ServiceError(404, f'No agent is called {text!r}. The agents are: {names}.')
     return match
 
@@ -139,12 +139,12 @@ def read(service) -> dict:
         approvals = {}
     agents = []
     with service.lock:
-        bots = [bot for bot in service._all('bots') if not bot.get('_deleted') and not bot.get('chat_of')]
+        bots = [agent for agent in service._all('bots') if not agent.get('_deleted') and not agent.get('chat_of')]
         fuse = service.agent_fuse_state()
-    for bot in bots:
-        shown = view(service, bot, dict(bot))
-        agents.append({'id': bot['id'], 'name': shown['name'], 'coconut': bool(shown.get('coconut')),
-                       'archived': bool(bot.get('archived')), 'notifications': bot.get('notifications', True)})
+    for agent in bots:
+        shown = view(service, agent, dict(agent))
+        agents.append({'id': agent['id'], 'name': shown['name'], 'coconut': bool(shown.get('coconut')),
+                       'archived': bool(agent.get('archived')), 'notifications': agent.get('notifications', True)})
     from . import runtimes
     from .runner import streaming
     return {'mode': 'local', 'modes': {'local': 'available', 'cloud': 'coming soon'},
@@ -258,18 +258,18 @@ def change(service, arguments: dict) -> dict:
         raise ServiceError(409, SHARED_SETTINGS)
     if setting in ('agent_notifications', 'agent_name'):
         with service.lock:
-            bot = _agent(service, arguments.get('agent'))
+            agent = _agent(service, arguments.get('agent'))
         if setting == 'agent_notifications':
             if not isinstance(arguments.get('value'), bool):
                 raise ServiceError(400, 'Choose true or false.')
-            data, before = {'notifications': arguments['value']}, bot.get('notifications', True)
+            data, before = {'notifications': arguments['value']}, agent.get('notifications', True)
         else:
             name = str(arguments.get('value') or '').strip()
             if not name or len(name) > 80:
                 raise ServiceError(400, 'Choose a name of 1 to 80 characters.')
-            data, before = {'name': name}, bot['name']
-        service.mutate('PATCH', f'/v1/bots/{bot["id"]}', data, key, device)
-        return {'setting': setting, 'agent': view(service, bot, dict(bot))['name'], 'before': before,
+            data, before = {'name': name}, agent['name']
+        service.mutate('PATCH', f'/v1/bots/{agent["id"]}', data, key, device)
+        return {'setting': setting, 'agent': view(service, agent, dict(agent))['name'], 'before': before,
                 'after': next(iter(data.values())) or 'default', 'changed': True}
     if setting == 'harness':
         from . import runtimes

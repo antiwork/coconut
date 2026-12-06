@@ -37,7 +37,7 @@ FAILED_TURN_INPUT = ('_background_completion', '_pr_review')
 # rules alone. Only the routine code writes them, so an ordinary request never has one.
 ROUTINE_PROVENANCE = ('routine_id', 'routine_occurrence_id', '_native_job', '_native_job_finished', '_native_finish_unconfirmed',
                       '_native_job_completion_receipt', '_native_job_completion', '_native_occurrence')
-# The pending decisions of a bot. Their tasks lead to the source items that the cards ask about.
+# The pending decisions of an agent. Their tasks lead to the source items that the cards ask about.
 PENDING_DECISIONS = ("SELECT json_extract(data,'$.task_id') FROM decisions WHERE json_extract(data,'$.status')='pending' "
                      "AND json_extract(data,'$.bot_id')=?")
 # A routine task that has not finished its native job. The partial index tasks_routine_open holds these tasks.
@@ -97,7 +97,7 @@ class NativeRoutines:
         return {}
 
     def _delivered(self, task, delivery):
-        """Whether the owner or its requesting bot sent this delivery, and the task holds its message."""
+        """Whether the owner or its requesting agent sent this delivery, and the task holds its message."""
         source = self.db.execute('SELECT data FROM tasks WHERE id=?', (delivery.get('source_task_id'),)).fetchone()
         if not source:
             return False
@@ -152,7 +152,7 @@ class NativeRoutines:
         occurrence stays as it is. An ordinary request has no routine record at all; its completed input proves nothing
         more. Either way the archived card must be the successor that Board.sync made for an authenticated
         continuation of this task, holding the current input, also authenticated. The worker of an ordinary request
-        that another bot relayed can park the original card too, before any continuation. _settled_original_card proves
+        that another agent relayed can park the original card too, before any continuation. _settled_original_card proves
         that card and its current input instead. Migration gives a retained Work item its own card, and a continuation
         of that card reuses it until it is done or archived. _settled_migrated_card proves that card and its current
         input instead. Its last run must be the run of the claim of that input, ended as
@@ -192,7 +192,7 @@ class NativeRoutines:
         """Whether Coconut's settle pass archived the native task of this failed ordinary request.
 
         The settle pass of an older build archived the triage or blocked task of a failed request after a few minutes.
-        Before that archive, the owner or its requesting bot could continue the request. This keeps that continuation,
+        Before that archive, the owner or its requesting agent could continue the request. This keeps that continuation,
         and nothing else. The checks of _settled_request_failure hold. The harness must also report the same task: no run or
         worker left, no completed run, and the last run is the claim's run, ended without success. completion() reads
         that card from the adapter. A continuation that failed again has its successor archived the same way, and that
@@ -254,13 +254,13 @@ class NativeRoutines:
 
     def _created_once(self, task):
         """Whether Coconut created this request once, and no routine or person ever triggered or stopped it."""
-        # A relay records the creation under the requesting bot, so read the events of every bot.
+        # A relay records the creation under the requesting agent, so read the events of every agent.
         created = []
-        for bot, kind, raw in self.db.execute(REQUEST_EVENTS, (task['id'],)):
+        for agent, kind, raw in self.db.execute(REQUEST_EVENTS, (task['id'],)):
             if kind == 'routine.triggered' or (kind == 'task.updated' and json.loads(raw).get('status') == 'cancelled'):
                 return False
             if kind == 'task.created':
-                created.append(bot)
+                created.append(agent)
         return created in ([task['bot_id']], [task.get('conversation_bot_id')])
 
     def settled_closed_source(self, task, card, completion):
@@ -268,7 +268,7 @@ class NativeRoutines:
 
         In an older build, the board's assignment pass picked an idle card, archived it with the comment STALE_NOTE,
         and the reconciler then cancelled the request of the archived input. The request can still continue, but only
-        when its owner or requesting bot asks for it explicitly (continue_work's continue_closed_source).
+        when its owner or requesting agent asks for it explicitly (continue_work's continue_closed_source).
 
         The checks read Coconut's records and the snapshot card first. The request has no routine record. The card is
         its retained outcome, which is the only kind that the reconciler cancels. Its claim names the card, Coconut
@@ -332,11 +332,11 @@ class NativeRoutines:
         """Whether Coconut created the request once, no person stopped it or routine triggered it, and its last
         cancellation came after the archive at `archived_at`. A Stop records task.cancelled; the reconciler does not."""
         created, cancelled = [], None
-        for bot, kind, raw, stamp in self.db.execute(REQUEST_EVENT_TIMES, (task['id'],)):
+        for agent, kind, raw, stamp in self.db.execute(REQUEST_EVENT_TIMES, (task['id'],)):
             if kind in ('routine.triggered', 'task.cancelled'):
                 return False
             if kind == 'task.created':
-                created.append(bot)
+                created.append(agent)
             if kind == 'task.updated' and json.loads(raw).get('status') == 'cancelled':
                 cancelled = stamp
         try:
@@ -349,11 +349,11 @@ class NativeRoutines:
         """Whether Coconut created the request once, no person stopped it or routine triggered it, nothing ever
         cancelled it, and its last update completed it no later than the archive at `archived_at`."""
         created, completed = [], None
-        for bot, kind, raw, stamp in self.db.execute(REQUEST_EVENT_TIMES, (task['id'],)):
+        for agent, kind, raw, stamp in self.db.execute(REQUEST_EVENT_TIMES, (task['id'],)):
             if kind in ('routine.triggered', 'task.cancelled'):
                 return False
             if kind == 'task.created':
-                created.append(bot)
+                created.append(agent)
             if kind == 'task.updated':
                 status = json.loads(raw).get('status')
                 if status == 'cancelled':
@@ -438,10 +438,10 @@ class NativeRoutines:
         """Whether the archived card is the original card of this relayed request, and its worker parked it on this input.
 
         Board.sync makes one card for a request, under the key coconut:<id>, and later input reuses that card until it is
-        done or archived. The key proves nothing more, so Coconut's own records must prove the rest. Another bot sent the
+        done or archived. The key proves nothing more, so Coconut's own records must prove the rest. Another agent sent the
         request with coconut_message_bot, or an earlier worker relayed it through its native envelope (then the task holds
         that bot's envelope). That bot's message comes first.
-        Coconut created the task once, and its first delivery is that message, from the requesting task to this bot.
+        Coconut created the task once, and its first delivery is that message, from the requesting task to this agent.
         A return callback is no such request. The current input has its own proof: in this turn, while the task worked,
         the bridge saved a completed kanban_schedule call on this card, and the harness reported that the run of the claim
         scheduled it. A card that someone else scheduled has no such receipt.
@@ -473,7 +473,7 @@ class NativeRoutines:
         """Whether the archived card is the card that migration made for this request's Work, parked on this input.
 
         Board.promote makes that card under the key coconut-outcome:<Work id>, and the request and its Work item both
-        name it. The Work item belongs to this request and bot, and no person hid, merged, cancelled, or dismissed it.
+        name it. The Work item belongs to this request and agent, and no person hid, merged, cancelled, or dismissed it.
         The key proves nothing more. The current input must come from an authenticated continuation of this card, and
         the claim's run must have scheduled the card in that turn (_scheduled_by_claim).
         """
@@ -509,7 +509,7 @@ class NativeRoutines:
         item runs in a separate execution, and its card about that item can wait while the request's own card is
         archived. So can a card of a turn that carries out an answered proposal of that audit, or of a task that the
         audit assigned. Continuing the request then would judge the same item again before the person answers. So any
-        pending decision of this bot whose task leads to the same source and item holds it. The request and each card's
+        pending decision of this agent whose task leads to the same source and item holds it. The request and each card's
         task resolve their item the same way, through work_sources.source_origin, and the nearest assignment wins.
         A request with no source item has no such decision. A malformed source assignment of the request holds it.
         A card whose item has no source, as in the oldest audit prompts, holds it when the item matches.
@@ -517,7 +517,7 @@ class NativeRoutines:
         """
         if any(field in task for field in ROUTINE_PROVENANCE):
             return False
-        bot = task['bot_id']
+        agent = task['bot_id']
 
         def read(identity):
             if identity == task['id']:
@@ -526,19 +526,19 @@ class NativeRoutines:
             return json.loads(row[0]) if row else None
 
         def executed(child, parent):
-            return bool(self.db.execute(EXECUTED_PROPOSAL, (parent, child, bot, *ANSWERED)).fetchone())
+            return bool(self.db.execute(EXECUTED_PROPOSAL, (parent, child, agent, *ANSWERED)).fetchone())
 
         if '_source_assignment' in task:
             item = task['_source_assignment']
         else:
-            item = source_origin(task['id'], bot, read, executed)
+            item = source_origin(task['id'], agent, read, executed)
             if not item:
                 return False
         if (not isinstance(item, dict) or not isinstance(item.get('id'), str) or not item['id']
                 or not isinstance(item.get('source_id'), str) or not item['source_id']):
             return True
-        for (identity,) in self.db.execute(PENDING_DECISIONS, (bot,)).fetchall():
-            origin = source_origin(identity, bot, read, executed)
+        for (identity,) in self.db.execute(PENDING_DECISIONS, (agent,)).fetchall():
+            origin = source_origin(identity, agent, read, executed)
             if origin.get('id') == item['id'] and origin.get('source_id') in (item['source_id'], None):
                 return True
         return False
@@ -633,14 +633,14 @@ class NativeRoutines:
         if not hasattr(self.provider, 'native_settings'):
             return
         with self.lock:
-            bots = [b for b in self._all('bots') if not b.get('_deleted')]
+            agents = [b for b in self._all('bots') if not b.get('_deleted')]
             legacy = [r for r in self._all('routines') if not r.get('_native_id') and not r.get('_deleted')]
         for routine in legacy:
-            bot = next((b for b in bots if b['id'] == routine['bot_id']), None)
-            if bot:
-                self.provider.native_settings('routine_create', [bot], bot_id=bot['id'], changes=routine, request_key=routine['id'])
+            agent = next((b for b in agents if b['id'] == routine['bot_id']), None)
+            if agent:
+                self.provider.native_settings('routine_create', [agent], bot_id=agent['id'], changes=routine, request_key=routine['id'])
         read = getattr(self.provider, 'native_routines', None)
-        snapshot = read(bots) if read else self.provider.native_settings('routines_read', bots)
+        snapshot = read(agents) if read else self.provider.native_settings('routines_read', agents)
         native = snapshot['routines']
         with self.transaction():
             from .service import encoded
@@ -697,14 +697,14 @@ class NativeRoutines:
                 continue
             occurrence = str(uuid5(UUID(routine['id']), self._utc_string(scheduled)))
             try:
-                bot = self._get('bots', routine['bot_id'])
-                home = self.profiles.home(bot)
+                agent = self._get('bots', routine['bot_id'])
+                home = self.profiles.home(agent)
                 stored = self.db.execute('SELECT data FROM routine_occurrences WHERE id=?', (occurrence,)).fetchone()
                 if stored:
                     at = instant(json.loads(stored[0])['started_at']).timestamp()
-                elif bot['archived'] or bot.get('_deleted') or self._calendar_busy(routine):
+                elif agent['archived'] or agent.get('_deleted') or self._calendar_busy(routine):
                     continue
-                elif self._start_calendar_routine(routine, bot, occurrence):
+                elif self._start_calendar_routine(routine, agent, occurrence):
                     at = time.time()
                 else:
                     continue
@@ -723,7 +723,7 @@ class NativeRoutines:
             return None
         return task if task and task['status'] in self.ACTIVE else None
 
-    def _start_calendar_routine(self, routine, bot, occurrence=None):
+    def _start_calendar_routine(self, routine, agent, occurrence=None):
         """Start one run of a routine of a calendar file, and return its public task, or None when the file is no longer
         due. Without `occurrence`, the person runs it now. The caller holds the transaction.
 
@@ -732,7 +732,7 @@ class NativeRoutines:
         from . import calendar_routines as calendar
         from .service import ServiceError, now
         from .service_base import uid
-        home = self.profiles.home(bot)
+        home = self.profiles.home(agent)
         entry = calendar.find(home, routine['_calendar'])
         if entry is None:
             raise ServiceError(404, 'This routine was removed.')
@@ -745,16 +745,16 @@ class NativeRoutines:
                 return None
         manual, occurrence = not occurrence, occurrence or uid()
         # The occurrence comes after its task: a start that fails stores none, so no later tick takes it as a run.
-        task = self._calendar_task(routine, bot, occurrence, entry['prompt'])
+        task = self._calendar_task(routine, agent, occurrence, entry['prompt'])
         self._put('routine_occurrences', dict(id=occurrence, routine_id=routine['id'], task_id=task['id'],
                                               scheduled_at=routine.get('next_run_at') or now(), started_at=now(),
                                               manual=manual))
         routine.update(last_run_at=now(), next_run_at=None, last_task_id=task['id'])
         self._put('routines', routine)
-        self._event('routine.updated', self._public(routine), bot['id'], task['id'])
+        self._event('routine.updated', self._public(routine), agent['id'], task['id'])
         return task
 
-    def _calendar_task(self, routine, bot, occurrence, text):
+    def _calendar_task(self, routine, agent, occurrence, text):
         """The run of a routine as a turn of its chat on the harness of the agents: a chat turn (`_chat_session`)
         without a message of the person, whose text is `_routine_text` (gateway_chat.gateway_turn_text). It runs live in
         the app, a stop stops it, it may end in silence, and a message of the person runs first (work_capacity.
@@ -762,10 +762,10 @@ class NativeRoutines:
         transaction."""
         from . import calendar_routines as calendar
         from .service import now
-        home = self.profiles.home(bot)
+        home = self.profiles.home(agent)
         text, folder = calendar.turn_text(home, routine.get('_skills') or [], routine.get('_folder'),
                                           self._calendar_context(home, routine.get('_context') or []), text)
-        task = self._get('tasks', self._send(bot, {'text': routine['name'], 'mode': 'queue'}, record_message=False,
+        task = self._get('tasks', self._send(agent, {'text': routine['name'], 'mode': 'queue'}, record_message=False,
                                              human_authored=False)['id'])
         task.update(title=routine['name'][:72], routine_id=routine['id'], routine_occurrence_id=occurrence,
                     _native_job_finished=True, _chat_session=True, _routine_text=text, updated_at=now())
@@ -773,10 +773,10 @@ class NativeRoutines:
         if folder:
             task['_routine_folder'] = folder
         self._put('tasks', task)
-        self._message(bot['id'], f'Routine: {routine["name"]}', task_id=task['id'], role='system', kind='activity')
+        self._message(agent['id'], f'Routine: {routine["name"]}', task_id=task['id'], role='system', kind='activity')
         self._event('routine.triggered', {'routine_id': routine['id'], 'occurrence_id': occurrence,
-                                          'task_id': task['id']}, bot['id'], task['id'])
-        self._event('task.updated', self._public(task), bot['id'], task['id'])
+                                          'task_id': task['id']}, agent['id'], task['id'])
+        self._event('task.updated', self._public(task), agent['id'], task['id'])
         return self._public(task)
 
     def _calendar_context(self, home, stems):

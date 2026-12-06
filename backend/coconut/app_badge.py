@@ -25,12 +25,12 @@ def parse(value) -> datetime | None:
 
 def shown_bots(service) -> dict[str, dict]:
     """The agents that exist and are not archived, by ID."""
-    return {bot['id']: bot for bot in service._all('bots') if not bot.get('_deleted') and not bot.get('archived')}
+    return {agent['id']: agent for agent in service._all('bots') if not agent.get('_deleted') and not agent.get('archived')}
 
 
 def pending_cards(service) -> int:
     """The pending cards that the person can see: not hidden, and not of a removed agent."""
-    visible = {bot['id'] for bot in service._all('bots') if not bot.get('_deleted')}
+    visible = {agent['id'] for agent in service._all('bots') if not agent.get('_deleted')}
     count = 0
     for (raw,) in service.db.execute("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending'"):
         decision = json.loads(raw)
@@ -45,7 +45,7 @@ def pending_cards(service) -> int:
 
 
 def team_unread(service) -> int:
-    """The unread messages of the direct chats with a bot in the active teams. A team has no chat of people, so a
+    """The unread messages of the direct chats with an agent in the active teams. A team has no chat of people, so a
     message of an older Mac in one counts nowhere."""
     store = service.team_store
     return sum(store.direct_unread(room['room'], row['member'], row['bot']) for room in store.rooms()
@@ -54,12 +54,12 @@ def team_unread(service) -> int:
 
 def unread_chats(service) -> int:
     """The unread messages of the agent chats that are not muted, and of the teams."""
-    return sum(max(0, bot.get('unread_count', 0)) for bot in shown_bots(service).values()
-               if bot.get('notifications', True)) + team_unread(service)
+    return sum(max(0, agent.get('unread_count', 0)) for agent in shown_bots(service).values()
+               if agent.get('notifications', True)) + team_unread(service)
 
 
 def halted_agents(service) -> int:
-    return sum(1 for bot in shown_bots(service).values() if bot.get('health'))
+    return sum(1 for agent in shown_bots(service).values() if agent.get('health'))
 
 
 def stuck_work(service, now: datetime) -> int:

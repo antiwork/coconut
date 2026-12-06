@@ -1,8 +1,8 @@
-"""The bot changes that a turn may make: the context of a turn for coconut_delete_bot.
+"""The agent changes that a turn may make: the context of a turn for coconut_delete_bot.
 
-The service gives a turn the person's direct messages that may ask for a change, the bots that the turn may delete, and
+The service gives a turn the person's direct messages that may ask for a change, the agents that the turn may delete, and
 the deletions that the service already recorded (Service._bot_deletion_input). The tool and its rules are in
-card_tools. The service checks each request (_delete_bot_from_chat). Nobody creates a bot: Coconut has three projects.
+card_tools. The service checks each request (_delete_bot_from_chat). Nobody creates an agent: Coconut has three projects.
 """
 from __future__ import annotations
 
@@ -56,9 +56,9 @@ def prior_bot_deletion_receipts(request):
 
 def bot_deletion_directory(request):
     excluded = {request['bot']['id'], request['task'].get('conversation_bot_id')}
-    directory = {bot['id']: bot['name'] for bot in request['task'].get('_deletable_bots', [])
-                 if isinstance(bot, dict) and isinstance(bot.get('id'), str) and isinstance(bot.get('name'), str)
-                 and bot['id'] not in excluded}
+    directory = {agent['id']: agent['name'] for agent in request['task'].get('_deletable_bots', [])
+                 if isinstance(agent, dict) and isinstance(agent.get('id'), str) and isinstance(agent.get('name'), str)
+                 and agent['id'] not in excluded}
     for receipt in prior_bot_deletion_receipts(request):
         if receipt['bot_id'] not in excluded:
             directory[receipt['bot_id']] = receipt['name']

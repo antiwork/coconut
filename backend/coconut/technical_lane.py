@@ -5,10 +5,10 @@ It names the exact pending question, its revision, and the already-authorized te
 original owner, execution session, workspace, native outcome, dependencies, and result route. It grants no permission.
 
 The lane does not sandbox local tools. Terminal, coding agents, file tools, and code execution keep full local access,
-as in any turn. Exact scope instructions tell the bot to stay local and not publish, push, mark ready, or merge.
+as in any turn. Exact scope instructions tell the agent to stay local and not publish, push, mark ready, or merge.
 Coconut enforces only what its own boundaries can enforce. While the person has not answered the question, the
-service holds the native actions that would change this outcome's lifecycle, the board, other bots, routines, or
-decisions: Kanban writes other than notes on the owner's own task, bot messages, routines, new cards, decision
+service holds the native actions that would change this outcome's lifecycle, the board, other agents, routines, or
+decisions: Kanban writes other than notes on the owner's own task, agent messages, routines, new cards, decision
 answers, waits, continuations, and dependency changes. The harness approval requests are denied instead of creating a card.
 A turn that ends while the question is pending returns the owner to it, so the native outcome stays in review.
 The lane binds its own turns. Its holds apply to every lane turn of the owner's own task until that turn ends, even
@@ -148,12 +148,12 @@ def instructions(lane):
               'kanban_comment on your own task, then finish the turn. Coconut returns this outcome ' + back + '.\n')
 
 
-# Native actions that change the outcome lifecycle, the board, other bots, or routines. Local tools are not listed.
+# Native actions that change the outcome lifecycle, the board, other agents, or routines. Local tools are not listed.
 HELD_TOOLS = frozenset({'message_agent', 'cronjob_manage', 'clarify'})
 KANBAN_READS = frozenset({'kanban_show', 'kanban_list', 'kanban_attachments'})
 KANBAN_NOTES = frozenset({'kanban_comment', 'kanban_heartbeat'})
 PENDING_RECEIPT_STATES = ('executing', 'awaiting_approval', 'awaiting_answer')
-# Provider events that change decisions, ownership, routes, or other bots. Each needs a normal turn.
+# Provider events that change decisions, ownership, routes, or other agents. Each needs a normal turn.
 REFUSED_EVENTS = frozenset({'decision', 'artifact', 'bot_message', 'bot_delete',
                             'withdrawal_correction', 'work_wait', 'work_continue',
                             'block_pause', 'native_approval', 'native_question', 'native_proposal', 'decision_response'})
@@ -534,7 +534,7 @@ class TechnicalLane:
         with self.lock:
             task = self._get('tasks', task_id)
         if self._technical_lane(task):
-            # A refused question returns to the bot as a validation error, so the turn continues.
+            # A refused question returns to the agent as a validation error, so the turn continues.
             raise ServiceError(400 if kind in ('native_question', 'native_proposal') else 403,
                                'Independent technical work cannot answer or create decisions, contact other agents, '
                                'or change work routes while its decision is pending.')
