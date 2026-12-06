@@ -570,7 +570,7 @@ class TeamTurns:
         if reply is None:
             raise ServiceError(409, 'This Coconut turn no longer runs.')
         if data.get('tool') not in ('ask', 'close_card'):
-            raise ServiceError(409, 'In a space, the only tools of Coconut are coconut_ask and coconut_close_card.')
+            raise ServiceError(409, 'In this direct chat, the only tools of Coconut are coconut_ask and coconut_close_card.')
         arguments = data.get('arguments') if isinstance(data.get('arguments'), dict) else {}
         return reply.ask(arguments) if data['tool'] == 'ask' else reply.close_card(arguments)
 

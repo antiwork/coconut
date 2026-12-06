@@ -1497,7 +1497,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 return self.edit_message_draft(blocker, task, data, device)
             if parts[3] == 'reply':
                 if data.get('revision') != blocker['revision']:
-                    raise ServiceError(409, 'This blocker changed. Review it before replying.')
+                    raise ServiceError(409, 'This decision changed. Review it before replying.')
                 return self._request_context(blocker, task, require_text(data, 'text', 4000), [], reply_device=device)
             if parts[3] == 'context':
                 question = require_text(data, 'question', 4000)
@@ -1651,11 +1651,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if (self._task_paused(previous) or self._continuation_blocked(previous)
                 or self._get('exchanges', previous['exchange_id']).get('cancelled')
                 or self._automatic_work_is_paused(dict(previous, _work_resume=True))):
-            raise ServiceError(409, 'This work is paused or cancelled. Preserve the existing blocker.')
+            raise ServiceError(409, 'This work is paused or cancelled. Preserve the existing decision.')
         if any(d['status'] == 'pending' and d.get('inbox_kind') != 'proposal'
                and self._get('tasks', d['task_id'])['thread_id'] == previous['thread_id']
                for d in self._all('decisions')):
-            raise ServiceError(409, 'Resolve the pending blocker in this chat before continuing.')
+            raise ServiceError(409, 'Resolve the pending decision in this chat before continuing.')
         if previous.get('_waiting_on'):
             identity = previous['_waiting_on'][0]
             raise ServiceError(409, f'Wait for the result of delegated task {identity} before continuing its owner.')
@@ -1789,7 +1789,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                         _bot_messages=copy.deepcopy(continuation_owner.get('_bot_messages', [])) + [bot_message], _is_return=False)
             continuation_owner['_continued_task_id'] = task['id']
             for artifact in self._all('artifacts'):
-                # The Work item of a task with no blocker follows its retry now, like a person's follow-up does.
+                # The Work item of a task with no board task follows its retry now, like a person's follow-up does.
                 if (artifact['kind'] == 'work' and artifact.get('_follows_task_id') == continuation_owner['id']
                         and not artifact.get('external_wait')):
                     self._carry_work_history(artifact, dict(artifact))
@@ -1871,7 +1871,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         space = next(filter(None, map(self._outside_space, (source, assignment, owner or {}))), None)
         if not native_return and space:
             # Work that a message of another Mac's agent started stays on the harness, also when it passes to another agent
-            # or returns (gateway_bridge.harness_work_turn). It keeps the space space of that message (continue_native_work).
+            # or returns (gateway_bridge.harness_work_turn). It keeps the space of that message (continue_native_work).
             task['_outside_origin'] = space
         self._put('tasks', task)
         returned_message = next((m for m in reversed(self._all('messages'))
@@ -1942,8 +1942,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if not self._callbacks_ready(task, result_status, finishing=finishing):
             return
         if result_status == 'completed' and not (task.get('_native_outcome_id') or task.get('_chat_session')):
-            # The stamp of a completed turn with no blocker, the proof of _completed_peer_continuation. A person's follow-up
-            # on the Work item runs on a blocker, and its item is done too.
+            # The stamp of a completed turn with no board task, the proof of _completed_peer_continuation. A person's follow-up
+            # on the Work item runs on a board task, and its item is done too.
             if not task.get('_kanban_claim'):
                 task['_native_return_prepared'] = [task['id'], str(task.get('_native_turn_id') or task['id'])]
             for row in self.db.execute("SELECT data FROM artifacts WHERE json_extract(data,'$._follows_task_id')=? "
@@ -2207,7 +2207,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             if task['status'] == 'needs_you':
                 blockers = [blocker for blocker in self._all('decisions') if blocker['task_id'] == task['id'] and blocker['status'] == 'pending']
                 if len(blockers) != 1:
-                    raise ServiceError(409, 'Choose a pending blocker before asking for context.')
+                    raise ServiceError(409, 'Choose a pending decision before asking for context.')
                 self._request_context(blockers[0], task, text, attachments)
                 return self._public(task) | {'reply_status': 'context_requested'}
             return self._steer_task(task, text, attachments, conversation_bot_id, human_authored=human_authored)
@@ -2248,7 +2248,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             # of the item's owner, and the item stays with that owner.
             if (work_item.get('_follows_task_id') and not work_item.get('external_wait')
                     and not data.get('work_status_only')):
-                # The item of a task with no blocker follows the follow-up now, which owns it (_plain_work_state).
+                # The item of a task with no board task follows the follow-up now, which owns it (_plain_work_state).
                 work_item['_follows_task_id'] = task['id']
                 self._carry_work_history(work_item, dict(work_item))
                 work_item.update(task_id=task['id'], status='waiting', activity='Queued', _work_resuming=True)
@@ -2538,7 +2538,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         recipients = self._recipient_ids(data.get('recipient_bot_ids', []))
         if recipients:
             if data.get('decision_id'):
-                raise ServiceError(400, 'Ask blocker context or address agents in separate replies.')
+                raise ServiceError(400, 'Ask decision context or address agents in separate replies.')
             return self._dispatch_user(origin, data, recipients, thread_id=task['thread_id'], parent_task_id=task['id']) | {'reply_status': 'queued_recipients'}
         attachments = self._validate_attachments(origin['id'], data.get('attachment_ids', []))
         thread_tasks = {t['id'] for t in self._all('tasks') if t['thread_id'] == task['thread_id']}
@@ -2546,14 +2546,14 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if data.get('decision_id'):
             blocker = self._get('decisions', data['decision_id'])
             if blocker['task_id'] not in thread_tasks or blocker['status'] != 'pending':
-                raise ServiceError(409, 'Choose a pending blocker from this thread.')
+                raise ServiceError(409, 'Choose a pending decision from this thread.')
             pending_task = self._get('tasks', blocker['task_id'])
             self._request_context(blocker, pending_task, text, attachments)
             result = self._public(pending_task)
             result['reply_status'] = 'context_requested'
             return result
         if pending:
-            raise ServiceError(409, 'Choose the pending blocker to ask for context. The blocker will remain open.')
+            raise ServiceError(409, 'Choose the pending decision to ask for context. The decision will remain open.')
         if task['status'] == 'working':
             result = self._steer_task(task, text, attachments, origin['id'])
             result['reply_status'] = 'next_safe_turn'
@@ -2652,14 +2652,14 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if not isinstance(content, str) or len(content.encode()) > 4 * 1024 * 1024:
             raise ServiceError(400, 'The proposed file must contain at most 4 MB of text.')
         if digest(encoded(action)) != blocker.get('_action_hash'):
-            raise ServiceError(409, 'The proposed action changed. Request a new blocker.')
+            raise ServiceError(409, 'The proposed action changed. Request a new decision.')
         if self.files.is_symlink() or self.files.resolve().parent != self.root:
             raise ServiceError(409, 'The artifact directory changed. Check the Mac before approval.')
 
     def _blocker_options(self, payload: dict, blocker: dict) -> list[dict]:
         raw_options = payload.get('options', [])
         if not isinstance(raw_options, list) or len(raw_options) > 8:
-            raise ServiceError(400, 'A blocker can contain at most eight choices.')
+            raise ServiceError(400, 'A decision can contain at most eight choices.')
         options = []
         seen = set()
         for raw in raw_options:
@@ -2691,10 +2691,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def _select_option(self, blocker: dict, option_id: str) -> dict:
         options = blocker.get('options', [])
         if digest(encoded(options)) != blocker.get('_options_hash'):
-            raise ServiceError(409, 'The blocker choices changed. Request a new proposal.')
+            raise ServiceError(409, 'The decision choices changed. Request a new proposal.')
         option = next((option for option in options if option['id'] == option_id), None)
         if not option:
-            raise ServiceError(400, 'Choose an option from this blocker.')
+            raise ServiceError(400, 'Choose an option from this decision.')
         if option['answer'] == 'approve':
             action = option['action']
             blocker.update(_action=action, _action_hash=digest(encoded(action)), proposal_preview=action['content'], proposal_hash=digest(encoded(action)), resource=action['filename'])
@@ -2725,9 +2725,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if blocker.get('_blocker'):
             return self.answer_blocker(blocker, data, device)
         if blocker.get('_team_ask'):
-            raise ServiceError(409, 'Answer this blocker with one of its options or a reply.')
+            raise ServiceError(409, 'Answer this card with one of its options or a reply.')
         if not isinstance(data.get('revision'), int) or isinstance(data['revision'], bool) or data['revision'] != blocker['revision']:
-            raise ServiceError(409, 'This blocker changed. Refresh it before answering.')
+            raise ServiceError(409, 'This decision changed. Refresh it before answering.')
         if data.get('option') is not None:
             raise ServiceError(400, 'Send the choice ID as option_id.')
         choice = data.get('choice')
@@ -2746,9 +2746,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         elif choice == 'approve' and blocker.get('options'):
             raise ServiceError(400, 'Select a file choice before approval.')
         if choice not in ('approve', 'reject', 'modify', 'reply'):
-            raise ServiceError(400, 'Choose approve, reject, modify, or a blocker option.')
+            raise ServiceError(400, 'Choose approve, reject, modify, or a decision option.')
         if choice in ('modify', 'reply') and not correction:
-            raise ServiceError(400, 'Describe the change before modifying this blocker.')
+            raise ServiceError(400, 'Describe the change before modifying this decision.')
         if choice == 'approve':
             if self._task_paused(task):
                 raise ServiceError(409, 'Restore the agent before approving this action.')
@@ -3861,9 +3861,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 recommended_id = payload.get('recommended_option_id')
                 predicted_id = payload.get('predicted_option_id')
                 if recommended_id is not None and recommended_id not in option_ids:
-                    raise ServiceError(400, 'The recommended choice must belong to this blocker.')
+                    raise ServiceError(400, 'The recommended choice must belong to this decision.')
                 if predicted_id is not None and predicted_id not in option_ids:
-                    raise ServiceError(400, 'The predicted choice must belong to this blocker.')
+                    raise ServiceError(400, 'The predicted choice must belong to this decision.')
                 blocker.update(options=options, _options_hash=digest(encoded(options)), recommended_option_id=recommended_id, _predicted_option_id=predicted_id, selected_option_id=None, selected_option_label=None)
                 task.update(status='needs_you', summary=blocker['title'], updated_at=now())
                 self._put('decisions', blocker)

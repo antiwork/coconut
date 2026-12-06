@@ -1,6 +1,6 @@
 """Coconut has three projects, Coconut, Gumroad and Personal, and each is served by its own agent folder.
 
-A project is an agent without `chat_of`. Its chats are agents with `chat_of` (agent_chats.py), each a session of its
+A project is an agent without `chat_of`. Its chats are rows of `bots` with `chat_of` (agent_chats.py), each a session of its
 own on the project's profile. Nobody creates a project: the service makes the agent of a project once, when one of its profile
 folders exists and no agent runs on it (`_ensure_projects`). Personal and Coconut are on every Mac with a person: without a
 profile of their own they run on the agent folder, the `default` profile, which every Coconut has. Coconut creates no

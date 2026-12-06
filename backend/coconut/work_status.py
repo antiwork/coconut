@@ -163,7 +163,7 @@ class WorkStatus:
         if (state != 'blocked' or not blocker.get('decided_by')
                 or blocker['status'] not in PAUSE_DECISION_STATES
                 or blocker['task_id'] not in roots):
-            raise ServiceError(409, 'Link an answered human blocker from this Work item before pausing it.')
+            raise ServiceError(409, 'Link an answered human decision from this Work item before pausing it.')
         self._save_work_pause(item, blocker['id'])
 
     def _set_work_activity(self, artifact, task, payload):

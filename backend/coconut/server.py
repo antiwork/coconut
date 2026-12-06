@@ -41,7 +41,7 @@ GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools',
 # coconut_ask, and the sends of the harness outside a turn. No other tool, no cron and no file of a phone.
 TEAM_GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools', '/v1/gateway/messages',
                        '/v1/gateway/files')
-# The routes of the space spaces (team.py). A paired device calls them on each listener. A tool on this Mac calls them
+# The routes of the spaces (team.py). A paired device calls them on each listener. A tool on this Mac calls them
 # on the main listener with the token of the bridge file.
 TEAM_ROUTES = '/v1/team/'
 # The routes of `coconut agent` (bot_profiles.agent_tool). Only a tool on this Mac calls them, on the main listener with
@@ -231,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ServiceError(400, str(error)) from None
 
     def _team(self, service, method, url, device=''):
-        """The routes of the space spaces. The caller checked the token of a device or of the bridge file. See team.py.
+        """The routes of the spaces. The caller checked the token of a device or of the bridge file. See team.py.
 
         Only a paired device gives its `Idempotency-Key`, because the app repeats a write after a lost answer. A tool
         of this Mac sends no key, and its request runs each time. A GET has no body, so its data is the query, with
@@ -250,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
     def _team_only(self, service, method, url):
         """The routes of a team-only service (team_only.py): the space routes and the page route (POST saves, DELETE
         deletes), for a tool of this Mac, the usage route of `coconut usage record`, and the routes of the adapter of
-        the space mode (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only. The tunnel
+        the team mode (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only. The tunnel
         listener, which only the setting `team-phones` opens, serves the phones of the members (_team_phone)."""
         if self.server.tunnel:
             self._team_phone(service, method, url)

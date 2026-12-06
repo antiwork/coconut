@@ -311,8 +311,9 @@ class Blockers:
             LOG.exception('Coconut could not read the blockers of the agents.')
 
     def _move_cards(self, agents: dict) -> set:
-        """Write each open blocker of the time before blockers as a blocker file, and resolve the blocker. What waited for
-        the blocker ends as for a blocker that its agent closed (_end_waiting_blocker). The agents whose folder got a file."""
+        """Write each pending `decisions` row of the time before blockers (one with no `_blocker`) as a blocker file, and
+        resolve the row. What waited for the row ends as for a blocker that its agent closed (_end_waiting_blocker).
+        The agents whose folder got a file."""
         from .service_base import now as stamp
         moved = set()
         for row in self.db.execute(MOVE).fetchall():

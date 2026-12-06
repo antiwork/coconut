@@ -54,7 +54,7 @@ class PullRequestReviews:
         url = f'https://github.com/{owner}/{repo}/pull/{number}'
         if not any(a['kind'] == 'pr' and a['bot_id'] == task['bot_id']
                    and a['url'].lower() == url.lower() for a in self._all('artifacts')):
-            raise ServiceError(400, 'Track this PR with coconut_track_pr before creating its merge blocker.')
+            raise ServiceError(400, 'Track this PR with coconut_track_pr before creating its merge decision.')
         return url
 
     def _merge_blocker_artifact(self, url, task):
@@ -169,7 +169,7 @@ class PullRequestReviews:
                 and answer.get('option_id') == option['id'] and not answer.get('correction')
                 and answer.get('decided_by') == previous['decided_by'] and human):
             raise ServiceError(400, 'fulfilled_wait must name the Wait for ..., then decide choice that the person '
-                                    'selected on the linked merge blocker of this task, for this PR and head.')
+                                    'selected on the linked merge card of this task, for this PR and head.')
         row = self.db.execute('SELECT data FROM messages WHERE id=?', (claim['result_message_id'],)).fetchone()
         message = json.loads(row[0]) if row else {}
         row = self.db.execute('SELECT data FROM tasks WHERE id=?', (message.get('task_id'),)).fetchone()

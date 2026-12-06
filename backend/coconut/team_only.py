@@ -3,7 +3,7 @@
 `python3 -m coconut --team-only` (or COCONUT_MODE=team) runs this service object in server.py in place of Service. It
 does four things:
 
-1. It keeps the space spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
+1. It keeps the spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
    helper of team.py, as on a full Mac.
 2. It serves the space routes on the main listener with the token of <data>/gateway/bridge.json, so `coconut team` and
    scripts/team.py work against it.
@@ -14,7 +14,7 @@ does four things:
 
 It imports no harness module and none of the full runtime (service.py and what it loads). It reads and changes no file
 under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
-opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the space helper.
+opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
 a space, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
 Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of an agent
@@ -45,7 +45,7 @@ the agent after `@`. A change of `chat` writes the entry again in each space of 
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
 - `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run). `GET /v1/agents` stays
   refused: the agents of this Mac are in `GET /v1/team/bots`.
-- `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the space adapter.
+- `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
 """
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def default_home() -> str:
 def code_version(project: Path) -> str | None:
     """The commit of the Coconut checkout, read from its git files, or None for a folder that is not a checkout.
 
-    No git process runs, because the only child process of this service is the space helper.
+    No git process runs, because the only child process of this service is the team helper.
     """
     try:
         git = project / '.git'
@@ -182,7 +182,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         self.version = code_version(PROJECT)
         self.lock = threading.RLock()
         self.stopping = threading.Event()
-        # Handler._team_only serves the poll, the events and the messages of the adapter of the space mode.
+        # Handler._team_only serves the poll, the events and the messages of the adapter of the team mode.
         self.gateway_bridge = GatewayBridge(self.root)
         self._init_team()
         self._init_team_turns()

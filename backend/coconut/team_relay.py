@@ -1,4 +1,4 @@
-"""The relay routes of a space space (docs/team-log.md, "Relay routes"), with the Python standard library.
+"""The relay routes of a space (docs/team-log.md, "Relay routes"), with the Python standard library.
 
 The relay sees only sealed bytes, IDs, times and sizes. A member token or a ticket goes into the Authorization header,
 never into a path, and no error of this module carries one. The client follows no redirect, so a token never goes

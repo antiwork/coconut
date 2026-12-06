@@ -356,7 +356,7 @@ class TrackedWork:
             routine_report = bool(binding and
                 (self._assignment(task).get('_native_job') or {}).get('id') == binding['job_id'])
             # A progress report cannot replace the execution that owns a native outcome.
-            # The same holds for the task that a Work item of a task with no blocker follows (_plain_work_state).
+            # The same holds for the task that a Work item of a task with no board task follows (_plain_work_state).
             report_only = bool(item and ((item.get('_native_outcome_id') or item.get('_follows_task_id'))
                                          and item['task_id'] != task_id
                 or self._assignment(task).get('_source_audit_prompt') or routine_report))

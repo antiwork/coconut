@@ -2,7 +2,7 @@
 
 The `profiles` table in coconut.sqlite3 maps an agent UUID to a profile name and its folder. `default` is the agent folder
 itself (the agents folder). Each other profile is `<agents folder>/profiles/<name>`. A project and each of its
-chats (agents with `chat_of`) have a row each, with the name and the folder of the project's profile, so several rows
+chats (rows of `bots` with `chat_of`) have a row each, with the name and the folder of the project's profile, so several rows
 share a name. Coconut writes no marker file into a profile.
 
 This module uses the standard library only, so the service and a script that runs by its path can import it.

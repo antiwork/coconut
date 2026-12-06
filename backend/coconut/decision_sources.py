@@ -14,7 +14,7 @@ def attach_sources(decision, payload):
         return
     raw = payload['sources']
     if not isinstance(raw, list) or len(raw) > 8:
-        raise ServiceError(400, 'Supply at most eight sources for this blocker.')
+        raise ServiceError(400, 'Supply at most eight sources for this decision.')
     sources = []
     for source in raw:
         if (not isinstance(source, dict) or source.get('kind') not in ('email', 'issue', 'pull_request', 'web')
@@ -107,8 +107,8 @@ def check_new_decision_sources(service, task_id, payload):
         return {}, {}
     revisions = payload.get('source_revisions', {})
     if not isinstance(revisions, dict) or any(not isinstance(revisions.get(url), str) for url in links):
-        raise ServiceError(400, 'No blocker was created. Read each linked GitHub issue or PR and its latest comments. '
-            'Check the original human request and standing permission. Continue without a blocker if the choice is already settled '
+        raise ServiceError(400, 'No card was created. Read each linked GitHub issue or PR and its latest comments. '
+            'Check the original human request and standing permission. Continue without a card if the choice is already settled '
             'or the work is already authorized. If human input remains necessary, retry with source_revisions: '
             'map each source URL to the exact updated_at from the GitHub issues API (also for PRs).')
     with service.lock:

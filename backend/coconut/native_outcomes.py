@@ -96,14 +96,14 @@ class NativeOutcomes:
 
     def _calling_native_turn(self, caller, snapshots):
         """The caller's current turn in the current chat, running on its own native claim, or a turn with no
-        blocker (a mail turn of the plain queue) that runs in its live worker."""
+        board task (a mail turn of the plain queue) that runs in its live worker."""
         from .work_capacity import chat_turn, mail_turn
         if not self._live_turn(caller):
             return False
         claim = caller.get('_kanban_claim') or {}
-        blocker = snapshots.get(caller['id'], {})
+        board_task = snapshots.get(caller['id'], {})
         # Mail runs with no card. A card of mail in the snapshot is one of an older build.
-        if not claim and (mail_turn(caller) or not (blocker or caller.get('_native_outcome_id'))):
+        if not claim and (mail_turn(caller) or not (board_task or caller.get('_native_outcome_id'))):
             worker = self.running.get(caller['id'])
             return bool(worker and worker.is_alive()) and not chat_turn(caller)
         # A different native run (including a reviewer) is never our foreground.
@@ -112,12 +112,12 @@ class NativeOutcomes:
         return bool(claim.get('native_id') and claim.get('run_id')
                     and claim.get('external_id') == caller['id']
                     and (not claim.get('context') or (caller.get('_native_outcome_id') == claim['native_id']
-                         and claim.get('input') and blocker.get('input_id') == claim['input'] == caller['_native_turn_id']))
+                         and claim.get('input') and board_task.get('input_id') == claim['input'] == caller['_native_turn_id']))
                     and caller.get('_native_outcome_id') in (None, claim['native_id'])
-                    and blocker.get('id') == claim['native_id'] and blocker.get('status') == 'running'
-                    and blocker.get('claim_source_status') != 'review'
-                    and blocker.get('current_run_id') == claim['run_id']
-                    and (not blocker.get('worker_pid') or blocker['worker_pid'] == claim.get('pid')))
+                    and board_task.get('id') == claim['native_id'] and board_task.get('status') == 'running'
+                    and board_task.get('claim_source_status') != 'review'
+                    and board_task.get('current_run_id') == claim['run_id']
+                    and (not board_task.get('worker_pid') or board_task['worker_pid'] == claim.get('pid')))
 
     def _approved_proposal_execution(self, source, target):
         """The person's answer to the source task's proposal started the target task. See _proposal_work_links."""
@@ -257,27 +257,27 @@ class NativeOutcomes:
         for task in (previous, successor):
             claim = task.get('_kanban_claim') or {}
             bound = task.get('_native_outcome_id') or claim.get('native_id')
-            blocker = card_of(task)
+            board_task = card_of(task)
             worker = self.running.get(task['id'])
-            # A turn with no blocker has no binding to check, only its live signals.
-            if ((bound or blocker) and (blocker.get('id') != bound or claim.get('native_id') != bound
+            # A turn with no board task has no binding to check, only its live signals.
+            if ((bound or board_task) and (board_task.get('id') != bound or claim.get('native_id') != bound
                     or claim.get('external_id') != task['id']
-                    or blocker.get('status') not in ('done', 'archived', 'blocked')
-                    or blocker.get('block_kind') or blocker.get('current_run_id') or blocker.get('worker_pid'))
+                    or board_task.get('status') not in ('done', 'archived', 'blocked')
+                    or board_task.get('block_kind') or board_task.get('current_run_id') or board_task.get('worker_pid'))
                     or (worker and worker.is_alive()) or self._background_pending(task['id'])
                     or any(task.get(key) for key in ('_waiting_on', '_return_pending',
                         '_steering', '_live_messages', '_blocked_followup'))):
                 return False
         claim = successor.get('_kanban_claim') or {}
-        blocker = card_of(successor)
+        board_task = card_of(successor)
         turn = successor.get('_native_turn_id')
-        # A turn with no blocker has no kanban_complete receipt. _prepare_return stamps its completed turn instead.
-        completed = bool(turn) and not (claim or blocker) and successor.get('_native_return_prepared') == [successor['id'], turn]
-        if not completed and (not turn or not claim.get('run_id') or blocker.get('status') != 'done'
-                or blocker.get('input_id') != turn or claim.get('input') != turn
-                or successor.get('_native_return_prepared') != [blocker['id'], turn]):
+        # A turn with no board task has no kanban_complete receipt. _prepare_return stamps its completed turn instead.
+        completed = bool(turn) and not (claim or board_task) and successor.get('_native_return_prepared') == [successor['id'], turn]
+        if not completed and (not turn or not claim.get('run_id') or board_task.get('status') != 'done'
+                or board_task.get('input_id') != turn or claim.get('input') != turn
+                or successor.get('_native_return_prepared') != [board_task['id'], turn]):
             return False
-        # A current done blocker and a successful receipt must identify the same
+        # A current done board task and a successful receipt must identify the same
         # producing turn/run. A prior success cannot qualify a resumed input.
         for receipt in (() if completed else self._native_task_receipts(successor['id'], turn_id=turn, state='completed')):
             if (receipt.get('action') or {}).get('name') != 'kanban_complete':
@@ -287,7 +287,7 @@ class NativeOutcomes:
             except (ValueError, TypeError):
                 continue
             if (isinstance(result, dict) and result.get('ok') is True
-                    and result.get('task_id') == blocker['id'] and result.get('run_id') == claim['run_id']):
+                    and result.get('task_id') == board_task['id'] and result.get('run_id') == claim['run_id']):
                 completed = True
                 break
         if not completed:
@@ -307,7 +307,7 @@ class NativeOutcomes:
         from .service import ServiceError, now
         from .work_capacity import execution_key
         snapshots = {} if snapshots is None else snapshots
-        # A task with no blocker is its own outcome (_native_continuation_owner). Its Work item is tied to the task:
+        # A task with no board task is its own outcome (_native_continuation_owner). Its Work item is tied to the task:
         # it names no native outcome, only _follows_task_id. An older build ignores that key and reads a tracked Work item.
         plain = native['id'] == owner['id']
         if owner.get('_work_context_id'):
@@ -348,9 +348,9 @@ class NativeOutcomes:
             worker = self.running.get(task['id'])
             bound = task.get('_native_outcome_id') or (task.get('_kanban_claim') or {}).get('native_id')
             card = snapshots.get(task['id'])
-            # Only a done, archived, or plainly blocked blocker cannot start a writer by itself. A block check restarts a
+            # Only a done, archived, or plainly blocked board task cannot start a writer by itself. A block check restarts a
             # capability or input block, and the harness resumes a dependency or transient block, so a block kind is live.
-            # A missing blocker counts as live. A live branch stays in the guard, which requests its missing blocker in one batch.
+            # A missing board task counts as live. A live branch stays in the guard, which requests its missing board task in one batch.
             native_live = bool(bound) and (card is None or card.get('id') != bound
                                            or card.get('status') not in ('done', 'archived', 'blocked')
                                            or (card.get('status') == 'blocked' and card.get('block_kind'))
@@ -365,7 +365,7 @@ class NativeOutcomes:
 
         def audit_finished():
             # The audit path skips the audit's own writer checks, so the audit must have finished.
-            # Coconut reads the audit's blocker only for an audited delegation.
+            # Coconut reads the audit's board task only for an audited delegation.
             if (snapshot_missing and source['id'] not in snapshots
                     and (source.get('_native_outcome_id') or (source.get('_kanban_claim') or {}).get('native_id'))):
                 snapshot_missing([source['id']])
@@ -406,7 +406,7 @@ class NativeOutcomes:
 
         def registered_delegation(root):
             # The Work's own task made its native outcome wait for a native run of this exact owner.
-            # kanban_complete names the blocker of the owner's own run, and kanban_link names the edge that the Work's
+            # kanban_complete names the board task of the owner's own run, and kanban_link names the edge that the Work's
             # task added. A shared PR URL, agent, comment, or ancestor does not prove that the Work waits for this owner.
             identity = root.get('_native_outcome_id')
             row = self.db.execute('SELECT data FROM tasks WHERE id=?', (root['task_id'],)).fetchone()
@@ -414,8 +414,8 @@ class NativeOutcomes:
             if not (identity and work and work['bot_id'] == root['bot_id']
                     and work.get('_native_outcome_id') == identity and work.get('_work_context_id') == root['id']):
                 return False
-            # The harness completes an implicit blocker only for a claimed worker, and that blocker is the worker's own. A turn
-            # without a claim can complete any blocker that it names, so a named blocker is not proof of the owner's run.
+            # The harness completes an implicit board task only for a claimed worker, and that board task is the worker's own. A turn
+            # without a claim can complete any board task that it names, so a named board task is not proof of the owner's run.
             runs = {native['id']} | {result['task_id'] for arguments, result in tool_results(owner, 'kanban_complete')
                                      if result.get('task_id') and 'task_id' not in arguments}
             parents = {result['parent_id'] for arguments, result in tool_results(work, 'kanban_link')
@@ -749,11 +749,11 @@ class NativeOutcomes:
         from .work_capacity import chat_turn
         row = self.db.execute('SELECT data FROM tasks WHERE id=?', (identity,)).fetchone()
         if row:
-            # A task that never had a blocker is its own outcome. Its Work item is tied to the task.
+            # A task that never had a board task is its own outcome. Its Work item is tied to the task.
             owner = json.loads(row[0])
-            blockers = snapshots if snapshots is not None else {}
+            board_tasks = snapshots if snapshots is not None else {}
             if (owner.get('_kanban_claim') or owner.get('_native_outcome_id') or owner.get('_work_status_only')
-                    or chat_turn(owner) or blockers.get(identity, {}).get('status', 'archived') != 'archived'):
+                    or chat_turn(owner) or board_tasks.get(identity, {}).get('status', 'archived') != 'archived'):
                 # An archived card no longer runs this task: mail of an older build runs as a plain turn (_start_contexts).
                 if owner.get('_kanban_claim') or owner.get('_native_outcome_id'):
                     raise ServiceError(409, NO_BOARD)
@@ -884,18 +884,18 @@ class NativeOutcomes:
                 return json.loads(previous[0])['receipt']
             owner, native = self._native_continuation_owner(identity, snapshot_missing, snapshots)
             identity = native['id']
-            # A task with no blocker is its own outcome. It has no native merge question or review for a technical lane.
+            # A task with no board task is its own outcome. It has no native merge question or review for a technical lane.
             plain = identity == owner['id']
             if plain and lane:
                 raise ServiceError(409, 'Independent technical work continues only an outcome with a native card.')
             worker = self.running.get(source_id)
             if plain and not (self._live_turn(source) and worker and worker.is_alive()
                               and owner.get('_conversation_epoch') == source.get('_conversation_epoch')):
-                # Only a live turn of the current chat continues a task with no blocker.
+                # Only a live turn of the current chat continues a task with no board task.
                 raise ServiceError(409, 'This task cannot continue work now.')
             if plain and self._outside_space(source) and self._outside_space(source) != self._outside_space(owner):
                 # Mail of another Mac's agent keeps its trust limits: it continues only work that mail of its space started.
-                raise ServiceError(403, 'Mail from another Mac continues only work that mail of its space started.')
+                raise ServiceError(403, 'Mail from another Mac continues only work that mail of its team started.')
             if source['bot_id'] not in (owner['bot_id'], owner.get('source_bot_id')):
                 raise ServiceError(403, 'Only the owner or its requesting agent can continue this work.')
             # New input to another agent's work is work that one agent starts for another (AgentFuse). Its delivery row
@@ -924,9 +924,9 @@ class NativeOutcomes:
             closed = (native.get('status') == 'archived'
                       and self.settled_closed_source(owner, native, lambda: completion(identity)))
             # Coconut archives the task of a failed request itself. Its routine occurrence still continues, and so does
-            # a failed ordinary request. So does the scheduled blocker of a continuation of a successful occurrence or a
-            # completed ordinary request, the original blocker of a completed relayed request that its worker scheduled,
-            # and the migrated blocker of a Work item that a continuation scheduled. The settle pass archives those too.
+            # a failed ordinary request. So does the scheduled board task of a continuation of a successful occurrence or a
+            # completed ordinary request, the original board task of a completed relayed request that its worker scheduled,
+            # and the migrated board task of a Work item that a continuation scheduled. The settle pass archives those too.
             settled = native.get('status') == 'archived' and not closed and (
                 self.settled_failed_occurrence(owner, native, lambda: completion(identity))
                 or self.settled_failed_request(owner, native, lambda: completion(identity))
@@ -938,7 +938,7 @@ class NativeOutcomes:
             settled = settled or closed
             # A later audit of the same source item may still wait for the person. Its answer comes first.
             if settled and self.pending_source_decision(owner):
-                raise ServiceError(409, 'A blocker about the same source is pending. It must be answered before this work continues.')
+                raise ServiceError(409, 'A decision about the same source is pending. It must be answered before this work continues.')
             if native.get('status') not in ('triage', 'blocked', 'done', 'scheduled', 'review') and not queued and not settled:
                 raise ServiceError(409, 'This native outcome is not blocked or completed or quiescent queued/review work. Read its current result or activity.')
             if review:
@@ -959,7 +959,7 @@ class NativeOutcomes:
                 raise ServiceError(409, 'Wait for the previous result to be delivered before continuing this work.')
             if any(d['status'] == 'pending' and d['task_id'] in {t['id'] for t in related} and d['id'] != (gate or {}).get('id')
                    for d in self._all('decisions')):
-                raise ServiceError(409, 'The existing blocker must be answered before work continues.')
+                raise ServiceError(409, 'The existing decision must be answered before work continues.')
             worker = self.running.get(owner['id'])
             active_worker = bool(worker and worker.is_alive())
             # Review can hold a reviewer claim or a human pause. Only fresh input
@@ -977,7 +977,7 @@ class NativeOutcomes:
                 # Advancing the input would drop an answer or review that the held turn has not read yet. A process
                 # result is held by _background_pending above. Fresh input replaces an automatic resume.
                 if owner.get('_resume_decision') or owner.get('_pr_review'):
-                    raise ServiceError(409, 'Wait for this task to start its queued blocker or review before continuing this work.')
+                    raise ServiceError(409, 'Wait for this task to start its queued decision or review before continuing this work.')
             if not owner.get('_native_outcome_id'):
                 self._retain_native_work(owner, native, snapshot_missing, snapshots, caller=source, selected_pr=selected_pr,
                                          held_pause=held['id'] if held_merge else None)
@@ -1061,7 +1061,7 @@ class NativeOutcomes:
         return None
 
     def _plain_work_state(self, item):
-        """The Work item of a task with no blocker follows that task (_retain_native_work). None for any other item.
+        """The Work item of a task with no board task follows that task (_retain_native_work). None for any other item.
         An item that waits for an outside job keeps its own state until that job's check reports."""
         row = item.get('_follows_task_id') and not item.get('external_wait') and self.db.execute(
             'SELECT data FROM tasks WHERE id=?', (item['_follows_task_id'],)).fetchone()
@@ -1081,7 +1081,7 @@ class NativeOutcomes:
 
     @staticmethod
     def _outside_space(task):
-        """The space space of the other Mac's mail that started this work, True for work from before spaces were kept."""
+        """The space of the other Mac's mail that started this work, True for work from before spaces were kept."""
         return (task.get('_agent_mail') or {}).get('room') or task.get('_outside_origin')
 
     @staticmethod
@@ -1297,7 +1297,7 @@ class NativeOutcomes:
             row = self._read_one('SELECT data FROM decisions WHERE id=?', (identity,)) if identity in offered else None
             blocker = json.loads(row[0]) if row else None
             if not blocker or not blocker.get('decided_by') or blocker['status'] not in PAUSE_DECISION_STATES:
-                raise ServiceError(409, 'Choose an answered human blocker from this check context.')
+                raise ServiceError(409, 'Choose an answered human decision from this check context.')
             related = self._block_check_related(task)
             fingerprint = offered[identity].get('answer_fingerprint')
             if fingerprint:

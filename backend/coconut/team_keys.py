@@ -1,4 +1,4 @@
-"""The secrets of this Mac in its space spaces: one private file for each space, below <data>/team.
+"""The secrets of this Mac in its spaces: one private file for each space, below <data>/team.
 
 `<data>/team/<room ID>.json` holds what only this Mac may know about a space (docs/team-log.md, "Keys"):
 

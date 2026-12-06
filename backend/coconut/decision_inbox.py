@@ -45,7 +45,7 @@ def require_merge_risk(decision):
     if decision.get('merge_pr_url') and not (
             decision.get('risk_level') in MERGE_RISK_LEVELS
             or (merges and all(option.get('risk_level') in MERGE_RISK_LEVELS for option in merges))):
-        raise ServiceError(400, 'A merge blocker needs risk_level low, medium, or high, with one sentence in risk '
+        raise ServiceError(400, 'A merge card needs risk_level low, medium, or high, with one sentence in risk '
                                 'that names what the merge could break.')
 
 
@@ -139,7 +139,7 @@ def card_key(value):
     from .service import ServiceError
     key = value.strip() if isinstance(value, str) else ''
     if not 1 <= len(key) <= 100 or '\n' in key:
-        raise ServiceError(400, 'Give the blocker a key of 1 to 100 characters on one line.')
+        raise ServiceError(400, 'Give the card a key of 1 to 100 characters on one line.')
     return key
 
 
@@ -276,7 +276,7 @@ class DecisionInbox:
             if not deadline or datetime.fromisoformat(deadline.replace('Z', '+00:00')) <= datetime.now(timezone.utc):
                 raise ServiceError(409, 'The Undo window ended.')
             if not data.get('swipe_id') or data['swipe_id'] != decision.get('inbox_swipe_id'):
-                raise ServiceError(409, 'Another swipe changed this blocker.')
+                raise ServiceError(409, 'Another swipe changed this decision.')
             if decision['status'] not in ('pending', 'dismissed'):
                 raise ServiceError(409, closed_reason(decision, 'This decision is no longer pending.'))
             # A required blocker gets a new revision, so an answer sent before the swipe cannot land after Undo.
@@ -505,7 +505,7 @@ class DecisionInbox:
         text = card_text(revision)
         explanation = revision.get('explanation', '')
         if not isinstance(explanation, str) or len(explanation) > 2000:
-            raise ServiceError(400, 'Use concise text for blocker details.')
+            raise ServiceError(400, 'Use concise text for decision details.')
         recommended = revision.get('recommended_option_id')
         if recommended is not None and recommended not in {o['id'] for o in options}:
             raise ServiceError(400, 'Recommend a current choice.')

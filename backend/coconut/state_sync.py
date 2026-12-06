@@ -6,7 +6,7 @@ MODEL_REFRESH_SECONDS = 300
 
 
 def work_items(cards):
-    """Group the Work blockers of one item: the copies of a Work item or of a pull request.
+    """Group the Work artifacts of one item: the copies of a Work item or of a pull request.
 
     The key is the Work outcome, or the URL of a pull request.
     """
@@ -17,21 +17,21 @@ def work_items(cards):
             key = parent[key]
         return key
     keys = {}
-    for blocker in cards:
-        outcome = blocker.get('work_outcome_id')
-        keys[blocker['id']] = (['work:' + (outcome or blocker['id'])] if blocker['kind'] == 'work' or outcome else []) + (
-            [blocker['url'].lower()] if blocker.get('url') else []) or [blocker['id']]
-        for key in keys[blocker['id']][1:]:
-            parent[root(key)] = root(keys[blocker['id']][0])
+    for artifact in cards:
+        outcome = artifact.get('work_outcome_id')
+        keys[artifact['id']] = (['work:' + (outcome or artifact['id'])] if artifact['kind'] == 'work' or outcome else []) + (
+            [artifact['url'].lower()] if artifact.get('url') else []) or [artifact['id']]
+        for key in keys[artifact['id']][1:]:
+            parent[root(key)] = root(keys[artifact['id']][0])
     items = {}
-    for blocker in cards:
-        items.setdefault(root(keys[blocker['id']][0]), []).append(blocker)
+    for artifact in cards:
+        items.setdefault(root(keys[artifact['id']][0]), []).append(artifact)
     return list(items.values())
 
 
 def finished(item):
-    """Return True when every blocker of a Work item finished."""
-    return all(blocker.get('work_state') in ('completed', 'cancelled') for blocker in item)
+    """Return True when every artifact of a Work item finished."""
+    return all(artifact.get('work_state') in ('completed', 'cancelled') for artifact in item)
 
 
 # An exchange row can appear in the chat of its sender and of each recipient, besides its own agent.
@@ -119,10 +119,10 @@ class StateSync:
         return {row[0] for row in self.db.execute(query, values)}
 
     def _current_work(self, artifacts, messages):
-        """Leave out finished Work, except the blockers that the messages show."""
+        """Leave out finished Work, except the artifacts that the messages show."""
         shown = {m.get('artifact_id') for m in messages}
-        left_out = {blocker['id'] for item in work_items([a for a in artifacts if a['kind'] in ('work', 'pr')])
-                    if finished(item) and not any(c['id'] in shown for c in item) for blocker in item}
+        left_out = {artifact['id'] for item in work_items([a for a in artifacts if a['kind'] in ('work', 'pr')])
+                    if finished(item) and not any(c['id'] in shown for c in item) for artifact in item}
         return [a for a in artifacts if a['id'] not in left_out]
 
     def _recent_messages(self, visible, limit=60):

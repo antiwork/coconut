@@ -30,7 +30,7 @@ def correction_request(payload):
         if not isinstance(payload.get(key), str) or not payload[key].strip() or len(payload[key]) > 100:
             raise ServiceError(400, f'Supply the exact {key}.')
     if type(payload.get('expected_revision')) is not int or payload['expected_revision'] < 1:
-        raise ServiceError(400, 'Supply the current revision of the withdrawn blocker.')
+        raise ServiceError(400, 'Supply the current revision of the withdrawn card.')
     reason = payload.get('reason')
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
         raise ServiceError(400, 'State the verified facts that show the withdrawal was wrong, in at most 1000 characters.')
@@ -159,22 +159,22 @@ class WithdrawalCorrections:
         authority = self._correction_owners(caller).get(blocker['task_id'])
         task = self._get('tasks', blocker['task_id'])
         if authority is None or blocker['bot_id'] != task['bot_id']:
-            raise ServiceError(403, 'Only the execution that owns this blocker, or an agent it delegated the outcome to, can reopen it.')
+            raise ServiceError(403, 'Only the execution that owns this card, or an agent it delegated the outcome to, can reopen it.')
         if task['status'] == 'cancelled' or self._task_paused(task):
-            raise ServiceError(409, 'The blocker belongs to a cancelled or paused task.')
+            raise ServiceError(409, 'The card belongs to a cancelled or paused task.')
         if (not blocker.get('_native') or blocker.get('action_type') not in ('question', 'draft_message')
                 or blocker.get('inbox_kind') != 'proposal' or blocker.get('_hidden') or blocker.get('_deleted')):
             # A blocking question resumed its task when it was withdrawn. Reopening it cannot undo that turn.
             raise ServiceError(409, 'Only a withdrawn suggestion or message draft can be reopened.')
         if blocker['status'] != 'resolved' or blocker.get('resolution') != 'work_scope_changed':
-            raise ServiceError(409, 'This blocker is not an automatic withdrawal.')
+            raise ServiceError(409, 'This card is not an automatic withdrawal.')
         if blocker['revision'] != request['expected_revision']:
-            raise ServiceError(409, 'The blocker changed after the withdrawal. Read its current state.')
+            raise ServiceError(409, 'The card changed after the withdrawal. Read its current state.')
         if any(blocker.get(field) for field in HUMAN_FIELDS):
-            raise ServiceError(409, 'A person answered or dismissed this blocker. Keep their answer.')
+            raise ServiceError(409, 'A person answered or dismissed this card. Keep their answer.')
         if blocker.get('_receipt_id') or self.db.execute(
                 "SELECT 1 FROM tasks WHERE json_extract(data,'$._resume_decision')=?", (blocker['id'],)).fetchone():
-            raise ServiceError(409, 'The withdrawal already continued work. Reopening the blocker cannot undo it.')
+            raise ServiceError(409, 'The withdrawal already continued work. Reopening the card cannot undo it.')
         if blocker['action_type'] == 'draft_message':
             draft = blocker.get('draft')
             if not isinstance(draft, dict) or digest(encoded(draft)) != blocker.get('draft_hash'):
@@ -203,7 +203,7 @@ class WithdrawalCorrections:
                                               or recorded.get('from_revision') != context['_decision_revision']
                                               or recorded.get('conversation_epoch') != context.get('_conversation_epoch')
                                               or recorded.get('evidence_fingerprint') != context.get('_evidence_fingerprint')))):
-            raise ServiceError(409, 'That check did not record this withdrawal. Use the automatic check named in the blocker.')
+            raise ServiceError(409, 'That check did not record this withdrawal. Use the automatic check named in the card.')
         # Tool effects of every check and reply of this blocker, read from durable rows. Maintenance removes
         # `_recovery_unknown_tools` from the ended contexts of a settled blocker (DatabaseMaintenance._prune_contexts), so that
         # list alone cannot show that nothing is outstanding. The receipt journal keeps executing receipts and results that
@@ -223,21 +223,21 @@ class WithdrawalCorrections:
                 raise ServiceError(409, 'The withdrawal kept no receipt record. Ask the person.')
             kept = [self._row('SELECT data FROM native_receipts WHERE id=?', (identity,)) for identity in kept]
             if any(r is None for r in kept):
-                raise ServiceError(409, 'Maintenance deleted a receipt of a check of this blocker, so its result cannot be '
+                raise ServiceError(409, 'Maintenance deleted a receipt of a check of this card, so its result cannot be '
                                         'confirmed. Ask the person.')
             receipts += kept
         elif not self._receipts_unpruned(task):
             raise ServiceError(409, 'This withdrawal predates its receipt record, and maintenance may have deleted its '
                                     'receipts. Ask the person.')
         if any(self._unresolved_effect(r, contexts) for r in receipts):
-            raise ServiceError(409, 'A tool of a check of this blocker has no confirmed result. Verify it before reopening the blocker.')
+            raise ServiceError(409, 'A tool of a check of this card has no confirmed result. Verify it before reopening the card.')
 
         # Nothing that a person did, and no newer work, may conflict with the reopened blocker.
         if any(c['status'] in ('queued', 'working') for c in contexts.values()):
-            raise ServiceError(409, 'Another check or reply for this blocker is still running.')
+            raise ServiceError(409, 'Another check or reply for this card is still running.')
         if self.db.execute("SELECT 1 FROM messages WHERE json_extract(data,'$.decision_id')=? "
                            "AND json_extract(data,'$._human_device_id') IS NOT NULL", (blocker['id'],)).fetchone():
-            raise ServiceError(409, 'A person replied on this blocker. Keep their reply.')
+            raise ServiceError(409, 'A person replied on this card. Keep their reply.')
         # Deliberate fail-closed boundary. Any human message in this outcome after the blocker refuses, whatever it says or
         # replied to, and also when a person asked for this repair there. Coconut cannot tell a maintenance-only request
         # from direction about the blocker without reading prose, and a message from before the withdrawal may be what the
@@ -249,22 +249,22 @@ class WithdrawalCorrections:
                      and m['created_at'] > blocker['created_at']
                      and (m.get('task_id') in ids or m.get('thread_id') in threads)]
         if later:
-            raise ServiceError(409, 'A person wrote in this outcome after the blocker. Follow their direction instead.')
+            raise ServiceError(409, 'A person wrote in this outcome after the card. Follow their direction instead.')
         for other in (json.loads(r[0]) for r in self.db.execute(
                 "SELECT data FROM decisions WHERE id<>? AND (json_extract(data,'$.previous_decision_id')=? "
                 "OR (json_extract(data,'$.draft_hash') IS NOT NULL AND json_extract(data,'$.draft_hash')=?) "
                 "OR (json_extract(data,'$.task_id')=? AND json_extract(data,'$._proposal_key')=?))",
                 (blocker['id'], blocker['id'], blocker.get('draft_hash'), blocker['task_id'], blocker.get('_proposal_key')))):
             if not other.get('_deleted'):
-                raise ServiceError(409, 'Another blocker replaced this one. Keep the newer blocker.')
+                raise ServiceError(409, 'Another card replaced this one. Keep the newer card.')
 
         links = github_links(blocker)
         if any(github_source(url)[0] == 'pulls' for url in links):
             # The issue API's updated_at does not cover a new head, checks, or reviews, and the withdrawal keeps no such
             # baseline. Such a blocker stays with the person.
-            raise ServiceError(409, 'A blocker that links a pull request cannot be reopened. Ask the person.')
+            raise ServiceError(409, 'A card that links a pull request cannot be reopened. Ask the person.')
         if set(request['source_revisions']) - set(links):
-            raise ServiceError(400, 'source_revisions lists a URL that the blocker does not link.')
+            raise ServiceError(400, 'source_revisions lists a URL that the card does not link.')
         # The issue facts that the withdrawing check saw. A new withdrawal saves them. An older one has the same snapshot
         # in `_source_check`, which refresh_decision wrote with the withdrawal (its revision is checked above).
         if recorded is not None:
@@ -312,7 +312,7 @@ class WithdrawalCorrections:
             caller = self._get('tasks', task_id)
             decision = self._get('decisions', request['decision_id'])
             if self._correction_owners(caller).get(decision['task_id']) is None:
-                raise ServiceError(403, 'Only the execution that owns this blocker, or an agent it delegated the outcome to, can reopen it.')
+                raise ServiceError(403, 'Only the execution that owns this card, or an agent it delegated the outcome to, can reopen it.')
             previous = self._previous_correction(decision, request)
             if previous is not None:
                 return previous

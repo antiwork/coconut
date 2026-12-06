@@ -175,5 +175,5 @@ class TeamHelper:
         return self.call('link', room=room, secret=secret, expires=expires, relay=relay, name=name)['link']
 
     def invite(self, link: str) -> dict:
-        """What an invite link carries: space, secret, expires, relay, name."""
+        """What an invite link carries: room (the ID of the space), secret, expires, relay, name."""
         return self.call('invite', link=link)

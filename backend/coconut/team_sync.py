@@ -1,4 +1,4 @@
-"""Copy the log of each space space from the relay into the store (docs/team-log.md, "Mac").
+"""Copy the log of each space from the relay into the store (docs/team-log.md, "Mac").
 
 One thread reads the new entries of each active space after the `seq` that the store saved. The helper opens the
 bodies, and TeamStore.accept applies the rules of the contract. The thread also writes the `member` entry of this

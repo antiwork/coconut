@@ -107,7 +107,7 @@ class NativeRoutines:
                         for m in task.get('_bot_messages', [])))
 
     def _continuation_turns(self, task, native_id=None):
-        """The turns that an authenticated coconut_continue_work delivery gave this task, on the blocker `native_id` if given."""
+        """The turns that an authenticated coconut_continue_work delivery gave this task, on the board task `native_id` if given."""
         turns = set()
         for row in self.db.execute(ROUTINE_DELIVERIES, (task['id'],)):
             delivery = json.loads(row[0])
@@ -126,8 +126,8 @@ class NativeRoutines:
         Stop cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. The harness
         must have confirmed the failure of this exact job and owner, and the occurrence must hold no input, blocker, or
         tool call. The archived task must be the one that Coconut created for this request, ended by the run of its
-        claim without success, with no run or worker left. completion() reads that blocker from the adapter. A continuation
-        that failed again has its successor archived the same way. That blocker is the successor of the claim's input.
+        claim without success, with no run or worker left. completion() reads that board task from the adapter. A continuation
+        that failed again has its successor archived the same way. That board task is the successor of the claim's input.
         Anything else stays final.
         """
         if not self._settled_failure(task, card):
@@ -143,21 +143,21 @@ class NativeRoutines:
                     and runs[-1].get('outcome') in FAILED_RUN_OUTCOMES and runs[-1].get('id') == claim.get('run_id'))
 
     def settled_scheduled_continuation(self, task, card, completion):
-        """Whether Coconut's settle pass archived the scheduled blocker of a continuation that a finished request still owns.
+        """Whether Coconut's settle pass archived the scheduled board task of a continuation that a finished request still owns.
 
-        A continuation of a finished request runs in a successor blocker. Its worker can park that blocker with
-        kanban_schedule to check again later. The harness then ends the run as scheduled, nothing re-gates the blocker, the task
-        completes, and the settle pass archives the blocker a day later. The work is unfinished, though.
-        For a routine, the harness must have confirmed the success of this exact job and owner, and the original blocker of the
+        A continuation of a finished request runs in a successor board task. Its worker can park that board task with
+        kanban_schedule to check again later. The harness then ends the run as scheduled, nothing re-gates the board task, the task
+        completes, and the settle pass archives the board task a day later. The work is unfinished, though.
+        For a routine, the harness must have confirmed the success of this exact job and owner, and the original board task of the
         occurrence stays as it is. An ordinary request has no routine record at all; its completed input proves nothing
         more. Either way the archived card must be the successor that Board.sync made for an authenticated
         continuation of this task, holding the current input, also authenticated. The worker of an ordinary request
-        that another agent relayed can park the original blocker too, before any continuation. _settled_original_blocker proves
-        that blocker and its current input instead. Migration gives a retained Work item its own blocker, and a continuation
-        of that blocker reuses it until it is done or archived. _settled_migrated_blocker proves that blocker and its current
+        that another agent relayed can park the original board task too, before any continuation. _settled_original_board_task proves
+        that board task and its current input instead. Migration gives a retained Work item its own board task, and a continuation
+        of that board task reuses it until it is done or archived. _settled_migrated_board_task proves that board task and its current
         input instead. Its last run must be the run of the claim of that input, ended as
         scheduled. No run may have completed, and no run or worker may be left. The guards of settled_failed_occurrence
-        hold too. completion() reads the blocker from the adapter. Anything else stays final.
+        hold too. completion() reads the board task from the adapter. Anything else stays final.
         """
         claim = task.get('_kanban_claim') or {}
         turn = task.get('_native_turn_id')
@@ -175,8 +175,8 @@ class NativeRoutines:
                 or (task.get('_self_recovery') or {}).get('unknown_tools')
                 or not (self._settled_occurrence(task, card, success=True) if routine
                         else self._settled_request(task, card))
-                or not (self._settled_original_blocker(task, card) if original
-                        else self._settled_migrated_blocker(task, card) if migrated
+                or not (self._settled_original_board_task(task, card) if original
+                        else self._settled_migrated_board_task(task, card) if migrated
                         else {turn, key[len(prefix):]} <= self._continuation_turns(task))):
             return False
         native = completion()
@@ -195,7 +195,7 @@ class NativeRoutines:
         Before that archive, the owner or its requesting agent could continue the request. This keeps that continuation,
         and nothing else. The checks of _settled_request_failure hold. The harness must also report the same task: no run or
         worker left, no completed run, and the last run is the claim's run, ended without success. completion() reads
-        that blocker from the adapter. A continuation that failed again has its successor archived the same way, and that
+        that board task from the adapter. A continuation that failed again has its successor archived the same way, and that
         successor continues the same way.
         """
         if not self._settled_request_failure(task, card):
@@ -213,42 +213,42 @@ class NativeRoutines:
                     and (runs[-1].get('outcome') == 'blocked' or not self._provider_successor(task, card)))
 
     @staticmethod
-    def _provider_successor(task, blocker):
+    def _provider_successor(task, board_task):
         """Whether the card is the successor that Board.sync made for the current input of a request without a retained
         native outcome, and the model provider stopped that input's turn for a while.
 
         Board.sync gives new input to such a request a card under the key coconut:<id>:<input>. When the provider stops a
         turn for a while (TRANSIENT_ERROR_CODES), the harness retries a card that Coconut owns (Board.finish). This card is
-        not owned, so the stop blocked it, the request failed, and the settle pass archived the blocker. Only that stop
-        continues. Any other failure of such a blocker stays final.
+        not owned, so the stop blocked it, the request failed, and the settle pass archived the board task. Only that stop
+        continues. Any other failure of such a board task stays final.
         """
         claim = task.get('_kanban_claim') or {}
         return bool(not task.get('_native_outcome_id') and claim.get('input') and task.get('error_code') in TRANSIENT_ERROR_CODES
-                    and blocker.get('idempotency_key') == 'coconut:' + task['id'] + ':' + claim['input'])
+                    and board_task.get('idempotency_key') == 'coconut:' + task['id'] + ':' + claim['input'])
 
-    def _settled_request_failure(self, task, blocker):
-        """The checks of settled_failed_request that read only Coconut's records and the snapshot blocker.
+    def _settled_request_failure(self, task, board_task):
+        """The checks of settled_failed_request that read only Coconut's records and the snapshot board task.
 
         The request has no routine record, and no person stopped it. Coconut created the request once. Its claim names
         the archived task and the current input, and Coconut started the run of that claim. No tool call is unknown.
         Its only open input is the input that the failed turn never received, which the continuation hands to the
-        retry. The checks of _settled_blocker hold too, so an old idle archive is not it. The blocker is the request's
-        original blocker, the successor of its retained outcome for the claim's input, or the successor that a provider
+        retry. The checks of _settled_board_task hold too, so an old idle archive is not it. The board task is the request's
+        original board task, the successor of its retained outcome for the claim's input, or the successor that a provider
         stop ended (_provider_successor).
         """
         claim = task.get('_kanban_claim') or {}
         turn = task.get('_native_turn_id')
         keys = {'coconut:' + task['id']}
-        if task.get('_native_outcome_id') == blocker.get('id') and claim.get('input'):
+        if task.get('_native_outcome_id') == board_task.get('id') and claim.get('input'):
             keys.add('coconut-followup:' + task['id'] + ':' + claim['input'])
-        if self._provider_successor(task, blocker):
-            keys.add(blocker['idempotency_key'])
+        if self._provider_successor(task, board_task):
+            keys.add(board_task['idempotency_key'])
         if (task['status'] != 'failed' or any(field in task for field in ROUTINE_PROVENANCE)
-                or task.get('_native_outcome_id') not in (None, blocker.get('id')) or blocker.get('idempotency_key') not in keys
+                or task.get('_native_outcome_id') not in (None, board_task.get('id')) or board_task.get('idempotency_key') not in keys
                 or not turn or claim.get('input') != turn or type(claim.get('run_id')) is not int
                 or task.get('_kanban_started') != claim['run_id']
                 or (task.get('_self_recovery') or {}).get('unknown_tools')
-                or not self._settled_blocker(task, blocker, carried=FAILED_TURN_INPUT)):
+                or not self._settled_board_task(task, board_task, carried=FAILED_TURN_INPUT)):
             return False
         return self._created_once(task)
 
@@ -270,18 +270,18 @@ class NativeRoutines:
         and the reconciler then cancelled the request of the archived input. The request can still continue, but only
         when its owner or requesting agent asks for it explicitly (continue_work's continue_closed_source).
 
-        The checks read Coconut's records and the snapshot blocker first. The request has no routine record. The blocker is
-        its retained outcome, which is the only kind that the reconciler cancels. Its claim names the blocker, Coconut
-        started the run of that claim, and the blocker holds the request's current input. The Coconut blocker in its tenant
+        The checks read Coconut's records and the snapshot board task first. The request has no routine record. The board task is
+        its retained outcome, which is the only kind that the reconciler cancels. Its claim names the board task, Coconut
+        started the run of that claim, and the board task holds the request's current input. The Coconut board task in its tenant
         has no run, worker, or open parent. The request has no worker, unknown tool call, or open input, no archive
-        closed any of its blockers, and no person cancelled or dismissed its Work. The turn's PR or process check is the
-        only input that may stay, and the continuation replaces it. completion() then reads the blocker from the adapter:
+        closed any of its board tasks, and no person cancelled or dismissed its Work. The turn's PR or process check is the
+        only input that may stay, and the continuation replaces it. completion() then reads the board task from the adapter:
         the same card and input, no completed run, the claim's run last and ended without success, and STALE_NOTE as
         the next event after the latest archive, with only comments after it. Coconut created the request once, no Stop
-        or routine touched it, and its last cancellation came after that archive. Every source that links the blocker or
+        or routine touched it, and its last cancellation came after that archive. Every source that links the board task or
         the request is still closed, left before the archive, and has no open blocker. Anything else stays final.
 
-        The worker can also park the blocker with kanban_schedule. The harness then ends the claim's run as scheduled and the
+        The worker can also park the board task with kanban_schedule. The harness then ends the claim's run as scheduled and the
         request completes, so the reconciler has nothing to cancel after the archive. The work is unfinished, though
         (see settled_scheduled_continuation). That completed request continues the same way: its claim's run ended as
         scheduled, and no person or routine touched it, nothing cancelled it, and it completed before the archive.
@@ -365,8 +365,8 @@ class NativeRoutines:
             return False
         return before and created in ([task['bot_id']], [task.get('conversation_bot_id')])
 
-    def _sources_closed(self, task, blocker, archived_at):
-        """Whether every source item that links the blocker or the request is still closed and left before the archive.
+    def _sources_closed(self, task, board_task, archived_at):
+        """Whether every source item that links the board task or the request is still closed and left before the archive.
 
         Each work source saves its links and the time each linked item left its open list (work_sources.source_left).
         An item that opened again has no such time. At least one link must exist, and no blocker that it names may wait.
@@ -378,7 +378,7 @@ class NativeRoutines:
             left = state.get('source_left') if isinstance(state, dict) else None
             for item, binding in (links.items() if isinstance(links, dict) else ()):
                 names = binding.get('task_ids') if isinstance(binding, dict) else None
-                if not isinstance(names, list) or not any(name in (blocker['id'], task['id']) for name in names):
+                if not isinstance(names, list) or not any(name in (board_task['id'], task['id']) for name in names):
                     continue
                 when = left.get(item) if isinstance(left, dict) else None
                 blockers = binding.get('decision_ids', [])
@@ -391,19 +391,19 @@ class NativeRoutines:
                 linked = True
         return linked
 
-    def _settled_failure(self, task, blocker):
-        """The checks of settled_failed_occurrence that read only Coconut's records and the snapshot blocker."""
+    def _settled_failure(self, task, board_task):
+        """The checks of settled_failed_occurrence that read only Coconut's records and the snapshot board task."""
         claim = task.get('_kanban_claim') or {}
         keys = {'coconut:' + task['id']}
-        if task.get('_native_outcome_id') == blocker.get('id') and claim.get('input'):
+        if task.get('_native_outcome_id') == board_task.get('id') and claim.get('input'):
             keys.add('coconut-followup:' + task['id'] + ':' + claim['input'])
-        return (task.get('_native_outcome_id') in (None, blocker.get('id')) and blocker.get('idempotency_key') in keys
-                and self._settled_occurrence(task, blocker, success=False))
+        return (task.get('_native_outcome_id') in (None, board_task.get('id')) and board_task.get('idempotency_key') in keys
+                and self._settled_occurrence(task, board_task, success=False))
 
-    def _settled_occurrence(self, task, blocker, success):
-        """Whether the settle pass archived the blocker of this finished occurrence, from Coconut's records and the snapshot.
+    def _settled_occurrence(self, task, board_task, success):
+        """Whether the settle pass archived the board task of this finished occurrence, from Coconut's records and the snapshot.
 
-        The harness confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_blocker.
+        The harness confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_board_task.
         """
         job = task.get('_native_job') or {}
         owner = (job.get('fire_claim') or {}).get('by')
@@ -411,7 +411,7 @@ class NativeRoutines:
                 or not task.get('_native_job_finished') or task.get('_native_finish_unconfirmed')
                 or task.get('routine_id') != str(uuid5(UUID(task['bot_id']), 'cron:' + job['id']))
                 or task.get('_native_job_completion_receipt') != dict(job_id=job['id'], owner=owner, success=success)
-                or not self._settled_blocker(task, blocker)):
+                or not self._settled_board_task(task, board_task)):
             return False
         triggered = False
         for kind, raw in self.db.execute(COMPLETION_EVENTS, (task['id'], task['bot_id'])):
@@ -424,18 +424,18 @@ class NativeRoutines:
                 return False
         return triggered
 
-    def _settled_request(self, task, blocker):
-        """Whether the settle pass archived the blocker of this completed ordinary request.
+    def _settled_request(self, task, board_task):
+        """Whether the settle pass archived the board task of this completed ordinary request.
 
-        The request has no routine record, and no person ever stopped it. See _settled_blocker.
+        The request has no routine record, and no person ever stopped it. See _settled_board_task.
         """
-        if task['status'] != 'completed' or any(field in task for field in ROUTINE_PROVENANCE) or not self._settled_blocker(task, blocker):
+        if task['status'] != 'completed' or any(field in task for field in ROUTINE_PROVENANCE) or not self._settled_board_task(task, board_task):
             return False
         return not any(kind == 'routine.triggered' or (kind == 'task.updated' and json.loads(raw).get('status') == 'cancelled')
                        for kind, raw in self.db.execute(COMPLETION_EVENTS, (task['id'], task['bot_id'])))
 
-    def _settled_original_blocker(self, task, blocker):
-        """Whether the archived blocker is the original blocker of this relayed request, and its worker parked it on this input.
+    def _settled_original_board_task(self, task, board_task):
+        """Whether the archived board task is the original board task of this relayed request, and its worker parked it on this input.
 
         Board.sync makes one card for a request, under the key coconut:<id>, and later input reuses that card until it is
         done or archived. The key proves nothing more, so Coconut's own records must prove the rest. Another agent sent the
@@ -443,8 +443,8 @@ class NativeRoutines:
         that agent's envelope). That agent's message comes first.
         Coconut created the task once, and its first delivery is that message, from the requesting task to this agent.
         A return callback is no such request. The current input has its own proof: in this turn, while the task worked,
-        the bridge saved a completed kanban_schedule call on this blocker, and the harness reported that the run of the claim
-        scheduled it. A blocker that someone else scheduled has no such receipt.
+        the bridge saved a completed kanban_schedule call on this board task, and the harness reported that the run of the claim
+        scheduled it. A board task that someone else scheduled has no such receipt.
         """
         source = task.get('source_task_id')
         relay = task.get('_native_relay') or {}
@@ -467,28 +467,28 @@ class NativeRoutines:
                 or receipt.get('task_id') != task['id'] or receipt.get('target_bot_id') != task['bot_id']
                 or not self._created_once(task)):
             return False
-        return self._scheduled_by_claim(task, blocker)
+        return self._scheduled_by_claim(task, board_task)
 
-    def _settled_migrated_blocker(self, task, blocker):
-        """Whether the archived blocker is the blocker that migration made for this request's Work, parked on this input.
+    def _settled_migrated_board_task(self, task, board_task):
+        """Whether the archived board task is the board task that migration made for this request's Work, parked on this input.
 
         Board.promote makes that card under the key coconut-outcome:<Work id>, and the request and its Work item both
         name it. The Work item belongs to this request and agent, and no person hid, merged, cancelled, or dismissed it.
-        The key proves nothing more. The current input must come from an authenticated continuation of this blocker, and
-        the claim's run must have scheduled the blocker in that turn (_scheduled_by_claim).
+        The key proves nothing more. The current input must come from an authenticated continuation of this board task, and
+        the claim's run must have scheduled the board task in that turn (_scheduled_by_claim).
         """
         row = self.db.execute('SELECT data FROM artifacts WHERE id=?', (task['_work_context_id'],)).fetchone()
         item = json.loads(row[0]) if row else {}
         if (item.get('kind') != 'work' or item.get('task_id') != task['id'] or item.get('bot_id') != task['bot_id']
-                or item.get('_native_outcome_id') != blocker['id'] or item.get('status') == 'cancelled'
+                or item.get('_native_outcome_id') != board_task['id'] or item.get('status') == 'cancelled'
                 or item.get('_hidden') or item.get('_deleted') or item.get('_same_outcome_as')
                 or any(self._setting(prefix + self._work_identity(item)) for prefix in ('work.cancelled.', 'work.dismissed.'))
-                or task['_native_turn_id'] not in self._continuation_turns(task, blocker['id'])):
+                or task['_native_turn_id'] not in self._continuation_turns(task, board_task['id'])):
             return False
-        return self._scheduled_by_claim(task, blocker)
+        return self._scheduled_by_claim(task, board_task)
 
-    def _scheduled_by_claim(self, task, blocker):
-        """Whether the bridge saved a completed kanban_schedule call on the blocker in the current turn, made by the claim's run."""
+    def _scheduled_by_claim(self, task, board_task):
+        """Whether the bridge saved a completed kanban_schedule call on the board task in the current turn, made by the claim's run."""
         run = task['_kanban_claim']['run_id']
         for record in self._native_task_receipts(task['id'], turn_id=task['_native_turn_id'], state='completed'):
             action = record.get('action') or {}
@@ -496,8 +496,8 @@ class NativeRoutines:
                 result = json.loads(record.get('result'))
             except (TypeError, ValueError):
                 continue
-            if (action.get('name') == 'kanban_schedule' and (action.get('arguments') or {}).get('task_id') == blocker['id']
-                    and isinstance(result, dict) and result.get('ok') is True and result.get('task_id') == blocker['id']
+            if (action.get('name') == 'kanban_schedule' and (action.get('arguments') or {}).get('task_id') == board_task['id']
+                    and isinstance(result, dict) and result.get('ok') is True and result.get('task_id') == board_task['id']
                     and result.get('status') == 'scheduled' and result.get('run_id') == run):
                 return True
         return False
@@ -506,7 +506,7 @@ class NativeRoutines:
         """Whether a blocker about the work source item of this ordinary request is still pending.
 
         The work source audit records the item that it gives a task in _source_assignment. A later audit of the same
-        item runs in a separate execution, and its blocker about that item can wait while the request's own blocker is
+        item runs in a separate execution, and its blocker about that item can wait while the request's own board task is
         archived. So can a blocker of a turn that carries out an answered proposal of that audit, or of a task that the
         audit assigned. Continuing the request then would judge the same item again before the person answers. So any
         pending blocker of this agent whose task leads to the same source and item holds it. The request and each blocker's
@@ -543,21 +543,21 @@ class NativeRoutines:
                 return True
         return False
 
-    def _settled_blocker(self, task, blocker, carried=()):
+    def _settled_board_task(self, task, board_task, carried=()):
         """The checks of a settled archive that hold for every finished request.
 
-        The claim names the blocker, which Coconut created in this tenant, and which has no run or worker left. Its last
+        The claim names the board task, which Coconut created in this tenant, and which has no run or worker left. Its last
         activity is within IDLE_AGE, so an old idle archive is not it. The request has no open input, worker,
-        or unknown tool call, and no idle archive closed any of its blockers. `carried` names open input that the caller
+        or unknown tool call, and no idle archive closed any of its board tasks. `carried` names open input that the caller
         hands to the continuation.
         """
         claim = task.get('_kanban_claim') or {}
-        last = blocker.get('last_activity_at')
-        if (claim.get('native_id') != blocker.get('id') or claim.get('external_id') != task['id']
+        last = board_task.get('last_activity_at')
+        if (claim.get('native_id') != board_task.get('id') or claim.get('external_id') != task['id']
                 or any(task.get(key) for key in OPEN_INTAKE if key not in carried)
-                or blocker.get('status') != 'archived' or blocker.get('tenant') != task['bot_id']
-                or blocker.get('created_by') != 'coconut'
-                or blocker.get('current_run_id') or blocker.get('worker_pid')
+                or board_task.get('status') != 'archived' or board_task.get('tenant') != task['bot_id']
+                or board_task.get('created_by') != 'coconut'
+                or board_task.get('current_run_id') or board_task.get('worker_pid')
                 or not isinstance(last, (int, float)) or time.time() - last >= IDLE_AGE):
             return False
         worker = self.running.get(task['id'])

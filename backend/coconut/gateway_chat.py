@@ -11,7 +11,7 @@ asks for a Coconut turn for such a run so its messages go to the chat and the co
 for it. A send that still comes outside any turn (gateway_message) becomes a message of the agent in a finished task of its chat.
 
 A gateway turn reaches Coconut in two more ways. A question of the harness (clarify, command approval, coconut_ask) becomes a
-blocker blocker, and its answer returns to the waiting turn (record_gateway_question, answer_gateway_question). A tool of
+blocker, and its answer returns to the waiting turn (record_gateway_question, answer_gateway_question). A tool of
 the `coconut` toolset acts for the task of the turn (gateway_tool).
 
 The service supervises one runner process for the person's agent folder. The harness multiplexes the profiles

@@ -19,7 +19,7 @@ the main listener, with the token of `<data>/gateway/bridge.json`:
 - `POST /v1/gateway/files` keeps a photo that an agent saved on the Mac as an attachment of the agent
   (gateway_chat.gateway_file).
 
-A poll also returns the answers to the questions of the adapter's turns. A question is a blocker blocker on the phone.
+A poll also returns the answers to the questions of the adapter's turns. A question is a blocker on the phone.
 
 The service thread of the turn translates these events into the provider events of the worker path (TurnEvents), so
 the phone sees the same messages. A turn that no adapter takes in TAKE_SECONDS goes back to the service, which
@@ -292,7 +292,7 @@ class GatewayBridge:
                 self.turns.pop(turn.id, None)
             self.lock.notify_all()
             # A turn that the adapter lists and that this process does not know, for example after a restart of the
-            # service: the adapter of the space mode stops it. Another adapter ignores it.
+            # service: the adapter of the team mode stops it. Another adapter ignores it.
             unknown = sorted(active - set(self.turns))
         result = {'turns': [turn.request for turn in offered], 'stop': [turn.chat_id for turn in stopping]}
         if unknown:
@@ -380,7 +380,7 @@ class GatewayBridge:
         (hooks.guard_tool). `records` are the
         records that the session of the chat keeps once (native_conversation.turn_records, hooks.add_records).
         `team` makes a turn of the team chat of a team-only Mac (team_turns.py): the sender, the context and the rules
-        of the chat, which the adapter of the space mode reads. It has no task and no session root. `deadline` stops
+        of the chat, which the adapter of the team mode reads. It has no task and no session root. `deadline` stops
         the turn at that monotonic time. `images` are the attached images of the turn (native_conversation.turn_images):
         the adapter gives them to the harness as images of the message, so the model sees them."""
         turn = _Turn(task_id, os.path.realpath(home), chat_id, text, chat_name, session_root)

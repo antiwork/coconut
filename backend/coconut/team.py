@@ -216,7 +216,7 @@ def team_errors():
 
 class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpochs, TeamTyping,
            TeamReactions, TeamUsage, TeamAsks):
-    """The space spaces of this Mac: the routes of the tools, and the thread that copies each log."""
+    """The spaces of this Mac: the routes of the tools, and the thread that copies each log."""
 
     def _init_team(self):
         self.team_store = TeamStore(self.db)

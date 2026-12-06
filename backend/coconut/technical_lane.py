@@ -31,7 +31,7 @@ merge_pr_url and that selected option. The blocker must be a native merge questi
 exact option, without text, and that already executed. Its task belongs to this execution or is a direct return of it,
 and it must be the only pause of every Work item of the owner, with no new direction since. The scope is diagnosis
 alone: no tests, no fixes, and no authorization. The owner must be completed and idle, its native card done or parked
-in scheduled. A done blocker keeps its result: the harness gives the new input its linked successor, and the lane binds that
+in scheduled. A done board task keeps its result: the harness gives the new input its linked successor, and the lane binds that
 successor before its turn starts. The lane turn runs and finishes like a declined-merge turn. The hold, its option,
 and the pause stay, and the instructions keep the PR unready and unmerged.
 """
@@ -184,7 +184,7 @@ def requested(payload):
             or any(item not in SCOPES for item in scope)):
         raise ServiceError(400, 'Give independent_technical_work the exact pending decision ID, its revision, and a local '
                                 'scope. local_fixes, and only local_fixes, needs authorization_decision_id. '
-                                'declined_merge_pr_url, if given, is the exact URL of the declined merge blocker. '
+                                'declined_merge_pr_url, if given, is the exact URL of the declined merge card. '
                                 'held_merge_pr_url and held_merge_option_id go together, only with the scope '
                                 '["diagnosis"] and without declined_merge_pr_url.')
     result = dict(decision_id=lane['decision_id'], decision_revision=lane['decision_revision'],
@@ -419,14 +419,14 @@ class TechnicalLane:
         pending = [d for d in blockers if d['status'] == 'pending']
         gate = pending[0] if len(pending) == 1 else None
         if native.get('status') != 'review' or owner['status'] != 'needs_you':
-            raise ServiceError(409, 'Independent technical work continues only an owner that waits on its blocker in native review.')
+            raise ServiceError(409, 'Independent technical work continues only an owner that waits on its decision in native review.')
         if (not gate or gate['id'] != lane['decision_id'] or gate['revision'] != lane['decision_revision']):
-            raise ServiceError(409, 'The pending blocker changed. Read it and retry with its exact ID and revision.')
+            raise ServiceError(409, 'The pending decision changed. Read it and retry with its exact ID and revision.')
         if (gate.get('action_type') != 'question' or gate.get('inbox_kind', 'decision') != 'decision'
                 or gate.get('_receipt_id') or gate.get('merge_pr_url') or gate.get('draft') is not None
                 or gate.get('decided_by') or gate.get('selected_option_id')
                 or any(answer.get('decided_by') for answer in gate.get('_answers', []))):
-            raise ServiceError(409, 'This blocker holds a tool, a merge, a draft, or a recorded answer. Wait for it.')
+            raise ServiceError(409, 'This decision holds a tool, a merge, a draft, or a recorded answer. Wait for it.')
         if any(d['status'] == 'rejected' for d in blockers):
             raise ServiceError(409, 'A person declined part of this execution. Continue it in a normal turn.')
         if any(self._work_pause(item) for item in self._task_work_items(owner)) or self._automatic_work_is_paused(owner):
@@ -435,7 +435,7 @@ class TechnicalLane:
                 or any(r['state'] in PENDING_RECEIPT_STATES for identity in ids for r in self._native_task_receipts(identity))):
             raise ServiceError(409, 'A tool of this execution has no confirmed result. Check it before continuing.')
         if any(c['task_id'] in ids and c['status'] in ('queued', 'working') for c in self._all('contexts')):
-            raise ServiceError(409, 'This blocker has an active request. Wait for it.')
+            raise ServiceError(409, 'This decision has an active request. Wait for it.')
         authorization = self._technical_authorization(lane, blockers, gate)
         if authorization:
             lane['authorization'] = authorization
@@ -453,11 +453,11 @@ class TechnicalLane:
             raise ServiceError(409, 'A declined merge continues only a finished owner whose native outcome waits idle.')
         if not declined or not declined_merge(declined, lane):
             raise ServiceError(409, 'The declined merge changed, or it is not a person’s plain decline of that exact '
-                                    'merge blocker. Read it and retry with its exact ID, revision, and merge URL.')
+                                    'merge card. Read it and retry with its exact ID, revision, and merge URL.')
         if any(d['status'] == 'rejected' and d['id'] != declined['id'] for d in blockers):
             raise ServiceError(409, 'A person declined another part of this execution. Continue it in a normal turn.')
         if not self._declined_pause(owner, declined['id']):
-            raise ServiceError(409, 'This work is paused by another blocker, has new direction, or is not paused by '
+            raise ServiceError(409, 'This work is paused by another decision, has new direction, or is not paused by '
                                     'this declined merge.')
         if ((owner.get('_self_recovery') or {}).get('unknown_tools')
                 or any(r['state'] in PENDING_RECEIPT_STATES for identity in ids for r in self._native_task_receipts(identity))):
@@ -496,7 +496,7 @@ class TechnicalLane:
         if not option or not any(item['kind'] == 'pr' and (item.get('url') or '').lower() == blocker['merge_pr_url'].lower()
                                  for item in items):
             raise ServiceError(409, 'The held merge changed, or it is not a person’s "Leave #<number> open" answer to '
-                                    'the exact merge blocker of this work’s PR. Read it and retry with its exact ID, '
+                                    'the exact merge card of this work’s PR. Read it and retry with its exact ID, '
                                     'revision, merge URL, and selected option.')
         tasks = self._all('tasks')
         asked = {t['id'] for t in tasks if execution_key(t) == execution_key(asker)}
@@ -504,14 +504,14 @@ class TechnicalLane:
         blockers = [d for d in self._all('decisions') if d['task_id'] in scope
                      or (d.get('merge_pr_url') or '').lower() == blocker['merge_pr_url'].lower()]
         if any(d['status'] == 'pending' for d in blockers):
-            raise ServiceError(409, 'A blocker about this work or its PR is pending. It must be answered first.')
+            raise ServiceError(409, 'A decision about this work or its PR is pending. It must be answered first.')
         if any(d['status'] == 'rejected' for d in blockers):
             raise ServiceError(409, 'A person declined part of this work or its PR. Continue it in a normal turn.')
         if any(t['id'] in asked and (t['status'] in self.ACTIVE or t.get('_waiting_on') or t.get('_return_pending'))
                for t in tasks):
-            raise ServiceError(409, 'The execution that asked this blocker is still active. Wait for it.')
+            raise ServiceError(409, 'The execution that asked this card is still active. Wait for it.')
         if not self._held_pause(owner, blocker):
-            raise ServiceError(409, 'This work is paused by another blocker, has new direction, or is not paused by '
+            raise ServiceError(409, 'This work is paused by another decision, has new direction, or is not paused by '
                                     'this held merge.')
         if ((owner.get('_self_recovery') or {}).get('unknown_tools')
                 or any(r['state'] in PENDING_RECEIPT_STATES for identity in scope for r in self._native_task_receipts(identity))):
@@ -536,8 +536,8 @@ class TechnicalLane:
         if self._technical_lane(task):
             # A refused question returns to the agent as a validation error, so the turn continues.
             raise ServiceError(400 if kind in ('native_question', 'native_proposal') else 403,
-                               'Independent technical work cannot answer or create blockers, contact other agents, '
-                               'or change work routes while its blocker is pending.')
+                               'Independent technical work cannot answer or create decisions, contact other agents, '
+                               'or change work routes while its decision is pending.')
 
     def _refuse_technical_tool(self, task, action):
         from .service import ServiceError

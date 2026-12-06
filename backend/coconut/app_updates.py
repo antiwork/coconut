@@ -12,7 +12,7 @@ service at launch (AppModel.start), after the running turns finish.
 
 The service opens the app once for each build, so an app that the person quits again stays closed until the next build.
 It opens nothing while the person has automatic updates off, and only as the login item of an app
-(COCONUT_MANAGED_SERVICE, with the space helper of the app in COCONUT_TEAM_HELPER).
+(COCONUT_MANAGED_SERVICE, with the team helper of the app in COCONUT_TEAM_HELPER).
 """
 from __future__ import annotations
 

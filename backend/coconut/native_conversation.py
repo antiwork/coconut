@@ -529,7 +529,7 @@ def resume_prompt(request):
     elif blocker.get('status') == 'executed':
         prompt = 'The service confirmed execution. Report the result briefly. Do not repeat the action.\n'
     else:
-        raise ValueError('The blocker has no valid continuation state.')
+        raise ValueError('The decision has no valid continuation state.')
     if blocker.get('status') in ('approved', 'replied') and request['task'].get('_source_answer_steps'):
         # The resumed session can lack the audit prompt, so repeat what to do with the answer.
         prompt += 'This card asks about a source that waits for the person. ' + request['task']['_source_answer_steps'] + '\n'
