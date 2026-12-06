@@ -872,13 +872,18 @@ component Coconut
     if reassignWho != ""
       reassignSend()
   action reassignSend
-    match blockerItems.filter(i => i.ref == reassignRef and i.asker != "").at(0)
+    match blockerItems.filter(i => i.ref == reassignRef and i.peers.length > 0).at(0)
       case some(it)
         if not pending(started) and not pending(decided) and not pending(repliedBlocker)
-          barWords = `Reassign this blocker to ${reassignWho}.`
+          let words = `Reassign this blocker to ${reassignWho}.`
+          barWords = words
           decideRef = it.ref
           sendPlace = `card:${it.ref}`
-          send started = startChat(it.asker, barWords, performanceNow(), it.ref)
+          // The path of a typed answer of this blocker: its asker's chat, or on a Mac without a person its own reply.
+          if it.asker != ""
+            send started = startChat(it.asker, words, performanceNow(), it.ref)
+          else
+            send repliedBlocker = replyBlocker(it.ref, words, it.blocker.revision)
       case none
         barNote = "This blocker closed."
     reassignWho = ""

@@ -2364,8 +2364,9 @@ const askedOf = (s: State, ref: string, blocker: BlockerData | null): { chat: st
 // The blockers that the person answered in words, which leave Inbox before the Mac's next state shows them answered.
 const replied = new Set<string>();
 
-// The other members of the space of a blocker (the space of its asker chat), for Reassign: none in a space whose Mac
-// names no members, and none for a blocker that no space agent asks.
+// The other members of the space of a blocker (the space of its asker chat, or of the direct chat that a Mac without
+// a person names as the chat of the blocker), for Reassign: none in a space whose Mac names no members, and none for a
+// blocker that no space agent asks.
 const peersOf = (asker: string): string[] => {
   if (!useLive) return asker.startsWith(`dm-t-${demoSpace.room}-`) ? demoSpace.people : [];
   return liveSpaces.find((t) => t.space === directOf(asker)?.space)?.people ?? [];
@@ -2392,7 +2393,7 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
         // A blocker of a Mac without a person is the ask itself (team_phone_cards.py): the Mac's answer route takes
         // a typed reply, also for an ask in the chat of a linked member, which a reply_to of this chat cannot name.
         blocker, later: w.later > 0, at: zero + w.at,
-        asker, peers: asker !== '' ? peersOf(asker) : [],
+        asker, peers: peersOf(asker !== '' ? asker : mac?.bot_id ?? ''),
       },
       at: w.at, later: w.later,
     });
