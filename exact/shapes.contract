@@ -394,10 +394,12 @@ shape ModelOptions
 shape Ack
   ok: bool
 
-// The pictures of a paste, each a copy as a photo of the library is, and the place that got the paste (pastePhotos).
+// The pictures of a paste, each a copy as a photo of the library is, the place that got the paste, and the names of the
+// pictures that did not copy (pastePhotos).
 shape Pasted
   files: Picked[]
   place: string
+  failed: string[]
 
 // The answer of the demo's agent in a chat: the chat that it answered, which its follow-up goes to.
 shape DemoReply

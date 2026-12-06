@@ -150,6 +150,8 @@ component Coconut
   state barPhotos: string[] = []
   // The place of the newest paste. Send of that place waits while the paste copies (pasteHere).
   state pasteAt = ""
+  // Why pictures of the newest paste in a chat did not come, under its field. The bar says it in its note.
+  state pasteMiss = ""
   // The draft blocker that the sheet of Edit draft changes (MessageDraftEditor), its revision when the sheet opened, the
   // fields of its message, which of From and Reply to the draft has, and why the last Save did not go.
   state editingChat = ""
@@ -1126,6 +1128,7 @@ component Coconut
     arrangementJson = layout.json
   action editChat(v: string)
     chatDraft = v
+    pasteMiss = ""
   // A message shows at once (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for
   // a photo. Words that start with "/" are a message like any other.
   action sendChat
@@ -1355,6 +1358,7 @@ component Coconut
     if e.files.map(f => [".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif"].map(x => f.toLowerCase().endsWith(x)).includes(true)).includes(true)
       preventDefault()
       pasteAt = attachPlace
+      pasteMiss = ""
       send pastedNow = pastePhotos(e.files, attachPlace)
   // The copy takes a moment: the pictures go only to the place that got the paste, and drop if the person left it.
   action tookPaste
@@ -1362,6 +1366,10 @@ component Coconut
       case some(p)
         if p.files.length > 0 and p.place == attachPlace
           pickedPhotos(p.files)
+        if p.failed.length > 0 and p.place == attachPlace
+          let miss = `Could not paste ${p.failed.join(", ")}. Copy and paste ${p.failed.length == 1 ? "it" : "them"} again.`
+          pasteMiss = attachPlace.startsWith("chat:") ? miss : ""
+          barNote = attachPlace.startsWith("chat:") ? barNote : miss
       case none
   action detach(path: string)
     attached = attached.filter(f => f.path != path)
@@ -1838,6 +1846,8 @@ component Coconut
                         FileChip(name=n.name, remove=detach(n.path), still=still)
                   if attached.length > chat.files
                     text (chat.files == 0 ? "This chat takes no files. Remove them to send." : `This chat takes at most ${chat.files} ${chat.files == 1 ? "file" : "files"}. Remove ${attached.length - chat.files} to send.`) font="-exact-footnote" color="-exact-secondary-label" padding="4px 12px 0px" testId="attach-limit"
+                  if pasteMiss != "" and pasteAt == attachPlace
+                    text pasteMiss font="-exact-footnote" color="-exact-secondary-label" padding="4px 12px 0px" testId="paste-miss"
         // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
         // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
         // the screen takes the ground of the page kit (#f2f2f7, #0f0f11 in the dark), so no seam and no white
