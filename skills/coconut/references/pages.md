@@ -9,7 +9,7 @@ An agent saves a page with `coconut_save_document`. The person reads it in the L
 - `format`: `markdown` or `html`. `content`: at most 512 KB. `summary`: one line of at most 200 characters, for example "412 signups today, up 9%".
 - `expires_at`: only for a temporary page. A date (YYYY-MM-DD) or a time within one year. After it, the Library does not show the page.
 - Before a new page, list your pages with `coconut_read_document` (no key). Update the page of the same subject.
-- `coconut_save_document` works only in a turn that Coconut starts. An agent that Coconut does not run uses `coconut page save`, `coconut page read` and `coconut page delete` with the same fields (`references/cli.md`). Never read the bridge file of Coconut yourself. The command has no `expires_at` option, so it saves no temporary page. On a Mac that runs Coconut for a team only, `coconut page read` does not work.
+- `coconut_save_document` works only in a turn that Coconut starts. An agent that Coconut does not run uses `coconut page save`, `coconut page read` and `coconut page delete` with the same fields (`references/cli.md`). Never read the bridge file of Coconut yourself. The command has no `expires_at` option, so it cannot set or clear the end date of a page. A save of an existing page keeps the end date that the page has. On a Mac that runs Coconut for a team only, `coconut page read` does not work.
 
 ## The blocks of a Markdown page
 

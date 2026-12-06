@@ -50,8 +50,15 @@ public struct PageRun: Equatable, Sendable {
     func content() throws -> String {
         let handle = file == "-" ? FileHandle.standardInput : FileHandle(forReadingAtPath: file ?? "")
         var data = Data()
-        while let handle, data.count <= Self.maxContent,
-              let part = try? handle.read(upToCount: Self.maxContent + 1 - data.count), !part.isEmpty { data.append(part) }
+        // A read error stops the command, so a part of the input is never saved as the page.
+        while let handle, data.count <= Self.maxContent {
+            let part: Data?
+            do { part = try handle.read(upToCount: Self.maxContent + 1 - data.count) } catch {
+                throw TeamFailure("coconut page save: the input could not be read. Nothing changed.")
+            }
+            guard let part, !part.isEmpty else { break }
+            data.append(part)
+        }
         guard data.count <= Self.maxContent else { throw TeamFailure("coconut page save: the content is over 512 KB.") }
         guard handle != nil, let text = String(data: data, encoding: .utf8) else {
             throw TeamFailure("coconut page save: \(TeamTool.shellWord(file ?? "")) is not a file of UTF-8 text.")
