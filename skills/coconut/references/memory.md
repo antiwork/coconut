@@ -37,7 +37,7 @@ A note is something that the person gives you to keep, not a task: a voice note,
 Search before you answer a question that the facts, people, plans, preferences or earlier decisions of the person can change. Do not search for a question that they cannot change, such as a code fix.
 
 1. Always run the `grep` first, on every harness: `grep -ril <word> <home>/memory` and `ls <home>/memory | grep -i <word>`. The second command finds a file whose name holds the word. Run both with at least two words for the same thing.
-   - On mote, run `mote recall <words>` after the `grep`, as an addition. It never replaces the `grep`. On another harness, do not run it: it searches the home of another agent.
+   - A search command of your harness that searches more than `memory/` is not the search of memory, because it can leave a memory file out. In each case, run the `grep` in `memory/`. Never run the search command of another harness: it searches the home of another agent.
    - A search that did not run the `grep` is not a search. Before the `grep` ran, never say that you have no note.
 2. When the words find nothing, read the index: `head -n 1 <home>/memory/*.md` prints each name and its first line.
 3. Read the files that fit. An answer comes from a file of `memory/`. Never search the session store of your harness for a note or for the words of a person: on a Mac for a team it holds the chats of other members. When the person asks for the exact words of a fact, say that they can read them in the chat of that date. Do not write the words from memory.
