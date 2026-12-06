@@ -33,11 +33,11 @@ jq -n --rawfile html skills/coconut/references/dashboard.html '{
   content: ($html + "\n<script type=\"application/json\" id=\"display-state\">" + ($data | tojson | gsub("</"; "<\\/")) + "</script>\n")}' > dashboard-save.json
 ```
 
-Save the page as `pages.md` says, with these arguments. Use `coconut_save_document`. On a Mac for a team only, use `POST /v1/gateway/document` with the body below. `home` is the absolute path of your agent folder, the one that the operator declared with `coconut team new-agent --home`. `audience` is always `"team"`.
+Save the page as `pages.md` says, with these arguments. Use `coconut_save_document`. An agent that Coconut does not run uses `coconut page save` (`references/cli.md`) and gives the content on standard input. `--home` is the absolute path of your agent folder. On a Mac for a team only, it is the folder that the operator declared with `coconut team new-agent --home`, and each save needs `--audience team`:
 
 ```
-{"home": "/path/of/your/agent/folder", "key": "grow", "title": "Grow", "format": "html",
- "content": "<the content from dashboard-save.json>", "audience": "team"}
+jq -r .content dashboard-save.json | coconut page save --home /path/of/your/agent/folder --key grow --title Grow \
+  --format html --audience team --file -
 ```
 
 Each save replaces the page, so send all the data at each change. A save with equal content writes nothing. The page takes the current `dashboard.html` at each save. A new template reaches a dashboard at its next save.

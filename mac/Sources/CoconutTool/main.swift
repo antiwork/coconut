@@ -96,6 +96,20 @@ let commands = [
                     reads it outside a turn for a Spend page.
         """, example: "coconut usage record --agent Care --from-mote-session \"$MOTE_HOME/sessions/<session>.jsonl\"",
             flags: nil),
+    Command(name: "page", text: """
+          page save --home <agent folder> --key <key> --title <title> [--format markdown|html] [--summary <text>]
+                    [--audience team] --file <path or -> [--json]
+                    For an agent that Coconut does not run: save a page of the Library for the agent of this agent
+                    folder. --file - reads the content from standard input. The same key replaces the page. A save
+                    that changes nothing writes nothing. On a Mac that runs Coconut for a team only, give --audience
+                    team. On a Mac with a person, give no --audience: only the person shares a page.
+          page read --home <agent folder> [--key <key>]
+                    Print the page of the key, with its content and its audience, as JSON. Without --key, print the
+                    list of the pages. Not on a Mac that runs Coconut for a team only.
+          page delete --home <agent folder> --key <key> [--json]
+                    Delete the page of the key with all its versions. A key with no page changes nothing.
+        """, example: "coconut page save --home \"$HOME/agents/care\" --key spend --title Spend --file spend.md",
+            flags: nil),
     Command(name: "team", text: """
           team [--json]
                     Print the teams of this Mac: the name, the state, the admin, the members, the agents and the sync
@@ -874,6 +888,15 @@ case "usage":
     }
     let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60), tool: executable)
     serve { await tool.record(run) }
+case "page":
+    let run: PageRun
+    do {
+        run = try PageRun.parse(rest)
+    } catch {
+        fail(PageRun.usage, code: 64)
+    }
+    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60), tool: executable)
+    serve { await tool.page(run) }
 case "settings":
     let preferences = UpdatePreferences()
     switch (arguments.first, arguments.dropFirst().first) {

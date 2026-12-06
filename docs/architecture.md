@@ -367,6 +367,11 @@ Mac, and the declared home of the agent on a team-only Mac. Documents._pages is 
 each caller (the Library routes, the agent tools, the team sync, the direct messages about a page) goes through it. An
 agent can edit its content file directly: the edit becomes a new version when Coconut next reads the page.
 
+An agent that Coconut does not run saves, reads and deletes its pages with `coconut page save|read|delete`
+(`mac/Sources/CoconutKit/PageCommand.swift`). The command calls `POST` and `DELETE /v1/gateway/document`, and
+`POST /v1/gateway/tools` without a turn for a read, with the token of the bridge file. The agent folder names the agent.
+A team-only service has no read outside a turn.
+
 The page IDs, the routes of the apps and the page entries of a space do not change, so a Mac with files and a Mac with
 rows share pages as before. The person moves the pages once, with Coconut stopped:
 `python3 -m coconut.page_files --data-dir <dir>` lists the plan and each problem, `--move` writes the files and turns

@@ -28,6 +28,9 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the space. The name after `--confirm` chooses the space; `--team <ID>` is necessary only when two spaces have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space, changes nothing, and exits with 0. |
 | `coconut usage record --agent <name or ID> --from-mote-session <file>` | Records the usage of one run that Coconut did not start, for example a helper `mote` that a script of the agent starts. See below. |
 | `coconut usage read [--days <N>]` | Prints the spend of the agents of this Mac for the last N days (1 to 42, 7 by default) as JSON, the answer of `coconut_read_usage`. An agent that Coconut does not run reads it for a Spend page (`references/spend-page.md`). On a Mac where Coconut runs the agents, the command refuses inside a turn of mail from another Mac and after the end of its turn. |
+| `coconut page save --home <agent folder> --key <key> --title <title> [--format markdown\|html] [--summary <text>] [--audience team] --file <path or -> [--json]` | Saves a page of the Library for an agent that Coconut does not run. See below. |
+| `coconut page read --home <agent folder> [--key <key>]` | Prints the page of the key with its content and its `audience` as JSON, or the list of the pages. Not on a Mac for a team only. |
+| `coconut page delete --home <agent folder> --key <key> [--json]` | Deletes the page of the key with all its versions. A key with no page changes nothing. |
 | `coconut version [--json]` | Prints the version of Coconut.app. With `--json`: `version` and `build`. |
 
 The app and its login items use these commands. Do not run them yourself:
@@ -39,6 +42,10 @@ The app and its login items use these commands. Do not run them yourself:
 ## Usage of a helper run
 
 Coconut records the usage of each turn that it starts. A run that a script of an agent starts, such as a helper `mote`, is not in that record, so the Spend page misses it. At the end of such a run, the script runs `coconut usage record --agent <name> --from-mote-session <the session .jsonl>`. The command reads the model and the tokens from the session and its `.usage` file. It writes one row under the agent, priced as any turn, with the starter `system`. The run ID is the name of the session file and its number of model calls. So a second call changes nothing, and after a resume of the session only the new calls count. Times are Unix seconds, not milliseconds. On a Mac that runs Coconut for a team only, `--agent` names an agent of this Mac (`coconut team --json`, field `mac_bots`); the row is kept under that agent. Inside a turn of mail from another Mac, the command refuses. For another harness, give the numbers: `--harness`, `--model`, `--input`, `--output`, `--cache-read`, `--cache-write`, `--started`, `--ended` (Unix seconds) and `--run`. `coconut help usage` prints the forms. The report counts each run as one turn.
+
+## Pages of an agent that Coconut does not run
+
+An agent that a harness outside Coconut runs has no `coconut_save_document` tool. It saves its pages with `coconut page save`. The command reads the address and the token of the service itself and never prints the token, so never read the bridge file yourself. `--home` is the absolute path of your agent folder: the folder names the agent. On a person's Mac, it is the folder of your profile, and several agents can share one folder: the service then takes the oldest agent of that folder. On a Mac for a team only, it is the folder that the operator declared with `coconut team new-agent --home`. `--file -` reads the content from standard input. `--format` is `markdown` when you do not give it. The rules of `references/pages.md` hold. On a person's Mac, give no `--audience`: only the person shares a page. On a Mac for a team only, each save needs `--audience team`. A save with equal content changes nothing. Check `--key` before each save: the same key replaces the page.
 
 ## JSON status
 

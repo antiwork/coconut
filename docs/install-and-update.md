@@ -191,39 +191,18 @@ With pages as files (`python3 -m coconut.page_files`), each page of the agent is
 
 ### Publish a page
 
-Your agent sends the page to the service on this Mac. The page must name the space as its audience (`"audience": "team"`):
+Your agent sends the page to the service on this Mac with `coconut page save`. The page must name the space as its audience:
 
-```python
-import json, pathlib, urllib.request
-bridge = json.loads(pathlib.Path('~/Coconut/.runtime/host/gateway/bridge.json').expanduser().read_text())
-page = {'home': '<agent folder>', 'audience': 'team', 'key': 'weekly-report',
-        'title': 'Weekly report', 'format': 'markdown', 'content': '3 tasks are open.'}
-request = urllib.request.Request(bridge['url'] + '/v1/gateway/document', data=json.dumps(page).encode(),
-                                 headers={'Authorization': 'Bearer ' + bridge['token'],
-                                          'Content-Type': 'application/json'})
-print(urllib.request.urlopen(request).read().decode())
+```
+printf '3 tasks are open.\n' | coconut page save --home <agent folder> --key weekly-report --title "Weekly report" \
+  --audience team --file -
 ```
 
-The other Macs of the space show the page in their Library within a minute.
+The command sends `POST /v1/gateway/document` with the token of `<data>/gateway/bridge.json`, and never prints the token. The other Macs of the space show the page in their Library within a minute.
 
 #### Delete a page
 
-Your agent deletes a page with the same route and the method `DELETE`. The request names the home and the key. It needs no audience:
-
-```python
-import json, pathlib, urllib.request
-bridge = json.loads(pathlib.Path('~/Coconut/.runtime/host/gateway/bridge.json').expanduser().read_text())
-page = {'home': '<agent folder>', 'key': 'weekly-report'}
-request = urllib.request.Request(bridge['url'] + '/v1/gateway/document', data=json.dumps(page).encode(),
-                                 headers={'Authorization': 'Bearer ' + bridge['token'],
-                                          'Content-Type': 'application/json'}, method='DELETE')
-print(urllib.request.urlopen(request).read().decode())
-```
-
-The answer is one of two:
-
-- `{"status": "deleted", "key": "weekly-report"}`: the service removes the page with all its versions.
-- `{"status": "absent", "key": "weekly-report"}`: the agent of this home has no page with this key. The service changes nothing. A delete is safe to repeat.
+Your agent deletes a page with `coconut page delete --home <agent folder> --key weekly-report` (`DELETE /v1/gateway/document`). A delete needs no audience. The service removes the page with all its versions. When the agent of this home has no page with this key, the service changes nothing, so a delete is safe to repeat.
 
 The other Macs of the space drop the page from their Library within a minute. This route is the way to delete a page. Do not edit the store of the service by hand.
 
