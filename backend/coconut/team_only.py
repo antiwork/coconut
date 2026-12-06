@@ -43,8 +43,10 @@ Routes, each with the token of the bridge file:
 to its harness agent sets it to true. While it is true, the `bot` entry of the agent has `open: true`, so the app offers
 the agent after `@`. A change of `chat` writes the entry again in each space of the agent at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
-- `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run). `GET /v1/agents` stays
-  refused: the agents of this Mac are in `GET /v1/team/bots`.
+- `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run), and
+  `GET /v1/agents/usage` for `coconut usage read` (usage.usage_summary). Coconut opens no agent folder here, so the
+  spend of an agent is its rows of the usage record. `GET /v1/agents` stays refused: the agents of this Mac are in
+  `GET /v1/team/bots`.
 - `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
 """
 from __future__ import annotations
@@ -71,7 +73,8 @@ from .team_phone_people import TeamPhonePeople, pick
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
-from .usage import UsageRecord, open_turn_usage
+from .profiles import ProfileError
+from .usage import Usage, open_turn_usage
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
@@ -144,7 +147,7 @@ def code_version(project: Path) -> str | None:
 
 
 class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople, TeamPhones,
-                      TeamTurns, Documents, Team, UsageRecord):
+                      TeamTurns, Documents, Team, Usage):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True
@@ -191,7 +194,22 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         # The setting `team-phones`: the phones of the members (team_phones.py).
         self._init_team_phones(phones)
 
-    # What the space modules and Documents need of a service
+    # What the space modules, Documents and Usage need of a service
+
+    class profiles:
+        """Coconut opens no agent folder here, so the usage report counts the rows of each agent (usage.usage_report)."""
+        @staticmethod
+        def home(agent):
+            raise ProfileError('Coconut for a team only opens no agent folder.')
+
+    @contextlib.contextmanager
+    def _read_view(self):
+        # One connection serves each thread here, so a read holds the service lock.
+        with self.lock:
+            yield self
+
+    def _read_transaction(self):
+        return contextlib.nullcontext()
 
     @contextlib.contextmanager
     def transaction(self):

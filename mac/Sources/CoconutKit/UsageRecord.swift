@@ -5,8 +5,13 @@ import Foundation
 /// of an agent starts. The service keeps it as a turn of the agent (backend/coconut/usage.py, record_outside_run), so
 /// the Spend page counts it. It is a bridge: when Coconut starts helpers through its runner, the runner records them,
 /// and this command goes.
+///
+/// `coconut usage read [--days N]` prints the spend of this Mac as JSON (usage.py, usage_summary), for an agent that a
+/// harness outside Coconut runs. Such an agent has no coconut_read_usage tool.
 public struct UsageRun: Equatable, Sendable {
     public var agent = ""
+    /// The days of `coconut usage read`, or nil for `coconut usage record`.
+    public var days: Int?
     public var fields: [String: String] = [:]
     public var json = false
 
@@ -19,6 +24,12 @@ public struct UsageRun: Equatable, Sendable {
 
     /// Read the arguments after `usage`.
     public static func parse(_ arguments: [String]) throws -> UsageRun {
+        if arguments.first == "read" {
+            let days = arguments.count == 1 ? 7
+                : arguments.count == 3 && arguments[1] == "--days" ? Int(arguments[2]) : nil
+            guard let days, days > 0 else { throw TeamFailure(lines: [usage], status: 64) }
+            return UsageRun(days: days)
+        }
         guard arguments.first == "record" else { throw TeamFailure(lines: [usage], status: 64) }
         var run = UsageRun(), session: String?, index = 1
         while index < arguments.count {
@@ -122,6 +133,12 @@ public struct UsageRun: Equatable, Sendable {
 extension AgentTool {
     public func record(_ run: UsageRun) async -> TeamOutput {
         do {
+            if let days = run.days {
+                let answer = try JSONSerialization.jsonObject(with: try await call("GET", "/v1/agents/usage?days=\(days)"))
+                let text = try JSONSerialization.data(withJSONObject: answer,
+                                                      options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+                return TeamOutput(lines: [String(decoding: text, as: UTF8.self)])
+            }
             let body = try run.body()
             // The service finds the agent by name or ID: a team-only Mac has no list of the agents of a person. A
             // service before this change reads the name as an ID, so a refusal falls back to the list, once.

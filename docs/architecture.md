@@ -267,7 +267,10 @@ files of the agent in its profile folder and everything between turns.
   also changes the cost of past days. It shows at once on a chat, and within one minute on the report of the
   projects, which keeps its answer for 60 seconds. The harness prices its own sessions, so this file does not change them.
 - `coconut_read_usage` (`usage.usage_summary`) gives an agent a short summary of that report for a Spend page: the
-  last N days against the N days before, by agent, model and day (`skills/coconut/references/spend-page.md`).
+  last N days against the N days before, by agent, model, day and starter, with the name of each member
+  (`skills/coconut/references/spend-page.md`). An agent that Coconut does not run reads the same summary with
+  `coconut usage read` (`GET /v1/agents/usage`, with the token of the bridge file and the access rule of
+  `coconut usage record`). An agent without a store that Coconut reads counts its rows of the usage record.
 - `coconut_read_agents` (`bot_profiles.agents_summary`) gives an agent the map of this Mac for a People and agents
   page: each agent with its folder, its models and turns of 30 days, its routines and its pages, and each space with
   its people and shared agents (`skills/coconut/references/people-page.md`).

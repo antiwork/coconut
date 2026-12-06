@@ -161,6 +161,7 @@ class BotProfiles:
         Restore of the Exact app (exact/app.ts, archiveChat): the same PATCH /v1/bots/<id>, with the same refusals. It
         archives: the folder, the chats and the pages stay, the routines stop and the work waits until a restore.
         POST /v1/agents/<id>/usage records a run that Coconut did not start (usage.record_outside_run).
+        GET /v1/agents/usage?days=<N> reads the spend of this Mac (usage.usage_summary, `coconut usage read`).
 
         The token of the bridge file is the token of every process of this Mac's user, so it names no turn. The tool
         sends the COCONUT_TURN of a runner turn (`turn`). A turn of mail from another Mac, or work that it started, is
@@ -192,6 +193,8 @@ class BotProfiles:
             return {'agent': next(agent for agent in self._tool_agents() if agent['id'] == parts[2])}
         if method == 'POST' and len(parts) == 4 and parts[3] == 'usage':
             return self.record_outside_run(parts[2], data)
+        if method == 'GET' and parts == ['v1', 'agents', 'usage']:
+            return self.usage_summary(data.get('days'))
         raise ServiceError(404, 'This route was not found.')
 
     def _tool_agents(self) -> list[dict]:

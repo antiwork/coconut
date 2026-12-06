@@ -90,6 +90,10 @@ let commands = [
                     Read the model, the tokens and the times from a mote session and its .usage file. The run is the
                     name of the session file and its number of calls, so after a resume only the new calls count. An
                     option given beside it replaces what the file says.
+          usage read [--days <N>]
+                    Print the spend of the agents of this Mac for the last N days (7 when not given) as JSON: the
+                    total, each agent, model, harness and starter. An agent that Coconut does not run reads it for
+                    a Spend page.
         """, example: "coconut usage record --agent Care --from-mote-session \"$MOTE_HOME/sessions/<session>.jsonl\"",
             flags: nil),
     Command(name: "team", text: """

@@ -428,6 +428,18 @@ def runs_of(db, bot_id, chat_id=None, since=0.0) -> list[dict]:
     return [dict(zip(names, row)) for row in cursor]
 
 
+def member_names(db) -> dict:
+    """The name of each member ID that the spaces of this Mac show (team_names), and of each phone member (team_phones,
+    only on a Mac with the phones of the members). A member ID with two names, in two spaces, gets one of them. Two
+    member IDs of one person stay two."""
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN "
+                                           "('team_names', 'team_phones')")}
+    names = dict(db.execute('SELECT member, name FROM team_phones')) if 'team_phones' in tables else {}
+    if 'team_names' in tables:
+        names.update(db.execute("SELECT member, name FROM team_names WHERE kind='member'"))
+    return names
+
+
 def _numbers(values: dict) -> dict:
     """The tokens and the cost of a usage event of a runner (runner.py), with the same numbers for each model."""
     return dict({field: int(values.get(field) or 0) for field in TOKEN_FIELDS}, cost_usd=values.get('cost_usd'),
@@ -665,14 +677,16 @@ class Usage(UsageRecord):
                 homes.setdefault(agent['home'], []).append(agent['id'])
             agents = {}
             for agent in bots:
-                if 'home' not in agent:
+                # An agent without a home that Coconut reads, for example one that a harness outside Coconut runs,
+                # counts only its rows (TURN_USAGE). A folder is no store.
+                if 'home' not in agent and not agent['runs']:
                     continue
                 # Projects on one profile share its store, so each counts only the sessions of its own chats. A project
                 # alone on a profile of an earlier release also counts the sessions of its routines.
-                shared = len(homes[agent['home']]) > 1
+                shared = 'home' in agent and len(homes[agent['home']]) > 1
                 try:
-                    report = read_usage(agent['home'] / 'state.db', days, current, chat_id=agent['chats'] if shared else None,
-                                        runs=agent['runs'])
+                    report = read_usage(agent['home'] / 'state.db' if 'home' in agent else self.root, days, current,
+                                        chat_id=agent['chats'] if shared else None, runs=agent['runs'])
                 except (OSError, sqlite3.Error, ValueError):
                     # A store that the harness rewrites now shows no usage.
                     continue
@@ -690,18 +704,25 @@ class Usage(UsageRecord):
             return report
 
     def usage_summary(self, days=7) -> dict:
-        """coconut_read_usage: the spend of the last `days` days. The tool reads the usage and does the sums; the guide
-        (skills/coconut/references/spend-page.md) says what a Spend page shows. Any agent can use it, for example to
-        answer a question in a chat. It slices the report of the app (USAGE_DAYS), so it shares its cache.
+        """coconut_read_usage and `coconut usage read` (GET /v1/agents/usage): the spend of the last `days` days. The
+        tool reads the usage and does the sums; the guide (skills/coconut/references/spend-page.md) says what a Spend
+        page shows. Any agent can use it, for example to answer a question in a chat. Each row of `starters` has
+        `name`: the name of the member with that ID (member_names), else None. It slices the report of the app
+        (USAGE_DAYS), so it shares its cache.
         The cost of the total, an agent or a model is "exact", "estimate", "partial" (only the known part: some tokens
         have no cost, for example on a sign-in plan), "plan" or "unknown" (cost_usd None for both). `change` is the percent against the
         `days` days before, only when both periods have a cost for every token. An agent or a model under one cent and
         under 1% of the tokens has `small` true. `price_file` names the file that prices a runner
         turn without a price."""
-        days = max(1, min(int(days or 7), USAGE_DAYS // 2))
+        from .service_base import ServiceError
+        try:
+            days = max(1, min(int(days or 7), USAGE_DAYS // 2))
+        except (TypeError, ValueError):
+            raise ServiceError(400, 'days must be a whole number.') from None
         report = self.usage_report(USAGE_DAYS)
         with self._read_view() as view, view._read_transaction():
             names = {bot['id']: bot['name'] for bot in view._all('bots')}
+            people = member_names(view.db)
 
         def status(costs):
             known, unknown = costs & {'exact', 'estimate'}, costs & {'none', 'runner', 'plan'}
@@ -768,7 +789,8 @@ class Usage(UsageRecord):
                        change=change(cost, before, not free and not free_before), turns=sum(a['turns'] for a in agents),
                        cost=status(costs), tokens=tokens, no_cost_tokens=free,
                        no_cost_share=100 * free // tokens if tokens else None),
-            agents=listed, models=ranked, daily=daily, harnesses=harnesses, starters=starters,
+            agents=listed, models=ranked, daily=daily, harnesses=harnesses,
+            starters=[dict(by, name=people.get(by['starter'])) for by in starters],
             **({'price_file': str(Path(self.root) / PRICES.name)} if runner else {}))
 
     def _harness_usage(self, first: date, last: date, cost: float, tokens: int, turns: int, agents: set,

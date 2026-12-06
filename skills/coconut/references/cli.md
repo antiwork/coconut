@@ -27,6 +27,7 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconut team remove-agent <agent> [--team <name or ID>]` | On a Mac for a team only: removes an agent of this Mac from the space. On a person's Mac it prints how to share a page. |
 | `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the space. The name after `--confirm` chooses the space; `--team <ID>` is necessary only when two spaces have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space, changes nothing, and exits with 0. |
 | `coconut usage record --agent <name or ID> --from-mote-session <file>` | Records the usage of one run that Coconut did not start, for example a helper `mote` that a script of the agent starts. See below. |
+| `coconut usage read [--days <N>]` | Prints the spend of the agents of this Mac for the last N days (7 by default) as JSON, the answer of `coconut_read_usage`. An agent that Coconut does not run reads it for a Spend page (`references/spend-page.md`). Inside a turn of mail from another Mac, the command refuses. |
 | `coconut version [--json]` | Prints the version of Coconut.app. With `--json`: `version` and `build`. |
 
 The app and its login items use these commands. Do not run them yourself:
