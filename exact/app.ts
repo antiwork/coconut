@@ -401,7 +401,7 @@ const TILE_SIDE = 840;
 const FULL_SIDE = 2400;
 
 // FileRules.isImageName: the files that the chat shows as photos.
-const IMAGE_NAME = /\.(png|jpe?g|gif|webp|heic)$/i;
+const IMAGE_NAME = /\.(png|jpe?g|gif|webp|hei[cf])$/i;
 // The title of a chat that opened with files and no words: Photo for pictures, else the name of the first file.
 const filesTitle = (files: Array<{ name: string; type: string }>): string =>
   files.length === 0 ? '' : files.every((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name)) ? 'Photo' : files[0].name;
