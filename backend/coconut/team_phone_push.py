@@ -20,8 +20,8 @@ relay sends it at most once (relay/src/device.js refuses another request with th
 goes again on its own, and the other phones go on. A token
 that Apple or the relay no longer knows loses its registration. The member has no notification settings and no work
 hours: each message of an agent notifies, with one exception. An ask again of a key whose question is still open and not
-answered (OPEN, before the write) changes the card without a notification: a blocker file that the agent rewrites
-notifies once.
+answered (BEFORE) changes the card without a notification: a blocker file that the agent rewrites notifies once. A
+notice that waits for a question that the agent asked again goes for the newest question of the key.
 """
 from __future__ import annotations
 
@@ -39,9 +39,9 @@ from .pairing import device_for_token
 from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
 from .service_base import ServiceError
 from .team_directs import card_kind
-from .team_phone_cards import ANSWERED, OPEN, ask_cutoff, linked_card
+from .team_phone_cards import ANSWERED, ask_cutoff, linked_card
 from .team_store import ACTIVE
-from .team_turns import SAID, reply_entry
+from .team_turns import KEY_LINE, SAID, reply_entry
 
 # The same tables as PushDelivery (push.py): a Mac keeps one form of each.
 SCHEMA = '''
@@ -53,6 +53,12 @@ CREATE TABLE IF NOT EXISTS push_routes (device_id TEXT PRIMARY KEY, data TEXT NO
 SETTLE = 2
 TRIES = 5
 LIFETIME = 86400
+# The line of a key before a new line (KEY_LINE without the entry of the new line): its ask, entry, time, and the reply
+# of the member.
+BEFORE = ("SELECT d.ask, d.entry, d.created_at, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
+          "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry) FROM team_directs d JOIN team_rooms r ON "
+          "r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? "
+          "AND d.member=? AND d.entry<>? ORDER BY d.first DESC LIMIT 1")
 
 
 class Place(tuple):
@@ -96,20 +102,15 @@ class TeamPhonePush:
 
     def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, **card) -> None:
         # `card` is the ask of a question or the answer of a blocker (team_phone_cards.py). The caller holds the lock.
-        quiet = self.team_phones and self._card_open(room, member, share, card.get('ask'))
         super()._phone_write(room, entry, writer, member, share, text, reply_to, thread, **card)
-        if writer != member and not quiet:
+        if writer != member and not (self.team_phones
+                                     and self._card_open(room, member, share, card.get('ask'), entry)):
             self._push_later(SETTLE, room, member, share, entry, None, 0)
 
     def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
         # A question for a member of the log notifies the phones linked to that member (team_phone_cards.py).
         ask = options.get('ask') or {}
         fresh = self._blocker_is_new(room, reply_entry(room, trigger, bot, part), ask)
-        share = quiet = None
-        if direct and linked_card(ask) and self.team_phones:
-            with self.lock:
-                share = dict(self.team_store.answering(room)).get(bot)
-                quiet = self._card_open(room, direct, share, ask, linked=True)
         result = super()._team_say(room, bot, trigger, part, text, request, direct, **options)
         if result == SAID and fresh and direct:
             # A key is open for one member at a time: the blockers of the other members close (team_phone_cards.py).
@@ -118,25 +119,34 @@ class TeamPhonePush:
             except Exception:
                 # The new question is written: a failure of the close must not hide that. The old blocker stays open.
                 logging.getLogger(__name__).exception('coconut.team_phone_push room %s: a reassign failed.', room[:8])
-        if result == SAID and direct and linked_card(ask) and self.team_phones and not quiet:
+        if result == SAID and direct and linked_card(ask) and self.team_phones:
+            entry = reply_entry(room, trigger, bot, part)
             with self.lock:
+                share = dict(self.team_store.answering(room)).get(bot)
+                if self._card_open(room, direct, share, ask, entry, linked=True):
+                    return result
                 phones = self.db.execute('SELECT member FROM team_phones WHERE room=? AND of=?',
                                          (room, direct)).fetchall()
             for (phone,) in phones:
-                self._push_later(SETTLE, room, phone, share, reply_entry(room, trigger, bot, part), None, 0)
+                self._push_later(SETTLE, room, phone, share, entry, None, 0)
         return result
 
     # Steps
 
-    def _card_open(self, space: str, member: str, share: str, ask: dict | None, linked: bool = False) -> bool:
-        """True when the member has an open question of the agent with the key of `ask` (OPEN), before the write of
-        `ask`: an ask again of that key changes the card and notifies nothing. With `linked`, an answer of a linked phone
-        (ANSWERED) also ends the question. The caller holds the service lock."""
+    def _card_open(self, space: str, member: str, share: str, ask: dict | None, entry: str,
+                   linked: bool = False) -> bool:
+        """True when `ask`, written as `entry`, asks again a question of its key that was still an open card of the
+        member: the line of the key before it (BEFORE) is a question, not a close, with no reply, and less than
+        ASK_SECONDS old. Such an ask changes the card and notifies nothing. With `linked`, that question is also a card
+        of a linked phone (linked_card), and no linked phone answered it (ANSWERED). The caller holds the service lock,
+        after the write, so an answer just before the write counts."""
         if not ask or 'key' not in ask or 'closed' in ask:
             return False
-        return any(bot == share and json.loads(raw).get('key') == ask['key']
-                   and not (linked and self.db.execute(ANSWERED, (space, member, entry)).fetchone())
-                   for entry, bot, _, raw, _ in self.db.execute(OPEN, (space, member, ask_cutoff())).fetchall())
+        row = self.db.execute(BEFORE, (space, share, ask['key'], member, entry)).fetchone()
+        stored = json.loads(row[0]) if row else {}
+        return (bool(row) and 'closed' not in stored and not row[3] and row[2] >= ask_cutoff()
+                and not (linked and (not linked_card(stored) or self.db.execute(ANSWERED, (space, member, row[1]))
+                                     .fetchone())))
 
     def _push_register(self, device: str, data: dict) -> dict:
         """PUT /v1/device/push, with the checks and the answer of PushDelivery.registration. The preferences and the
@@ -207,8 +217,17 @@ class TeamPhonePush:
             return
         with self.lock:
             # A blocker of the member of the log of a linked phone is in the chat of that member.
-            rows = self._phone_rows(space, member, share, 'AND d.entry=?', (entry,)) or self._phone_rows(
-                space, self._team_phone_of(space, member), share, 'AND d.entry=?', (entry,))
+            def find(entry):
+                return self._phone_rows(space, member, share, 'AND d.entry=?', (entry,)) or self._phone_rows(
+                    space, self._team_phone_of(space, member), share, 'AND d.entry=?', (entry,))
+            rows = find(entry)
+            ask = json.loads(rows[0]['ask']) if rows and card_kind(rows[0]) == 'ask' else {}
+            last = 'key' in ask and self.db.execute(KEY_LINE, (space, share, ask['key'], rows[0]['member'])).fetchone()
+            if last and last[3] != entry and 'closed' not in json.loads(last[2]) and not last[4]:
+                # The agent asked again with the key before this notice, and that ask notified nothing (_card_open):
+                # this notice goes for the newest question of the key.
+                entry, kept = last[3], None
+                rows = find(entry)
             found = self.team_store.room(space)
             # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
             # the space (_phone_share): nothing notifies.
