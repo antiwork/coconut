@@ -25,6 +25,7 @@ A note is something that the person gives you to keep, not a task: a voice note,
 ## How to write a file of `memory/`
 
 - One topic in one file: a person, a plan, a decision, a preference.
+- A file holds durable facts. The status of a task in work (what is done, what is next, a running log) does not belong in memory: it belongs to the task, in its blocker file, its pull request or its own notes. When the task ends, write the facts that stay true into memory in a few lines.
 - The name says what the file is, in small letters with hyphens: `ana-sister.md`, `flight-preferences.md`. A search for the topic must find the name.
 - The first line says the main fact in one sentence, with the words that a person would search for. Do not start with a heading. Leave the second line empty.
 - Write in your own words. After each fact, name who said it and the date: `(Gianfranco, 2026-12-04)`.
@@ -35,7 +36,9 @@ A note is something that the person gives you to keep, not a task: a voice note,
 
 Search before you answer a question that the facts, people, plans, preferences or earlier decisions of the person can change. Do not search for a question that they cannot change, such as a code fix.
 
-1. Search by words in `memory/` of your home: `grep -ril <word> <home>/memory`. Try a second word for the same thing. Use `mote recall <words>` only when your harness is mote: on another harness it searches the home of another agent.
+1. Always run the `grep` first, on every harness: `grep -ril <word> <home>/memory` and `ls <home>/memory | grep -i <word>`. The second command finds a file whose name holds the word. Run both with at least two words for the same thing.
+   - On mote, run `mote recall <words>` after the `grep`, as an addition. It never replaces the `grep`. On another harness, do not run it: it searches the home of another agent.
+   - A search that did not run the `grep` is not a search. Before the `grep` ran, never say that you have no note.
 2. When the words find nothing, read the index: `head -n 1 <home>/memory/*.md` prints each name and its first line.
 3. Read the files that fit. An answer comes from a file of `memory/`. Never search the session store of your harness for a note or for the words of a person: on a Mac for a team it holds the chats of other members. When the person asks for the exact words of a fact, say that they can read them in the chat of that date. Do not write the words from memory.
 4. Use what you found, and name the file in one short phrase: "from your note on Ana".
