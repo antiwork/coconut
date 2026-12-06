@@ -1827,13 +1827,14 @@ component Coconut
                     text "Waiting for you" font="-exact-subheadline" font-weight=600 color=ink()
               // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
               // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
+              // While a paste copies, Send shows without action, so a tap there never stops the agent.
               // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
               // when there is a draft and filled when there is none; Send when there is a draft.
               row align-items="flex-end" gap=8
                 // The plus: a file, a photo of the library, the model and the effort. The same size as the plus of the one bar.
                 ControlMenu(menu="plus-menu", d=(viewport.keyboardHeight > 0 ? 40 : 48), label="More options", test="composer-plus", keep=true)
                   image "symbol:add" font="-exact-title3" font-weight=600 color=ink()
-                Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=`Message ${chat.agent}`, about=replying, canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=`Message ${chat.agent}`, about=replying, canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                   if replying
                     ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply, still=still)
                   if attached.length > 0
