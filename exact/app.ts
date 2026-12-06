@@ -4511,12 +4511,12 @@ const sources: Sources = {
   // then the long one 6 seconds later, which ends the sign (demoFollow).
   demoReply: async ([chatId]) => {
     const chat = ensure().chats.get(chatId);
-    if (useLive || !chat || chat.kind !== 'direct') return { ok: false };
+    if (useLive || !chat || chat.kind !== 'direct') return { ok: false, chat: '' };
     await new Promise<void>((resolve) => setTimeout(resolve, 2000));
     const s = ensure();
     s.counter += 1;
     chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND, 'On it. I am checking the refunds now.', { author: chat.agentName })];
-    return { ok: true };
+    return { ok: true, chat: chatId };
   },
   demoFollow: async ([chatId]) => {
     const chat = ensure().chats.get(chatId);

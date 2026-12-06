@@ -11,7 +11,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
+use Ack, Arranged, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
 use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -271,7 +271,7 @@ component Coconut
   mutation arrangedNow as shape Arranged queue then afterArrange
   // The one bar: the mark before its first send, and the demo's answer (a Mac's agent answers by itself).
   mutation decided as shape Decided queue then afterDecide
-  mutation demoReplied as shape Ack queue refreshes chat, home then afterDemoReply
+  mutation demoReplied as shape DemoReply queue refreshes chat, home then afterDemoReply
   mutation demoFollowed as shape Ack queue refreshes chat, home
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (settingsShown or notifyShown) and mode != "pair" as shape Notify else empty()
   mutation notifyChanged as shape Edited queue refreshes notify then afterNotify
@@ -845,7 +845,6 @@ component Coconut
         blur("bar-field")
         openChat(startedId)
       if mode != "live"
-        sentChat = startedId
         send demoReplied = demoReply(startedId)
     barFiles = []
     barPhotos = []
@@ -1167,7 +1166,7 @@ component Coconut
       if mode != "live" and queuedId == chat.id and chat.kind == "direct"
         send demoReplied = demoReply(queuedId)
   action afterDemoReply
-    send demoFollowed = demoFollow(sentChat)
+    send demoFollowed = demoFollow(match demoReplied { case some(a) => a.chat, case none => "" })
   // Reply to one message (Messages' swipe to the right, or Reply in its menu): the composer quotes it and takes the
   // focus, and the next message answers it. Only a message that takes a reaction takes a reply: the Mac refuses the
   // others (service.py, _interaction_target).

@@ -394,6 +394,11 @@ shape ModelOptions
 shape Ack
   ok: bool
 
+// The answer of the demo's agent in a chat: the chat that it answered, which its follow-up goes to.
+shape DemoReply
+  ok: bool
+  chat: string
+
 // The reply of Save in the sheet of a draft blocker (MessageDraftEditor): whether the Mac kept the new message, and else
 // why not, in the Mac's words.
 shape Edited
