@@ -22,10 +22,15 @@ the same. The profile allows everything, then denies:
 It allows again:
 
 - with `--member`, the private folder `<data>/members/<member ID>/` of that member, which it makes (mode 0700). An
-  explicit `--read-only` path inside it stays read-only,
+  explicit `--read-only` path inside it stays read-only. A stat of the two folders above it is allowed too, because
+  git resolves the real path. The command gets the path of the folder in COCONUT_MEMBER_FOLDER,
 - each `--own` path inside a store. A path that ends with `/` is a folder. Another path is a prefix of the names of
   regular files in one folder: a folder whose name has the prefix stays closed. A symbolic link inside the store
   refuses the grant.
+
+With `--member`, the sandbox runs HISTORY first, then the command with exec: the folder keeps its own git with no
+remote, and one commit at the start of each run keeps what the earlier run changed. A run can write `.git/config` and
+`.git/hooks` of that folder, so a git command on it outside the sandbox would run code of the run: Coconut runs none.
 
 The promise is no direct read: a run cannot read the private folder or the sessions of another member, or the data of
 Coconut. It is not a guard against a run that leaves code or text for a later process to use. The docs list these
@@ -54,6 +59,19 @@ USAGE = ('Usage: coconut confine [--member <member ID>] [--store <folder>]... [-
          '[--read-only <path>]... -- <command> [<argument>]...')
 # The characters that a regular expression of a profile reads as an operator.
 SPECIAL = re.compile(r'([.\[\]()*+?{}|^$\\])')
+# The history of the folder of the member ($1), inside the sandbox, then the command. A fault of git never stops the
+# run: without git, or with the stub /usr/bin/git and no developer tools (it would ask to install them), it skips.
+# No hook runs, and no signing key is asked for.
+HISTORY = r'''(
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+  command -v git && { [ "$(command -v git)" != /usr/bin/git ] || xcode-select -p; } && cd "$1" &&
+  { [ -d .git ] || git init -q; } && git add -A && { git diff --cached --quiet || git -c core.hooksPath=/dev/null \
+    -c commit.gpgsign=false -c user.name=Coconut -c user.email=coconut@localhost commit -q --no-verify \
+    -m "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
+) </dev/null >/dev/null 2>&1
+shift
+exec "$@"
+'''
 
 
 class Refusal(Exception):
@@ -227,6 +245,9 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
     # The folder of the member is inside the install, so its grant comes after the install rule.
     if options['--member']:
         rules.append(f'(allow file-read* file-write* (subpath {param("MEMBER", folder)}))')
+        # Only a stat of the two folders above it: git and `cd` resolve the real path of the folder.
+        rules.append(f'(allow file-read-metadata (literal {param("DATAROOT", root)}) '
+                     f'(literal {param("MEMBERS", folder.parent)}))')
     # An explicit --read-only path wins also inside the folder of the member.
     keep('READONLY', options['--read-only'])
     # A rename of a folder above a denied path would move the path out of its rule.
@@ -245,12 +266,16 @@ def main(argv: list[str]) -> int:
         if not os.access(SANDBOX, os.X_OK):
             raise Refusal(f'This Mac has no {SANDBOX}, so coconut confine ran nothing.')
         flags = [flag for name, value in params.items() for flag in ('-D', f'{name}={value}')]
+        env = dict(os.environ)
+        if 'MEMBER' in params:
+            env['COCONUT_MEMBER_FOLDER'] = params['MEMBER']
+            command = ['/bin/sh', '-c', HISTORY, 'coconut-confine', params['MEMBER'], *command]
         # A descriptor that the caller left open would read a file without an open call that the sandbox checks.
         for fd in [int(name) for name in os.listdir('/dev/fd') if int(name) > 2]:
             with suppress(OSError):  # the descriptor of the listing itself is closed already
                 os.close(fd)
         # exec keeps the process ID. sandbox-exec refuses a profile that it cannot read, and then runs nothing.
-        os.execv(SANDBOX, [SANDBOX, *flags, '-p', text, '--', *command])
+        os.execve(SANDBOX, [SANDBOX, *flags, '-p', text, '--', *command], env)
     except Refusal as refusal:
         print(f'coconut confine: {refusal}', file=sys.stderr)
     except OSError as error:

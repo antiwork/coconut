@@ -292,6 +292,14 @@ def main(argv=None) -> int:
     failed += not good
     print(f'  {"PASS" if good else "FAIL"}  {"a start in the own folder":34} '
           f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
+    # The history of the own folder: the next run commits the change inside the sandbox and reads it.
+    for shell in ('echo x > "$COCONUT_MEMBER_FOLDER/ME.md"', 'cd "$COCONUT_MEMBER_FOLDER" && git log --format=HIST-%an'):
+        done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '/bin/sh', '-c', shell], cwd=h,
+                              env=env, capture_output=True, text=True, timeout=60)
+    good = 'HIST-Coconut' in done.stdout
+    failed += not good
+    print(f'  {"PASS" if good else "FAIL"}  {"the history of the own folder":34} '
+          f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
     # A store and a grant in two spellings of one folder: APFS ignores case, so the grant holds.
     done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--store', f'{h}/Sessions', '--own',
                                                        f'{h}/sessions/{A}/', '--']), '/bin/sh', '-c',

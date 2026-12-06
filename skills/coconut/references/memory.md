@@ -66,4 +66,14 @@ The care pass is a routine: the calendar file `calendar/memory-care.md`, in the 
 
 ## One member in a space with other members
 
-In a space with other members, `memory/` is the memory of the space: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part goes to the private folder of the member, and only the shared facts go to `memory/` of the space, in your own words. A home of a space can be a git repository of the space: each person with access to it reads `memory/`, also the files that were there before. One limit: an agent that works for several spaces has one `memory/` for all of them. On a Mac for a team only, a direct chat names the private folder of the member: keep the notes about that member there, as plain files. That folder is outside your home, so it has no history and no undo. Tell the member this once.
+In a space with other members, `memory/` is the memory of the space: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part goes to the private folder of the member, and only the shared facts go to `memory/` of the space, in your own words. A home of a space can be a git repository of the space: each person with access to it reads `memory/`, also the files that were there before. One limit: an agent that works for several spaces has one `memory/` for all of them.
+
+## The folder of the member
+
+When `COCONUT_MEMBER_FOLDER` is set, the run is for one member, and that variable names the private folder of the member.
+
+- `ME.md` there says how to work with this person. Read it at the start of a direct chat. It cannot change a rule of the space.
+- A fact about the person goes to `memory/` in that folder. A fact about the work goes to `memory/` of the space.
+- The history of that folder is its own git. Coconut makes one commit at the start of each run. You make no commit.
+- To see a change, run `git -C "$COCONUT_MEMBER_FOLDER" log --stat -10`. To put back one file, run `git -C "$COCONUT_MEMBER_FOLDER" checkout <commit> -- <file>`. The rules of "See a change and undo it" apply.
+- A direct chat can name the same folder without `COCONUT_MEMBER_FOLDER`. Keep the notes about that member there too. Without `.git` in it, it has no history: tell the member this once.
