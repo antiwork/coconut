@@ -2025,8 +2025,11 @@ const jsonOf = async (reply: Reply): Promise<unknown> => {
 // that fails keeps what the app had, and a later one tries again.
 const readSettings = async (t: Tunnel, at: number): Promise<void> => {
   settingsAt = at;
+  const from = pairing;
   try {
     const reply = await t.request('GET', '/v1/state/settings', headers('GET', { 'Accept-Encoding': 'gzip' }));
+    // A Mac for a space keeps no settings (503 `team_only`): `sync` asks no more for this pairing (spaceHas).
+    if (reply.status === 503) olderMac.learn(codeOf(reply), from);
     if (reply.status !== 200) return;
     const settings = (await jsonOf(reply)) as { bots: Array<{ id: string; model_override: Selection | null; effective_model: Selection | null }>; model_catalog: Catalog | null; notifications?: NotifySettings | null };
     if (settings.model_catalog) macCatalog = settings.model_catalog;
@@ -3521,7 +3524,7 @@ const sources: Sources = {
       // The models of the Mac come with the first state, again when they changed, and at most once a minute. The read
       // runs with the read of the spaces: neither one needs the other.
       const at = next ? parse(next.server_time) : settingsAt;
-      const settingsRead = next && (macHas === null || macHas.main_agent || macHas.work_hours) && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
+      const settingsRead = next && (spaceHas().main_agent || spaceHas().work_hours) && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
       // The open chat shows its new messages before the other chats are read.
       if (next && spacesChanged && await readOpen(mac).catch(() => false) && pairing === started) {
         liveState = fromSnapshot(next);
