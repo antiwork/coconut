@@ -70,8 +70,6 @@ component Coconut
   // to that composer, and a chat opens only when the person is still on that route.
   state sendFrom = ""
   state sendRoute = -1
-  // The place of a failed Send of the bar whose words and files wait to come back (giveBarBack).
-  state barBack = ""
   state barWords = ""
   // The chat of the last message that went to the Mac (queueMessage), and its files, which come back with its words
   // only to its own field.
@@ -833,11 +831,15 @@ component Coconut
     mainPick = id
   // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide).
   action afterStart
-    // The words and the files of a failed Send never go into the draft of another place: they wait for the place of the
-    // Send (barReturned), and no other Send of the bar goes before they are back (barAsk).
     if startedId == ""
-      barBack = sendFrom
-      barNote = sendFrom == attachPlace ? barNote : "Your earlier words did not go. They wait where you wrote them."
+      // The bar is one bar: the words and the files come back together to it where the person is now, in front of a newer draft.
+      barNote = attachPlace == sendFrom ? (sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again.") : (sendPlace.startsWith("card:") ? "Your earlier reply did not go. It is back in the field." : "Your earlier words did not go. They are back in the field.")
+      tellDraft = barWords == "" ? tellDraft : tellDraft == "" ? barWords : `${barWords}\n\n${tellDraft}`
+      // A chat has its own field and no bar: the words wait in the bar with the note, and the files of the send drop.
+      if not attachPlace.startsWith("chat:")
+        attached = filesHere ? barFiles.concat(attached) : barFiles
+        photos = filesHere ? barPhotos.concat(photos) : barPhotos
+        attachedAt = attachPlace
     else if onBlocker and sendPlace == `card:${top(nav).params.id}`
       barAnswer = barWords
       barAnswerRef = decideRef
@@ -850,21 +852,8 @@ component Coconut
         openChat(startedId)
       if mode != "live"
         send demoReplied = demoReply(startedId)
-    if startedId != ""
-      barFiles = []
-      barPhotos = []
-  task barReturned when barBack != "" and attachPlace == barBack key=barBack
-    after(1, giveBarBack)
-  // The bar is one bar: the words and the files come back together, in front of a newer draft.
-  action giveBarBack
-    barNote = top(nav).id == sendRoute ? (sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again.") : (sendPlace.startsWith("card:") ? "Your earlier reply did not go. It is back in the field." : "Your earlier words did not go. They are back in the field.")
-    tellDraft = barWords == "" ? tellDraft : tellDraft == "" ? barWords : `${barWords}\n\n${tellDraft}`
-    attached = filesHere ? barFiles.concat(attached) : barFiles
-    photos = filesHere ? barPhotos.concat(photos) : barPhotos
-    attachedAt = attachPlace
     barFiles = []
     barPhotos = []
-    barBack = ""
   // Reassign a blocker to another member of its space: one typed reply to its asker, as a reply from the page of the
   // blocker. The drawer closes first and the reply goes when it reports `close`; a drag down or a tap outside sends nothing.
   action openReassign
@@ -877,12 +866,11 @@ component Coconut
   action reassignSend
     match blockerItems.filter(i => i.ref == reassignRef and i.peers.length > 0).at(0)
       case some(it)
-        if not pending(started) and not pending(decided) and not pending(repliedBlocker) and barBack == ""
+        if not pending(started) and not pending(decided) and not pending(repliedBlocker)
           let words = `Reassign this blocker to ${reassignWho}.`
           barWords = words
           decideRef = it.ref
           sendPlace = `card:${it.ref}`
-          sendFrom = attachPlace
           // The path of a typed answer of this blocker: its asker's chat, or on a Mac without a person its own reply.
           if it.asker != ""
             send started = startChat(it.asker, words, performanceNow(), it.ref, attached.slice(0, 0), photos.slice(0, 0), "", "")
@@ -939,9 +927,7 @@ component Coconut
   // of the top blocker, a place to open, or work for the agent. A reply in the chat, and words with files, go to
   // the agent at once.
   action barAsk(title: string, key: string)
-    if barBack != ""
-      barNote = "Your earlier words did not go. They wait where you wrote them."
-    else if barCanSend and not sending and not pending(decided) and not pending(started) and not pending(repliedBlocker)
+    if barCanSend and not sending and not pending(decided) and not pending(started) and not pending(repliedBlocker)
       barNote = ""
       layoutBefore = ""
       askTitle = title
