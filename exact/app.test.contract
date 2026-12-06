@@ -131,7 +131,7 @@ test "a drag left on the chat shows the times of its messages"
   clock settle
   clock data
   expect tree has "time-demo-main-2"
-  tap "transcript" drag -150 0 from 200 120 hold 100
+  tap "transcript" drag -150 0 from 200 400 hold 100
   clock settle
   expect state timePull == 0
   expect state timeDragging == false

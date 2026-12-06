@@ -43,7 +43,7 @@ Recent shows the pages that the person opened on this phone, newest first, as a 
 under "Pages", and then the chats under "Chats" (One bar). With no page opened, the band and both
 titles are absent. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
 of an open page loads, the frame takes a picture of the first screen of the page (`captureScreenshot` to
-`app:/data/pictures/<id>-<theme>.png`, `pagesPictured`), and the tile draws it small. A tile draws only the picture
+`app:/data/pictures/<id>-<theme>.png`, `pagesPictured`), and the tile draws it small. A tile is its picture with a hairline outline of 0.5 point on the margin: no fill, no shadow. A tile draws only the picture
 of the theme that the screen shows; a page with no such picture shows its title in its tile. A picture keeps the text
 size it was taken in, until the page opens again at its top. The section titles start at the screen margin, as the
 title, the band and the list do. Each row
@@ -81,7 +81,7 @@ demo, the name that the space gives (`space_name` of `GET /v1/state`), else the 
 Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
 present space with a checkmark, a divider, and Settings. There is no "Add a space" (the owner hid it, 2026-12-04): the
 phone keeps one pairing, and the state of the app, its cache and its files are not kept per Mac, so a second Mac is
-not a small change.
+not a small change. The row is 54 points high under the 8-point lead of the list, so "Needs you" is as far under the capsule as "Recent" is under its Back.
 
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, Notifications (with no icon), and the build line on one line ("0.1.0 (1) · update 0": the update number names the
@@ -290,17 +290,28 @@ agent's name and a chevron. A tap opens that chat (`chatOf` of the message's tas
 A page shows as a row only when the Mac posts a `document` message for it; the Mac does not link a page to the task
 that made it, so no row comes for a page without that message. The demo shows both rows.
 
-Glass. Each control that floats over content is iOS 26's Liquid Glass, checked in light and dark on 2026-11-30. UIKit
-draws it for the bar items (Back, Done, Cancel and Save of the sheets), the sheets and the menus.
-`backgroundMaterial="glass"` draws it for the plus and the field of the composer, the bar, its pins and its notice, the
-space capsule of Home, and Close and the arrows of the photo viewer. On iOS 26 it is UIKit's regular `UIGlassEffect`,
-interactive only on a control with a press. It has no tint and no fill behind it: a white tint and a solid fade under
-the bar made it a flat fill (the owner, 2026-12-04: "They don't look like glass to me"). The space capsule floats over
-the list of Home, so the list scrolls under it. Two soft scroll edges keep the glass legible, as iOS 26 does: at the
-top, the wash covers the clock and fades out across the row of the capsule; at the foot, the ground starts at the
-field's lower edge after a fade of 4 points, so nothing reads between the field and the keys. UIKit's own edge
-effect draws only for a control bar in the flow, and the bar's sideways row of pins is not one. A control that sits on a surface is not glass, as in iOS: the options of a
-blocker, Send, Edit and Discard of a draft, and Send inside a field.
+One look. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`, `glassInteractive`): the parts
+`Control` (a capsule, 44 points high, 36 for a lesser action), `ControlRound` and `ControlMenu` (a round control of 44, 48
+or 40 points) and `ControlOption` (one option of a blocker). The first action of a screen has the ink as its tint
+(`-exact-glass-tint`). A control that floats over the content (the plus, the dots, the Back, the bar field and the menus) is
+the regular glass with the tint `veil()`, a light or dark colour at 55% of the ground, so the words under it blur and
+stay out of the way. The clear glass would show them more, so it is not used. The text field of the bar is the same glass
+(`BarBox`). Everything else is flat: text, rows and pages. A group has no box: a hairline of 0.5 point and space part its
+rows, and the answered blocker, the asked entry, the page row and the file row of a chat are such flat entries.
+Nothing lies behind the bar or under a top row: no ground, no fade, no gradient, and no scroll edge effect; the glass
+floats and the content scrolls under it, and the last row scrolls clear of the bar by its own inset. A title of a screen
+is 28 points in the content on the 24-point margin (Home, Recent, All pages), and the native bar holds only the Back. A glass
+control never sits on a glass surface, except Send inside the field. Each control gives `impact-soft` at touch-down
+(`-exact-press-haptic`) and scales to 0.97 on a press, except under Reduce Motion (`still`). A screen with a Back uses the
+native bar, which draws the Back and the arrows as glass; only the chat has `navigationBar="none"`, so its Back and three
+dots float over the messages. The native parts keep their own look, because Exact cannot restyle them: menus and
+pickers, switches, the system alert, the bars of the sheets (Cancel and Save of Edit message, Rename and Edit draft), the
+lists of Settings and Notifications, and the keyboard.
+
+The field of the bar centers its line by layout: its text column is as high as the field (48 points, 40 with the keys
+up) and centers the line, so the placeholder, the typed line, the plus and the Send arrow share one center. An option has one
+primary line (the label, 17 semibold) and the rest in gray: its explanation at 15, its risk at 13 with only the lead words
+("Low risk:") semibold. Its four insets are 20 points, and a label alone stays 44 points high.
 
 ## Photos and blockers
 
@@ -623,10 +634,9 @@ agents of `GET /v1/team/rooms`). A Mac with no space gives the person's main age
 What each part does:
 
 - Home, as Health's Summary: no title (the owner wants the space, 2026-12-04), so Needs you starts 8 points under the
-  status bar. A wash of one hue fades into the gray ground by a third of the screen, and covers the status bar so no
-  line of the list reads through the clock. With no blocker, a gray line "Nothing needs you" stands where Needs you would
-  be. Needs you is the blockers that wait (`blockerItems`), each a row of the list. A row shows the blocker in body medium,
-  up to three lines, with the age of its chat and a chevron in gray on its first line, and no answer and no
+  status bar, and nothing lies behind it. With no blocker, a gray line "Nothing needs you" stands where Needs you would
+  be. Needs you is the blockers that wait (`blockerItems`), each a flat row of the list. A row shows the blocker in body semibold,
+  up to three lines, with the age of its chat in gray at the right of its first line, and no answer and no
   button. Above the blocker in footnote gray: the list of the blocker (`Blocker.list`, from the field `kind` of the
   decision: finance, support or product, first letter upper case); with no list, the name of the agent that asks,
   only when the blockers come from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
@@ -634,7 +644,7 @@ What each part does:
   while a tapped answer waits (`inboxPick`, then `answerBlocker` after 10 seconds; `undoAnswer`). Undo brings the row
   back. The Mac cannot take an answer back, so the answer waits on the phone; it goes at once when the app leaves the
   screen (`hurryAnswers`). The demo holds its answers the same way.
-- The page of a blocker (`card`, `/card/<card>`): the blocker as the title of a page (title 1), who asks and its
+- The page of a blocker (`card`, `/card/<card>`): the blocker as the title of a page (28), who asks and its
   age, then what the full blocker shows in its order: the earlier blocker, the sources and the size of a pull request, the
   context, the risk, the pictures, the drafts and the error. The context (`blockerBody`) leaves out the line "<agent>
   asks you in <team>." and draws its paragraphs as a bubble does (bold, code, links, line breaks). A line that is one
@@ -643,7 +653,7 @@ What each part does:
   "owner/repo #9381" from any address (the host when the path has fewer than three parts) and the plus in green and
   the minus in red; an outside arrow; a tap opens the browser. A line that is one link to a page of the app
   (`[Weekly summary](coconut://page/weekly-summary)`) is the same row for that page: the Library's title, "Page ·
-  Updated <date>" under it, a chevron, and a tap opens the page in the app. A page that the Library does not list keeps
+  Updated <date>" under it, and a tap opens the page in the app. A page that the Library does not list keeps
   the link's words, says "Cannot open: not shared with you, or deleted", and a tap does nothing. A link inside a
   sentence stays a link. A paragraph that
   is one Markdown image is a photo. The chat blocker draws the same words and rows. A line "- <label>: <explanation>" whose
@@ -697,20 +707,20 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   screen brings the pill back; nothing is stored.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 chats, and nothing else.
   A chat row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
-  medium with the time and a chevron, and two gray lines of the last message (`ChatLine`). No face.
+  semibold with the time at the right, and two gray lines of the last message (`ChatLine`). No face.
 - A swipe right goes back, as on every stack screen.
 
 ### Type and grid
 
-The app has two weights, regular (400) and medium (500), and one type scale: footnote 13, subheadline 15, body 17,
-title 3 20, title 1 28 and large title 34 (the Exact roles, so Dynamic Type still counts). A heading of a native bar
-names medium too, because UIKit draws its titles semibold or bold. Space comes from one scale: 4, 8, 12, 16, 24, 32.
-Three vertical lines hold on every screen of the one bar: the screen margin (16 points: the large title, the edge of
-a blocker, the pins, the plus of the bar), the blocker text edge (16 points inside a blocker or a row) and,
-on the right, the same two lines (the field of the bar on the margin; a section title, Show All, a time and a chevron
-on the blocker text edge, as Health). A blocker and a row are round at 22, a capsule is round at half its height. A blocker of
-Home is as high as its words, with 16 points inside; only a row someone taps keeps 44 points at least. 4 points
-separate two lines of one blocker or row, 12 separate two blockers and 32 come before a section title, 8 after it.
+The app has two weights, regular (400) and semibold (600), and four sizes: 28 for a title, 17 for text (body), 15 for
+a second line (subheadline) and 13 for a label (footnote), all Exact roles, so Dynamic Type still counts; the lines of
+28, 17 and 15 are on a step of 4 points. A heading of a native bar is drawn by UIKit. Space comes from one scale: 4, 8, 12, 16,
+24, 32. Every screen has one left margin and one right edge of 24 points: a title, a row, a line of words and a section
+head start on the left one, and an option, a time and a control end on the right one. A time sits in one right column,
+right-aligned with tabular figures. A row has no chevron, and a mark of unread is a dot of 9 points in the left margin. The bar
+and the pins keep 16 and the glass floats in the margin. A control is never wider than the text column. A row is as
+high as its words, with 16 points above and below; only a row someone taps keeps 44 points at least. 4 points separate
+two lines of one row, 24 come between two groups and 8 after a section title.
 
 Dark mode of the one bar and the page kit (2026-12-04, after Superhuman's "How to design delightful dark themes"):
 three levels, and a nearer surface is never darker than the one behind it. The ground is #0f0f11, not pure black; a

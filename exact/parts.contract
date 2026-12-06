@@ -33,8 +33,8 @@ component DayPill
   view
     row justify-content="center" gap=4 padding=(day ? "16px 0px 8px" : "12px 0px 8px") testId=(day ? "day" : "stamp")
       if day
-        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-footnote" font-weight=500 color="-exact-secondary-label"
-      text formatTime(at, offset, "short") font="-exact-footnote" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label"
+        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-footnote" font-weight=400 color="-exact-secondary-label"
+      text formatTime(at, offset, "short") font="-exact-footnote" font-weight=400 font-variant-numeric="tabular-nums" color="-exact-secondary-label"
 
 // Slack's line above the first message that came since the person last read the chat: a thin rule and New
 // (NewMessagesLine), in the ink of a control.
@@ -42,7 +42,7 @@ component NewLine
   view
     row align-items="center" gap=8 padding="8px 0px" aria-label="New messages" testId="new-line"
       view flex=1 height=1 background-color=ink() aria-hidden=true
-      text "New" font="-exact-footnote" font-weight=500 color=ink() aria-hidden=true
+      text "New" font="-exact-footnote" font-weight=400 color=ink() aria-hidden=true
 
 // Who wrote a message to another agent and to whom, or the agents that a message of the person went to
 // (TranscriptMessageRow).
@@ -63,7 +63,7 @@ component Quote
       view width=3 border-radius=2 align-self="stretch" background-color="-exact-secondary-label" aria-hidden=true
       column flex=1 min-width=0 gap=2
         if author != ""
-          text author font="-exact-footnote" font-weight=500
+          text author font="-exact-footnote" font-weight=400
         // The ink of the bubble: a quieter ink did not read on the person's blue bubble.
         text words font="-exact-subheadline" line-clamp=2 class=Breaks
 
@@ -102,14 +102,14 @@ component Paras
         // sideways when a line or a row is wider than the screen; a code line never wraps.
         else if b.kind == "code"
           scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()
-            text b.text font="-exact-callout" font-family="ui-monospace" white-space="pre" padding=12
+            text b.text font="-exact-subheadline" font-family="ui-monospace" white-space="pre" padding=12
         else if b.kind == "table"
           scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()
             column padding="4px 0px"
               for r in b.rows key=r.key
                 row
                   for c in r.cells key=c.key
-                    text c.text font=(c.strong ? "-exact-footnote" : "-exact-callout") color=(c.strong ? quiet() : primary()) font-variant-numeric="tabular-nums" min-width=96 max-width=220 padding="8px 12px" class=Breaks
+                    text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") color=(c.strong ? quiet() : primary()) font-variant-numeric="tabular-nums" min-width=96 max-width=220 padding="8px 12px" class=Breaks
         else
           ParaText(b=b, grow=false)
 
@@ -122,7 +122,7 @@ component ParaText
     if b.runs.length > 0
       text flex-grow=(grow ? 1 : 0) min-width=0 margin-top=(grow ? 0 : b.space) class=Breaks
         for r in b.runs key=r.key
-          text r.text font-weight=(r.strong ? 500 : 400)
+          text r.text font-weight=(r.strong ? 600 : 400)
     else
       text b.text markup="markdown" flex-grow=(grow ? 1 : 0) min-width=0 margin-top=(grow ? 0 : b.space) class=Breaks
 
@@ -174,13 +174,13 @@ component Bubble
           // swipe sits on the bubble, the node that takes the press: a press inside a swipe keeps the finger from it.
           // Only a message that takes a reply follows (`react`).
           if m.react and replies
-            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : tintFill()) color=(m.mine and not plain ? onInk() : primary()) accent-color=(m.mine and not plain ? onInk() : tint()) testId=`message-${m.id}-${g.key}`
+            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : ink()) color=(m.mine and not plain ? onInk() : primary()) accent-color=(m.mine and not plain ? onInk() : ink()) testId=`message-${m.id}-${g.key}`
               :active
                 -exact-press-scale = (still ? 1 : 1.048)
               image "symbol:icon.reply" swipeIndicator=true position="absolute" left=-36 top="50%" width=22 height=22 margin-top=-11 color="-exact-secondary-label" opacity=0 scale=0.5 transition="opacity -exact-spring(300, 30, 1), scale -exact-spring(300, 30, 1)" aria-hidden=true testId=`reply-arrow-${m.id}-${g.key}`
               BubbleWords(m=m, g=g, first=(i == 0))
           else
-            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : tintFill()) color=(m.mine and not plain ? onInk() : primary()) accent-color=(m.mine and not plain ? onInk() : tint()) testId=`message-${m.id}-${g.key}`
+            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : ink()) color=(m.mine and not plain ? onInk() : primary()) accent-color=(m.mine and not plain ? onInk() : ink()) testId=`message-${m.id}-${g.key}`
               :active
                 -exact-press-scale = (still ? 1 : 1.048)
               BubbleWords(m=m, g=g, first=(i == 0))
@@ -190,9 +190,9 @@ component Bubble
       // Not Delivered is red, and a tap sends the words again (`resend`): the field holds them.
       if m.receipt == "Not Delivered"
         button press=resend appearance="none" min-height=24 padding-right=4 aria-label="Not Delivered. Send again." testId=`receipt-${m.id}`
-          text "Not Delivered" font="-exact-footnote" font-weight=500 color=attention()
+          text "Not Delivered" font="-exact-footnote" font-weight=400 color=attention()
       else if m.receipt != ""
-        text m.receipt font="-exact-footnote" font-weight=500 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
+        text m.receipt font="-exact-footnote" font-weight=400 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
 
 // One photo (PhotoTileRow.tile): a tile of 280 by 180 points alone, 236 by 180 beside others, with its caption under it.
 // A photo alone whose size the Mac knows keeps its shape, from 140 to 360 points high, as Messages shows a picture.
@@ -245,47 +245,37 @@ component Switch
   view
     input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
 
-// The About line at the top of a field, inside it, as Messages shows a reply: what the words are about (a page, a
-// blocker) on one line, and an x with a 44-point tap area that sends them without it. The bar shows it on the surface of
-// its notice (BarNote) over the field, in the words of that notice.
+// The About line at the top of the field: what the words are about (a page, a blocker) as one plain quiet line, and one
+// small glass control with an x that sends the words without it (a touch area of 44).
 component AboutLine
   props
     title: string
     drop: action
+    still: bool
     test: string
   view
-    row align-items="center" gap=4 padding="2px 0px 0px 0px" min-height=28 flex-shrink=1 min-width=0 testId=test
-      text `About: ${title}` font="-exact-subheadline" color="-exact-label" line-clamp=1 flex=1 min-width=0
-      button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-8px -14px -8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
-        image "symbol:close" width=10 height=10 color="-exact-secondary-label"
+    row align-self="center" align-items="center" gap=8 min-height=44 max-width="calc(100% - 32px)" box-sizing="border-box" padding-left=16 pointer-events="auto" testId=test
+      text `About: ${title}` font="-exact-subheadline" font-weight=400 color=quiet() line-clamp=1 min-width=0
+      ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=drop, label="Send without it", test=`${test}-drop`)
+        image "symbol:close" font="-exact-caption1" font-weight=600 color=ink()
 
 // The reply line at the top of the composer, as AboutLine: the arrow of Reply, who wrote the message and its first line
-// in the secondary colour, and an x that sends the words as a plain message.
+// in the secondary colour, and a small glass control with an x that sends the words as a plain message.
 component ReplyLine
   props
     who: string
     words: string
     drop: action
+    still: bool
   view
     row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId="chat-reply"
       image "symbol:icon.reply" width="0.75rem" height="0.75rem" color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
       text (who != "" ? `${who}: ${words}` : words) font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
-      button press=drop appearance="none" aria-label="Cancel reply" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="chat-reply-drop"
-        image "symbol:close" width=10 height=10 color="-exact-secondary-label"
+      ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=drop, label="Cancel reply", test="chat-reply-drop")
+        image "symbol:close" font="-exact-caption1" font-weight=600 color=ink()
 
-// One look for every text field of the app: the composer of a chat, the field of a new chat and the open Ask
-// Coconut field. It is the composer of Messages in iOS 26 (exact-look/metrics.md): the regular Liquid Glass with no
-// tint and no edge, which adapts to what is under it, 40 points high at one line and round at 20 at any height, the
-// words 16 points in at the body size with their baseline 26 points under the top, and the placeholder the search
-// field's gray. Send shows only with words: Messages' pill of 38 by 28 points, round at 14, 6 points from the top, the
-// right and the bottom edge, with an arrow 13 by 16 points. Messages fills it with its blue; this app is black and
-// white, so it takes the primary fill and the arrow the opposite colour. The Ask Coconut bar stays 48 points: UIKit
-// sizes the tab bar's accessory.
-style InputBox
-  min-height=40
-  border-radius=20
-  backgroundMaterial="glass"
-  box-sizing="border-box"
+// The words of every text field of the app: the field of a chat and the field of the bar. The field's box is BarBox. The
+// words are 16 points in at the body size, and the placeholder is the search field's gray.
 style InputText
   ::placeholder
     color="light-dark(#737373, #cbcbcd)"
@@ -295,20 +285,9 @@ style InputText
   flex=1
   min-width=0
   padding="10px 8px 10px 16px"
-style InputSend
-  appearance="none"
-  width=38
-  height=28
-  border-radius=14
-  background-color="light-dark(#1c1c1e, #f2f2f7)"
-  display="flex"
-  align-items="center"
-  justify-content="center"
-  flex-shrink=0
-
-// The one field of the app: the composer of a chat, the field of a new chat and the open Ask Coconut field draw
-// this part, so the three cannot differ. The caller's lines above the words (the About line, the files) go in its slot.
-// Send shows with words; Stop shows while the agent works and the field is empty. Both stay on the bottom line.
+// The field of a chat: BarBox with the words and the control of Send or Stop. The caller's lines above the words (the About
+// line, the files) go in its slot. Send shows with words; Stop shows while the agent works and the field is empty. Both
+// stay on the bottom line.
 component Composer
   props
     field: string
@@ -322,35 +301,34 @@ component Composer
     running: bool
     stop: action
     focus: bool
+    keys: bool
+    still: bool
     boxTest: string
     inputTest: string
     sendTest: string
   slot
   view
-    column class=InputBox flex=1 min-width=0 testId=boxTest
+    BarBox(keys=keys)
       children
-      // The inner space stays still outside the words that scroll, and the field shows five whole lines, so no half
-      // line shows against its edge (as the one bar's field).
+      // The inner space stays still outside the words that scroll, and the field shows five whole lines.
       row align-items="flex-end" padding-right=6
-        column flex=1 min-width=0 padding-top=(about ? 3 : 10) padding-bottom=10
+        column flex=1 min-width=0 min-height=(about ? 0 : (keys ? 40 : 48)) box-sizing="border-box" justify-content="center" padding-top=(about ? 3 : (keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")) padding-bottom=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")
           textarea id=field value=value input=edit autofocus=focus rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 testId=inputTest
-        row align-items="center" margin-bottom=6 flex-shrink=0 min-width=38
+        row align-items="center" margin-bottom=-2 flex-shrink=0 min-width=44
           if canSend
-            button press=send disabled=busy retainFocus=true aria-label="Send" class=InputSend testId=sendTest
-              image "symbol:send" font-size=17 font-weight=500 color=onInk()
+            ControlRound(first=true, d=30, still=still, keep=true, disabled=busy, pick=send, label="Send", test=sendTest)
+              image "symbol:send" font="-exact-subheadline" font-weight=600 color=onInk()
           else if running
-            button press=stop retainFocus=true aria-label="Stop" class=InputSend testId="composer-stop"
-              image "symbol:stop-fill" font-size=13 color=onInk()
+            ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=stop, label="Stop", test="composer-stop")
+              image "symbol:stop-fill" font="-exact-footnote" font-weight=600 color=onInk()
 
-// The one bar: the one control at the foot of every screen, above the keys as the chat's
-// composer is. It floats over the screen in a BarLayer, as the bar of the chats of Messages in iOS 26: no band
-// and no fade behind it, so the list shows around each piece of glass to the foot of the screen, and only the glass
-// takes a touch. The plus is its own round glass button at the left of the field, as
-// in Messages: 48 points at rest, 40 in a target of 44 while the keys are up. It opens the app's two choices (`menu`, a
-// popover). The field is a glass capsule; the files that it holds sit in it as chips (the caller's slot). The field says
-// when it is in use (`began`, `ended`), so the screen above can change. Send is a filled circle in the tint, with words
-// or files. Over the field: Thinking while the app decides what the words want (`busy`), else one line (`note`), such
-// as what changed with its Undo, or why the words did not go. The app has no dictation, so no microphone shows.
+// The one bar: the one control at the foot of every screen, above the keys as the chat's composer is. It floats over the
+// screen in a BarLayer. The plus is its own glass control at the left of the field (48 points at rest, 40 in a target of 44
+// while the keys are up); it opens the app's two choices (`menu`, a popover). The field is flat (BarBox); the files that
+// it holds sit in it as chips (the caller's slot). The field says when it is in use (`began`, `ended`), so the screen
+// above can change. Send is an ink glass control, with words or files. Over the field: Thinking while the app decides what the
+// words want (`busy`), else one line (`note`), such as what changed with its Undo, or why the words did not go. The app
+// has no dictation, so no microphone shows.
 component AskBar
   props
     value: string
@@ -366,52 +344,49 @@ component AskBar
     busy: bool
     canUndo: bool
     undo: action
+    still: bool
   slot
   view
     column position="relative" top=(keys ? 0 : 6) padding=(keys ? "0px 16px 8px 16px" : "0px 16px") pointer-events="none" testId="one-bar"
-      // The ground under the field, from 3 points over its lower edge to the keys or the foot of the screen, after a
-      // fade of 4 points: nothing reads in that strip, and the glass above it keeps the content behind it.
-      view position="absolute" left=0 right=0 bottom=(keys ? -144 : -157) height=160 background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 4px)" aria-hidden=true
       if busy
-        row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 backgroundMaterial="glass"
+        row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 background-color=graySoft()
           Working(word="Thinking")
       else if note != ""
-        BarNote(canUndo=canUndo, undo=undo)
+        BarNote(canUndo=canUndo, undo=undo, still=still)
           text note font="-exact-subheadline" line-clamp=2 class=Breaks
       row align-items="flex-end" gap=8 pointer-events="auto"
-        button appearance="none" popovertarget=menu retainFocus=true aria-label="Attach" aria-haspopup="menu" width=(keys ? 44 : 48) height=(keys ? 44 : 48) margin-bottom=(keys ? -2 : 0) display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-plus"
-          column width=(keys ? 40 : 48) height=(keys ? 40 : 48) border-radius=24 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
-            image "symbol:add" font-size=19 font-weight=500 color="-exact-label"
-        column class=InputBox flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) testId="one-bar-box"
-          children
+        ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true)
+          image "symbol:add" font="-exact-title3" font-weight=600 color=ink()
+        BarBox(keys=keys)
           // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
           // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages. The inner space
           // stays still outside the words that scroll, and the field shows five whole lines (`fiveLines`), so no half
           // line shows against its edge.
           row align-items="flex-end" min-height=(keys ? 40 : 48)
-            column flex=1 min-width=0 padding-top=(keys ? 9 : 13) padding-bottom=(keys ? 9 : 13)
+            column flex=1 min-width=0 min-height=(keys ? 40 : 48) box-sizing="border-box" justify-content="center" padding-top=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)") padding-bottom=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")
               textarea id="bar-field" value=value input=edit focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText padding-top=0 padding-bottom=0 testId="bar-field"
             if canSend
-              button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin=(keys ? "-2px 0px" : "2px 0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
-                column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
-                  image "symbol:send" font-size=15 font-weight=500 color=onInk()
+              row margin=(keys ? "-2px 6px -2px 0px" : "2px 6px 2px 0px") flex-shrink=0
+                ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=send, label="Send", test="bar-send")
+                  image "symbol:send" font="-exact-subheadline" font-weight=600 color=onInk()
 
-// The one line over the field of the one bar: what changed or why words did not go (the caller's slot), with Undo.
+// The one line over the field of the one bar: what changed or why words did not go (the caller's slot), flat on a gray
+// fill, with Undo as a small glass control.
 component BarNote
   props
     canUndo: bool
     undo: action
+    still: bool
   slot
   view
-    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" pointer-events="auto" testId="bar-note"
+    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 2px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 background-color=graySoft() pointer-events="auto" testId="bar-note"
       children
       if canUndo
-        button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 12px" testId="bar-undo"
-          text "Undo" font="-exact-body" color=tint()
+        Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label="Undo", test="bar-undo")
+          text "Undo" font="-exact-subheadline" font-weight=600 color=ink()
 
 // The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. Nothing
-// is behind the pins and the field, so the content shows through their glass, blurred, as under the composer of
-// Messages (a wash there made the glass a flat fill, 2026-12-04). The one bar covers the strip under its field. The screen of the one bar ends over the home indicator and the scroller does not,
+// is behind the pins and the field: no ground and no fade, so the glass floats over the words that scroll under it. The screen of the one bar ends over the home indicator and the scroller does not,
 // so the layer reaches down past that end to the foot of the screen.
 style BarLayer
   position="absolute"
@@ -458,16 +433,18 @@ component FileChips
     if count > 0
       row flex-wrap="wrap" gap=8 padding="8px 8px 0px 8px" testId="bar-attachments"
         children
-// One file attached to the bar; its tap removes that file only.
+// One file attached to the bar: a small glass control with its name and an x; its tap removes that file only.
 component FileChip
   props
     name: string
     remove: action
+    still: bool
   view
-    button appearance="none" press=remove aria-label=`Remove ${name}` display="flex" flex-direction="row" align-items="center" gap=4 height=28 padding="0px 8px" border-radius=14 background-color=graySoft() testId=`bar-attached-${name}`
-      image "symbol:sf/paperclip" width=14 height=14 color=quiet() aria-hidden=true
-      text name font="-exact-subheadline" line-clamp=1 max-width=200
-      image "symbol:sf/xmark.circle.fill" width=16 height=16 color="light-dark(#8e8e93, #8e8e93)" aria-hidden=true
+    Control(first=false, small=true, still=still, disabled=false, pick=remove, slop="4px 0px", label=`Remove ${name}`, test=`bar-attached-${name}`)
+      row align-items="center" gap=6
+        image "symbol:sf/paperclip" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
+        text name font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 max-width=200
+        image "symbol:close" font="-exact-caption2" font-weight=600 color=ink() aria-hidden=true
 
 component Working
   props
@@ -477,19 +454,15 @@ component Working
       progress width=20 height=20 aria-label=word
       text word font="-exact-subheadline" color=quiet()
 
-// One row of the pairing screen, as a row of the Fitness welcome screen: a 34-point symbol in the label colour, then
-// a medium title and what goes under it.
+// One row of the pairing screen: a title in 17 semibold and what goes under it, on the left edge.
 component PairRow
   props
-    symbol: string
     title: string
   slot
   view
-    row gap=18 align-items="flex-start"
-      image symbol width=34 height=34 color="-exact-label" flex-shrink=0 margin-top=2 aria-hidden=true
-      column gap=2 flex=1 min-width=0
-        text title font="-exact-body" font-weight=500
-        children
+    column gap=2
+      text title font="-exact-body" font-weight=600
+      children
 
 // One action of a lifted message (the menu under it), as a row of the menu of Messages in iOS 26: its symbol on the
 // left, then its word; red for one that removes.
@@ -504,28 +477,25 @@ component HoldAction
       image symbol width=20 height=20 color=(red ? "-exact-system-red" : "-exact-label") aria-hidden=true
       text label font="-exact-body" color=(red ? "-exact-system-red" : "-exact-label") flex=1
 
-// A hand-off of the main agent: one small secondary line under its answer, "Passed to Support" with a chevron, which
+// A hand-off of the main agent: one small secondary line under its answer, "Passed to Support", which
 // opens the chat that took the work (its title is in the label for VoiceOver).
 component HandoffRow
   props
     m: Message
     open: action
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 12px" min-height=32 max-width="87%" text-align="start" aria-label=`Passed to ${m.body}, ${m.title}` testId=`handoff-${m.id}`
-      text `Passed to ${m.body}` font="-exact-footnote" font-weight=500 color="-exact-secondary-label" line-clamp=1 min-width=0
-      image "symbol:forward-chevron" width=10 height=10 color="-exact-secondary-label" aria-hidden=true
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 0px" min-height=32 max-width="87%" text-align="start" aria-label=`Passed to ${m.body}, ${m.title}` testId=`handoff-${m.id}`
+      text `Passed to ${m.body}` font="-exact-footnote" font-weight=400 color="-exact-secondary-label" line-clamp=1 min-width=0
 
-// A file an agent made: its symbol, then its name and the first lines of it on one left edge. The card of an asked
-// question (the transcript's `asked-` card): a hairline and no fill, or in the one bar the card level with no line.
+// A file an agent made: its symbol, then its name and the first lines of it on one left edge, under a hairline.
 component ArtifactCard
   props
     m: Message
-    blocker: bool
   view
-    row gap=8 align-items="flex-start" max-width="87%" padding="12px 16px" border-radius=18 border-width=(blocker ? 0 : 1) border-style="solid" border-color="-exact-separator" background-color=(blocker ? cardFill() : "transparent") box-sizing="border-box" testId=`artifact-${m.id}`
+    row gap=8 align-items="flex-start" padding="12px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() box-sizing="border-box" testId=`artifact-${m.id}`
       image "symbol:document" flex-shrink=0 aria-hidden=true
       column gap=4 flex=1 min-width=0
-        text m.title font="-exact-subheadline" font-weight=500 line-clamp=1
+        text m.title font="-exact-subheadline" font-weight=600 line-clamp=1
         text m.body font="-exact-footnote" color="-exact-secondary-label" class=Breaks
 
 // A page of the Library that an agent made (PageCard): its symbol, its title and the words Library page. A tap
@@ -535,11 +505,11 @@ component PageCard
     m: Message
     open: action
   view
-    button press=open appearance="none" display="flex" flex-direction="row" text-align="start" gap=12 align-items="center" padding=12 border-radius=16 background-color=surface() width="100%" box-sizing="border-box" testId=`document-${m.id}`
-      column width=36 height=36 border-radius=12 background-color=page() align-items="center" justify-content="center" flex-shrink=0
+    button press=open appearance="none" display="flex" flex-direction="row" text-align="start" gap=12 align-items="center" padding="12px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() width="100%" box-sizing="border-box" testId=`document-${m.id}`
+      column width=36 height=36 align-items="center" justify-content="center" flex-shrink=0
         image "symbol:document" width=18 height=18 color="-exact-secondary-label" aria-hidden=true
       column flex=1 min-width=0 gap=2
-        text m.title font="-exact-subheadline" font-weight=500 line-clamp=2
+        text m.title font="-exact-subheadline" font-weight=600 line-clamp=2
         text "Library page" font="-exact-subheadline" color=quiet() line-clamp=1
 
 // A background process of the harness that ended (ProcessNoticeRow): a check or a red cross, the words A background job
@@ -554,13 +524,12 @@ component ProcessRow
   action toggle
     open = not open
   view
-    row border-radius=12 overflow="hidden" background-color="-exact-tertiary-fill" width="100%" box-sizing="border-box" testId=`process-${m.id}`
-      view width=3 align-self="stretch" background-color=tint aria-hidden=true
-      column flex=1 min-width=0 gap=8 padding="4px 12px"
+    row width="100%" box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`process-${m.id}`
+      column flex=1 min-width=0 gap=8 padding="4px 0px"
         button press=toggle disabled=(m.failed or m.detail == "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 padding=0 width="100%" text-align="start" aria-label=(m.failed ? "A background job failed" : "A background job finished") aria-expanded=shows testId=`process-toggle-${m.id}`
           image (m.failed ? "symbol:sf/xmark.circle.fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
           column flex=1 min-width=0 gap=1
-            text (m.failed ? "A background job failed" : "A background job finished") font="-exact-subheadline" font-weight=500 line-clamp=1
+            text (m.failed ? "A background job failed" : "A background job finished") font="-exact-subheadline" font-weight=600 line-clamp=1
             text m.body font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" line-clamp=1
           if not m.failed and m.detail != ""
             image (open ? "symbol:sf/chevron.down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
@@ -573,7 +542,7 @@ component NoticeCard
     m: Message
   view
     column gap=2 padding=12 border-radius=16 background-color=surface() testId=`notice-${m.id}`
-      text m.title font="-exact-footnote" font-weight=500
+      text m.title font="-exact-footnote" font-weight=400
       text m.body markup="markdown" class=Breaks
       text m.author font="-exact-footnote" color="-exact-secondary-label"
 
@@ -587,6 +556,7 @@ component BlockerView
     dismiss: action
     undo: action
     link: action
+    still: bool
     offset: number
   slot
   derive closed = not blocker.pending and not blocker.refreshing
@@ -594,8 +564,8 @@ component BlockerView
   derive markTint = blocker.sending or blocker.mark == "symbol:close" ? "-exact-secondary-label" : blocker.mark == "symbol:alert" ? "-exact-system-red" : ink()
   derive markLabel = blocker.sending ? "Sending choice" : blocker.mark == "symbol:close" ? "Dismissed" : blocker.mark == "symbol:alert" ? "Action failed" : "Choice recorded"
   view
-    // In a chat the blocker is a bubble of the agent's reply (Grok Bot): the bubble's gray, round at 18.
-    column gap=16 padding=16 border-radius=18 background-color="light-dark(#e9e9eb, #1c1c1e)" width="100%" box-sizing="border-box" testId=`blocker-${blocker.ref}`
+    // In a chat the blocker has no box: 24 points of space and one 0.5 line above it divide it from the words before it.
+    column position="relative" gap=16 padding="24px 0px 8px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() width="100%" box-sizing="border-box" testId=`blocker-${blocker.ref}`
       if blocker.earlier != ""
         row gap=6 align-items="center" testId=`earlier-${blocker.ref}`
           image "symbol:reply" width=14 height=14 color="-exact-secondary-label" aria-hidden=true
@@ -604,8 +574,8 @@ component BlockerView
         // DecisionIntroduction: the title, its sources and the size of a pull request, then while it waits the context
         // and the risk, all beside the X.
         column flex=1 min-width=0 gap=16
-          column gap=8
-            text blocker.title font="-exact-body" font-weight=500 role="heading" aria-level=3 class=Breaks testId=`blocker-title-${blocker.ref}`
+          column gap=8 padding-right=(blocker.dismissible ? 36 : 0)
+            text blocker.title font="-exact-body" font-weight=600 line-height=(24 / 17) role="heading" aria-level=3 class=Breaks testId=`blocker-title-${blocker.ref}`
             if blocker.sources.length > 0
               column gap=4
                 for s in blocker.sources key=s
@@ -633,20 +603,21 @@ component BlockerView
             text "Assessment needs updating" font="-exact-subheadline" color="-exact-secondary-label"
           else if blocker.pending and blocker.reason != ""
             column gap=4 testId=`blocker-risk-${blocker.ref}`
-              text blocker.risk font="-exact-subheadline" font-weight=500 class=Breaks
+              text blocker.risk font="-exact-subheadline" font-weight=600 class=Breaks
               text blocker.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
         if blocker.dismissible
-          button press=dismiss appearance="none" aria-label="Dismiss card" width=44 height=44 margin="-10px -10px 0px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`dismiss-${blocker.ref}`
-            image "symbol:close" width=16 height=16 color="-exact-secondary-label"
+          view position="absolute" top=14 right=-8
+            ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=dismiss, label="Dismiss card", test=`dismiss-${blocker.ref}`)
+              image "symbol:close" font="-exact-caption1" font-weight=600 color=ink()
       if blocker.waiting
-        UndoRow(label=blocker.chosenLabel, undo=undo)
+        UndoRow(label=blocker.chosenLabel, undo=undo, still=still)
       children
       if blocker.error != ""
         text blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`blocker-error-${blocker.ref}`
       if blocker.refreshing
         text "Updating this card…" font="-exact-subheadline" color="-exact-secondary-label"
       else if blocker.sending or closed
-        row gap=12 align-items="center" padding="12px 14px" min-height=44 box-sizing="border-box" border-radius=14 background-color=raised() testId=`receipt-${blocker.ref}`
+        row gap=12 align-items="center" min-height=44 box-sizing="border-box" testId=`receipt-${blocker.ref}`
           text blocker.receipt font="-exact-subheadline" color=(blocker.dim ? "-exact-secondary-label" : "-exact-label") flex=1 min-width=0 class=Breaks
           if blocker.mark != ""
             image blocker.mark width=16 height=16 color=markTint aria-label=markLabel
@@ -684,26 +655,28 @@ component DraftField
       text label font="-exact-subheadline" color="-exact-secondary-label" width="3.7rem" flex-shrink=0
       text value font="-exact-subheadline" flex=1 min-width=0 overflow-wrap="anywhere"
 
-// Edit of a draft blocker (MessageDraftActions): under the options, plain, in the ink of a label.
+// Edit of a draft blocker (MessageDraftActions): under the options, a small glass control.
 component DraftEdit
   props
     edit: action
+    still: bool
   view
-    button press=edit appearance="none" display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 12px" background-color="transparent" testId="draft-edit"
-      text "Edit" font="-exact-body" color="-exact-label"
+    Control(first=false, small=true, still=still, disabled=false, pick=edit, slop="4px 0px", label="Edit", test="draft-edit")
+      text "Edit" font="-exact-subheadline" font-weight=600 color=ink()
 
 // The choice that waits for its Undo (AnswerUndoRow): it shows as sent, and Undo takes it back before it reaches the Mac.
 component UndoRow
   props
     label: string
     undo: action
+    still: bool
   view
     row gap=12 align-items="center" testId="undo-row"
       row gap=6 align-items="center" flex=1 min-width=0
         image "symbol:select-fill" width=18 height=18 color=ink() aria-hidden=true
-        text label font="-exact-subheadline" font-weight=500 line-clamp=2 class=Breaks
-      button press=undo buttonStyle="bordered" testId="undo-answer"
-        text "Undo"
+        text label font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
+      Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label="Undo", test="undo-answer")
+        text "Undo" font="-exact-subheadline" font-weight=600 color=ink()
 
 // What the agent does now, as BotStatusRow shows it under the newest message, in a gray bubble on the agent's side as
 // the typing bubble of Messages: Thinking, Working or Writing with the time of the whole turn, then the time of its
@@ -733,10 +706,13 @@ component WorkingLine
 // pure black), a card (cards, lists, tiles) and raised (the bar, pins, menus, capsules in a card, the person's bubble).
 // The words are white at 90% and the gray words white at 65%. A large colour fill is deeper than the iOS colour, with
 // the same hue; blue words keep the lighter iOS blue of increased contrast, so they read on every level.
-fn tint(): string = ink()
-fn tintFill(): string = ink()
 fn done(): string = "light-dark(#34c759, #1f9a42)"
+// The tint of the glass that floats over text (the bar, the plus, a pin, the dots of a chat): the ground at half, so the
+// text behind blurs and stays quiet. It is a tint of the glass, not a layer.
+fn veil(): string = "light-dark(rgba(242,242,247,0.55), rgba(15,15,17,0.55))"
 fn ground(): string = "light-dark(#f2f2f7, #0f0f11)"
+// The ground of a screen that shows a grouped list or a page of the Library: black in dark mode, as the list and the page draw it.
+fn groundBlack(): string = "light-dark(#f2f2f7, #000000)"
 fn cardFill(): string = "light-dark(#ffffff, #1c1c1e)"
 fn raised(): string = "light-dark(#ffffff, #2c2c2e)"
 fn primary(): string = "light-dark(#000000, rgba(255,255,255,0.9))"
@@ -746,10 +722,9 @@ fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.16))"
 // 26), and `rem` follows the text size of the phone.
 fn fiveLines(): string = "5.97rem"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
-fn chevron(): string = "light-dark(rgba(0,0,0,0.25), rgba(255,255,255,0.4))"
 
 // A blocker that needs the person, as a row of Home: the blocker in body medium (up to three lines), with its age
-// and a chevron in gray on its first line. A row is as high as its words. The name of the agent that asks shows above
+// in gray at the right of its first line. A row is as high as its words. The name of the agent that asks shows above
 // the blocker only when the blockers come from more than one agent (the caller's `agent`, else empty). Why the Mac
 // refused the last answer shows under the blocker. A tap opens the blocker as a page (BlockerPage).
 component HomeBlocker
@@ -759,15 +734,15 @@ component HomeBlocker
     age: string
     open: action
   view
-    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=4 text-align="start" padding=16 border-radius=22 background-color=cardFill() aria-label=item.blocker.title testId=`home-blocker-${item.ref}`
-      if agent != ""
-        text agent font="-exact-footnote" color=quiet() line-clamp=1
-      row align-items="baseline" gap=8
-        text item.blocker.title font="-exact-body" font-weight=500 line-clamp=3 flex=1 min-width=0 class=Breaks
-        text age font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
-        image "symbol:forward-chevron" width=7 height=11 color=chevron() aria-hidden=true
-      if item.blocker.error != ""
-        text item.blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
+    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" aria-label=item.blocker.title testId=`home-blocker-${item.ref}`
+      column gap=4 padding="16px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair()
+        if agent != ""
+          text agent font="-exact-footnote" line-height=(16 / 13) color=quiet() line-clamp=1
+        row align-items="baseline" gap=8
+          text item.blocker.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
+          text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
+        if item.blocker.error != ""
+          text item.blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
 
 // A blocker as a page of its own: the blocker as the title of a page, who asks and its age, then what the full blocker
 // shows before a choice: the earlier blocker, the sources and the size of a pull request, its words (blockerBody in app.ts:
@@ -784,12 +759,13 @@ component BlockerPage
     retry: action
     link: action
     offset: number
+    place: string
   slot
   view
-    column gap=16 padding="8px 16px 0px" testId=`blocker-page-${item.ref}`
+    column gap=24 padding="32px 24px 0px" testId=`blocker-page-${item.ref}`
       column gap=8
-        text item.blocker.title role="heading" aria-level=1 font="-exact-title1" font-weight=500 text-wrap="balance" class=Breaks testId="blocker-title"
-        text (agent != "" ? `${agent} · ${age}` : age) font="-exact-footnote" color=quiet()
+        text item.blocker.title role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="blocker-title"
+        text `${place != "" ? `${place} · ` : ""}${agent != "" ? `${agent} · ${age}` : age}` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-meta"
       if item.blocker.earlier != ""
         text item.blocker.earlier font="-exact-footnote" color=quiet() class=Breaks
       if item.blocker.sources.length > 0 or item.blocker.diff != ""
@@ -804,21 +780,22 @@ component BlockerPage
             for l in b.links key=l.key
               RefRow(row=l, open=link(l.url, l.page), offset=offset, test=`card-link-${b.key}-${l.key}`)
         else if b.kind == "photos"
-          scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
+          scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -24px" padding="0px 24px"
             row gap=8
               for p, i in b.photos key=p.key
                 PhotoTile(photo=p, wide=(b.photos.length == 1), still=still, open=photo(b.photos, i), retry=retry(p.key))
         else
-          Paras(paras=b.paras)
+          column line-height=(24 / 17)
+            Paras(paras=b.paras)
       if item.blocker.stale
         text "Assessment needs updating" font="-exact-subheadline" color=quiet()
       else if item.blocker.reason != ""
         column gap=4 testId=`blocker-risk-${item.ref}`
-          text item.blocker.risk font="-exact-subheadline" font-weight=500 class=Breaks
+          text item.blocker.risk font="-exact-subheadline" font-weight=600 class=Breaks
           text item.blocker.reason font="-exact-subheadline" color=quiet() class=Breaks
       children
 
-// A link that an agent wrote on a line of its own (LinkRow): a button of its own on the surface of the options, its
+// A link that an agent wrote on a line of its own (LinkRow): flat text on the page with one small glass control at its end, its
 // words, and under them what its address says and the size of a change, the plus in green and the minus in red. A tap
 // opens the address in the browser. A page of the app says "Page" and its last change, and opens in the app; a page
 // that the Library does not list says why it cannot open, and a tap does nothing.
@@ -830,70 +807,143 @@ component RefRow
     test: string
   derive detail = row.why != "" ? row.why : row.page == "" ? row.detail : row.at > 0 ? `Page · Updated ${formatDate(row.at, offset, "month-day")}` : "Page"
   view
-    button press=open disabled=(row.why != "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="11px 16px" box-sizing="border-box" width="100%" text-align="start" border-radius=22 background-color=graySoft() aria-label=`${row.title}, ${detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}${row.why != "" ? "" : row.page != "" ? "" : ", opens in the browser"}` testId=test
+    button press=open disabled=(row.why != "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label=`${row.title}, ${detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}${row.why != "" ? "" : row.page != "" ? "" : ", opens in the browser"}` testId=test
       column flex=1 min-width=0 gap=2
-        text row.title font="-exact-body" font-weight=500 color=(row.why != "" ? quiet() : primary()) line-clamp=3 class=Breaks
+        text row.title font="-exact-body" font-weight=600 color=(row.why != "" ? quiet() : primary()) line-clamp=3 class=Breaks
         row gap=8 flex-wrap="wrap" align-items="baseline"
-          text detail font="-exact-subheadline" color=quiet() font-variant-numeric="tabular-nums" class=Breaks
+          text detail font="-exact-subheadline" font-weight=400 color=quiet() font-variant-numeric="tabular-nums" class=Breaks
           if row.plus != ""
-            text `+${row.plus}` font="-exact-subheadline" color="-exact-system-green" font-variant-numeric="tabular-nums"
-            text `−${row.minus}` font="-exact-subheadline" color="-exact-system-red" font-variant-numeric="tabular-nums"
+            text `+${row.plus}` font="-exact-subheadline" font-weight=400 color=quiet() font-variant-numeric="tabular-nums"
+            text `−${row.minus}` font="-exact-subheadline" font-weight=400 color=quiet() font-variant-numeric="tabular-nums"
       if row.why == ""
-        image (row.page != "" ? "symbol:forward-chevron" : "symbol:sf/arrow.up.right") width=(row.page != "" ? 7 : 12) height=(row.page != "" ? 11 : 12) color=chevron() flex-shrink=0 aria-hidden=true
+        column width=36 height=36 border-radius=18 backgroundMaterial="glass" flex-shrink=0 align-items="center" justify-content="center" aria-hidden=true
+          image (row.page != "" ? "symbol:sf/arrow.right" : "symbol:sf/arrow.up.right") font="-exact-footnote" font-weight=600 color=ink() position="relative"
 
-// One option of a blocker: a button of its own, the full width, one under the other (the options never share a row).
-// The first option (the recommended one, which Decision.cardOptions puts first) is the one prominent button, filled in
-// the ink, its words in the colour on ink (white; dark in dark mode); the others are iOS's gray button with the normal text colour,
-// so they read as buttons and not as cards in both themes. Under the label: what the option does, the whole task that a tap gives the person's own agent,
-// and its risk, as before. At least 44 points high; a long label wraps inside. A tap answers at once; Undo takes it
-// back.
-component HomeOption
+// One look for a thing that a person presses: Liquid Glass (`backgroundMaterial="glass"`), with the same size, the same
+// press scale and one soft tap at touch-down. The first action of a place has the ink as its tint; the others are plain
+// glass. Text, rows and pages stay flat. A glass control never sits on another glass surface.
+// A pressed control: `small` is 36 high and sits at the middle of its row (Reassign); `slop` grows the touch past it. A
+// press scales it to 0.97 (Exact eases it over 120 ms; the time is not set here).
+component Control
+  props
+    first: bool
+    small: bool
+    still: bool
+    disabled: bool
+    pick: action
+    label: string
+    slop: string
+    test: string
+  slot
+  view
+    button press=pick disabled=disabled appearance="none" backgroundMaterial="glass" -exact-glass-tint=(first ? "light-dark(#1c1c1e, #fafafc)" : veil()) glassInteractive=true display="flex" flex-direction="column" align-items=(small ? "center" : "stretch") justify-content="center" align-self=(small ? "center" : "auto") text-align=(small ? "center" : "start") padding=(small ? "0px 18px" : "11px 20px") min-height=(small ? 36 : 44) flex-shrink=0 box-sizing="border-box" border-radius=(small ? 18 : 22) -exact-hit-slop=slop -exact-press-haptic="impact-soft" opacity=(disabled ? 0.4 : 1) aria-label=label testId=test
+      :active
+        -exact-press-scale = (still ? 1 : 0.97)
+      column gap=2 align-items=(small ? "center" : "stretch")
+        children
+
+// A round control of diameter `d` in a touch area of 44: glass under the caller's glyph (the slot). `first` has the ink
+// tint. A press scales it to 0.97 (not under Reduce Motion, `still`) and gives the soft tap at touch-down. `keep` keeps
+// the keys up while it is pressed.
+component ControlRound
+  props
+    first: bool
+    d: number
+    still: bool
+    keep: bool
+    disabled: bool
+    pick: action
+    label: string
+    test: string
+  slot
+  view
+    button press=pick disabled=disabled retainFocus=keep appearance="none" -exact-press-haptic="impact-soft" width=(d < 44 ? 44 : d) height=(d < 44 ? 44 : d) display="flex" align-items="center" justify-content="center" flex-shrink=0 opacity=(disabled ? 0.4 : 1) aria-label=label testId=test
+      :active
+        -exact-press-scale = (still ? 1 : 0.97)
+      column width=d height=d border-radius=(d / 2) backgroundMaterial="glass" -exact-glass-tint=(first ? "light-dark(#1c1c1e, #fafafc)" : veil()) glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
+        children
+
+// The same round control as the opener of a menu (`menu` is the id of its popover): the plus of the bar, the three dots of
+// a chat or a page. A press that opens a menu has no press scale, so only the soft tap shows.
+component ControlMenu
+  props
+    menu: string
+    d: number
+    label: string
+    test: string
+    keep: bool
+  slot
+  view
+    button appearance="none" popovertarget=menu retainFocus=keep aria-label=label aria-haspopup="menu" -exact-press-haptic="impact-soft" width=(d < 44 ? 44 : d) height=(d < 44 ? 44 : d) margin=(d < 44 ? "-2px" : "0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=test
+      column width=d height=d border-radius=(d / 2) backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
+        children
+
+// The field of the one bar and of a chat: the same glass as the plus button and the other controls (`glassInteractive`
+// off, so the words take the touch). The caller's lines go in its slot.
+component BarBox
+  props
+    keys: bool
+  slot
+  view
+    column flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=veil() testId="one-bar-box"
+      children
+
+// One option of a blocker, on its page or in a chat: an glass capsule, the full width, one under the other (the options never
+// share a row). The first option (the recommended one, which Decision.cardOptions puts first) is the ink one; the others
+// are gray. Under the label: what the option does, the whole task that a tap gives the person's own agent, and its risk.
+// A tap answers at once; Undo takes it back.
+component ControlOption
   props
     option: Choice
     first: bool
     disabled: bool
+    still: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 text-align="start" padding="11px 16px" min-height=44 box-sizing="border-box" border-radius=22 background-color=(first ? tintFill() : graySoft()) color=(first ? onInk() : primary()) aria-label=(option.recommended ? `${option.label}, recommended` : option.label) testId=`home-option-${option.id}`
-      text option.label font="-exact-body" font-weight=500 color=(first ? onInk() : primary()) class=Breaks
-      if option.explanation != ""
-        text option.explanation font="-exact-subheadline" opacity=(first ? 1 : 0.6) class=Breaks
-      if option.task != ""
-        text `Your agent does: ${option.task}` font="-exact-subheadline" opacity=(first ? 1 : 0.6) class=Breaks testId=`home-task-${option.id}`
-      if option.reason != ""
-        text `${option.risk}: ${option.reason}` font="-exact-subheadline" class=Breaks testId=`home-option-risk-${option.id}`
+    Control(first=first, small=false, still=still, disabled=disabled, pick=pick, slop="0px", label=(option.recommended ? `${option.label}, recommended` : option.label), test=`home-option-${option.id}`)
+      column gap=0 padding=(option.explanation != "" or option.task != "" or option.reason != "" ? "9px 0px" : "0px")
+        text option.label font="-exact-body" font-weight=600 color=(first ? onInk() : ink()) class=Breaks
+        if option.explanation != ""
+          text option.explanation font="-exact-subheadline" line-height=(20 / 15) margin-top=3 opacity=0.7 color=(first ? onInk() : ink()) class=Breaks
+        if option.task != ""
+          text `Your agent does: ${option.task}` font="-exact-subheadline" line-height=(20 / 15) margin-top=3 opacity=0.7 color=(first ? onInk() : ink()) class=Breaks testId=`home-task-${option.id}`
+        if option.reason != ""
+          text font="-exact-footnote" line-height=(16 / 13) margin-top=8 opacity=0.7 color=(first ? onInk() : ink()) class=Breaks testId=`home-option-risk-${option.id}`
+            text `${option.risk}: ` font-weight=600
+            text option.reason font-weight=400
 
-// A blocker that the person answered: the green check of done, the answer, and Undo in the tint while the answer waits.
+// A blocker that the person answered: the green check of done, the answer, and Undo as a small glass control while the answer waits.
 component HomeAnswered
   props
     label: string
     canUndo: bool
     undo: action
+    still: bool
   view
-    row align-items="center" gap=12 min-height=52 padding="0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
+    row align-items="center" gap=12 min-height=52 padding="0px 24px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId="home-answered"
       view width=22 height=22 border-radius=11 background-color=done() display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
-        image "symbol:checkmark" width=11 height=11 font-weight=500 color="light-dark(#ffffff, #ffffff)"
-      text label font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0 testId="home-answer"
+        image "symbol:checkmark" width=11 height=11 font-weight=600 color="light-dark(#ffffff, #ffffff)"
+      text label font="-exact-body" font-weight=600 line-clamp=1 flex=1 min-width=0 testId="home-answer"
       if canUndo
-        button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding-left=8 testId="undo-answer"
-          text "Undo" font="-exact-body" color=tint()
+        Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label="Undo", test="undo-answer")
+          text "Undo" font="-exact-subheadline" font-weight=600 color=ink()
 
-// The title of a section of Home: title3 medium on the text edge of the cards (32 points from the screen, as Health),
-// and its action in the tint at the right, on the same line.
+// The title of a section of Home: 28 semibold on the text edge (24 points), and its action as a small glass control at the
+// right, on the same line.
 component HomeSection
   props
     title: string
     more: string
     open: action
+    still: bool
   view
-    row align-items="center" padding="0px 16px 8px"
-      text title role="heading" aria-level=2 font="-exact-title3" font-weight=500 flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
+    row align-items="center" padding="0px 24px 8px"
+      text title role="heading" aria-level=2 font-size=28 font-weight=600 line-height=(32 / 28) flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
       if more != ""
-        button press=open appearance="none" min-height=44 margin="-8px 0px" display="flex" align-items="center" testId=`home-more-${title.toLowerCase()}`
-          text more font="-exact-body" color=quiet()
+        Control(first=false, small=true, still=still, disabled=false, pick=open, slop="4px 0px", label=more, test=`home-more-${title.toLowerCase()}`)
+          text more font="-exact-subheadline" font-weight=600 color=ink()
 
-// A card of one line, as Health's highlights: the title, a gray status in footnote and a chevron. It is as high as its
-// line with 16 points around it.
+// A row of one line: the title, and a gray status at the right. A hairline is above it.
 component HomeLine
   props
     title: string
@@ -901,38 +951,10 @@ component HomeLine
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="baseline" gap=8 padding=16 border-radius=22 background-color=cardFill() width="100%" box-sizing="border-box" text-align="start" testId=test
-      text title font="-exact-body" line-clamp=1 flex=1 min-width=0
-      text status font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
-      image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
-
-// A row of an inset grouped list, as Health's: a symbol in its own column, the title and a gray line under it, the
-// time, and a chevron. The hairline runs from the text to the right edge, none above the first row.
-component HomeRow
-  props
-    symbol: string
-    color: string
-    title: string
-    detail: string
-    time: string
-    pinned: bool
-    first: bool
-    open: action
-    test: string
-  view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 0px 0px 16px" box-sizing="border-box" testId=test
-      image symbol width=22 height=22 color=color flex-shrink=0 margin-right=12 aria-hidden=true
-      row flex=1 min-width=0 align-self="stretch" align-items="center" gap=8 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
-        column flex=1 min-width=0 gap=4
-          row align-items="baseline" gap=8
-            text title font="-exact-body" line-clamp=1 flex=1 min-width=0
-            if time != ""
-              text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
-          if detail != ""
-            text detail font="-exact-subheadline" color=quiet() line-clamp=1
-        if pinned
-          image "symbol:pin" width=13 height=17 color="light-dark(#8e8e93, #8e8e93)" aria-label="Pinned"
-        image "symbol:forward-chevron" width=8 height=13 color=chevron() flex-shrink=0 aria-hidden=true
+    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" padding="0px 24px" width="100%" box-sizing="border-box" text-align="start" testId=test
+      row align-items="baseline" gap=8 padding="16px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair()
+        text title font="-exact-body" line-height=(24 / 17) line-clamp=1 flex=1 min-width=0
+        text status font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
 
 // A swipe to the left on a row of a chat shows one red Delete, a symbol with no words, at the right edge; the row keeps
 // its place at its left. A press on it runs `remove`, with no question, as Messages. A row that cannot be deleted
@@ -954,7 +976,7 @@ component SwipeDelete
     else
       children
 
-// A chat in a list, as Messages: the name in medium with the time and a chevron in gray on its line, and up
+// A chat in a list, as Messages: the name in semibold with the time in gray at its right, and up
 // to two lines of the newest words in gray under it. No symbol: an unread chat has one dot of 9 points in the
 // tint in a margin of 24 points, centred on the line of the name, as Messages and Mail mark an unread row; read and
 // unread rows share one text edge. A row has no face. The row is as high as two lines of its preview.
@@ -968,16 +990,15 @@ component ChatLine
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding-left=24 box-sizing="border-box" testId=test
-      column flex=1 min-width=0 align-self="stretch" gap=4 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId=test
+      column flex=1 min-width=0 align-self="stretch" gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
           if unread
-            view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=tint() aria-label="Unread"
-          text title font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0
-          text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
-          image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
+            view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=ink() aria-label="Unread"
+          text title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0
+          text time font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         if preview != ""
-          text preview font="-exact-subheadline" color=quiet() line-clamp=2 min-height="2.4em" class=Breaks
+          text preview font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks
 
 // A page in the band of Recent: the picture of its first screen that the phone took while it was open, drawn small from
 // the top; a page with no picture yet shows its title. The edge of hairline width keeps a white page apart from the
@@ -990,22 +1011,22 @@ component PageTile
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="min(8.75rem, 44vw)" aspect-ratio="5 / 6" flex-shrink=0 border-radius=16 overflow="hidden" background-color=cardFill() border-width=0.5 border-style="solid" border-color=hair() box-sizing="border-box" aria-label=title testId=test
+    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="min(8.75rem, 44vw)" aspect-ratio="5 / 6" flex-shrink=0 border-radius=16 overflow="hidden" border-width=0.5 border-style="solid" border-color=hair() box-sizing="border-box" aria-label=title testId=test
       if picture != ""
         image picture width="100%" height="100%" object-fit="cover" object-position="top" aria-hidden=true
       else
-        text title font="-exact-headline" font-size="min(-exact-headline, 24px)" font-weight=600 padding=12 line-clamp=5 class=Breaks
+        text title font="-exact-body" font-weight=600 padding=12 line-clamp=5 class=Breaks
 
-// A pinned page, All pages or Recent above the bar: a glass capsule, as the plus button, the field and the space
-// button (one material for every floating control; the owner, 2026-12-04), its symbol and words in the label colour,
-// in reach of the thumb. The pale band that glass once drew in a sideways scroller does not show on iOS 26.5.
+// A pinned page, All pages or Recent above the bar: a gray glass capsule, its symbol and words in the ink, in reach of the thumb.
 component PinCapsule
   props
     symbol: string
     label: string
     open: action
+    still: bool
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="glass" flex-shrink=0 testId=test
-      image symbol width=17 height=17 color="-exact-label" aria-hidden=true
-      text label font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=1
+    Control(first=false, small=false, still=still, disabled=false, pick=open, slop="0px", label=label, test=test)
+      row align-items="center" gap=8
+        image symbol font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
+        text label font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1
