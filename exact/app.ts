@@ -1729,16 +1729,21 @@ const connected = (): boolean => tunnel !== null && !tunnel.session.broken && co
 // How long a write waits for the connection, and how often it looks.
 const CONNECT_WAIT = 25000;
 const CONNECT_LOOK = 250;
+// True once `ready` holds, false when it did not within that wait.
+const until = async (ready: () => boolean): Promise<boolean> => {
+  for (let waited = 0; !ready(); waited += CONNECT_LOOK) {
+    if (waited >= CONNECT_WAIT) return false;
+    await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
+  }
+  return true;
+};
 
 // A write to the Mac on the open connection: a value as JSON, or the bytes of a JSON body made already. It returns the
 // answer's JSON, or throws the Mac's reason. A write that comes while there is no connection (a round ended, and the
 // next one connects) waits for the next one, and
 // says why the Mac cannot be reached only when none comes.
 const write = async (method: string, path: string, body: unknown, key?: string): Promise<unknown> => {
-  for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-    if (waited >= CONNECT_WAIT) throw new Error(lastError || 'Your Mac is not connected.');
-    await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
-  }
+  if (!(await until(connected))) throw new Error(lastError || 'Your Mac is not connected.');
   const t = tunnel as Tunnel;
   const from = pairing;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
@@ -3013,7 +3018,7 @@ const startRefused = (again: StartAgain, error: unknown): void => {
 // Whether the Mac of a space agent takes chats of it: 200 yes, 404 no (an older Mac), else it throws, and the send waits.
 const takesThreads = async (d: LiveDirect): Promise<boolean> => {
   if (d.thread !== '') return true;
-  if (!connected()) throw new Error(lastError || 'Your Mac is not connected.');
+  if (!(await until(connected))) throw new Error(lastError || 'Your Mac is not connected.');
   const path = `/v1/team/rooms/${encodeURIComponent(d.space)}/directs/${encodeURIComponent(d.other)}/threads`;
   const status = (await (tunnel as Tunnel).request('GET', path, headers('GET'))).status;
   if (status !== 200 && status !== 404) throw new Error('Your Mac did not answer. Try again.');
