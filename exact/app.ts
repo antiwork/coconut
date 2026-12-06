@@ -2950,12 +2950,18 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 // The send of a new chat that no answer ended: its key and its uploaded files, kept for the retry (startThread).
 // The empty chat that a send of the bar made on the Mac before its upload or message failed, for the retry (startChat).
 // One record for the send of a new chat, whichever path it takes: its key, its uploaded files and the chat that it made.
-type StartAgain = { sig: string; key: string; ids: string[] | null; chat: string };
-let startAgain: StartAgain | null = null;
-const startOf = (sig: string): StartAgain => (startAgain?.sig === sig ? startAgain : (startAgain = { sig, key: crypto.randomUUID(), ids: null, chat: '' }));
-// A refusal of the Mac ends the send: the next try takes a new key and uploads again. A cut keeps all of it.
+// Each send that no answer ended has its own record, so a second send never takes the key of the first.
+type StartAgain = { sig: string; key: string; chatKey: string; ids: string[] | null; chat: string };
+const startAgain = new Map<string, StartAgain>();
+const startOf = (sig: string): StartAgain => {
+  const kept = startAgain.get(sig) ?? { sig, key: crypto.randomUUID(), chatKey: crypto.randomUUID(), ids: null, chat: '' };
+  startAgain.set(sig, kept);
+  if (startAgain.size > 8) startAgain.delete(startAgain.keys().next().value as string);
+  return kept;
+};
+// A refusal of the Mac ends the send: the next try takes new keys and uploads again, in the chat that it made. A cut keeps all of it.
 const startRefused = (again: StartAgain, error: unknown): void => {
-  if (!cut(error)) Object.assign(again, { key: crypto.randomUUID(), ids: null });
+  if (!cut(error)) Object.assign(again, { key: crypto.randomUUID(), chatKey: crypto.randomUUID(), ids: null });
 };
 // Whether the Mac of a space agent takes chats of it: 200 yes, 404 no (an older Mac), else it throws, and the send waits.
 const takesThreads = async (d: LiveDirect): Promise<boolean> => {
@@ -3009,7 +3015,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       }, again.key)) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
-      startAgain = null;
+      startAgain.delete(sig);
     } catch (error) {
       lastError = failed(error);
       if (again) startRefused(again, error);
@@ -4067,7 +4073,7 @@ const sources: Sources = {
       const again = startOf(`${agent.id}|${words}|${files.map((f) => f.path).join(',')}`);
       try {
         // A Mac that takes no new chat of this agent (an older service, for an agent that is no agent) answers 4xx.
-        made = again.chat ? { id: again.chat } : newChats.has(agent.id) ? (await write('POST', `/v1/bots/${agent.id}/chats`, { todo: false }, `${again.key}-chat`)) as { id?: string } : {};
+        made = again.chat ? { id: again.chat } : newChats.has(agent.id) ? (await write('POST', `/v1/bots/${agent.id}/chats`, { todo: false }, again.chatKey)) as { id?: string } : {};
         if (made.id) again.chat = made.id;
       } catch (error) {
         const status = (error as { status?: number }).status ?? 0;
@@ -4078,6 +4084,7 @@ const sources: Sources = {
       }
       if (!made.id) {
         // Then the words go to the agent's own chat, with no error shown.
+        startAgain.delete(again.sig);
         if ((await sources.queueMessage([agent.id, words, files, photos, at, ''], store, storage, native)).id === '') return { id: '' };
         return (await sources.sendMessage([agent.id], store, storage, native)).ok ? { id: agent.id } : { id: '' };
       }
@@ -4085,7 +4092,7 @@ const sources: Sources = {
         id = made.id;
         again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, botFile(storage, id));
         await write('POST', `/v1/bots/${id}/messages`, { text: words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: again.ids, recipient_bot_ids: [] }, again.key);
-        startAgain = null;
+        startAgain.delete(again.sig);
       } catch (error) {
         lastError = failed(error);
         startRefused(again, error);
