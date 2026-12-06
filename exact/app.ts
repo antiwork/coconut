@@ -1028,10 +1028,13 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
   for (const d of found.values()) {
     if (!talked.has(d.other)) continue;
     const base = `/v1/team/rooms/${encodeURIComponent(r.room)}/directs/${encodeURIComponent(d.other)}`;
-    // A page that fails keeps the messages that the phone had for that chat (also those of the cache).
+    // A page that fails keeps the messages that the phone had for that chat (also those of the cache), only of the same
+    // thread: `main` and the one chat of a Mac without chats share an id.
     const read = async (thread: string, id: string): Promise<LvDirectMessage[]> => {
       const page = await mac.request('GET', `${base}/messages?limit=${SPACE_PAGE}${thread === '' ? '' : `&thread=${encodeURIComponent(thread)}`}`, headers('GET'));
-      return page.status === 200 ? (((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? []) : directOf(id)?.messages ?? [];
+      if (page.status === 200) return ((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? [];
+      const had = directOf(id);
+      return had?.thread === thread ? had.messages : [];
     };
     // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac without
     // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again.
