@@ -36,6 +36,9 @@ const PUSH = 'coconut-push';
 // The picked files of a message (app:/tmp/picked), the smaller copies of photos that go to the Mac (UPLOADS), and the
 // last state of the Mac (CACHE).
 const UPLOADS = 'app:/tmp/upload';
+// The copies of pasted pictures (pastePhotos). The first paste of a launch removes the copies of earlier launches.
+const PASTED = `${UPLOADS}/pasted`;
+let pasteSwept = false;
 const CACHE = 'app:/data/coconut.db';
 // The count of Needs you for the widget (shareNeedsYou). A kept value, because only a write of one reloads the widget.
 const NEEDS_YOU = 'coconut-needs-you';
@@ -3930,14 +3933,18 @@ const sources: Sources = {
   },
 
   // The pictures of a paste (`files` of its ClipboardEvent: `doc:` files, a copied picture as `image.png`), each copied
-  // into UPLOADS as a picked photo, so the field shows it and Send fits it as it fits a photo of the library. Other
-  // files and a picture that does not copy stay out.
+  // into PASTED as a picked photo, so the field shows it and Send fits it as it fits a photo of the library. Other
+  // files and a picture that does not copy stay out. No draft, Send or row outlives a launch, so no copy of an earlier
+  // launch is in use.
   pastePhotos: async ([paths, place], _store, storage): Promise<{ files: PickedFile[]; place: string }> => {
     const files: PickedFile[] = [];
     await makeFolder(storage, UPLOADS).catch(() => undefined);
+    if (!pasteSwept) for (const old of await storage.fs.readdir(PASTED).catch((): string[] => [])) await storage.fs.rm(`${PASTED}/${old}`).catch(() => undefined);
+    pasteSwept = true;
+    await makeFolder(storage, PASTED).catch(() => undefined);
     for (const from of paths.filter((p) => IMAGE_NAME.test(p))) {
       const name = from.split('/').pop() as string;
-      const path = `${UPLOADS}/${crypto.randomUUID()}-${name}`;
+      const path = `${PASTED}/${crypto.randomUUID()}-${name}`;
       try {
         await storage.fs.copyFile(from, path);
         const ext = name.split('.').pop()?.toLowerCase();
