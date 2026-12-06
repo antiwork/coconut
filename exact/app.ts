@@ -872,7 +872,7 @@ interface LvDecision extends RawDecision {
   inbox_swipe_id?: string | null;
 }
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[] }
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -990,8 +990,12 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
   const from = pairing;
   // `X-Coconut-Team: direct` asks for the direct chats.
   const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
-  spacesRead = reply.status !== 200;
-  if (spacesRead) return;
+  // A refusal (404 of a Mac without spaces) means no spaces. A failure of the Mac (5xx) leaves the spaces as they were,
+  // also those of the cache, and the next read asks again.
+  if (reply.status !== 200) {
+    if (reply.status < 500) [liveSpaces, spacesRead] = [[], true];
+    return;
+  }
   const spaces = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
   const listed: LiveSpace[] = [];
   for (const r of spaces) {
@@ -2094,7 +2098,10 @@ const readCache = async (storage: Storage, route: string): Promise<Snapshot | nu
 const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promise<void> => {
   try {
     await pause();
-    const value = JSON.stringify(snap);
+    // SQLite takes at most 16 MiB in one value, and a character of JSON is at most 3 bytes: a state over the bound keeps
+    // no chats of space agents.
+    const whole = JSON.stringify(snap);
+    const value = whole.length > 5_000_000 && snap.spaces ? JSON.stringify({ ...snap, spaces: [] }) : whole;
     await pause();
     await withCache(storage, (db) => db.transaction([
       { sql: 'DELETE FROM snapshot WHERE route != ?', params: [route] },
@@ -2119,7 +2126,8 @@ const openKept = async (store: Store, storage: Storage): Promise<void> => {
       for (const [id, title] of Object.entries(snap.titles ?? {})) if (!openedTitle.has(id)) openedTitle.set(id, title);
       takeHas(snap);
       // The chats with space agents as the phone kept them, with no typing sign of the past. A cache of an older build has none.
-      liveSpaces = (snap.spaces ?? []).map((t) => ({ ...t, directs: t.directs.map((d) => ({ ...d, typing: false })) }));
+      // One Mac serves several members: only the pairing that saved them (`device`) gets them.
+      liveSpaces = (snap.device === paired.deviceId ? snap.spaces ?? [] : []).map((t) => ({ ...t, directs: t.directs.map((d) => ({ ...d, typing: false })) }));
       liveState = fromSnapshot(snap);
       cached = true;
       version += 1;
@@ -3547,7 +3555,7 @@ const sources: Sources = {
       if (next && paired && unsaved && (at - cachedAt >= CACHE_EVERY || (page !== null && page.cursor === page.after))) {
         unsaved = false;
         cachedAt = at;
-        await saveCache(storage, paired.route, { ...next, titles: Object.fromEntries(openedTitle), spaces: liveSpaces });
+        await saveCache(storage, paired.route, { ...next, titles: Object.fromEntries(openedTitle), spaces: liveSpaces, device: paired.deviceId });
       }
       await settingsRead;
       reads += 1;
