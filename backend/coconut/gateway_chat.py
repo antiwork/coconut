@@ -293,7 +293,7 @@ TRACK_WORK_CHAT = ('coconut_track_work tracks the work of a work session. In the
                    'cannot finish it yourself, write one blocker file (your instructions say where and how) and go on.')
 TRACK_WORK_OUTCOME = ('A native outcome reports its progress on its card with coconut_kanban_heartbeat, and its PRs with '
                       'coconut_track_pr. coconut_track_work tracks the work of a work session.')
-# The Coconut tools that act without a turn, for the agent of an agent folder (gateway_page_tool). A save outside a turn
+# The Coconut tools that act without a turn, for the agent that runs on an agent folder (gateway_page_tool). A save outside a turn
 # goes to POST /v1/gateway/document, which an older service also has.
 OUTSIDE_PAGE_TOOLS = ('read_document', 'delete_document')
 

@@ -312,7 +312,7 @@ _TRUSTED_AUTHORS = {'OWNER', 'MEMBER', 'COLLABORATOR'}
 def _activity(kind: str, value: dict, at: str | None, operator: bool) -> dict:
     """Keep the fields an agent needs to judge one comment or review.
 
-    Only an owner, member, or collaborator who is not an agent account supplies
+    Only an owner, member, or collaborator who is not a bot account supplies
     text, and only in a repository of an operator owner (`operator`). For
     other authors, keep the metadata and withhold the text.
     """
@@ -336,7 +336,7 @@ def _activity(kind: str, value: dict, at: str | None, operator: bool) -> dict:
 
 
 def _trusted(value: dict) -> bool:
-    """Return true for an owner, member, or collaborator that is not an agent account."""
+    """Return true for an owner, member, or collaborator that is not a bot account."""
     user = value.get('user') if isinstance(value.get('user'), dict) else {}
     return value.get('author_association') in _TRUSTED_AUTHORS and user.get('type') != 'Bot'
 

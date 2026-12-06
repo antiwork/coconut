@@ -213,7 +213,7 @@ def read_blockers(folder) -> dict[str, dict] | None:
 
 
 def card_fields(blocker: dict) -> dict:
-    """What a blocker shows of a blocker, in the shape of the choices of any blocker (decision_inbox.decision_options). A
+    """What the Inbox card shows of a blocker file, in the shape of the choices of any blocker (decision_inbox.decision_options). A
     choice with a task has `task` and `task_hash`, as on a space blocker: a tap sends the hash back."""
     from .decision_inbox import decision_options
     options = blocker['options'] or [dict(id='unblocked', label=UNBLOCKED_LABEL, explanation=UNBLOCKED, task=None)]
@@ -303,7 +303,7 @@ class Blockers:
                 key, home = homes[bot_id]
                 found = read_blockers(home)
                 if found is not None:
-                    # The file of a moved blocker is a blocker of the chat of the old blocker.
+                    # The file of a moved blocker belongs to the chat of the old row.
                     files[key] = (bot_id, found, home)
             with self.transaction():
                 self._apply_blockers(agents, {bot_id: key for bot_id, (key, _) in homes.items()}, files)
@@ -501,7 +501,7 @@ class Blockers:
         self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
 
     def answer_blocker(self, decision: dict, data: dict, device: str) -> dict:
-        """POST /v1/decisions/<id>/answer for the blocker of a blocker: a choice of the blocker (`option_id`), or a typed
+        """POST /v1/decisions/<id>/answer for the Inbox card of a blocker file: a choice of the file (`option_id`), or a typed
         reply (`choice` reply with `correction`). The caller holds the transaction and checked that the blocker is
         pending."""
         from .service_base import ServiceError, now as stamp, require_text

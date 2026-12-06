@@ -40,7 +40,7 @@ LONGEST_LIFE = timedelta(days=366)
 # of its agent. On a person's Mac only the person shares a page, so a save there names no audience (team_pages.py).
 AUDIENCES = ('private', 'team')
 BOT_SHARE = 'Only the person can share a page with a team. Save the page without audience.'
-# What a save outside a Coconut chat turn tells the agent. No chat shows a blocker for the page, so the agent must say where
+# What a save outside a Coconut chat turn tells the agent. No chat shows a page card, so the agent must say where
 # the person finds it.
 OUTSIDE_SAVE_NOTE = ('Coconut keeps this page in the Library of the Coconut app. No chat shows a card for it. Tell the '
                      'person that the page is in the Library.')

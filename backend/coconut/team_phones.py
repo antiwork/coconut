@@ -267,7 +267,7 @@ class TeamPhones:
         def bind(device_id):
             # Only after a valid code. The refusal names no phone of another member: `coconut phones` shows them.
             if relay_full(self.db, self.root, peer):
-                raise ServiceError(409, 'This Mac has no space for one more phone. Ask its owner to remove a phone.')
+                raise ServiceError(409, 'This Mac has no room for one more phone. Ask its owner to remove a phone.')
             # A device of this Mac always has a member: a code without one (coconut pair <code>) pairs nothing.
             member = self.db.execute('SELECT member FROM pairing WHERE hash=?', (digest(str(data['code'])),)).fetchone()
             if member[0] is None:

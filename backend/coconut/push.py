@@ -652,7 +652,7 @@ class PushDelivery:
                    'coconut': {'version': 1, 'device_id': device_id, 'bot_id': task['bot_id'] if task.get('source_bot_id') else chat['id'],
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
         # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the chat at the
-        # blocker of a blocker, or at the reply. A sealed payload carries it too: the notification service of the Exact app
+        # Inbox card of the blocker, or at the reply. A sealed payload carries it too: the notification service of the Exact app
         # puts the opened payload in place of the relay's.
         payload['navigate'] = chat_location(payload['coconut']['bot_id'], card=item['decision_id'],
                                             row=None if item['decision_id'] else message_id)

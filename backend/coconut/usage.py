@@ -600,7 +600,7 @@ class Usage(UsageRecord):
                 bots = [dict(id=agent['id'], chats=[agent['id']] + [chat['id'] for chat in every if chat.get('chat_of') == agent['id']],
                              runs=priced(runs_of(view.db, agent['id'], since=current - (days + 1) * 86400), self.root))
                         for agent in every if not agent.get('chat_of')]
-                # A model call of Coconut (the Blockers call, a chat title) is no turn of an agent. The rows of
+                # A model call of Coconut (the Decisions call, a chat title) is no turn of an agent. The rows of
                 # each kind of call count as one agent.
                 calls = {call: priced(runs_of(view.db, call, since=current - (days + 1) * 86400), self.root)
                          for call in MODEL_CALLS}

@@ -3133,7 +3133,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                             self._put('artifacts', current)
                             public = self._public(current)
                             # Each poll moves the check times, and the phone marks a PR stale after 120 s without one.
-                            # A change of only those times publishes artifact.observed, which updates only this blocker.
+                            # A change of only those times publishes artifact.observed, which updates only this PR artifact.
                             quiet = {key for key in before.keys() | public.keys()
                                      if before.get(key) != public.get(key)} <= {'checked_at', 'observed_at'}
                             self._event('artifact.observed' if quiet else 'artifact.updated', public, current['bot_id'], current['task_id'])

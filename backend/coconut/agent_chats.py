@@ -157,7 +157,7 @@ def merge_transcript(messages: list[dict], cards: list[dict]) -> str:
 
 class AgentChats:
     def _agent_id(self, bot_id: str) -> str:
-        """The agent of a bot: the bot itself, or the agent of a chat."""
+        """The agent that owns a `bots` row: the row itself, or the agent of a chat."""
         return self._get('bots', bot_id).get('chat_of') or bot_id
 
     def _same_agent(self, first: str, second: str) -> bool:

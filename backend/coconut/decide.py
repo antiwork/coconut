@@ -400,7 +400,7 @@ def record(service, usage: dict, model: str, started: float, agent: str = DECIDE
     if not callable(getattr(service, 'usage_report', None)):
         return
     try:
-        # A malformed usage block loses the row, never the blocker.
+        # A malformed usage block loses the usage row, never the model result.
         cached = int(_number((usage.get('input_tokens_details') or {}).get('cached_tokens')))
         tokens = (max(0, int(_number(usage.get('input_tokens'))) - cached), int(_number(usage.get('output_tokens'))),
                   cached, 0, int(_number((usage.get('output_tokens_details') or {}).get('reasoning_tokens'))))

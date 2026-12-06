@@ -347,7 +347,7 @@ class FilePages:
         return list(_owners({agent['id']: agent for agent in self.service._all('bots')}, self.home).values())
 
     def _folder(self, bot_id: str) -> tuple[str, Path | None]:
-        """The agent of an agent and its folder. A deleted agent still has its folder, so its pages can go."""
+        """The ID and the folder of the owner of the pages of `bot_id`, an agent or a chat (it follows `chat_of`). A deleted agent still has its folder, so its pages can go."""
         from .service_base import ServiceError
         try:
             bot = self.service._get('bots', bot_id)
