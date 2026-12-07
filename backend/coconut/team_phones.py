@@ -140,10 +140,10 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
         raise ServiceError(409, 'The phones of the members are off on this Mac. Run coconut settings team-phones on.')
     path = Path(data_dir).expanduser() / 'coconut.sqlite3'
     if not path.is_file():
-        raise ServiceError(409, 'Start the team-only service once in this data folder first.')
+        raise ServiceError(409, 'Start the Coconut service once in this data folder first.')
     with closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
         if folder_mode(db) != TEAM_MODE:
-            raise ServiceError(409, 'This data folder is not the folder of a team-only service.')
+            raise ServiceError(409, 'This data folder belongs to an old full Coconut install, so it pairs no phone.')
         # migrate holds a transaction of its own, so the tables come first.
         migrate(db)
         db.execute('BEGIN IMMEDIATE')

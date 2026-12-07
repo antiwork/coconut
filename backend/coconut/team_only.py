@@ -1,7 +1,7 @@
-"""Coconut for a team only: a service for a Mac that runs a harness agent with no person at it (docs/team-log.md, "Mac").
+"""The one service of Coconut on a Mac: the spaces of the Mac and the harness agents that they share (docs/team-log.md, "Mac").
 
-`python3 -m coconut --team-only` (or COCONUT_MODE=team) runs this service object in server.py in place of Service. It
-does four things:
+`python3 -m coconut` runs this service object in server.py. Service (service.py) starts only with `--full`, for a
+developer. This service does four things:
 
 1. It keeps the spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
    helper of team.py, as on a full Mac.
@@ -78,12 +78,12 @@ from .usage import Usage, open_turn_usage
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
-REFUSAL = 'This Mac runs Coconut for a team only, so it does not serve this request.'
+# The machine code of the refusal stays `team_only`, because the app reads it (refuse).
+REFUSAL = 'Coconut on this Mac does not serve this request.'
 MAX_HOME = 4096
 HOME = 'Give the agent folder of the agent as a full path that starts with /.'
 TEAM_FOLDER = 'Give the folder of the team as a full path that starts with /.'
-TEAM_PAGE = ('This Mac runs Coconut for a team only, so no person reads a page here. Save the page with audience '
-             '"team".')
+TEAM_PAGE = 'Each page of an agent here is for its spaces. Save the page with audience "team".'
 UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Declare the agent first: coconut team new-agent '
                 '<name> --home <path>.')
 CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconut. Run coconut team disconnect-chat '
@@ -202,7 +202,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         """Coconut opens no agent folder here, so the usage report counts the rows of each agent (usage.usage_report)."""
         @staticmethod
         def home(agent):
-            raise ProfileError('Coconut for a team only opens no agent folder.')
+            raise ProfileError('Coconut on this Mac opens no agent folder.')
 
     @contextlib.contextmanager
     def _read_view(self):

@@ -55,7 +55,7 @@ BOT_GONE = 'This agent is no longer in the team.'
 BOT_SILENT = 'This agent does not answer direct messages now.'
 CHOOSE_PAGE = 'Choose a page of this agent in the Library.'
 # The answer of a Mac for a team only to each route of this module.
-TEAM_ONLY = 'This Mac runs Coconut for a team only, so it has no direct messages.'
+TEAM_ONLY = 'No person uses Coconut on this Mac, so it has no direct messages.'
 # The conversations of a chat with an agent (docs/team-log.md, "Conversations with an agent"). `main` names the original
 # conversation in a route and in an answer.
 MAIN = 'main'

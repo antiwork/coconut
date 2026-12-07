@@ -85,9 +85,9 @@ INSERT OR IGNORE INTO service_mode (mode) VALUES ('team');'''
 # The tables that only a full install fills.
 FULL_INSTALL_TABLES = ('devices', 'tasks', 'messages', 'profiles', 'bots')
 WRONG_FOLDER = {
-    TEAM_MODE: 'This data folder belongs to a full Coconut install, so the team-only service does not start here. Use '
+    TEAM_MODE: 'This data folder belongs to an old full Coconut install, so Coconut does not start here. Use '
                'another data folder.',
-    FULL_MODE: 'This data folder belongs to a team-only Coconut service, so the full service does not start here. Use '
+    FULL_MODE: 'This data folder belongs to the Coconut service of a space, so the full service does not start here. Use '
                'another data folder.',
 }
 

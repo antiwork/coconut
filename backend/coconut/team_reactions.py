@@ -25,7 +25,7 @@ from .team_store import REACTIONS, entry_id
 DIRECT_REACTION_LABEL = b'coconut room direct reaction'
 CHOOSE = 'Choose one of these reactions: ' + ' '.join(REACTIONS) + '.'
 # The answer of a Mac for a team only.
-TEAM_ONLY = 'This Mac runs Coconut for a team only, so nobody reacts here.'
+TEAM_ONLY = 'No person uses Coconut on this Mac, so nobody reacts here.'
 
 
 def reaction_entry(token: str, room: str, message: str) -> str:

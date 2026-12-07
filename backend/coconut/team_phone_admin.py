@@ -162,7 +162,7 @@ def main(arguments: list[str]) -> int:
         return 1
     with closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
         if folder_mode(db) != TEAM_MODE:
-            print('coconut phones works only on a Mac that runs Coconut for a team only.', file=sys.stderr)
+            print('This data folder belongs to an old full Coconut install, so it has no phones of members.', file=sys.stderr)
             return 1
         if args.action is None:
             listed = phones(db)

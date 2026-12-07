@@ -250,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
     def _team_only(self, service, method, url):
         """The routes of a team-only service (team_only.py): the space routes and the page route (POST saves, DELETE
         deletes), for a tool of this Mac, the usage routes of `coconut usage record` and `coconut usage read`, and
-        the routes of the adapter of the team mode (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only. The tunnel
+        the routes of the adapter of the team mode (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route gets the refusal of the service (TeamOnlyService.refuse). The tunnel
         listener, which only the setting `team-phones` opens, serves the phones of the members (_team_phone)."""
         if self.server.tunnel:
             self._team_phone(service, method, url)
@@ -497,38 +497,36 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Run Coconut on this Mac.')
     parser.add_argument('--data-dir', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8960, help='The port of the main listener on 127.0.0.1.')
-    parser.add_argument('--provider', choices=('fixture', 'hermes', 'agent-sdk', 'mote'), default='fixture')
+    # The service of a space (team_only.py) is the one service. The full service (service.py) starts only with --full,
+    # for a developer. An installed Mac and an older app still give --team-only, COCONUT_MODE=team and --provider: they
+    # change nothing without --full.
+    parser.add_argument('--full', action='store_true', help='For a developer: run the full service (service.py).')
+    parser.add_argument('--provider', choices=('fixture', 'hermes', 'agent-sdk', 'mote'), default='fixture',
+                        help='With --full: the runner of the turns. Without --full it has no effect.')
+    parser.add_argument('--team-only', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--tunnel-port', type=int, default=0,
                         help='Also listen with plain HTTP on 127.0.0.1 at this port for the tunnel sidecar. 0 turns it off.')
     parser.add_argument('--pair', action='store_true')
     parser.add_argument('--tunnel', action='store_true',
                         help='With --pair: print the secret for a version 2 pairing link and its expiry in Unix seconds.')
-    parser.add_argument('--team-only', action='store_true',
-                        help='Keep only the team rooms and the pages of the agents that this Mac declares '
-                             '(team_only.py). COCONUT_MODE=team in the environment does the same. With the file '
-                             'team-phones in the data folder, also serve the phones of the members on the tunnel '
-                             'listener (team_phones.py).')
-    parser.add_argument('--member', help='With --team-only --pair --tunnel and the phones on: the name of the member '
+    parser.add_argument('--member', help='With --pair --tunnel and the phones on: the name of the member '
                                          'whose phone pairs.')
     parser.add_argument('--team', help='With --member: the room ID or the name of the team. Needed only when this Mac '
                                        'has more than one active team.')
     parser.add_argument('--of', help='With --member and a new name: the member ID of a member of the team with a Mac. '
                                      'The phone shows and answers the cards of that member too.')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
-    mode = os.environ.get('COCONUT_MODE', '')
-    if mode not in ('', 'team'):
-        parser.error('COCONUT_MODE must be team, or empty for the full service.')
-    team_only = args.team_only or mode == 'team'
+    team_only = not args.full
     phones = False
     if team_only:
-        # The setting is read here only. Without it, a team-only service pairs no phone and opens no tunnel listener.
+        # The setting is read here only. Without it, the service pairs no phone and opens no tunnel listener.
         from .team_phones import phones_on
         phones = phones_on(args.data_dir)
     # Each check comes before a secret is made: a member option never falls through to the pairing of a person's Mac.
     if (args.member is not None or args.team is not None or args.of) and not (team_only and phones):
-        parser.error('--member and --team work only on a team-only service with its phones on.')
+        parser.error('--member and --team work only with the phones of this Mac on: coconut settings team-phones on.')
     if team_only and args.pair and not phones:
-        parser.error('A team-only service pairs no phone.')
+        parser.error('The phones of this Mac are off, so it pairs no phone. Run coconut settings team-phones on.')
     if args.pair and phones or args.member is not None or args.team is not None:
         if not (args.pair and args.tunnel and args.member):
             parser.error('Give --pair --tunnel --member <name>: a member pairs only a phone, through the tunnel.')
@@ -599,8 +597,7 @@ def main(argv=None):
         # Sparkle runs only inside Coconut.app, so the service opens the app when it misses a build (app_updates.py).
         AppUpdates(service.root).start()
     if team_only:
-        print(f'Coconut is listening on 127.0.0.1:{args.port} for a team only. It runs no agent.',
-              flush=True)
+        print(f'Coconut is listening on 127.0.0.1:{args.port}. It runs no agent.', flush=True)
         if tunnel:
             threading.Thread(target=tunnel.serve_forever, kwargs={'poll_interval': .2}, name='tunnel-listener',
                              daemon=True).start()
@@ -609,7 +606,7 @@ def main(argv=None):
             print(reason or f'The phones of the members connect through the relay sidecar of this service to '
                             f'127.0.0.1:{args.tunnel_port}.', flush=True)
         elif args.tunnel_port:
-            print('A team-only service has no phone, so it opens no tunnel listener.', flush=True)
+            print('The phones of this Mac are off, so it opens no tunnel listener.', flush=True)
     else:
         print(f'Coconut is listening on 127.0.0.1:{args.port}. Provider: {args.provider}.', flush=True)
         if tunnel:

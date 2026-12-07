@@ -46,8 +46,7 @@ MAX_BOT_ID = 200
 # `coconut team add-agent` prints the same text.
 PERSONAL_BOTS = ('The agents of this Mac stay yours, so a team does not get them. To share a page with the team, open it '
                  'in the Library of the Coconut app.')
-NO_PAGE_SHARE = ('This Mac runs Coconut for a team only, so each page of an agent goes to the teams of the agent. Save the '
-                 'page with audience "team".')
+NO_PAGE_SHARE = 'Each page of an agent here goes to the spaces of the agent. Save the page with audience "team".'
 
 log = logging.getLogger(__name__)
 
