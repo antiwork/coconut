@@ -57,7 +57,10 @@ def run(data_dir, action=None) -> tuple[str, bool]:
         db = sqlite3.connect(f'{store.as_uri()}?mode=ro', uri=True)
         try:
             rows = db.execute('SELECT key, value FROM settings WHERE key LIKE ?', (f'{KEY}:%',)).fetchall()
-        except sqlite3.OperationalError:
+        except sqlite3.Error as error:
+            # Only a store without the settings table has no rows. Each other error stops the command.
+            if 'no such table' not in str(error):
+                return f'Coconut could not read the store {store}: {error}', False
             rows = []
         finally:
             db.close()
@@ -72,12 +75,16 @@ def run(data_dir, action=None) -> tuple[str, bool]:
                 kept = {name: settings[name] for name in SETTINGS}
                 text = json.dumps(kept)
                 there = path.exists() or path.is_symlink()
-                # Only a regular file of at most 16 KB, with no link in its folder chain, as the service reads it.
-                if (action == 'back' and there and not any(folder.is_symlink() for folder in
-                                                            members._phone_member_folders(path))
-                        and read(path) == {'arrangement': kept}):
+                # Only a regular file of at most 16 KB that is a JSON object, with no link in its folder chain, is a
+                # settings file, as the service reads it.
+                found = None if not there or any(folder.is_symlink() for folder in
+                                                 members._phone_member_folders(path)) else read(path)['arrangement']
+                if action == 'back' and found == kept:
                     path.unlink()
                     lines.append(f'back {member}: deleted {path}')
+                elif there and action != 'back' and not isinstance(found, dict):
+                    raise ValueError(f'{path} exists, and it is no readable settings file. Move it away, then run '
+                                     'this again.')
                 elif there:
                     lines.append(f'keep {member}: {path} exists' + (', and it differs from the row' if action == 'back'
                                                                      else ''))
