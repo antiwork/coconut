@@ -70,8 +70,9 @@ What the space has (2026-12-05). The app holds no mode. The Mac says what its sp
 Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
 in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
 without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
-service says all true (`Service.has`). A phone of a member of a Mac without a person says `layout` and `all_pages`
-true (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac. The app takes the value from the first whole state, also from the cache. A Mac that sends no
+service says all true (`Service.has`). A phone of a member of a Mac without a person says `layout`, `work_hours` and
+`all_pages` true (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
+notifications have only the pause and Agents (`people`, `github` and `mail` are null; team_phone_push.py). The app takes the value from the first whole state, also from the cache. A Mac that sends no
 `has` is an older Mac: the one function `olderMac` of `app.ts` keeps what the app did before. A refusal 503 `team_only`
 on a route (the layout, the settings, the page list) says that the space lacks that ability, and a Mac that never
 refuses has every ability. `olderMac` goes when each Mac sends `has`. The service still answers 503 `team_only`.
@@ -99,7 +100,7 @@ UIKit title with no animation. A page whose Mac never says (an older Mac) names 
 another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
 screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A space without the ability
-`work_hours` keeps no notification settings and no work hours (`team_phone_push.py` ignores `schedule`),
+`work_hours` (an older Mac for a team only) keeps no notification settings and no work hours,
 so the screen shows two grouped rows that change nothing, "Agents: Every message" and "Work hours: Any time",
 with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,

@@ -25,8 +25,8 @@ from . import app_badge, unread
 from .push_relay import (RelayTransport, validate_route, notification_alert, group_text,
                          direct_alert, source_alert, direct_thread, direct_target, chat_location)
 from .team_store import ACTIVE, thread_key
-from .push_schedule import (LEGACY_SCHEDULE, OUTSIDE, due, holds_urgent, merge as merge_schedule,
-                            stored as stored_schedule)
+from .push_schedule import (due, holds_urgent, of_device as device_schedule,
+                            registered as registered_schedule)
 from .notification_settings import DEFAULTS as NOTIFICATION_DEFAULTS, SOURCE_KINDS, notifies
 
 LEVELS = ('every', 'grouped', 'urgent_only')
@@ -194,17 +194,7 @@ class PushDelivery:
             chosen = preferences(chosen)
             if chosen is None:
                 raise ServiceError(400, 'Supply a notification level (every, grouped, or urgent_only) and true or false for messages.')
-        schedule = data.get('schedule')
-        if schedule is not None:
-            schedule = merge_schedule(self.schedule(device_id), schedule)
-            if schedule is None:
-                raise ServiceError(400, 'Supply start before end as HH:MM, an IANA timezone, at least one weekday from 1 to 7, and true or false for enabled.')
-        # Apps before the Outside work hours choice do not send it, and Macs before it ignore it, so it is not in the schedule.
-        outside = data.get('outside_work_hours')
-        if outside is not None:
-            if outside not in OUTSIDE:
-                raise ServiceError(400, 'Supply urgent or nothing for outside_work_hours.')
-            schedule = dict(schedule or self.schedule(device_id), outside=outside)
+        schedule = registered_schedule(self.schedule(device_id), data)
         token = token.lower()
         route = data.get('relay')
         if route is not None:
@@ -236,8 +226,7 @@ class PushDelivery:
         return {'registered': True, 'configured': self.configured}
 
     def schedule(self, device_id):
-        row = self.service.db.execute('SELECT data FROM push_schedules WHERE device_id=?', (device_id,)).fetchone()
-        return stored_schedule(json.loads(row[0])) if row else dict(LEGACY_SCHEDULE)
+        return device_schedule(self.service.db, device_id)
 
     def stored_preferences(self, device_id):
         row = self.service.db.execute('SELECT data FROM push_preferences WHERE device_id=?', (device_id,)).fetchone()

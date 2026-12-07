@@ -18,8 +18,13 @@ The waiting messages live in memory: a restart in the 2 seconds before a send lo
 fails for a time goes again, up to 5 times, with the same notification ID and the same sealed bytes and expiry, so the
 relay sends it at most once (relay/src/device.js refuses another request with that ID). A phone whose sealing fails
 goes again on its own, and the other phones go on. A token
-that Apple or the relay no longer knows loses its registration. The member has no notification settings and no work
-hours: each message of an agent notifies, with one exception. An ask again of a key whose question is still open and not
+that Apple or the relay no longer knows loses its registration.
+
+The member has the notification settings of notification_settings.py, the same on each of its phones (_push_settings):
+the pause and `agents` (`all`: replies and blockers, `cards`: blockers, `urgent`: none, as no question of a member is
+urgent). Each phone has its work hours (push_schedule.py, `push_schedules`): outside them a message waits in memory for
+their next opening and is decided again then, so a restart loses it. GET /v1/state/settings, PUT
+/v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open and not
 answered (BEFORE) changes the card without a notification: a blocker file that the agent rewrites notifies once. A
 notice that waits for a question that the agent asked again goes for the newest question of the key.
 """
@@ -35,7 +40,9 @@ import time
 from urllib.parse import quote
 from uuid import NAMESPACE_URL, uuid5
 
+from .notification_settings import KEY as NOTIFICATIONS, changed, normalized, notifies
 from .pairing import device_for_token
+from .push_schedule import in_window, next_opening, of_device, registered
 from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
 from .service_base import ServiceError
 from .team_directs import card_kind
@@ -49,7 +56,12 @@ CREATE TABLE IF NOT EXISTS push_devices (
     device_id TEXT PRIMARY KEY, token TEXT NOT NULL, environment TEXT NOT NULL,
     enabled INTEGER NOT NULL, updated REAL NOT NULL, UNIQUE(token, environment));
 CREATE TABLE IF NOT EXISTS push_routes (device_id TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS push_schedules (device_id TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 '''
+# The notification settings that a member has: a member has no chat of people, no GitHub and no Gmail, so the answer
+# has null for `people`, `keywords`, `github` and `mail`, and a change of them answers 400.
+SETTINGS = ('paused_until', 'agents')
 SETTLE = 2
 TRIES = 5
 LIFETIME = 86400
@@ -92,12 +104,29 @@ class TeamPhonePush:
             return {**self._push_relay.configuration(), **self._push_path(place.device)}
         if (method, path) == ('PUT', '/v1/device/push'):
             return self._push_register(place.device, data)
+        if (method, path) == ('GET', '/v1/device/push'):
+            # What the Notifications screen reads: the work hours of this phone (PushDelivery.status).
+            with self.lock:
+                row = self.db.execute('SELECT enabled FROM push_devices WHERE device_id=?', (place.device,)).fetchone()
+                return {'registered': bool(row and row[0]), 'configured': self._push_configured(),
+                        'schedule': of_device(self.db, place.device)}
         if (method, path) == ('DELETE', '/v1/device/push'):
-            # Notifications off on the phone: the Mac forgets its token and its relay route (PushDelivery.unregister).
+            # Notifications off on the phone: the Mac forgets its token, its relay route and its work hours
+            # (PushDelivery.unregister).
             with self.transaction():
-                for table in ('push_devices', 'push_routes'):
+                for table in ('push_devices', 'push_routes', 'push_schedules'):
                     self.db.execute(f'DELETE FROM {table} WHERE device_id=?', (place.device,))
             return {'registered': False, 'configured': self._push_configured()}
+        if (method, path) == ('GET', '/v1/state/settings'):
+            # The answer of the full service has the models too: a member chooses none (`main_agent` is false).
+            with self.lock:
+                return {'bots': [], 'model_catalog': None, 'notifications': self._push_settings(place[1])}
+        if (method, path) == ('PUT', '/v1/settings/notifications'):
+            return self._phone_replay(place[1], repeat, method, path, data,
+                                      lambda: self._push_settings(place[1], data))
+        if method == 'GET' and path in ('/v1/settings/github', '/v1/settings/google'):
+            # A member has no sign-in of its own, so the app shows no GitHub and no Gmail row.
+            return {'connected': False}
         return super().phone_request(method, path, data, place, repeat)
 
     def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, **card) -> None:
@@ -148,15 +177,34 @@ class TeamPhonePush:
                 and not (linked and (not linked_card(stored) or self.db.execute(ANSWERED, (space, member, row[1]))
                                      .fetchone())))
 
+    def _push_settings(self, member: str, data: dict | None = None) -> dict:
+        """The notification settings of a member, the same on each of its phones, in the `settings` table under
+        `notifications:<member>` (notification_settings.py; the defaults until the first change). With `data`, PUT
+        /v1/settings/notifications: change SETTINGS, keep them, and answer them. The caller holds the lock for a read."""
+        key = f'{NOTIFICATIONS}:{member}'
+        with self.transaction() if data is not None else self.lock:
+            row = self.db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+            settings = normalized(json.loads(row[0]) if row else None)
+            if data is not None:
+                settings = changed(settings, data, SETTINGS)
+                self.db.execute('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET '
+                                'value=excluded.value', (key, json.dumps(settings)))
+        return {name: settings[name] if name in SETTINGS else None for name in settings}
+
     def _push_register(self, device: str, data: dict) -> dict:
-        """PUT /v1/device/push, with the checks and the answer of PushDelivery.registration. The preferences and the
-        work hours of the body are not kept: the member has none."""
+        """PUT /v1/device/push, with the checks and the answer of PushDelivery.registration. The work hours of the body
+        (`schedule`, `outside_work_hours`) are kept for the device. The preferences are not: the settings of the member
+        decide (_push_settings)."""
         token, environment, enabled = data.get('token'), data.get('environment'), data.get('enabled')
         if (not isinstance(token, str) or not re.fullmatch(r'[0-9a-fA-F]{32,512}', token)
                 or len(token) % 2 or environment not in ('development', 'production') or type(enabled) is not bool):
             raise ServiceError(400, 'Supply an APNs token, environment, and notification preference.')
         token, route = token.lower(), data.get('relay')
         with self.transaction():
+            schedule = registered(of_device(self.db, device), data)
+            if schedule is not None:
+                self.db.execute('INSERT INTO push_schedules VALUES (?,?) ON CONFLICT(device_id) DO UPDATE SET '
+                                'data=excluded.data', (device, json.dumps(schedule)))
             if route is not None:
                 if not validate_route(route) or not self._push_relay.configured:
                     raise ServiceError(400, 'Register this iPhone with Coconut notifications first.')
@@ -236,15 +284,26 @@ class TeamPhonePush:
                     and rows[0]['first'] <= self._phone_read_position(space, member, share, rows[0]['thread'] or '')
                     # A question that the member answered before the notice is no longer a blocker.
                     or card_kind(rows[0]) == 'ask' and entry not in {
-                        blocker['id'] for blocker in self._phone_cards(space, member)}):
+                        blocker['id'] for blocker in self._phone_cards(space, member)}
+                    # The settings of the member (_push_settings), as notification_settings.notifies reads them for a
+                    # reply and a blocker of an agent. A question of a member is never urgent. A retry was let through.
+                    or not tries and not notifies(self._push_settings(member),
+                                                  'decision' if card_kind(rows[0]) == 'ask' else 'message')):
                 return
             badge = sum(1 for chat in self._phone_space(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data
                 FROM push_devices p JOIN devices d ON d.id=p.device_id LEFT JOIN push_routes r ON r.device_id=p.device_id
                 WHERE d.member=? AND p.enabled=1 AND p.device_id IS COALESCE(?, p.device_id)''',
                                       (member, device)).fetchall()
-        chat = (member, share)
+            schedules = {row[0]: of_device(self.db, row[0]) for row in devices}
+        chat, current = (member, share), time.time()
         for device_id, token, environment, updated, route in devices:
+            schedule = schedules[device_id]
+            if not tries and schedule['enabled'] and not in_window(schedule, current):
+                # Outside the work hours of this phone, the item waits for their next opening and is decided again
+                # then. A question of a member is never urgent, so both choices of Outside work hours hold it.
+                self._push_later(next_opening(schedule, current) - current, space, member, share, entry, device_id, 0)
+                continue
             notification = str(uuid5(NAMESPACE_URL, f'{device_id}:item:direct:{space}:{entry}'))
             collapse = hashlib.sha256(entry.encode()).hexdigest()
             route = json.loads(route) if route else None

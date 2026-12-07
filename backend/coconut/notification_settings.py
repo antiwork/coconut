@@ -119,37 +119,43 @@ class NotificationSettings:
     def set_notification_settings(self, data) -> dict:
         """PUT /v1/settings/notifications: change the keys in the body, answer the whole settings. The apps re-read
         the settings on the event, so each device shows the change."""
-        from .service_base import ServiceError
-        if not isinstance(data, dict) or not data or set(data) - set(DEFAULTS):
-            raise ServiceError(400, 'Send one or more of ' + ', '.join(DEFAULTS) + '.')
-        settings = self.notification_settings()
-        if 'paused_until' in data:
-            value = data['paused_until']
-            until = instant(value) if value is not None else None
-            if value is not None and until is None:
-                raise ServiceError(400, 'Supply paused_until as a time, or null to resume.')
-            current = datetime.now(timezone.utc)
-            if until is not None and until > current + timedelta(days=PAUSE_DAYS):
-                raise ServiceError(400, f'Pause notifications for {PAUSE_DAYS} days at most.')
-            settings['paused_until'] = stamp(until) if until is not None and until > current else None
-        for key, choices in LEVELS:
-            if key in data:
-                if data[key] not in choices:
-                    raise ServiceError(400, f'Choose {key} from ' + ', '.join(choices) + '.')
-                settings[key] = data[key]
-        if 'keywords' in data:
-            words = data['keywords']
-            if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
-                raise ServiceError(400, 'Supply keywords as a list of words.')
-            kept, seen = [], set()
-            for word in (w.strip() for w in words):
-                if word and word.casefold() not in seen:
-                    seen.add(word.casefold())
-                    kept.append(word)
-            if len(kept) > KEYWORDS or any(len(w) > KEYWORD_LENGTH for w in kept):
-                raise ServiceError(400, f'Supply at most {KEYWORDS} keywords of at most {KEYWORD_LENGTH} characters.')
-            settings['keywords'] = kept
+        settings = changed(self.notification_settings(), data)
         self.db.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
                         (KEY, json.dumps(settings)))
         self._event('settings.updated', {KEY: settings})
         return settings
+
+
+def changed(settings: dict, data, keys=tuple(DEFAULTS)) -> dict:
+    """The settings with the change of a PUT /v1/settings/notifications body, which may name only `keys`, or 400."""
+    from .service_base import ServiceError
+    if not isinstance(data, dict) or not data or set(data) - set(keys):
+        raise ServiceError(400, 'Send one or more of ' + ', '.join(keys) + '.')
+    settings = dict(settings)
+    if 'paused_until' in data:
+        value = data['paused_until']
+        until = instant(value) if value is not None else None
+        if value is not None and until is None:
+            raise ServiceError(400, 'Supply paused_until as a time, or null to resume.')
+        current = datetime.now(timezone.utc)
+        if until is not None and until > current + timedelta(days=PAUSE_DAYS):
+            raise ServiceError(400, f'Pause notifications for {PAUSE_DAYS} days at most.')
+        settings['paused_until'] = stamp(until) if until is not None and until > current else None
+    for key, choices in LEVELS:
+        if key in data:
+            if data[key] not in choices:
+                raise ServiceError(400, f'Choose {key} from ' + ', '.join(choices) + '.')
+            settings[key] = data[key]
+    if 'keywords' in data:
+        words = data['keywords']
+        if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
+            raise ServiceError(400, 'Supply keywords as a list of words.')
+        kept, seen = [], set()
+        for word in (w.strip() for w in words):
+            if word and word.casefold() not in seen:
+                seen.add(word.casefold())
+                kept.append(word)
+        if len(kept) > KEYWORDS or any(len(w) > KEYWORD_LENGTH for w in kept):
+            raise ServiceError(400, f'Supply at most {KEYWORDS} keywords of at most {KEYWORD_LENGTH} characters.')
+        settings['keywords'] = kept
+    return settings

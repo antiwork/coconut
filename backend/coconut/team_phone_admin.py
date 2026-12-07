@@ -73,7 +73,8 @@ def phones(db) -> list[dict]:
 def forget_push(db, where: str, value: str) -> None:
     """Delete the push rows of the devices that `where` names (team_phone_push.py), before the devices go. A Mac whose
     setting was never on has no such table."""
-    tables = db.execute("SELECT name FROM sqlite_master WHERE name IN ('push_devices', 'push_routes')").fetchall()
+    tables = db.execute("SELECT name FROM sqlite_master WHERE name IN ('push_devices', 'push_routes', "
+                        "'push_schedules')").fetchall()
     for (table,) in tables:
         db.execute(f'DELETE FROM {table} WHERE device_id IN (SELECT id FROM devices WHERE {where}=?)', (value,))
 

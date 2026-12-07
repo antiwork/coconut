@@ -78,6 +78,31 @@ def stored(data):
     return validate(data) or dict(LEGACY_SCHEDULE)
 
 
+def of_device(db, device_id):
+    """The schedule of a device in `push_schedules`, or the legacy one: every time is work hours."""
+    import json
+    row = db.execute('SELECT data FROM push_schedules WHERE device_id=?', (device_id,)).fetchone()
+    return stored(json.loads(row[0])) if row else dict(LEGACY_SCHEDULE)
+
+
+def registered(current, data):
+    """The schedule that a PUT /v1/device/push body sets over `current` (`schedule` and `outside_work_hours`), None
+    when it sets none, or 400. Apps before the Outside work hours choice do not send it, and Macs before it ignore it, so
+    it is not in the schedule."""
+    from .service_base import ServiceError
+    schedule = data.get('schedule')
+    if schedule is not None:
+        schedule = merge(current, schedule)
+        if schedule is None:
+            raise ServiceError(400, 'Supply start before end as HH:MM, an IANA timezone, at least one weekday from 1 to 7, and true or false for enabled.')
+    outside = data.get('outside_work_hours')
+    if outside is not None:
+        if outside not in OUTSIDE:
+            raise ServiceError(400, 'Supply urgent or nothing for outside_work_hours.')
+        schedule = dict(schedule or current, outside=outside)
+    return schedule
+
+
 def _local(schedule, at):
     return datetime.fromtimestamp(at, _zone(schedule['timezone']))
 
