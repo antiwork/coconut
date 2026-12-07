@@ -400,7 +400,7 @@ an `await`: chain requests with `await`, never with a plain `.then`.
 
 Reads. The first read is the whole state, `GET /v1/state` (recent, gzip: about 150 KB on the wire for 620 KB of
 state). Each read after it is `GET /v1/updates?after=<cursor>&wait=20` (`X-Coconut-Updates: 4`, as the Swift app
-sends it): the Mac holds it until something changes or 20 seconds pass, and the app merges what changed into the state
+sends it), with `&viewing=<chat ID>` while the app is in front with a chat on top (the ID of `navigate`, `dm-t-<room>-<entry>[-<thread>]`), so the Mac holds the notification of a message that the chat shows: the Mac holds it until something changes or 20 seconds pass, and the app merges what changed into the state
 it keeps, as `StateUpdates.applying` does (bots whole, tasks, messages, blockers and files by id, the removed ones out, or a
 whole state in `reset` when the Mac cannot list the changes, for example after a new chat). The next read starts as the
 last one ends. The state outlives a round: the first read of a

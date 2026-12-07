@@ -169,6 +169,12 @@ interface Msg {
 }
 // The newest message that came from another side and is whole (`heard` of a chat).
 const heardOf = (messages: Msg[]): Msg | undefined => [...messages].reverse().find((m) => !m.mine && !m.streaming && m.kind !== 'activity');
+// The read position (`first`) of the newest whole reply of the other side in a chat with a space agent: never a question
+// or a blocker row, so an automatic read stops before them (`readTo` of a chat).
+const replyRead = (chat: ChatState): number => {
+  const replies = new Set(chat.messages.filter((m) => !m.mine && !m.streaming && m.kind !== 'asked' && m.kind !== 'blocker').map((m) => m.entry));
+  return (directOf(chat.id)?.messages ?? []).reduce((most, m) => (replies.has(m.id) ? Math.max(most, m.first) : most), 0);
+};
 // A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`). `turnAt` is the start of
 // the turn (the Mac's `turn_started_at`), which the working line and the row of the chat time; absent, the turn started
 // with its step.
@@ -1791,6 +1797,8 @@ let latest: Snapshot | null = null;
 let keptSnap: Snapshot | null = null;
 // The round that read the Mac once: its next reads wait on the Mac for a change.
 let polled = '';
+// The chat on the screen while the app is in front (`viewChat`), or none: each read of updates names it.
+let viewing = '';
 
 // The error of the last try, and whether it is quiet. A change moves the version, so the screens show the banner of the
 // error, or drop it.
@@ -2319,7 +2327,7 @@ const none: Agent = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
-  heard: '', heardAt: 0, files: 0,
+  heard: '', heardAt: 0, readTo: 0, files: 0,
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
@@ -3747,7 +3755,9 @@ const sources: Sources = {
         next = (await decoded(await mac.request('GET', '/v1/state', headers('GET', read)))) as Snapshot;
       } else {
         const wait = polled === key ? 20 : 0;
-        page = (await decoded(await mac.request('GET', `/v1/updates?after=${base.cursor}&wait=${wait}`, headers('GET', read), undefined, LONG_POLL))) as Page;
+        // The open chat: the Mac holds the notification of a message that it shows (team_phone_push.py).
+        const view = viewing ? `&viewing=${encodeURIComponent(viewing)}` : '';
+        page = (await decoded(await mac.request('GET', `/v1/updates?after=${base.cursor}&wait=${wait}${view}`, headers('GET', read), undefined, LONG_POLL))) as Page;
         // A page that does not follow the state drops it, and the next read takes the whole state again.
         next = latest === base ? applying(page, base) : null;
       }
@@ -4175,6 +4185,7 @@ const sources: Sources = {
       waiting: [...lines].reverse().find((l) => l.kind === 'blocker' && l.blocker.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
+      readTo: replyRead(chat),
       files: fileLimit(chat.id, chat.kind, live),
     };
   },
@@ -4359,7 +4370,7 @@ const sources: Sources = {
   },
 
   // The unread mark of the chat goes at once from Home and Recent; one that the Mac did not take comes back.
-  markRead: ([id, opened]) => {
+  markRead: ([id, opened, upTo]) => {
     const s = ensure();
     const chat = s.chats.get(id);
     if (!chat) return done;
@@ -4369,7 +4380,8 @@ const sources: Sources = {
     // The read position is the newest message that the person saw now: a message that comes while the write waits stays
     // unread, so the mark hides only while the chat holds no newer message.
     const direct = useLive ? directOf(id) : undefined;
-    const newest = direct ? direct.messages.reduce((most, m) => Math.max(most, m.first), 0) : 0;
+    // An automatic read names the position that the chat showed (`upTo`); an opening reads up to the newest message.
+    const newest = direct ? (upTo > 0 ? upTo : direct.messages.reduce((most, m) => Math.max(most, m.first), 0)) : 0;
     // An agent's chat names its newest message (`message_id`, unread.named on the Mac).
     const own = (): LvMessage[] => (latest?.messages ?? []).filter((m) => m.bot_id === id);
     const seen = own().reduce<LvMessage | null>((most, m) => (!most || m.created_at > most.created_at ? m : most), null);
@@ -4817,6 +4829,12 @@ const sources: Sources = {
     launchAt = zero;
     const s = ensure();
     return { items: inboxItems(s, zeroOf(s, zero)), loaded: !live || liveState !== undefined };
+  },
+
+  // The chat on the screen, or an empty text: the next read of updates names it (`sync`).
+  viewChat: ([id]) => {
+    viewing = id;
+    return id;
   },
 
   // The count of the blockers of Home (`blockerItems` of app.contract), for the widget.

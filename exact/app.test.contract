@@ -233,6 +233,111 @@ test "Reply in the menu of a held message quotes it"
   expect state replyMsg == "demo-main-2"
   expect tree has "chat-reply"
 
+// The sheets over a chat end their state when they close, also when the person closes them without a choice: the chat
+// is then seen again (`chatSeen`), so its new messages are read and the Mac holds their notifications.
+test "a closed hold sheet leaves the chat seen, and Reply still quotes"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  tap "pin-recent"
+  clock settle
+  tap "recent-demo-coconut"
+  clock settle
+  clock data
+  tap "message-demo-main-2-0" contextmenu
+  clock settle
+  expect state chatSeen == false
+  tap "hold-Reply"
+  clock settle
+  expect state replyMsg == "demo-main-2"
+  expect state holdId == ""
+  expect state chatSeen == true
+
+test "Cancel of an edit of a held message leaves the chat seen"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  tap "pin-recent"
+  clock settle
+  tap "recent-00000000-0000-4000-8000-000000000002"
+  clock settle
+  clock data
+  tap "message-demo-queued-1-0" contextmenu
+  clock settle
+  tap "hold-Edit"
+  clock settle
+  expect state editingHeld == "demo-queued-1"
+  expect state chatSeen == false
+  tap "held-cancel"
+  clock settle
+  expect state editingHeld == ""
+  expect state holdId == ""
+  expect state chatSeen == true
+
+// Save is a link of the sheet's bar ("/do/save-held"), which the web test host does not follow.
+test "Save of an edit of a held message changes its words and leaves the chat seen" on ios
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  tap "pin-recent"
+  clock settle
+  tap "recent-00000000-0000-4000-8000-000000000002"
+  clock settle
+  clock data
+  tap "message-demo-queued-1-0" contextmenu
+  clock settle
+  tap "hold-Edit"
+  clock settle
+  expect state editingHeld == "demo-queued-1"
+  expect state chatSeen == false
+  type "held-field" "Add the refund of each seller."
+  tap "held-save"
+  clock data
+  clock settle
+  expect text "message-demo-queued-1-0" == "Add the refund of each seller."
+  expect state editingHeld == ""
+  expect state holdId == ""
+  expect state chatSeen == true
+
+test "Rename of a chat saves its name, and Cancel leaves the chat seen"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  tap "pin-recent"
+  clock settle
+  tap "recent-00000000-0000-4000-8000-000000000002"
+  clock settle
+  clock data
+  tap "agent-actions"
+  clock settle
+  tap "agent-rename"
+  clock settle
+  expect state chatSeen == false
+  type "rename-field" "Help desk"
+  type "rename-field" key "Enter"
+  clock data
+  clock settle
+  expect state namedOk == true
+  expect state renameDraft == ""
+  expect state chatSeen == true
+  tap "agent-actions"
+  clock settle
+  tap "agent-rename"
+  clock settle
+  expect state renameDraft == "Help desk"
+  tap "rename-cancel"
+  clock settle
+  expect state renameDraft == ""
+  expect state chatSeen == true
+
 // A sentence of the bar that is work for the agent opens its new chat (docs/exact.md, "At once").
 test "hey from the bar opens a new chat"
   tap "pair-demo"

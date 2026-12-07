@@ -271,6 +271,10 @@ component Coconut
   // The count of the widget is the number of blockers on Home, once they have loaded: a cold launch keeps the last. An
   // unpaired phone (also after the demo) shows none.
   resource needsYouShared = shareNeedsYou(mode == "pair" ? 0 : blockerItems.length) when (mode == "pair" and not pending(saved)) or inbox.loaded as shape number else empty()
+  // The chat that the person sees: the reads of updates name it, so the Mac holds the notification of its messages.
+  resource onScreen = viewChat(mode == "live" and chatSeen ? openId : "") as shape string
+  // The chat is on the screen: the app is in front, the chat is on top, and no sheet of a message or of the chat covers it.
+  derive chatSeen = page.visibilityState == "visible" and top(nav).name == "chat" and holdId == "" and editingHeld == "" and renameDraft == ""
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
@@ -490,11 +494,20 @@ component Coconut
   state heardAt = 0
   state awakeAt = 0
   state hiddenAt = 0
+  // Whether the person scrolled the transcript up from its end, where a new message does not show.
+  state transcriptAway = false
+  action transcriptMoved(x: number, y: number, e: ScrollEvent)
+    transcriptAway = e.scrollHeight - e.scrollTop - e.clientHeight > 1
   task hearing when chat.id != "" key=`${chat.id} ${chat.heard}`
     after(1, hear)
   action hear
     if heardChat == chat.id and chat.heard != heardId and chat.heard != "" and chat.heardAt > heardAt and page.visibilityState == "visible" and top(nav).name == "chat" and performanceNow() - awakeAt > 3000
       haptic("impact-soft")
+    // A message that comes into the chat on the screen, with the transcript at its end and no sheet over it, is read up
+    // to the newest reply that the chat shows (`readTo`, never a question or a blocker), so the Mac sends no
+    // notification of it. The same `opened` keeps the New line.
+    if heardChat == chat.id and chat.heard != heardId and chat.heard != "" and chatSeen and not transcriptAway and chat.readTo > 0
+      send shown = markRead(chat.id, opened, chat.readTo)
     heardChat = chat.id
     heardId = chat.heard
     heardAt = chat.heardAt
@@ -590,8 +603,9 @@ component Coconut
     nav = back(nav)
   action openChat(id: string)
     nav = push(nav, path("chat", id))
-    send shown = markRead(id, opened + 1)
+    send shown = markRead(id, opened + 1, 0)
     opened = opened + 1
+    transcriptAway = false
     focusRow = ""
     replyMsg = ""
   // A blocker chat (Reply in chat of a blocker of a space agent) closes itself when the person leaves it (Back, or
@@ -647,7 +661,7 @@ component Coconut
   task tapRead when tapAt != "" and tapLoaded == tapAt key=tapAt
     change(readTapped)
   action readTapped
-    send shown = markRead(openId, opened + 1)
+    send shown = markRead(openId, opened + 1, 0)
     opened = opened + 1
   // An older Mac (before badb3497) still sends the Team chat (`team-<room>`) or a chat of two people (`dm-<room>-<member>`)
   // in a notification. Neither has a screen here, so the chat goes back to where the person was. A timer, not a change:
@@ -1284,6 +1298,13 @@ component Coconut
   action closeHold
     close("hold-sheet")
     holdId = ""
+  // A sheet over the chat that closed, also by a swipe, a tap outside or Escape, ends its state (`chatSeen`).
+  action holdClosed
+    holdId = ""
+  action heldEditClosed
+    editingHeld = ""
+  action renameClosed
+    renameDraft = ""
   action holdMessage(id: string, key: string)
     if chat.messages.filter(x => x.id == id and (x.react or x.held)).length > 0
       holdId = id
@@ -1458,7 +1479,7 @@ component Coconut
       // above it in one glass control (the same six, in the same order; a chosen one is marked) and its actions below
       // it in one flat menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
       // Ask Siri, which it puts in every native context menu on a device.
-      dialog id="hold-sheet" closedby="any" width="100%" height="100%" max-width="100%" max-height="100%" box-sizing="border-box" background-color="transparent" position="relative" testId="hold-sheet"
+      dialog id="hold-sheet" closedby="any" close=holdClosed width="100%" height="100%" max-width="100%" max-height="100%" box-sizing="border-box" background-color="transparent" position="relative" testId="hold-sheet"
         ::backdrop
           background-color="transparent"
         // The screen behind blurs and dims (Messages: a light gray where white was, 206 of 255), so only the lifted
@@ -1593,7 +1614,7 @@ component Coconut
               button press=reassignPick(n) commandfor="reassign-sheet" command="close" appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=52 padding="0px" box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`reassign-${n}`
                 text n font="-exact-body" line-height=(24 / 17) color=primary()
       // Edit of a message that a task holds: its words in a sheet, with Cancel and Save.
-      dialog id="held-edit" navigationDetent="medium" width="100%" box-sizing="border-box" testId="held-edit"
+      dialog id="held-edit" navigationDetent="medium" close=heldEditClosed width="100%" box-sizing="border-box" testId="held-edit"
         header
           button commandfor="held-edit" command="close" testId="held-cancel"
             text "Cancel"
@@ -1602,7 +1623,7 @@ component Coconut
             text "Save"
         textarea value=heldDraft input=typeHeld autofocus=true rows=4 field-sizing="content" min-height=120 aria-label="Message" border="none" background-color="transparent" width="100%" box-sizing="border-box" padding="8px 16px" testId="held-field"
       // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
-      dialog id="rename-sheet" navigationDetent="medium" width="100%" box-sizing="border-box" testId="rename-sheet"
+      dialog id="rename-sheet" navigationDetent="medium" close=renameClosed width="100%" box-sizing="border-box" testId="rename-sheet"
         header
           button commandfor="rename-sheet" command="close" testId="rename-cancel"
             text "Cancel"
@@ -1798,7 +1819,7 @@ component Coconut
                   ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false)
                     image "symbol:ellipsis" font="-exact-body" font-weight=600 color=ink()
             // pan-left leaves a drag to the right to UIKit, so the swipe back works; a drag to the left shows the times.
-            list id="transcript" appearance="none" -exact-scroll-edge-effect-hidden="top" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
+            list id="transcript" appearance="none" -exact-scroll-edge-effect-hidden="top" virtualized=true scroll-start="end" scrollFollowEnd=true scroll=transcriptMoved keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
               // The space at the top, so the first message reads below the controls when the list is at its start.
               view height=52 aria-hidden=true
               for m in chat.messages key=m.id

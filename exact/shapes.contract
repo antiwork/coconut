@@ -317,6 +317,9 @@ shape Chat
   heard: string
   // When that message was written: a change to an older one (the newest was unsent) is no message that came.
   heardAt: number
+  // The read position of the newest reply of another side that the chat shows, not a question or a blocker (0: none).
+  // The automatic read of `hear` sends it, so its mark never goes past what showed.
+  readTo: number
   // The most files that one message of this chat takes: 0 in a chat with a space agent whose Mac takes none.
   files: number
 
