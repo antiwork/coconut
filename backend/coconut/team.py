@@ -5,11 +5,9 @@ Mac. team_sync.py copies the log, team_socket.py learns of new entries through t
 keeps the log, team_epochs.py makes and takes a new space key after a removal, team_keys.py keeps the secrets of each
 space, team_relay.py talks to the relay, and team_helper.py does the cryptography.
 
-The routes are for the Space screen of the app and for the tools on this Mac (server.py). A paired device calls them
-on the tunnel listener or on the main listener, with the authorization of its other routes. A tool calls them on the
-main listener with the token of <data>/gateway/bridge.json, as scripts/team.py does. One handler serves both. On a
-person's Mac the token reaches only the routes of tool_route, and each other route answers 403. The error texts are
-for a person, because the app shows them.
+The routes are for the tools on this Mac (server.py). A tool calls them on the main listener with the token of
+<data>/gateway/bridge.json, as scripts/team.py does. No person is at this Mac, so the token reaches each route. The
+phone of a member has routes of its own (team_phones.py).
 
 - `GET /v1/team/rooms`: the spaces with their members, their agents and their sync state, and the agents of this Mac.
 - `POST /v1/team/rooms` with `{name, member_name, avatar, color, relay}`: make a space. This Mac is its admin.
@@ -20,15 +18,13 @@ for a person, because the app shows them.
 - `POST /v1/team/join` with `{link, member_name, avatar, color}`: join a space.
 - `DELETE /v1/team/rooms/<room>`: leave the space, and delete its copy and its keys on this Mac.
 - `POST /v1/team/sync`: read each space from the relay now, and return the spaces.
-- `PUT /v1/team/rooms/<room>/pages/<document>`: the person shares a page of this Mac with the space (team_pages.py).
-- `DELETE /v1/team/rooms/<room>/pages/<document>`: the person stops sharing the page with the space.
-- `POST /v1/team/rooms/<room>/bots` with `{bot_id}`: share an agent with the space, only on a Mac that runs Coconut for a
-  team only. A person's Mac answers 409, because its agents stay the person's.
-- `DELETE /v1/team/rooms/<room>/bots/<bot_id>`: stop sharing the agent with the space, with the same rule.
-- `PUT /v1/team/rooms/<room>/notifications` with `{enabled}`: the person turns the notifications of the space on or off
-  for the phones of this Mac. Only a person's Mac has phones, so a Mac for a team only answers 409.
-- The routes of a direct chat with an agent under `/v1/team/rooms/<room>/directs/<team agent ID>` (team_directs.py). A
-  `GET /v1/team/rooms` with `X-Coconut-Team: direct` from a paired device sets the mark of direct messages on this Mac.
+- `POST /v1/team/rooms/<room>/bots` with `{bot_id}`: share an agent of this Mac with the space.
+- `DELETE /v1/team/rooms/<room>/bots/<bot_id>`: stop sharing the agent with the space.
+
+Each page of an agent goes to the spaces of the agent, so `PUT` and `DELETE /v1/team/rooms/<room>/pages/<document>`
+answer 409 with NO_PAGE_SHARE. No phone of a person is paired here, so `PUT /v1/team/rooms/<room>/notifications`
+answers 409. No person writes in a direct chat here, so each route under `/v1/team/rooms/<room>/directs/<team agent
+ID>` answers 409 with TEAM_ONLY (team_directs.py).
 
 A space has no chat of people: people write to people in Messages (docs/exact.md). The routes of the Team chat, of
 the named chats, of their files, reactions, typing, read positions and pins, and of a direct chat of two people answer
@@ -36,14 +32,13 @@ the named chats, of their files, reactions, typing, read positions and pins, and
 
 No answer has a key, a token or an invite secret. Only the invite link, which the person shares, carries a secret.
 
-A write of a paired device with an `Idempotency-Key` is safe to repeat (team_request). A leave of a `joining` space
-always removes the space from this Mac (team_leave). Each step of a removal is safe to repeat (team_remove).
+A leave of a `joining` space always removes the space from this Mac (team_leave). Each step of a removal is safe to
+repeat (team_remove).
 """
 from __future__ import annotations
 
 import base64
 import contextlib
-import copy
 import hashlib
 import hmac
 import json
@@ -53,7 +48,6 @@ from secrets import token_bytes, token_hex
 import threading
 import time
 import unicodedata
-from uuid import UUID
 
 from . import team_keys
 from .push_relay import RELAY_URL
@@ -61,15 +55,12 @@ from .team_helper import TeamFormatError, TeamHelper, TeamHelperError
 from .team_directs import TeamDirects, member_id
 from .team_epochs import TeamEpochs
 from .team_keys import ROOM_ID, TeamKeysError
-from .team_messages import TeamMessages
 from .team_pages import TeamPages
-from .team_reactions import TeamReactions
 from .team_relay import HEX64, TeamRelay, TeamRelayError, relay_origin
 from .team_socket import TeamSocket
 from .team_store import ACTIVE, JOINING, MAX_TICKET_SECONDS, MEMBER_LIMITS, SCHEMA, TeamStore, unicode_text
-from .team_sync import INACTIVE, ROOM_ERRORS, TEAM_EVENT, TeamSync, room_error, utc_now
+from .team_sync import INACTIVE, ROOM_ERRORS, TEAM_EVENT, TeamSync, member_payload, room_error, utc_now
 from .team_typing import TeamTyping
-from .team_usage import TeamUsage
 
 __all__ = ['SCHEMA', 'Team']
 
@@ -87,13 +78,11 @@ DEFAULT_INVITE_SECONDS = 86400
 # `POST /v1/team/sync` waits this long for the pass that it started.
 SYNC_WAIT_SECONDS = 60
 # The app repeats a write one time, at once, after a lost or slow answer (the Exact app). A repeat later than this
-# runs again. The limit keeps the memory small when a device sends many keys.
+# runs again. The limit keeps the memory small when a device sends many keys (team_phones.py).
 REPLY_SECONDS = 600
 REPLY_LIMIT = 256
 # The label of the entry ID of a `remove` entry (removal_entry).
 REMOVAL_LABEL = b'coconut room remove'
-# The answer on a person's Mac to a space route that only a paired device can call (tool_route).
-PERSON_ONLY = 'Only the person can do this in the team. Use the Coconut app.'
 # The clock of the saved answers.
 clock = time.monotonic
 # The answer of each route of a chat of people (_team_route).
@@ -141,7 +130,7 @@ def member_profile(data: dict, current: dict | None = None, *, field: str = 'mem
     """What this Mac writes about itself in its `member` entry: name, avatar and color. `current` is the profile of
     the space for a change: a field that the caller leaves out keeps its value.
 
-    The agent of a team-only Mac (team_only.py) has the same three fields with the same rules: `field` names the name
+    An agent of this Mac (team_only.py) has the same three fields with the same rules: `field` names the name
     in the data, and `noun` names it in the text of an error."""
     from .service_base import ServiceError
     current = current or {'name': MEMBER_NAME, 'avatar': '', 'color': ''}
@@ -152,25 +141,6 @@ def member_profile(data: dict, current: dict | None = None, *, field: str = 'mem
             raise ServiceError(400, f'Use text of at most {MEMBER_LIMITS[field]} characters for the {field}.')
         profile[field] = value
     return profile
-
-
-def tool_route(method: str, parts: list[str]) -> bool:
-    """True for a space route that a caller without a paired device can call on a person's Mac: what the `coconut`
-    tool needs there. `parts` are the parts of the route after `/v1/team`, as _team_route reads them.
-
-    Only the person acts for a person's Mac in a space, through the app. The token of the bridge file is for the gateway
-    adapter and the tools of this Mac, and an agent can read that file. So the token gets the list of the spaces, a join, a
-    leave and a sync, and no other route. A route that a later change adds stays closed until it is in this list. The
-    rule closes the plain path only: a process of the same macOS account can still read other files of this Mac."""
-    return (method, parts) in (('GET', ['rooms']), ('POST', ['join']), ('POST', ['sync'])) or (
-        method == 'DELETE' and len(parts) == 2 and parts[0] == 'rooms')
-
-
-def switch_route(method: str, parts: list[str]) -> bool:
-    """True for a PUT of a choice of the person: `rooms/<room>/notifications`. `parts` are the parts of the route after
-    `/v1/team`, as _team_route reads them. A repeat of such a request keeps no saved answer (team_request). The pin of
-    a direct chat keeps the saved answer of its key."""
-    return method == 'PUT' and len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notifications'
 
 
 def removal_entry(token: str, room: str, member: str) -> str:
@@ -213,8 +183,7 @@ def team_errors():
         raise ServiceError(status, room_error(error)) from None
 
 
-class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpochs, TeamTyping,
-           TeamReactions, TeamUsage):
+class Team(TeamSync, TeamSocket, TeamPages, TeamDirects, TeamEpochs, TeamTyping):
     """The spaces of this Mac: the routes of the tools, and the thread that copies each log."""
 
     def _init_team(self):
@@ -224,16 +193,14 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         self.team_helper = TeamHelper(self.root)
         # One space operation runs at a time. It calls the relay and the helper, so it does not hold the service lock.
         self._team_operation = threading.Lock()
-        # The answers of the writes of the devices, for a repeat with the same key (team_request). They stay in memory
-        # only, because the answer of the invite route has the invite link. The Mac holds this lock only for a change
-        # of the dict, and takes no other lock while it holds it.
+        # The answers of the writes of the phones, for a repeat with the same key (team_phones.py). They stay in memory
+        # only. The Mac holds this lock only for a change of the dict, and takes no other lock while it holds it.
         self._team_replies = {}
         self._team_replies_lock = threading.Lock()
         self._init_team_sync()
         self._init_team_socket()
         self._init_team_pages()
         self._init_team_epochs()
-        self._init_team_usage()
 
     def _start_team(self):
         self._team_tell_corrected()
@@ -263,61 +230,10 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         self._close_team_socket()
         self._close_team_sync()
 
-    def team_request(self, method: str, path: str, data: dict, key: str = '', device: str = '',
-                     direct: bool = False) -> dict:
-        """One of the routes at the top of this module. server.py checked the token of the device or of the bridge.
-        `direct` is true when the request has `X-Coconut-Team: direct`: the app of the device knows direct messages.
-
-        A write calls the relay and can take seconds. When the answer does not reach the phone, the app sends the same
-        request again with the same `Idempotency-Key`. That repeat must not make a second space, or answer "already in
-        this team" after a join that worked. So the first successful answer for a key of a device stays in memory for
-        REPLY_SECONDS, and a repeat gets it and does nothing else. A repeat that comes while the first request runs
-        waits for it. A failure keeps no answer, because the person tries again. A request without a key, for example
-        of a tool on this Mac, runs as before. `POST /v1/team/sync` and the reads need no key. The route of typing needs
-        none too: a repeat writes nothing new, and its many calls would push the other answers out of the memory. The
-        route of a choice of the person, `.../notifications` (switch_route), keeps no answer either: a PUT of a state
-        is safe to repeat by itself, and a saved answer would cancel a later request with the same key and body after a change back (the app sends the key of
-        a write whose answer did not arrive again).
-        """
-        from .service_base import ServiceError
-        bare = path.rstrip('/')
-        if (not key or method == 'GET' or bare == '/v1/team/sync' or bare.endswith('/typing')
-                or switch_route(method, bare.strip('/').split('/')[2:])):
-            return self._team_route(method, path, data, device=device, direct=direct)
-        try:
-            UUID(key)
-        except (ValueError, TypeError, AttributeError):
-            raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
-        # The digest keeps no part of a link in a join, only its hash.
-        fingerprint = hashlib.sha256(json.dumps([method, path, data], sort_keys=True).encode()).hexdigest()
-        slot = (device, key)
-        while True:
-            with self._team_replies_lock:
-                self._team_prune_replies()
-                reply = self._team_replies.get(slot)
-                if reply is None:
-                    reply = {'fingerprint': fingerprint, 'at': clock(), 'answer': None, 'done': threading.Event()}
-                    self._team_replies[slot] = reply
-                    break
-                if not hmac.compare_digest(reply['fingerprint'], fingerprint):
-                    raise ServiceError(409, 'This idempotency key belongs to a different request.')
-                if reply['done'].is_set():
-                    return copy.deepcopy(reply['answer'])
-            # The first request runs. When it fails, it removes its slot, and this request runs itself.
-            reply['done'].wait()
-        try:
-            answer = self._team_route(method, path, data, f'{device}:{key}', device)
-        except BaseException:
-            with self._team_replies_lock:
-                self._team_replies.pop(slot, None)
-            reply['done'].set()
-            raise
-        with self._team_replies_lock:
-            reply['answer'], reply['at'], reply['stored'] = copy.deepcopy(answer), clock(), True
-            # The limit holds after each write, not only at the next one.
-            self._team_prune_replies()
-        reply['done'].set()
-        return answer
+    def team_request(self, method: str, path: str, data: dict) -> dict:
+        """One of the routes at the top of this module, for a tool of this Mac. server.py checked the token of the
+        bridge. A tool sends no `Idempotency-Key`, so each request runs."""
+        return self._team_route(method, path, data)
 
     def team_drop_old_replies(self) -> None:
         """Drop the saved answers past their time. The sync thread calls this on each pass, also on a Mac without a
@@ -335,23 +251,19 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
             if at < old or number < over:
                 del self._team_replies[slot]
 
-    def _team_route(self, method: str, path: str, data: dict, repeat: str = '', device: str = '',
-                    direct: bool = False) -> dict:
-        """Serve one route. `repeat` names the device and the `Idempotency-Key` of a write, or is empty. `device` is
-        the paired device of the request, or empty for a tool of this Mac. `direct` is the header of team_request."""
+    def _team_route(self, method: str, path: str, data: dict) -> dict:
+        """Serve one route."""
         from .service_base import ServiceError
+        from .team_directs import TEAM_ONLY
+        from .team_pages import NO_PAGE_SHARE
         parts = path.strip('/').split('/')[2:]
-        # The check uses the parts that choose the route, so no form of the path passes around it. A Mac for a team
-        # only has no person, so there the token keeps each route.
-        if not device and self.library_reader and not tool_route(method, parts):
-            raise ServiceError(403, PERSON_ONLY)
         if parts == ['rooms'] and method == 'GET':
-            return self.team_rooms(direct=bool(device) and direct and self._team_direct_asked())
+            return self.team_rooms()
         if len(parts) >= 3 and parts[0] == 'rooms' and (
                 parts[2] in GONE_PARTS or parts[2] == 'directs' and len(parts) >= 4 and member_id(parts[3])):
             raise ServiceError(410, GONE_CHAT)
         if len(parts) >= 5 and parts[0] == 'rooms' and parts[2] == 'directs':
-            return self._team_direct_route(method, parts, data, repeat)
+            raise ServiceError(409, TEAM_ONLY)
         if parts == ['rooms'] and method == 'POST':
             return self.team_create(data)
         if parts == ['join'] and method == 'POST':
@@ -367,37 +279,31 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'members' and method == 'DELETE':
             return self.team_remove(parts[1], parts[3])
         if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'pages' and method in ('PUT', 'DELETE'):
-            if method == 'PUT':
-                return self.team_share_page(parts[1], parts[3])
-            return self.team_stop_page(parts[1], parts[3])
+            raise ServiceError(409, NO_PAGE_SHARE)
         if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'bots' and method == 'POST':
             return self.team_share(parts[1], data)
         if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'bots' and method == 'DELETE':
             return self.team_unshare(parts[1], parts[3])
         if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notifications' and method == 'PUT':
-            return self.team_notifications(parts[1], data)
+            raise ServiceError(409, 'This Mac has no phone to notify.')
         raise ServiceError(404, 'This route was not found.')
 
     # Reads
 
-    def team_rooms(self, direct: bool = False) -> dict:
+    def team_rooms(self) -> dict:
         """The spaces, `helper`, and `mac_bots`: the agents of this Mac that a space can take, so a tool can find an agent by
-        its name (`coconut team add-agent`). An archived or deleted agent is not in that list. With `direct`, each member
-        and each agent has `direct`, and each space has `directs` and `bot_directs` (TeamDirects)."""
+        its name (`coconut team add-agent`). An archived or deleted agent is not in that list."""
         with self.lock:
-            spaces = [self._team_view(space, direct) for space in self.team_store.rooms()]
+            spaces = [self._team_view(space) for space in self.team_store.rooms()]
             agents = sorted(({'id': bot['id'], 'name': bot['name']} for bot in self._all('bots')
                            if not bot.get('archived') and not bot.get('_deleted') and not bot.get('chat_of')),
                           key=lambda bot: (bot['name'].casefold(), bot['id']))
         return {'rooms': spaces, 'helper': self.team_helper.available, 'mac_bots': agents}
 
-    def _team_view(self, space: dict, direct: bool = False) -> dict:
-        """What the Space screen and a tool read about a space, with no key. With `direct`, for an app that knows direct
-        messages, each member and each agent has `direct` (this Mac can send it one now), and the space has `directs` and
-        `bot_directs`. The caller holds the service lock."""
+    def _team_view(self, space: dict) -> dict:
+        """What a tool reads about a space, with no key. The caller holds the service lock."""
         entries, waiting = self.team_store.counts(space['room'])
         status = self._team_status.get(space['room'], {})
-        sends = direct and self._team_reads_directs
         refused = [{name: value for name, value in refusal.items() if name != 'form'}
                    for refusal in self._team_refusals.get(space['room'], {}).values()]
         is_admin = space['member'] == space['admin']
@@ -406,9 +312,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         removes = is_admin and space['state'] == ACTIVE
         members = [dict(member=member['member'], name=member['name'], avatar=member['avatar'], color=member['color'],
                         admin=member['member'] == space['admin'], this_mac=member['member'] == space['member'],
-                        bot_only=bool(member['bot_only']), can_remove=removes and member['member'] != space['member'],
-                        # A person gets no direct message: people write to people in Messages.
-                        **({'direct': False} if direct else {}))
+                        bot_only=bool(member['bot_only']), can_remove=removes and member['member'] != space['member'])
                    for member in self.team_store.members(space['room'])]
         view = {'room': space['room'], 'name': space['name'], 'relay': space['relay'], 'state': space['state'],
                 'member': space['member'], 'admin': space['admin'], 'is_admin': is_admin,
@@ -417,40 +321,13 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
                 # A space has no chat of people, so no message to delete. An older app reads the field.
                 'can_delete_messages': False,
                 'created_at': space['created_at'], 'members': members,
-                'bots': self._team_agents(space, members, sends if direct else None),
+                'bots': self._team_agents(space, members),
                 # A space has no chat of people (GONE_CHAT). An older app reads these fields, and shows no chat.
                 'chats': [], 'can_make_chats': False, 'can_manage_chats': False,
                 'sync': {'seq': space['seq'], 'entries': entries, 'waiting': waiting,
                          'synced_at': status.get('synced_at'), 'error': status.get('error'), 'refused': refused,
                          'socket': self.team_socket_open(space['room'])}}
-        # Only a person's Mac has phones to notify. The app shows the switch only when the space has this field.
-        if self._team_has_phones:
-            view['notifications'] = bool(space['notifications'])
-        if direct:
-            view['bot_directs'] = self._team_agent_direct_summary(space)
         return view
-
-    def _team_direct_asked(self) -> bool:
-        """An app of the person asked for the spaces with direct messages. The first ask sets the lasting mark of this
-        Mac, and the next pass of each space writes the `member` entry of this Mac with `direct` (_team_announce). A
-        Mac for a team only has no person, so it never sets the mark. True when the answer has the direct fields."""
-        if self._team_agent_only:
-            return False
-        with self.lock:
-            if self.team_store.direct_on():
-                return True
-        with self.transaction():
-            new = self.team_store.set_direct()
-        if new:
-            # The new mark writes the `member` entry at once, also within ANNOUNCE_SECONDS of an earlier write.
-            self._team_announced.clear()
-            self.team_wake()
-        return True
-
-    @property
-    def _team_has_phones(self) -> bool:
-        """True on a person's Mac (Service), which notifies its phones. A Mac for a team only has no push."""
-        return getattr(self, 'push', None) is not None
 
     def _team_space(self, room_id) -> dict:
         from .service_base import ServiceError
@@ -793,27 +670,8 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
             current = json.loads(space['profile'])
             profile = dict(current, **member_profile(data, current))
             # The accepted write of this Mac saves the profile in the same transaction.
-            self._team_write(space, profile['entry'], True, self._team_member_payload(profile), tries=2)
+            self._team_write(space, profile['entry'], True, member_payload(profile), tries=2)
         return self._team_answer(room_id)
-
-    def team_notifications(self, room_id: str, data: dict) -> dict:
-        """Turn the notifications of a space on or off for the phones of this Mac. The choice is the person's, so it
-        stays on this Mac and never goes into the log. TEAM_EVENT tells the other devices of the person."""
-        from .service_base import ServiceError
-        if not self._team_has_phones:
-            raise ServiceError(409, 'This Mac has no phone to notify.')
-        enabled = data.get('enabled')
-        if type(enabled) is not bool:
-            raise ServiceError(400, 'Supply true or false for enabled.')
-        self._team_space(room_id)
-        with self.transaction():
-            space = self.team_store.room(room_id)
-            if space is None:
-                raise ServiceError(404, 'This Mac is not in this space.')
-            if bool(space['notifications']) != enabled:
-                self.team_store.update_room(room_id, notifications=int(enabled))
-                self._event(TEAM_EVENT, {'team': room_id})
-        return {'room': room_id, 'notifications': enabled}
 
     def team_sync_now(self) -> dict:
         """Read each space from the relay now, also a space that waits after a failure. Return the spaces."""

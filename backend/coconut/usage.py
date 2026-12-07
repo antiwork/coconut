@@ -1,24 +1,17 @@
-"""Usage of each agent by day, read from the session store that the harness keeps in the profile of the agent.
+"""Usage of each agent by day, read from the rows of TURN_USAGE.
 
-The harness records the turns, the model calls and the tool calls as messages with a time. It records the tokens and the
-cost only as a total of each session, per model. So a day gets the share of a session's tokens and cost that equals its
-share of the model calls of that session. A turn of a chat (a message of the person up to the next one) gets its share
-in the same way (`chat_turns`). Coconut keeps no copy: each read comes from `state.db`, opened read-only.
-
-A turn that a runner runs on another harness (runner.py) is not in `state.db`. At its end the runner writes one row of
-TURN_USAGE with what the harness reported: the tokens, the model, and the cost when the harness gives one (an estimate).
-A row without a cost gets an estimate from the price file (PRICES) when a report reads it. The reports add these rows
-to the sessions of the harness. A turn is in one of the two places, never in both.
+Each row is one turn or one model call: the `usage` of a `done` event of the gateway (record_gateway_usage), a run that
+`coconut usage record` reports (record_outside_run), or a model call of Coconut (decide.MODEL_CALLS). It has the tokens,
+the model, and the cost when the harness gives one (an estimate). A row without a cost gets an estimate from the price
+file (PRICES) when a report reads it. Coconut opens no session store of a harness: the store of a harness is a copy.
 """
 from __future__ import annotations
 
-from contextlib import closing
 from datetime import date, datetime, timedelta
 import json
 import logging
 import math
 from pathlib import Path
-import sqlite3
 import threading
 import time
 import unicodedata
@@ -27,18 +20,15 @@ from urllib.parse import unquote
 from .profiles import ProfileError, read_regular
 from .service_base import OWN, WORK_CHAT
 from .decide import MODEL_CALLS
-from .team_usage import USAGE_DAYS
 
 DEFAULT_DAYS = 30
 MAX_DAYS = 90
-# A read of every profile takes a moment on a large store. The app asks again when a page opens.
+# The days of the report that usage_summary slices: `coconut usage read` gives at most half of them, so a period has
+# the period before it.
+USAGE_DAYS = 84
+# A report keeps its answer this long. The app asks again when a page opens.
 CACHE_SECONDS = 60
-# The time between two messages counts as work when the agent wrote the later one. A longer gap is a pause, for
-# example a message that a routine added to a quiet chat.
-WORK_GAP_SECONDS = 30 * 60
 TOKEN_FIELDS = ('input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'reasoning_tokens')
-# The turns of a chat that a report lists, the newest last.
-TURNS = 80
 COUNT_FIELDS = ('turns', 'model_calls', 'tool_calls', 'working_seconds')
 # One row for each turn of the bridge that a runner ran. A NULL cost is a cost that the harness did not give. `totals`
 # holds the totals of the harness session (`session`) after the turn, for a harness that reports those
@@ -126,37 +116,6 @@ def _empty_day(day):
     return dict(day=day.isoformat(), cost_usd=0.0, **{field: 0 for field in COUNT_FIELDS + TOKEN_FIELDS})
 
 
-def _session_usage(db):
-    """The tokens and the cost of each session, per model. The per-model table also has the calls of side tasks."""
-    usage = {}
-    sessions = _columns(db, 'sessions')
-    if 'started_at' not in sessions:
-        return usage, {}
-    models = _columns(db, 'session_model_usage')
-    seen = set()
-    if models:
-        fields = [field for field in TOKEN_FIELDS if field in models]
-        cost = [name for name in ('actual_cost_usd', 'estimated_cost_usd', 'cost_status') if name in models]
-        query = ('SELECT session_id, model, ' + ('billing_provider' if 'billing_provider' in models else "''")
-                 + ''.join(', ' + field for field in fields + cost) + ' FROM session_model_usage')
-        for row in db.execute(query):
-            values = dict(zip(fields + cost, row[3:]))
-            usage.setdefault(row[0], []).append(_usage_row(row[1], row[2], values))
-            seen.add(row[0])
-    # A session from before the per-model table has only its own totals.
-    fields = [field for field in TOKEN_FIELDS if field in sessions]
-    cost = [name for name in ('actual_cost_usd', 'estimated_cost_usd', 'cost_status') if name in sessions]
-    provider = 'billing_provider' if 'billing_provider' in sessions else "''"
-    model = 'model' if 'model' in sessions else "''"
-    query = f'SELECT id, {model}, {provider}, started_at' + ''.join(', ' + field for field in fields + cost) + ' FROM sessions'
-    started = {}
-    for row in db.execute(query):
-        started[row[0]] = row[3]
-        if row[0] not in seen:
-            usage.setdefault(row[0], []).append(_usage_row(row[1], row[2], dict(zip(fields + cost, row[4:]))))
-    return usage, started
-
-
 def _usage_row(model, provider, values):
     status, actual, estimated = values.get('cost_status'), values.get('actual_cost_usd') or 0, values.get('estimated_cost_usd')
     # The harness stores a cost of 0 for a call without a price: with the status `unknown`, or with no status (an
@@ -172,138 +131,28 @@ def _usage_row(model, provider, values):
                 plan=bool(plan), **tokens)
 
 
-def chat_sessions(db, chat_id):
-    """The sessions of one chat of Coconut, or of several chats for a list: those that the gateway started for the
-    chat, and the sessions that they started in turn (subagents and compressions name their parent)."""
-    columns = _columns(db, 'sessions')
-    if not {'chat_id', 'source'} <= columns:
-        return set()
-    chat_ids = (chat_id,) if isinstance(chat_id, str) else tuple(chat_id)
-    marks = ','.join('?' * len(chat_ids))
-    found = {row[0] for row in db.execute(f"SELECT id FROM sessions WHERE source='coconut' AND chat_id IN ({marks})",
-                                          chat_ids)} if chat_ids else set()
-    if 'parent_session_id' in columns:
-        frontier = set(found)
-        while frontier:
-            marks = ','.join('?' * len(frontier))
-            children = {row[0] for row in db.execute(
-                f'SELECT id FROM sessions WHERE parent_session_id IN ({marks})', tuple(frontier))} - found
-            found |= children
-            frontier = children
-    return found
-
-
-def session_chats(db):
-    """The chat of each session: its own `chat_id`, or the chat of the session that started it (a subagent or a
-    compression). A session of a cron run or of a terminal has no chat and maps to an empty name."""
-    columns = _columns(db, 'sessions')
-    if 'chat_id' not in columns:
-        return {}
-    parent = 'parent_session_id' if 'parent_session_id' in columns else 'NULL'
-    source = 'source' if 'source' in columns else "''"
-    rows = {row[0]: row[1:] for row in db.execute(f'SELECT id, chat_id, {parent}, {source} FROM sessions')}
-    chats = {}
-    for session_id in rows:
-        current, seen = session_id, set()
-        while current in rows and current not in seen:
-            seen.add(current)
-            chat, up, kind = rows[current]
-            if chat and kind == 'coconut':
-                chats[session_id] = str(chat)
-                break
-            current = up
-        else:
-            chats.setdefault(session_id, '')
-    return chats
-
-
-def _read_store(path, result, chat_id):
-    """The sessions of the harness store at `path`, of the chats `chat_id` when it is given, and the counts of each day
-    in `result`. None without a store or without the times of its messages."""
-    path = Path(path)
-    if not path.is_file() or path.stat().st_size == 0:
-        return None
-    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
-        if 'timestamp' not in _columns(db, 'messages'):
-            return None
-        usage, started = _session_usage(db)
-        chat = chat_sessions(db, chat_id) if chat_id is not None else None
-        if chat is not None:
-            usage = {key: rows for key, rows in usage.items() if key in chat}
-        # The share of each day in the model calls of a session, and the counts of each day.
-        owners = session_chats(db)
-        calls, session, previous = {}, None, None
-        # The turns of a chat: each message of the person starts one. Its model calls are counted per turn.
-        spans, begun = {}, {}
-        for session_id, role, timestamp in db.execute(
-                'SELECT session_id, role, timestamp FROM messages ORDER BY session_id, timestamp, id'):
-            if timestamp is None or (chat is not None and session_id not in chat):
-                continue
-            if chat is not None:
-                begun.setdefault(session_id, timestamp)
-                if role == 'user':
-                    spans.setdefault(session_id, []).append(dict(started_at=timestamp, ended_at=timestamp, calls=0))
-                elif spans.get(session_id) and role in ('assistant', 'tool'):
-                    spans[session_id][-1]['ended_at'] = timestamp
-                    spans[session_id][-1]['calls'] += role == 'assistant'
-            if session_id != session:
-                session, previous = session_id, None
-            day = _day(timestamp)
-            entry = result.get(day)
-            if role == 'assistant':
-                per_day = calls.setdefault(session_id, {})
-                per_day[day] = per_day.get(day, 0) + 1
-            if entry is not None:
-                if role == 'user':
-                    entry['turns'] += 1
-                elif role == 'assistant':
-                    entry['model_calls'] += 1
-                elif role == 'tool':
-                    entry['tool_calls'] += 1
-                if role in ('assistant', 'tool') and previous is not None and 0 < timestamp - previous <= WORK_GAP_SECONDS:
-                    entry['working_seconds'] += timestamp - previous
-            previous = timestamp
-    return usage, started, owners, calls, chat, spans, begun
-
-
-def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
-    """The usage of one profile for the last `days` days in the time of the Mac, the oldest day first. With `chat_id`,
-    only the sessions of that chat count, and the report has the totals of the chat since its start in `total`. `runs`
-    are the rows of turn_usage of the same chats (runs_of). A store that cannot be read raises, unless there are runs."""
+def read_usage(days=DEFAULT_DAYS, now=None, runs=()):
+    """The usage of one agent for the last `days` days in the time of the Mac, the oldest day first. `runs` are the rows
+    of turn_usage of the agent (runs_of)."""
     now = time.time() if now is None else now
     today = _day(now)
     window = [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
     result = {day: _empty_day(day) for day in window}
     models, cost_known, cost_exact = {}, False, True
     rows_by = {}
-    try:
-        store = _read_store(path, result, chat_id)
-    except (OSError, sqlite3.Error, ValueError):
-        if not runs:
-            raise
-        store, result = None, {day: _empty_day(day) for day in window}
-    if store is None and not runs:
-        return _report(result, models, False, False)
-    usage, started, owners, calls, chat, spans, begun = store or ({}, {}, {}, {}, None, {}, {})
-    # A turn that a runner ran counts as a session of its own with one model call on the day that it started.
+    usage, owners, calls = {}, {}, {}
+    # Each turn counts as a session of its own with one model call on the day that it started.
     for run in runs:
         key, day = 'run ' + run['turn_id'], _day(run['started_at'])
-        # A runner turn is never on a plan: a cost of 0 is a price of 0, and no price is an unknown cost.
+        # A turn is never on a plan: a cost of 0 is a price of 0, and no price is an unknown cost.
         usage[key] = [_usage_row(run['model'], run['provider'], dict(run, estimated_cost_usd=run['cost_usd'], cost_status='runner'))]
         calls[key], owners[key] = {day: 1}, run['chat_id']
-        if chat_id is not None:
-            spans[key] = [dict(started_at=run['started_at'], ended_at=run['ended_at'], calls=1)]
         if day in result:
             result[day]['turns'] += 1
             result[day]['model_calls'] += 1
             result[day]['working_seconds'] += max(0, run['ended_at'] - run['started_at'])
     for session_id, rows in usage.items():
-        per_day = calls.get(session_id)
-        if not per_day:
-            # A session without a model call in the store, for example after a prune of its messages.
-            if started.get(session_id) is None:
-                continue
-            per_day = {_day(started[session_id]): 1}
+        per_day = calls[session_id]
         total = sum(per_day.values())
         for day, count in per_day.items():
             entry = result.get(day)
@@ -334,78 +183,11 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
                     model[field] += row[field] * share
                 model['cost_usd'] += row['cost_usd'] * share
     report = _report(result, models, cost_known, cost_known and cost_exact)
-    if chat_id is not None:
-        report['total'] = _total(usage)
-        report['turns'] = _chat_turns(spans, usage, begun)
     report['rows'] = [dict(chat=key[0], model=key[1], day=key[2], cost_usd=round(value['cost_usd'], 4),
                            tokens=round(value['tokens']), costs=sorted(value['costs']),
                            no_cost_tokens=round(value['free']))
                       for key, value in sorted(rows_by.items()) if value['cost_usd'] > 0 or value['tokens'] >= 1]
     return report
-
-
-def _chat_turns(spans, usage, begun):
-    """The turns of a chat with their share of the tokens and the cost of their session: the share of the model
-    calls. The model of a turn is the model that cost the session most. A session without a message of the person (a
-    subagent) counts whole for the turn that was running when it began. The newest TURNS turns, oldest first."""
-    result = []
-
-    def weigh(rows, share):
-        return (sum(row[field] * share for row in rows for field in TOKEN_FIELDS if field != 'reasoning_tokens'),
-                sum(row['cost_usd'] for row in rows) * share)
-
-    for session_id, listed in spans.items():
-        rows = usage.get(session_id) or []
-        calls = sum(span['calls'] for span in listed)
-        if not rows or not calls:
-            continue
-        top = max(rows, key=lambda row: (row['cost_usd'], sum(row[field] for field in TOKEN_FIELDS)))
-        for span in listed:
-            if not span['calls']:
-                continue
-            tokens, cost = weigh(rows, span['calls'] / calls)
-            result.append(dict(
-                started_at=span['started_at'], ended_at=span['ended_at'], model=top['model'], provider=top['provider'],
-                model_calls=span['calls'], tokens=tokens, cost_usd=cost,
-                cost_known=any(row['cost_known'] for row in rows), cost_estimated=not all(row['cost_exact'] for row in rows)))
-    result.sort(key=lambda turn: turn['started_at'])
-    for session_id, rows in usage.items():
-        if session_id in spans or session_id not in begun:
-            continue
-        running = [turn for turn in result if turn['started_at'] <= begun[session_id]]
-        if running:
-            tokens, cost = weigh(rows, 1)
-            running[-1]['tokens'] += tokens
-            running[-1]['cost_usd'] += cost
-            running[-1]['cost_known'] = running[-1]['cost_known'] or any(row['cost_known'] for row in rows)
-            running[-1]['cost_estimated'] = running[-1]['cost_estimated'] or not all(row['cost_exact'] for row in rows)
-    for turn in result:
-        turn.update(started_at=round(turn['started_at'], 3), ended_at=round(turn['ended_at'], 3),
-                    tokens=round(turn['tokens']), cost_usd=round(turn['cost_usd'], 4))
-    return result[-TURNS:]
-
-
-def _total(usage):
-    """The tokens and the cost of sessions since their start, by model and together."""
-    total = dict(cost_usd=0.0, **{field: 0 for field in TOKEN_FIELDS})
-    known, exact, models = False, True, {}
-    for rows in usage.values():
-        for row in rows:
-            for field in TOKEN_FIELDS:
-                total[field] += row[field]
-            total['cost_usd'] += row['cost_usd']
-            known, exact = known or row['cost_known'], exact and row['cost_exact']
-            model = models.setdefault((row['model'], row['provider']), dict(
-                model=row['model'], provider=row['provider'], cost_usd=0.0, **{field: 0 for field in TOKEN_FIELDS}))
-            for field in TOKEN_FIELDS:
-                model[field] += row[field]
-            model['cost_usd'] += row['cost_usd']
-    rows = sorted(models.values(), key=lambda model: (-model['cost_usd'], model['model']))
-    total['cost_usd'] = round(total['cost_usd'], 4)
-    for model in rows:
-        model['cost_usd'] = round(model['cost_usd'], 4)
-    return dict(total, models=[model for model in rows if model['model']], cost_known=known,
-                cost_estimated=known and not exact)
 
 
 def _report(result, models, cost_known, cost_exact):
@@ -441,7 +223,7 @@ def member_names(db) -> dict:
 
 
 def _numbers(values: dict) -> dict:
-    """The tokens and the cost of a usage event of a runner (runner.py), with the same numbers for each model."""
+    """The tokens and the cost of a usage report of a harness, with the same numbers for each model."""
     return dict({field: int(values.get(field) or 0) for field in TOKEN_FIELDS}, cost_usd=values.get('cost_usd'),
                 models={name: _numbers(model) for name, model in (values.get('models') or {}).items()})
 
@@ -489,8 +271,8 @@ class UsageRecord:
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
                           ended_at: float | None = None, starter: str = '') -> bool:
-        """Keep the usage of one turn that a runner or a plugin of a harness ran (runner.py, gateway_bridge.py), once
-        for each turn of the bridge. A turn without tokens and without a cost writes nothing. A fault here never stops a
+        """Keep the usage of one turn that a plugin of a harness ran (gateway_bridge.py), or of one outside run
+        (record_outside_run), once for each turn. A turn without tokens and without a cost writes nothing. A fault here never stops a
         turn. `starter` is the starter of the run (TURN_USAGE).
 
         With `total`, the harness reported the totals of its session `session`, not of the turn. The row then keeps
@@ -504,8 +286,8 @@ class UsageRecord:
             return False
         try:
             with self.transaction():
-                # The chat of a work session is `<bot>:work:<session>` (gateway_chat.work_chat), and a chat of a space
-                # is `<bot>:team:...` (team_turns.chat_id). An ID of an agent has no `:`.
+                # The chat of an outside run is `<bot>:work:<name>` (record_outside_run), and a chat of a space is
+                # `<bot>:team:...` (team_turns.chat_id). An ID of an agent has no `:`.
                 chat = self._get('bots', chat_id.split(':', 1)[0])
                 bot_id, part, totals = chat.get('chat_of') or chat['id'], now, None
                 if spent.get('total'):
@@ -586,8 +368,8 @@ class UsageRecord:
                                'coconut usage record --agent <ID> with one of these IDs: '
                                + ', '.join(agent[0] for agent in found) + '.')
         if not found:
-            raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run '
-                               + getattr(self, 'agents_command', 'coconut agent') + ' to see them.')
+            raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run coconut team --json (field '
+                               'mac_bots) to see them.')
         return found[0]
 
     def record_outside_run(self, ref: str, data) -> dict:
@@ -659,51 +441,18 @@ class Usage(UsageRecord):
             if cached and cached[0] == days and now is None and current - cached[1] < CACHE_SECONDS:
                 return cached[2:]
             writes = getattr(self, '_usage_writes', 0)
-            # The list of the agents comes from a read view, so the read of the stores holds no service lock.
+            since = current - (days + 1) * 86400
             with self._read_view() as view, view._read_transaction():
-                # A project has the usage of its chats.
-                every = [agent for agent in view._all('bots') if not agent.get('_deleted')]
-                # The turns that a runner ran (turn_usage), from a day before the window, as a day is local time.
-                bots = [dict(id=agent['id'], chats=[agent['id']] + [chat['id'] for chat in every if chat.get('chat_of') == agent['id']],
-                             runs=priced(runs_of(view.db, agent['id'], since=current - (days + 1) * 86400), self.root))
-                        for agent in every if not agent.get('chat_of')]
-                # A model call of Coconut (the Decisions call, a chat title) is no turn of an agent. The rows of
-                # each kind of call count as one agent.
-                calls = {call: priced(runs_of(view.db, call, since=current - (days + 1) * 86400), self.root)
-                         for call in MODEL_CALLS}
-                cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=?', (current - (days + 1) * 86400,))
+                # The rows of each agent (turn_usage), from a day before the window, as a day is local time. A model
+                # call of Coconut (the Decisions call, a chat title) is no turn of an agent: the rows of each kind of
+                # call count as one agent.
+                runs = {agent['id']: priced(runs_of(view.db, agent['id'], since=since), self.root)
+                        for agent in view._all('bots') if not agent.get('_deleted') and not agent.get('chat_of')}
+                runs.update({call: priced(runs_of(view.db, call, since=since), self.root) for call in MODEL_CALLS})
+                cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=?', (since,))
                 names = [column[0] for column in cursor.description]
                 rows = priced([dict(zip(names, row)) for row in cursor], self.root)
-            homes = {}
-            for agent in bots:
-                try:
-                    agent['home'] = self.profiles.home(agent)
-                except ProfileError:
-                    continue
-                homes.setdefault(agent['home'], []).append(agent['id'])
-            agents = {}
-            for agent in bots:
-                # An agent without a home that Coconut reads, for example one that a harness outside Coconut runs,
-                # counts only its rows (TURN_USAGE). A folder is no store.
-                if 'home' not in agent and not agent['runs']:
-                    continue
-                # Projects on one profile share its store, so each counts only the sessions of its own chats. A project
-                # alone on a profile of an earlier release also counts the sessions of its routines.
-                shared = 'home' in agent and len(homes[agent['home']]) > 1
-                try:
-                    report = read_usage(agent['home'] / 'state.db' if 'home' in agent else self.root, days, current,
-                                        chat_id=agent['chats'] if shared else None, runs=agent['runs'])
-                except (OSError, sqlite3.Error, ValueError):
-                    # A store that the harness rewrites now shows no usage.
-                    continue
-                report.pop('turns', None)
-                report.pop('total', None)
-                agents[agent['id']] = report
-            for call, runs in calls.items():
-                # A folder is no store, so only the rows count.
-                if runs:
-                    agents[call] = {key: value for key, value in read_usage(self.root, days, current, runs=runs)
-                                    .items() if key not in ('turns', 'total')}
+            agents = {ref: read_usage(days, current, runs=listed) for ref, listed in runs.items() if listed}
             report = dict(days=days, today=date.fromtimestamp(current).isoformat(), agents=agents)
             with self.lock:
                 if now is None and getattr(self, '_usage_writes', 0) == writes:

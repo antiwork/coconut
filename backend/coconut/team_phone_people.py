@@ -1,4 +1,4 @@
-"""The people of the phones of a team-only Mac: who a phone member is for the agent (team_phones.py).
+"""The people of the phones of this Mac: who a phone member is for the agent (team_phones.py).
 
 A phone member is always an identity of its own: a member ID of this Mac, its own private folder and its own session
 with each agent. Its name can be the name of a member of the log, for a person who moves from their own Mac to a phone

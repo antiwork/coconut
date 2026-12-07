@@ -30,7 +30,7 @@ from .team_files import FileContent
 PEER_KEY = re.compile(r'[0-9a-f]{64}')
 # The page route of the tooling of the Mac. POST saves a page, and DELETE deletes it.
 PAGE_ROUTE = '/v1/gateway/document'
-# The routes of the adapter that a team-only service serves: the turns of the team chat (team_turns.py), their
+# The routes of the adapter that the service serves: the turns of the agents of the spaces (team_turns.py), their
 # coconut_ask, and the sends of the harness outside a turn. No other tool, no cron and no file of a phone.
 TEAM_GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools', '/v1/gateway/messages',
                        '/v1/gateway/files')
@@ -223,9 +223,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, answer)
 
     def _team_only(self, service, method, url):
-        """The routes of a team-only service (team_only.py): the space routes and the page route (POST saves, DELETE
+        """The routes of the service (team_only.py): the space routes and the page route (POST saves, DELETE
         deletes), for a tool of this Mac, the usage routes of `coconut usage record` and `coconut usage read`, and
-        the routes of the adapter of the team mode (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route gets the refusal of the service (TeamOnlyService.refuse). The tunnel
+        the routes of the adapter (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route gets
+        the refusal of the service (TeamOnlyService.refuse). The tunnel
         listener, which only the setting `team-phones` opens, serves the phones of the members (_team_phone)."""
         if self.server.tunnel:
             self._team_phone(service, method, url)
@@ -254,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
             self._team(service, method, url)
 
     def _team_phone(self, service, method, url):
-        """The routes of the phone of a member on a team-only service with the setting `team-phones` (team_phones.py):
+        """The routes of the phone of a member with the setting `team-phones` (team_phones.py):
         the pairing with a code of the operator, then each route with the token of the device and the same phone key."""
         peer = self.headers.get('X-Coconut-Peer', '')
         if not PEER_KEY.fullmatch(peer):

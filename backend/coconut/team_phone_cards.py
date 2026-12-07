@@ -1,4 +1,4 @@
-"""The blockers of a phone member of a team-only Mac (team_phones.py): the questions of the agents for that member.
+"""The blockers of a phone member (team_phones.py): the questions of the agents for that member.
 
 A question of an agent for a phone member (coconut_ask in a turn, or `ask` of POST /v1/gateway/messages, as a blocker
 file of the agent sends it) is a direct message of the agent with `ask` in the chat of the member, as for a member with

@@ -1,7 +1,6 @@
-"""The pages of the agents of a team-only Mac for a phone member (team_phones.py), read only.
+"""The pages of the agents of this Mac for a phone member (team_phones.py), read only.
 
-The routes have the paths and the answers that the app uses on a full Mac (Documents.documents, .document and
-.document_page): `GET /v1/documents`, `GET /v1/documents/<id or key>` and `GET /v1/documents/<id>/page`.
+The routes have the paths and the answers that the app knows (Documents.documents, .document and .document_page): `GET /v1/documents`, `GET /v1/documents/<id or key>` and `GET /v1/documents/<id>/page`.
 
 - The rule: a phone member sees a page when the agent saved it with the audience "team", the same pages that the log
   gives to the other Macs of the space, and when the agent is shared with the space of the member (team_shares). A page
@@ -10,17 +9,16 @@ The routes have the paths and the answers that the app uses on a full Mac (Docum
   module keeps no table. An ended page is not shown.
 - Each page is shown as a page of another Mac of the space (`team`), so the app offers no edit or share for it.
   Its `id` is the space page ID of its `page` entry (`t-<room>-<entry>`, team_page_entries), and its `bot_id` the space
-  agent ID that the space lists for the agent (TeamPhones._phone_space), as the Library of a full Mac shows a page of
-  another Mac. `team_bots` lists the agents of the space. A page that the sync did not write yet has no entry and is not shown.
+  agent ID that the space lists for the agent (TeamPhones._phone_space). `team_bots` lists the agents of the space. A page that the sync did not write yet has no entry and is not shown.
 - A pin is of the member: `pins` of its `layout.json` (TeamPhoneFiles._phone_layout), a list of page keys that the member
   or an agent writes. `pinned` is true for a page whose key is in the list. A value that is no list, an item that is no
   text, a key that the list hides (APP_PAGES) and the items after MAX_PINS count as no pin, a key twice counts once,
-  and a key of a page that the member no longer sees pins nothing. A page that the list hides cannot be pinned. `PATCH /v1/documents/<id>` with `{pinned}` (the route of a full Mac,
+  and a key of a page that the member no longer sees pins nothing. A page that the list hides cannot be pinned. `PATCH /v1/documents/<id>` with `{pinned}` (the route of
   Documents.pin_document) changes the list and writes the file with its other fields. That write drops the keys of the
   pages that the member no longer sees.
 - A read holds the service lock for the share state, the page and its content, and reads the page again after the
   content, because an agent can edit its folder without the lock. A change answers 404.
-- The list hides the keys of APP_PAGES (the Library of a full Mac hides them), and a read by key shows them.
+- The list hides the keys of APP_PAGES, and a read by key shows them.
 """
 from __future__ import annotations
 

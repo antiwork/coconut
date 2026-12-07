@@ -1,4 +1,4 @@
-"""The relay sidecar of a team-only Mac, as a child of its service (team_phones.py).
+"""The relay sidecar of this Mac, as a child of its service (team_phones.py).
 
 While the setting `team-phones` is on, the service starts the sidecar (scripts/tunnel-sidecar.swift) with `run`, so
 the phones of the members reach the tunnel listener. It needs no app and no login item: launchd starts the service,
@@ -6,7 +6,7 @@ and the service starts the sidecar. The binary is the one of Coconut.app in COCO
 one that scripts/tunnel.py compiled into <data>/tunnel. A sidecar that exits starts again after RESTART_SECONDS.
 
 The service writes the process ID of the sidecar into <data>/tunnel/sidecar.pid. A service that launchd killed
-leaves its sidecar running, so each start of a team-only service stops a sidecar of that file first (stop_left),
+leaves its sidecar running, so each start of the service stops a sidecar of that file first (stop_left),
 also with the setting off. `coconut settings team-phones on|off` reads <data>/tunnel/status.json of the sidecar and
 process.json of the service to check the result.
 """

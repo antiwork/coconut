@@ -3,7 +3,7 @@
 `python3 -m coconut` runs this service object in server.py. This service does four things:
 
 1. It keeps the spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
-   helper of team.py, as on a full Mac.
+   helper of team.py.
 2. It serves the space routes on the main listener with the token of <data>/gateway/bridge.json, so `coconut team` and
    scripts/team.py work against it.
 3. It keeps the agents that this Mac declares for the space, and it saves their pages for the space.
@@ -72,7 +72,6 @@ from .team_phone_people import TeamPhonePeople, pick
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
-from .profiles import ProfileError
 from .usage import Usage, open_turn_usage
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
@@ -147,15 +146,15 @@ def code_version(project: Path) -> str | None:
 
 class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople, TeamPhones,
                       TeamTurns, Documents, Team, Usage):
-    """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
+    """The one service object. server.Handler serves it with Handler._team_only."""
 
+    # decide.record keeps no row of usage for this service.
     team_only = True
+
     # An update waits for a running turn of an agent (TeamTurns._team_poll_drain, host.drain_for_update).
     drains = True
     restart_enabled = False
-    # No person reads the Library here (Documents._page_audience).
-    library_reader = False
-    # What the phone of a member can do here (`has` of GET /v1/state, Service.has): its own layout
+    # What the phone of a member can do here (`has` of GET /v1/state, TeamPhones.phone_request): its own layout
     # (TeamPhoneFiles._phone_layout), its notification settings and work hours (team_phone_push.py) and the list of
     # pages (_phone_library), and its deleted chats (TeamPhones._phone_threads). `phone_request` serves no choice of a
     # main agent.
@@ -163,16 +162,16 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     def __init__(self, data_dir, phones: bool = False):
         self.root, self.process_lock = take_data_folder(data_dir)
-        check_data_folder(self.root, self.process_lock, TEAM_MODE)
+        check_data_folder(self.root, self.process_lock)
         try:
             self.db = open_store(self.root, timeout=10)
         except BaseException:
             release_data_folder(self.process_lock)
             raise
         try:
-            # The mark makes this folder the folder of a team-only service (service_base.check_data_folder).
+            # The mark makes this folder the folder of this service (service_base.check_data_folder).
             self.db.executescript(MODE_MARK)
-            # The same tables as in Service, so the space modules and Documents read them as on a full Mac.
+            # The tables of the agents, the pages and the spaces.
             self.db.execute('CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
             self.db.executescript(DOCUMENTS_SCHEMA)
             self.db.executescript(TEAM_SCHEMA)
@@ -186,7 +185,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         self.version = code_version(PROJECT)
         self.lock = threading.RLock()
         self.stopping = threading.Event()
-        # Handler._team_only serves the poll, the events and the messages of the adapter of the team mode.
+        # Handler._team_only serves the poll, the events and the messages of the adapter of the harness.
         self.gateway_bridge = GatewayBridge(self.root)
         # The `usage` of a `done` of a turn of a space (usage.record_gateway_usage).
         self.gateway_bridge.spent = self.record_gateway_usage
@@ -196,12 +195,6 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         self._init_team_phones(phones)
 
     # What the space modules, Documents and Usage need of a service
-
-    class profiles:
-        """Coconut opens no agent folder here, so the usage report counts the rows of each agent (usage.usage_report)."""
-        @staticmethod
-        def home(agent):
-            raise ProfileError('Coconut on this Mac opens no agent folder.')
 
     @contextlib.contextmanager
     def _read_view(self):
@@ -240,7 +233,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                         (obj['id'], encoded(obj)))
 
     def _event(self, event_type: str, data: dict, bot_id: str | None = None, task_id: str | None = None):
-        """No event is kept. On a full Mac the events table feeds the phone (GET /v1/updates). A phone of a member reads
+        """No event is kept. A phone of a member reads
         only its chats, so it learns only that its space changed (team_phones.py), and a table that only grows would
         fill the disk of a Mac that runs for months. TEAM_EVENT and BOT_DIRECTS_EVENT (a change of a chat with an agent
         in the log, for example a question of the agent for a member of the log, or its close) move the cursor of
@@ -273,8 +266,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     # Routes
 
-    def _team_route(self, method: str, path: str, data: dict, repeat: str = '', device: str = '',
-                    direct: bool = False) -> dict:
+    def _team_route(self, method: str, path: str, data: dict) -> dict:
         parts = path.strip('/').split('/')[2:]
         if parts == ['status'] and method == 'GET':
             return self.team_status()
@@ -286,12 +278,11 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             return self.team_change_bot(parts[1], data)
         if len(parts) == 2 and parts[0] == 'bots' and method == 'DELETE':
             return self.team_remove_bot(parts[1])
-        return super()._team_route(method, path, data, repeat, device, direct)
+        return super()._team_route(method, path, data)
 
     def team_rooms(self, direct: bool = False) -> dict:
-        """As on a full Mac, with the mode, so `coconut team add-agent` can say how to declare a missing agent. No person
-        is at this Mac, so `direct` is always false here (Team._team_direct_asked)."""
-        return dict(super().team_rooms(direct), mode=MODE)
+        """Team.team_rooms with the mode, which an older Mac app and tool read."""
+        return dict(super().team_rooms(), mode=MODE)
 
     def team_status(self) -> dict:
         """GET /v1/team/status: what this service is and how its spaces are, for a tool and for a person."""
@@ -303,9 +294,6 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             chat = sum(agent.get('chat') is True for agent in self._all('bots'))
         return {'mode': MODE, 'version': self.version, 'helper': answer['helper'], 'bots': len(answer['mac_bots']),
                 'chat_bots': chat, 'rooms': spaces}
-
-    # `coconut usage record` names an agent as `coconut agent` does on a full Mac: the agents of this Mac.
-    agents_command = 'coconut team --json (field mac_bots)'
 
     def team_mac_bots(self) -> list[dict]:
         with self.lock:
@@ -409,8 +397,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             raise ServiceError(409, 'The folder has pages of another agent.')
 
     def gateway_document(self, data: dict) -> dict:
-        """POST /v1/gateway/document: a page of a declared agent for its spaces. The rules are those of a full Mac
-        (Documents.publish_page), and each page names the audience "team"."""
+        """POST /v1/gateway/document: a page of a declared agent for its spaces. The rules are those of
+        Documents.publish_page, and each page names the audience "team"."""
         # The raw text, as at the declaration: a strip would change a home whose folder name ends with a space.
         home = checked_home(data.get('home'))
         if data.get('audience') != 'team':

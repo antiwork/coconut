@@ -115,8 +115,8 @@ class TeamPhoneFiles:
             raise
 
     def _phone_layout(self, member: str, method: str, data: dict, repeat: str) -> dict:
-        """GET and PUT /v1/arrangement of a phone member: `<data>/members/<member>/layout.json`, with the answers of the
-        full service (arrangement.py). A link in the folder chain reads as a file that is no JSON object. A PUT with an
+        """GET and PUT /v1/arrangement of a phone member: `<data>/members/<member>/layout.json`, with the checks of
+        arrangement.py. A link in the folder chain reads as a file that is no JSON object. A PUT with an
         Idempotency-Key runs once (TeamPhones._phone_replay)."""
         from .arrangement import NAME, checked, read
         path = self.root / 'members' / member / NAME

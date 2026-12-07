@@ -11,7 +11,7 @@ One JSON object in the settings table, under `notifications`:
 - `github`: `all` (each unread notification of the GitHub inbox), `mentions` (mentions, review requests and
   assignments), `nothing`.
 - `mail`: `all` (each new message in the Gmail inbox), `important` (what Gmail marks important), `nothing`. Both read
-  the personal connections (notification_sources.py).
+  the personal connections. This service reads neither, so the two keys decide nothing.
 
 `PUT /v1/settings/notifications` changes some keys and answers the whole object. Each iPhone keeps its work hours and
 Outside work hours (push_schedule.py). Until the first change, each iPhone follows its own level and its switch for

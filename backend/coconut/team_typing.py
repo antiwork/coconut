@@ -1,6 +1,6 @@
 """The typing sign of an agent in a direct chat (docs/team-log.md, "The Mac with no person", rule 12).
 
-While a turn of an agent runs, the Mac for a team only writes the typing sign of the agent as a `direct` entry that only the
+While a turn of an agent runs, this Mac writes the typing sign of the agent as a `direct` entry that only the
 person's Mac opens (BotTyping): `on` true when the turn starts in the gateway, again every AGAIN_SECONDS, and `on` false
 at the end of the turn. The person's Mac reads it in TeamStore.accept and gives `typing` in each item of `bot_directs`.
 A person types in a direct chat without a sign. A space has no Team chat since 2026-12-04, so no Mac writes a `typing`
@@ -18,7 +18,7 @@ from . import team_keys
 
 log = logging.getLogger(__name__)
 
-# A Mac for a team only writes the typing sign of an agent again this often while the turn runs. A reader shows an agent
+# This Mac writes the typing sign of an agent again this often while the turn runs. A reader shows an agent
 # for TYPING_BOT_SECONDS (team_store.py) after each read, so the row does not go between two writes.
 AGAIN_SECONDS = 20
 # How often BotTyping looks whether the adapter of the gateway took the turn.
@@ -55,7 +55,7 @@ class TeamTyping:
 
 
 class BotTyping:
-    """The typing sign of one agent of a Mac for a team only for the person `direct` (a member ID) while one turn runs
+    """The typing sign of one agent of this Mac for the person `direct` (a member ID) while one turn runs
     (team_turns.py), on a thread of its own, so a write never fails or delays the turn.
 
     The thread waits until the adapter of the gateway shows the turn (`started`). Then it writes `on` true, again every

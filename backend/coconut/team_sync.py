@@ -27,8 +27,7 @@ from .team_helper import TeamFormatError, TeamHelperError, TeamHelperMissing
 from .team_keys import TeamKeysError
 from .team_relay import TIMEOUT_SECONDS, TeamRelayError
 from .team_store import (ACTIVE, BOT_DIRECTS_EVENT, DIRECTS_EVENT, DROPPED, GONE, JOINING, PENDING,
-                         REFUSED, REMOVED, SKIPPED, TYPING_EVENT, direct_fields, direct_typing_fields,
-                         reaction_box_fields, read_entry)
+                         REFUSED, REMOVED, SKIPPED, direct_fields, read_entry)
 
 POLL_SECONDS = 30
 MAX_WAIT_SECONDS = 900
@@ -82,17 +81,12 @@ def room_error(error: Exception) -> str:
     return DEFECT
 
 
-def member_payload(profile: dict, bot_only: bool = False, direct: bool = False) -> dict:
+def member_payload(profile: dict) -> dict:
     """The fields of the `member` entry of this Mac, from the profile of its space. `bot_only` marks a Mac without a
-    person (team_only.py), so the other Macs do not count it as a person. A full Mac writes no `bot_only`. `direct`
-    marks a person's Mac whose app knows direct messages, so the other members can send one to it."""
-    fields = {'kind': 'member', 'name': profile['name'], 'avatar': profile['avatar'], 'color': profile['color'],
-              'agreement': profile['agreement']}
-    if bot_only:
-        fields['bot_only'] = True
-    if direct:
-        fields['direct'] = True
-    return fields
+    person, so the other Macs do not count it as a person. This Mac never writes `direct`, the mark of an older person's
+    Mac whose app knew direct messages."""
+    return {'kind': 'member', 'name': profile['name'], 'avatar': profile['avatar'], 'color': profile['color'],
+            'agreement': profile['agreement'], 'bot_only': True}
 
 
 def retry_delay(failures: int) -> int:
@@ -238,8 +232,8 @@ class TeamSync:
     def team_sync_room(self, room: str) -> None:
         """Read the space until the store has each entry of the relay, and take each new space key (TeamEpochs). Then
         make sure that the log shows this Mac, that the admin made the key change after a removal, that the log has the
-        agents and the pages that this Mac shares (TeamPages._team_publish), that each kept entry of this Mac has the
-        space key of its epoch, and that the log has the usage of this Mac (TeamUsage._team_share_usage)."""
+        agents and the pages that this Mac shares (TeamPages._team_publish), and that each kept entry of this Mac has the
+        space key of its epoch. No person is at this Mac, so it writes no `usage` entry."""
         lock = self._team_space_lock(room)
         if room not in self._team_retried:
             with lock:
@@ -259,10 +253,6 @@ class TeamSync:
             self._team_change_key(room)
             self._team_publish(room)
             self._team_write_again(room)
-        # The usage of this Mac for the leaderboard of the space (TeamUsage). It takes the lock of the space for its
-        # write only, so its read of the harness stores holds up no other step of the space.
-        if not more and not self.stopping.is_set():
-            self._team_share_usage(room)
 
     def _team_read(self, room_id: str) -> bool:
         """Read one answer of the relay after the saved `seq`, and store it. Return True when the relay has more."""
@@ -357,21 +347,6 @@ class TeamSync:
                           entry['id'], entry['seq'])
             return {'error': type(error).__name__}
 
-    @property
-    def _team_reads_directs(self) -> bool:
-        """True on a person's Mac whose app asked for direct messages (TeamStore.direct_on). Only such a Mac writes the
-        mark `direct` in its `member` entry. It and a Mac for a team only open the box of a `direct` entry
-        (_team_opens_directs). Each other Mac keeps the entry as an entry of an unknown kind. The caller holds the
-        service lock."""
-        return not self._team_agent_only and self.team_store.direct_on()
-
-    @property
-    def _team_opens_directs(self) -> bool:
-        """True on a Mac that opens the box of a `direct` entry: a person's Mac that reads direct messages, and a Mac
-        for a team only, whose agents answer in a direct chat (docs/team-log.md, "The Mac with no person"). The caller
-        holds the service lock."""
-        return self._team_agent_only or self._team_reads_directs
-
     def _team_open_directs(self, space: dict, secrets: dict, entries: list[dict], opened: list[dict]) -> list[dict]:
         """Open the boxes of the `direct` entries of one answer of the relay (docs/team-log.md, "Rules for a Mac that
         reads a `direct` entry"). The caller holds no lock of the service and no transaction.
@@ -382,8 +357,8 @@ class TeamSync:
         store lacks the write: after a stop between the write to the relay and the write to the store, or when the
         store is behind the relay. Each `direct` entry gets `direct` in its result: the other member of the chat, the
         text, the reply, the agent of a chat with an agent, and the page (see _team_open_boxes), when a box opens and its
-        fields fit, else None. TeamStore.accept then shows or removes the message. A typing sign of an agent gets `sign`,
-        and a reaction gets `reaction`.
+        fields fit, else None. TeamStore.accept then shows or removes the message. The agents of this Mac answer in a
+        direct chat, so it opens each box (docs/team-log.md, "The Mac with no person").
 
         The relay gives a replaced `member` entry at the `seq` of its newest write, so a read from an earlier position
         can meet a direct entry before the `member` entry that it needs. Such an entry gets `wait`: an entry of a
@@ -392,8 +367,6 @@ class TeamSync:
         """
         room_id, own = space['room'], space['member']
         with self.lock:
-            if not self._team_opens_directs:
-                return opened
             keys = {member['member']: (member['entry'], member['agreement'])
                     for member in self.team_store.members(room_id)}
             # A write that the store has already, for example an own write that the sync reads back, needs no try.
@@ -424,12 +397,7 @@ class TeamSync:
             if writer != own and writer not in keys:
                 opened[index]['wait'] = True
         for index, direct in self._team_open_boxes(room_id, own, secrets, boxes).items():
-            if direct is not None and 'sign' in direct:
-                # The typing sign of an agent is no message.
-                opened[index]['sign'] = direct['sign']
-            elif direct is not None and 'reaction' in direct:
-                opened[index]['reaction'] = direct['reaction']
-            elif direct is not None:
+            if direct is not None:
                 opened[index]['direct'] = direct
             elif entries[index]['member'] == own:
                 opened[index]['wait'] = True
@@ -438,13 +406,11 @@ class TeamSync:
     def _team_open_boxes(self, room_id: str, own: str, secrets: dict, boxes: dict) -> dict:
         """Open boxes with the helper. `boxes` maps a key of the caller to the entry ID, the writer, the box, and the
         public agreement key of each member to try. The result maps each key to what the box gave this Mac (the other
-        member of the chat, the text, the reply, the agent and the page), to `{"sign": ...}` for the typing sign of a
-        agent in a box for this Mac, to `{"reaction": ...}` for a reaction (the message, the emoji, the agent, and the other
-        member of the chat in `peer`), or to None. The caller holds no lock and no transaction.
+        member of the chat, the text, the reply, the agent and the page), or to None. The caller holds no lock and no
+        transaction.
 
-        A person's Mac reads `page` only in an own message, the typing sign of an agent of another member, and each
-        reaction. A Mac for a team only keeps only a message with `bot`: the chats of its agents. It reads `page` only in a
-        message of another member, the person. It reads no reaction: its agents never see one (docs/team-log.md,
+        This Mac keeps only a message with `bot`: the chats of its agents. It reads `page` only in a message of another
+        member, the person. It reads no reaction and no typing sign: its agents never see one (docs/team-log.md,
         "Reactions")."""
         asks = [(key, other, {'entry': entry, 'writer': writer, 'other': other, 'agreement': agreement, 'box': box})
                 for key, (entry, writer, box, others) in boxes.items() if isinstance(box, str)
@@ -452,25 +418,15 @@ class TeamSync:
         results = dict.fromkeys(boxes)
         if not asks:
             return results
-        bot_only = self._team_agent_only
         answers = self.team_helper.open_direct(room_id, secrets['agreement_key'], own, [ask for _, _, ask in asks])
         for (key, other, ask), answer in zip(asks, answers):
             if results[key] is not None or 'plaintext' not in answer:
                 continue
             # A message of another member is for this Mac. An own message names the member that it is for.
             mine = ask['writer'] == own
-            shown = direct_fields(answer['plaintext'], other if mine else own, page=mine != bot_only)
-            if shown is not None and (shown['bot'] is not None or not bot_only):
+            shown = direct_fields(answer['plaintext'], other if mine else own, page=not mine)
+            if shown is not None and shown['bot'] is not None:
                 results[key] = dict(shown, member=other)
-            elif shown is None and not bot_only:
-                # A box without a text can be a reaction of the same chat (docs/team-log.md, "Reactions"), or the
-                # typing sign of an agent of another member. Neither reader takes the box of the other.
-                reaction = reaction_box_fields(answer['plaintext'], other if mine else own)
-                sign = None if mine else direct_typing_fields(answer['plaintext'], own)
-                if reaction is not None:
-                    results[key] = {'reaction': dict(reaction, peer=other)}
-                elif sign is not None:
-                    results[key] = {'sign': sign, 'member': other}
         return results
 
     def _team_retry_directs(self, room_id: str) -> None:
@@ -481,7 +437,7 @@ class TeamSync:
         holds the lock of the space."""
         with self.lock:
             space = self.team_store.room(room_id)
-            if space is None or space['state'] != ACTIVE or not self._team_opens_directs:
+            if space is None or space['state'] != ACTIVE:
                 return
             waiting = self.team_store.direct_waits(room_id)
             if not waiting:
@@ -496,9 +452,7 @@ class TeamSync:
         results = self._team_open_boxes(room_id, own, team_keys.read(self.root, room_id), boxes)
         with self.transaction():
             for entry in waiting:
-                # A typing sign that waited is old: it shows nothing.
-                result = results[entry['id']]
-                self.team_store.end_wait(room_id, entry, None if result and 'sign' in result else result)
+                self.team_store.end_wait(room_id, entry, results[entry['id']])
             self._team_tell(room_id)
 
     def _team_accept(self, space: dict, entry: dict, opened: dict, first_epoch: int) -> tuple[str, str | None]:
@@ -523,9 +477,9 @@ class TeamSync:
 
         The phone learns of a local page from its `document.*` event in GET /v1/updates, so a change of the space
         pages or agents of the Library uses the same type. A change of the members or of the agents of the space adds
-        TEAM_EVENT for the Space screen, and a change of the typing sign of an agent adds TYPING_EVENT. Each type is in the
-        `known` set of GET /v1/updates, so an event does not make a phone of today read the whole state again. The fresh
-        direct messages of other members go to `_team_notify_directs` in the same transaction.
+        TEAM_EVENT for the Space screen. Each type is in the
+        `known` set of GET /v1/updates, so an event does not make a phone of today read the whole state again. No phone
+        of this Mac gets a notification of a fresh direct message of the log, so the list of those goes.
         The caller holds the transaction.
         """
         if room_id in self.team_store.touched:
@@ -535,11 +489,8 @@ class TeamSync:
         if changed:
             self.team_store.changed.discard(room_id)
             self._event(TEAM_EVENT, {'team': room_id})
-        if room_id in self.team_store.typed:
-            self.team_store.typed.discard(room_id)
-            self._event(TYPING_EVENT, {'team': room_id})
         if room_id in self.team_store.triggered:
-            # Only a team-only Mac queues triggers (TeamStore.answers). Its turn thread reads them after the commit.
+            # The turn thread reads the triggers (TeamStore.answers) after the commit.
             self.team_store.triggered.discard(room_id)
             self._team_turns_due()
         # A direct chat has its own event: with the other member for a chat of two people, and with the space agent ID for
@@ -550,18 +501,9 @@ class TeamSync:
         for agent in sorted(agent for space, agent in self.team_store.bot_directed if space == room_id):
             self.team_store.bot_directed.discard((room_id, agent))
             self._event(BOT_DIRECTS_EVENT, {'team': room_id, 'bot': f't-{room_id}-{agent}'})
-        fresh = self.team_store.fresh_directs.pop(room_id, None)
-        if fresh:
-            self._team_notify_directs(room_id, fresh)
+        self.team_store.fresh_directs.pop(room_id, None)
         # A notice of the board of an older Mac is kept in the log. It shows nowhere and notifies nobody.
         self.team_store.fresh_notices.pop(room_id, None)
-
-    def _team_notify_directs(self, room_id: str, entries: list[str]) -> None:
-        """Fresh direct messages of other members wait in the space. Service queues a notification for each one
-        (PushDelivery.record_direct). A team-only Mac has no phone, so it does nothing here."""
-
-    def _team_turns_due(self) -> None:
-        """A new trigger waits. A full Mac queues none, so it does nothing here. See team_turns.TeamTurns."""
 
     def _team_report(self, room_id: str, results: list) -> None:
         """Write a log line for each entry that the Mac dropped or refused, and one for those that it skipped or
@@ -576,32 +518,18 @@ class TeamSync:
             if count:
                 log.warning('coconut.team_log room %s: this Mac ' + text + '.', room_id[:8], count)
 
-    @property
-    def _team_agent_only(self) -> bool:
-        """True on a team-only Mac: no person is at it, so its `member` entry has `bot_only`."""
-        return getattr(self, 'team_only', False) is True
-
-    def _team_member_payload(self, profile: dict) -> dict:
-        """The fields of the `member` entry of this Mac now: `bot_only` on a team-only Mac, and `direct` on a person's
-        Mac whose app asked for direct messages."""
-        with self.lock:
-            direct = self._team_reads_directs
-        return member_payload(profile, self._team_agent_only, direct)
-
     def _team_announce(self, room_id: str, force: bool = False) -> None:
-        """Write the `member` entry of this Mac when the store shows no member for it, or a member with another
-        mark `bot_only` or `direct` than this Mac writes.
+        """Write the `member` entry of this Mac when the store shows no member for it, or a member without the mark
+        `bot_only` or with the mark `direct` (member_payload).
 
         A Mac writes this entry after it makes or joins a space. This check also writes it after a stop between the
-        join and the write, after a leave that the relay did not answer, one time after an update gives a team-only
-        Mac the mark `bot_only`, and one time after the app of the person asks for direct messages. The row of the
-        store keeps both marks, so a pass after the write writes nothing.
+        join and the write, after a leave that the relay did not answer, and one time after an update gives this Mac the
+        mark `bot_only`. The row of the store keeps both marks, so a pass after the write writes nothing.
         """
         with self.lock:
             space = self.team_store.room(room_id)
             own = self.team_store.member(room_id, space['member']) if space is not None else None
-            shown = own is not None and bool(own['bot_only']) == self._team_agent_only and (
-                bool(own['direct']) == self._team_reads_directs)
+            shown = own is not None and bool(own['bot_only']) and not own['direct']
         if space is None or space['state'] != ACTIVE or shown:
             return
         last = self._team_announced.get(room_id)
@@ -609,18 +537,17 @@ class TeamSync:
             return
         self._team_announced[room_id] = time.monotonic()
         profile = json.loads(space['profile'])
-        self._team_write(space, profile['entry'], True, self._team_member_payload(profile))
+        self._team_write(space, profile['entry'], True, member_payload(profile))
 
     def _team_write(self, space: dict, entry_id: str, kept: bool, fields: dict, tries: int = 1,
-                    direct: dict | None = None, epoch: int | None = None, reaction: dict | None = None,
-                    deadline: float | None = None, check=None) -> None:
+                    direct: dict | None = None, epoch: int | None = None, deadline: float | None = None,
+                    check=None) -> None:
         """Seal an entry of this Mac, write it to the relay, and put it into the store.
 
         A write with an entry ID that the store has replaces that entry, with the next `rev`. The caller holds the
         lock of the space. `direct` is what the box of a `direct` entry holds for this Mac: the other member of the
-        chat, the text, the reply, the agent and the page. `reaction` is what the box of a reaction holds: the message,
-        the emoji, the other member of the chat (`peer`) and the agent. The store does not open an own box again. The
-        body has the epoch of the space, or `epoch`: a `key` entry has the epoch before its new one (TeamEpochs).
+        chat, the text, the reply, the agent and the page. The store does not open an own box again. The body has the
+        epoch of the space, or `epoch`: a `key` entry has the epoch before its new one (TeamEpochs).
         """
         epoch = space['epoch'] if epoch is None else epoch
         secrets = team_keys.read(self.root, space['room'])
@@ -648,8 +575,6 @@ class TeamSync:
         opened = read_entry({'epoch': epoch, 'payload': payload})
         if fields['kind'] == 'direct':
             opened['direct'] = direct
-            if reaction is not None:
-                opened['reaction'] = reaction
         with self.transaction():
             current = self.team_store.room(space['room'])
             if current is not None:

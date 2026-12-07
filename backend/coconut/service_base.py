@@ -1,4 +1,4 @@
-"""What each service object of this package needs, with the standard library only.
+"""What the service needs, with the standard library only.
 
 The service (team_only.py), the space modules and documents.py share these helpers.
 """
@@ -15,10 +15,10 @@ import sqlite3
 from typing import Any, IO
 from uuid import uuid4
 
-# The harness value of a service whose provider runs the turns itself (the fixtures and the Agent SDK). The stores of
-# earlier versions hold this word, so it stays. No person can choose it (runtimes.CHOICES).
+# The harness name of the part of a spend that no row names (usage.usage_summary). The stores of earlier versions
+# hold this word, so it stays.
 OWN = 'hermes'
-# The chat of a task with its own work session holds this mark: `<agent>:work:<execution>` (gateway_chat.py).
+# The mark of a chat of work outside a chat of the app: `<agent>:work:<name>` (usage.record_outside_run).
 WORK_CHAT = ':work:'
 
 
@@ -80,30 +80,25 @@ def take_data_folder(data_dir: str | Path) -> tuple[Path, IO]:
     return root, process_lock
 
 
-# A team-only service (team_only.py) writes this mark in its store at its first start. Only the mark tells the mode of a
-# folder: a folder that a team-only service opened is its folder, also before it has an agent or a space.
+# The service (team_only.py) writes this mark in its store at its first start. Only the mark tells the owner of a
+# folder: a folder that the service opened is its folder, also before it has an agent or a space.
 TEAM_MODE = 'team'
-FULL_MODE = 'full'
 MODE_MARK = '''CREATE TABLE IF NOT EXISTS service_mode (mode TEXT PRIMARY KEY);
 INSERT OR IGNORE INTO service_mode (mode) VALUES ('team');'''
-# The tables that only a full install fills.
+# The tables that only an old full install fills.
 FULL_INSTALL_TABLES = ('devices', 'tasks', 'messages', 'profiles', 'bots')
-WRONG_FOLDER = {
-    TEAM_MODE: 'This data folder belongs to an old full Coconut install, so Coconut does not start here. Use '
-               'another data folder.',
-    FULL_MODE: 'This data folder belongs to the Coconut service of a space, so the full service does not start here. Use '
-               'another data folder.',
-}
+WRONG_FOLDER = ('This data folder belongs to an old full Coconut install, so Coconut does not start here. Use another '
+                'data folder.')
 
 
 def folder_mode(db) -> str | None:
-    """The mode of the service that owns a store: TEAM_MODE with the mark, FULL_MODE with the data of a full install
-    (a phone, a task, a message, an agent folder or an agent), or None for a store that no service used."""
+    """TEAM_MODE for a store with the mark, 'full' for a store with the data of an old full install (a phone, a task, a
+    message, an agent folder or an agent), or None for a store that no service used."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if 'service_mode' in tables and db.execute('SELECT 1 FROM service_mode WHERE mode=?', (TEAM_MODE,)).fetchone():
         return TEAM_MODE
     if any(db.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone() for table in FULL_INSTALL_TABLES if table in tables):
-        return FULL_MODE
+        return 'full'
     return None
 
 
@@ -117,10 +112,9 @@ def team_folder(data_dir) -> bool:
         return folder_mode(db) == TEAM_MODE
 
 
-def check_data_folder(root: Path, process_lock: IO, mode: str) -> None:
-    """Stop the start of a service of `mode` on the folder of the other mode, before the service writes anything.
-    The full service and the refuse mode would read the agent records of a team-only Mac that they do not understand,
-    and a team-only service never takes over a full install. The caller holds the service lock. A refusal releases it."""
+def check_data_folder(root: Path, process_lock: IO) -> None:
+    """Stop the start of the service on the folder of an old full install, before the service writes anything: the
+    service never takes over such a folder. The caller holds the service lock. A refusal releases it."""
     path = root / 'coconut.sqlite3'
     if not path.exists():
         return
@@ -130,9 +124,9 @@ def check_data_folder(root: Path, process_lock: IO, mode: str) -> None:
     except BaseException:
         release_data_folder(process_lock)
         raise
-    if found is not None and found != mode:
+    if found not in (None, TEAM_MODE):
         release_data_folder(process_lock)
-        raise ServiceError(409, WRONG_FOLDER[mode], code='data_folder_mode')
+        raise ServiceError(409, WRONG_FOLDER, code='data_folder_mode')
 
 
 def release_data_folder(process_lock: IO) -> None:

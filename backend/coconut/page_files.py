@@ -8,10 +8,9 @@ Each page is one folder `<agent folder>/pages/<key>/` with two files:
 
 Coconut also writes index.html, the page for a browser (page_index.py). It is derived: Coconut never reads it, it is
 not a version, and the stamp ignores it. A save, an adopted edit and `--move` write it, a read writes it again when it is
-missing or older than the kit, and `--back` and a delete remove it. A team-only Mac writes none.
+missing or older than the kit, and `--back` and a delete remove it.
 
-The agent folder is the agent folder of the agent (profiles.home) on a full Mac. On a Mac that runs Coconut for a team
-only (team_only.py), it is `bot['folder']`, the folder of the space that owns the agent, which a person sets
+The folder of the pages of an agent is `bot['folder']`, the folder of the space that owns the agent, which a person sets
 (`PATCH /v1/team/bots/<bot>`, or `--folder` of the move) and Coconut never derives. One folder has one agent. An agent
 without it keeps its pages under its home, where an older Coconut put them. A folder changes only after a read of the
 current one finds no page. A removed agent keeps its files, which nothing reads; the sync deletes their entries. There
@@ -32,7 +31,8 @@ The person moves the pages once, with Coconut stopped: `python3 -m coconut.page_
 `--move` does and each problem, and changes nothing. `--move` writes the files of the current version of each page and
 then turns the switch on. On a team-only Mac, `--folder <agent>=<path>` gives an agent its space folder in the same
 transaction. `--back` takes no `--folder`: it writes the files back into the rows as the current version of each page,
-and turns the switch off. The files stay.
+and turns the switch off. The files stay. The command also reads the data folder of an old full install, whose pages go
+to the agent folder of each agent (profiles.home).
 
 Known limits: a file write is not part of the SQLite transaction of a save, so a save that fails after its write keeps
 the new files without its event. Two page.json files with one ID show once. A key folder that is a link, or a name that
@@ -75,14 +75,6 @@ _CACHE_LOCK = threading.Lock()
 
 class PageError(ValueError):
     pass
-
-
-def read_file(path: Path) -> str:
-    """The text of a file, or empty."""
-    try:
-        return path.read_text(errors='replace')
-    except OSError:
-        return ''
 
 
 def write_file(path: Path, text: str) -> None:
@@ -330,20 +322,19 @@ class FilePages:
         self.service = service
 
     def home(self, bot: dict) -> Path | None:
-        """The agent folder of an agent, or None. A chat keeps its pages in the folder of its agent."""
+        """The folder of the pages of an agent: its space folder, else its home, or None. A chat keeps its pages in the
+        folder of its agent."""
         from .service_base import ServiceError
         try:
             if bot.get('chat_of'):
                 bot = self.service._get('bots', bot['chat_of'])
-            if getattr(self.service, 'team_only', False):
-                return Path(bot.get('folder') or bot['home'])
-            return self.service.profiles.home(bot)
+            return Path(bot.get('folder') or bot['home'])
         except (ServiceError, ValueError, KeyError):
             return None
 
     def _missing(self, home: Path) -> bool:
         """True for a space folder that is gone: a read failure, so the sync keeps its entries and a save waits."""
-        return getattr(self.service, 'team_only', False) and not home.is_dir()
+        return not home.is_dir()
 
     def _adopt(self) -> bool:
         """Write the version of a direct edit only under the lock of saves and deletes. A read without the lock computes
@@ -442,7 +433,7 @@ class FilePages:
         from .service_base import ServiceError
         if home is not None:
             try:
-                remove(home, page['key'], not getattr(self.service, 'team_only', False))
+                remove(home, page['key'], False)
             except PageError as error:
                 raise ServiceError(409, f'Coconut did not delete the page. {error}') from None
 

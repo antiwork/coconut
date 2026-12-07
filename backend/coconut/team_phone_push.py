@@ -1,4 +1,4 @@
-"""Notifications for the phones of the members of a team-only Mac (docs/team-log.md, "Phones of a Mac with no person").
+"""Notifications for the phones of the members of this Mac (docs/team-log.md, "Phones of a Mac with no person").
 
 With the setting `team-phones`, a phone of a member registers its APNs token as the Exact app does with a person's Mac:
 `GET /v1/push/config`, `PUT` and `DELETE /v1/device/push`, with the same bodies and answers as push.py. The rows go into
@@ -125,7 +125,7 @@ class TeamPhonePush:
             self._push_drop(place.device)
             return {'registered': False, 'configured': self._push_configured()}
         if (method, path) == ('GET', '/v1/state/settings'):
-            # The answer of the full service has the models too: a member chooses none (`main_agent` is false).
+            # A member chooses no model (`main_agent` is false), so the answer has none.
             with self.lock:
                 return {'bots': [], 'model_catalog': None, 'notifications': self._push_settings(place[1])}
         if (method, path) == ('PUT', '/v1/settings/notifications'):

@@ -1,7 +1,7 @@
-"""The phones of the members of a space on a Mac for a team only (docs/team-log.md, "Phones of a Mac with no person").
+"""The phones of the members of a space on this Mac (docs/team-log.md, "Phones of a Mac with no person").
 
 A member of a space can have no Mac of their own. With the setting `team-phones`, a file in the data folder, the
-team-only service (team_only.py) pairs a phone of such a member and serves it on the tunnel listener, so the member
+service (team_only.py) pairs a phone of such a member and serves it on the tunnel listener, so the member
 writes to the agents of this Mac in a private chat. Without the setting, nothing of this module runs, and the store has
 none of its tables. `coconut settings team-phones on|off` of the Mac app writes and removes the file.
 
@@ -54,8 +54,8 @@ from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
 from .team_relay import MAX_NUMBER, number
-from .team_store import (ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, THREAD_OF, THREAD_READ, TRIGGER_SECONDS, TeamStore,
-                         entry_id, same_name)
+from .team_store import (ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, REACTIONS, THREAD_OF, THREAD_READ, TRIGGER_SECONDS,
+                         TeamStore, entry_id, same_name)
 from .team_turns import ADAPTER_SECONDS, NOT_SAID, SAID, TURN_SECONDS, reply_entry
 
 # The setting: the phones of the members are on while this file is in the data folder. server.main reads it, and the
@@ -98,7 +98,7 @@ def phones_on(data_dir) -> bool:
 
 def migrate(db) -> None:
     """The tables of the phones: the devices and their codes (pairing.py), each with the member of a phone, and
-    `team_phones`. Only a team-only service with the setting, and its operator command, call this. One write
+    `team_phones`. Only the service with the setting, and its operator command, call this. One write
     transaction holds from the checks to the changes, so the service and the command never both add a column. The
     caller holds no transaction."""
     db.execute('BEGIN IMMEDIATE')
@@ -286,7 +286,7 @@ class TeamPhones:
                                         'phone with coconut pair <code> <member>.')
             self.db.execute('UPDATE devices SET member=? WHERE id=?', (member[0], device_id))
             # The limit of pair_device counts failed attempts only here: each member of a space pairs at the same time.
-            # Its attempt is the newest row, in this transaction. A full Mac keeps the limit of main.
+            # Its attempt is the newest row, in this transaction.
             self.db.execute('DELETE FROM pair_attempts WHERE rowid=(SELECT MAX(rowid) FROM pair_attempts)')
         with self.transaction():
             result = pair_device(self.db, data, bind, peer)
@@ -466,7 +466,7 @@ class TeamPhones:
         """The messages as the app gets them, with `thread` when the request names one. The views of a person's Mac
         (TeamDirects._team_direct_views) take the member of the phone as "this Mac", so `this_mac` is true for the
         messages of the member. A quote (`reply`) comes from the chat of the member, with the checks of a send: the
-        agent of a team-only Mac is not of `member`, so the views of a person's Mac find no quote. The answer to the
+        agent of this Mac is not of `member`, so the views of a person's Mac find no quote. The answer to the
         blocker of a linked member quotes the copy of its question (_phone_blocker_thread). The caller holds the service
         lock."""
         views = self._team_direct_views(dict(self.team_store.room(space), member=member), member, share, rows, threads)
@@ -502,7 +502,7 @@ class TeamPhones:
         the space, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in Team.team_request. `thread` names the conversation (`main`, `new` or one of
         the chat), and a reply to a question of a blocker goes to the conversation of the blocker (_phone_blocker_thread) in
-        its place. A message about a page (`about_document_id`, the ID of a space page of the agent, as on a full Mac) or
+        its place. A message about a page (`about_document_id`, the ID of a space page of the agent) or
         about an open blocker before its answer (`about_card_id`) goes to the conversation of that page or blocker
         (_phone_about), and the blocker stays open. A blocker answer (team_phone_cards.py) gives
         the option in `answer`, and `check` runs in the transaction before the write, in place of the check that the
@@ -794,13 +794,14 @@ class TeamPhones:
 
     def _phone_react(self, space: str, member: str, share: str, entry: str, data: dict) -> dict:
         """PUT .../messages/<entry>/reaction with `{emoji}`: the one reaction of the member on a message of its chat, or
-        an empty emoji to take it back (team_reactions.py). The row is in `team_reactions` of this Mac, with `peer` the
-        member and `bot` the agent, as the views read it (TeamDirects._team_direct_views). No entry of the log has it, so
-        no other Mac sees it, and its ID starts with `phone-`, which no entry ID has (entry_id), so no write of the log
-        replaces or deletes it (TeamStore._show_reaction). The same emoji again writes nothing. A reaction starts no turn
-        and notifies nothing."""
-        from .team_reactions import reaction_emoji
-        emoji = reaction_emoji(data.get('emoji'))
+        an empty emoji to take it back (docs/team-log.md, "Reactions"). The row is in `team_reactions` of this Mac, with
+        `peer` the member and `bot` the agent, as the views read it (TeamDirects._team_direct_views). No entry of the log
+        has it, so no other Mac sees it, and its ID starts with `phone-`, which no entry ID has (entry_id), so no write of
+        the log replaces or deletes it (TeamStore._show_reaction). The same emoji again writes nothing. A reaction starts
+        no turn and notifies nothing."""
+        emoji = data.get('emoji')
+        if emoji != '' and emoji not in REACTIONS:
+            raise ServiceError(400, 'Choose one of these reactions: ' + ' '.join(REACTIONS) + '.')
         with self.transaction():
             row = self.team_store.room(space)
             if row is None or row['state'] != ACTIVE:

@@ -36,10 +36,8 @@ MAX_TITLE = 120
 MAX_SUMMARY = 200
 KEPT_VERSIONS = 10
 LONGEST_LIFE = timedelta(days=366)
-# The audience of a page on a Mac that runs Coconut for a team only (team_only.py): "team" sends the page to each space
-# of its agent. On a person's Mac only the person shares a page, so a save there names no audience (team_pages.py).
+# The audience of a page: "team" sends the page to each space of its agent (team_pages.py).
 AUDIENCES = ('private', 'team')
-BOT_SHARE = 'Only the person can share a page with a team. Save the page without audience.'
 
 # The page rules of HTML read only the code of a page, which an HTML parser finds: the CSS of its <style> elements
 # and style attributes, its scripts and event attributes, its tags, and the color attributes of its tags. The text of
@@ -622,10 +620,6 @@ class Documents:
                 self.__dict__['_pages_in_files'] = enabled(self.db)
         return (FilePages if self.__dict__['_pages_in_files'] else RowPages)(self)
 
-    # True when a person on this Mac reads the Library. A Mac that runs Coconut for a team only has no reader, so a
-    # space page of an agent that no space has yet waits on this Mac until the agent is shared (team_only.py).
-    library_reader = True
-
     def _now(self) -> str:
         """The time of the store."""
         from .service_base import now
@@ -657,9 +651,7 @@ class Documents:
                             'expires_at': page.get('expires_at')}, notes)
 
     def _page_audience(self, arguments: dict, document: dict | None, page: tuple) -> str | None:
-        """The audience of a save on a Mac that runs Coconut for a team only: the one of the arguments, else the one
-        of the existing page, else private. On a person's Mac a save names no audience and keeps the shares of the
-        page, so the answer is None.
+        """The audience of a save: the one of the arguments, else the one of the existing page, else private.
 
         A space page must fit in one entry of the log, so the save refuses a page that does not fit, and the agent can
         make it smaller.
@@ -667,19 +659,11 @@ class Documents:
         from .service_base import ServiceError
         from .team_pages import WIDEST, WIDEST_BOT, page_entry, payload_problem
         audience = arguments.get('audience')
-        if self.library_reader:
-            # Only the person shares a page (team_pages.py). The agent learns that in the error, and saves again.
-            if audience is not None:
-                raise ServiceError(400, BOT_SHARE)
-            # The limit holds while an active space has the page (TeamStore.shared_pages).
-            team = document is not None and bool(self.team_store.page_teams(document['id']))
-        else:
-            if audience is None:
-                audience = (document or {}).get('audience', 'private')
-            elif audience not in AUDIENCES:
-                raise ServiceError(400, 'audience must be private or team.')
-            team = audience == 'team'
-        if team:
+        if audience is None:
+            audience = (document or {}).get('audience', 'private')
+        elif audience not in AUDIENCES:
+            raise ServiceError(400, 'audience must be private or team.')
+        if audience == 'team':
             key, title, page_format, content, summary = page
             # The agent, the version and the end date of the entry are not known yet, so the check takes the longest.
             problem = payload_problem(page_entry(
@@ -693,7 +677,7 @@ class Documents:
         """Whether the page of a key is already what the tooling would write. An omitted end date keeps the end date
         of the page, so only an end date that differs from the stored one is a change."""
         return ((ends is ... or ends == page.get('expires_at'))
-                and audience in (None, page.get('audience', 'private'))
+                and audience == page.get('audience', 'private')
                 and page['title'] == title and page['format'] == page_format
                 and (page.get('summary') or '') == (summary or '').strip()
                 and (self._pages.content(page) or '') == content)
@@ -732,8 +716,7 @@ class Documents:
             page['expires_at'] = None
         # The sync of the team log writes the page entries. A save does not call the relay, because it holds the
         # transaction (team_pages.py).
-        if 'team' in (audience, page.get('audience')) or (not created and self.team_store.rooms_of_page(
-                page['id'])):
+        if 'team' in (audience, page.get('audience')):
             self.team_wake()
         # Only a space page has the field, so the rows of a private page stay as they were.
         if audience == 'private':
@@ -753,8 +736,6 @@ class Documents:
         if page.get('audience') == 'team':
             # The next pass of the space sync deletes the page entry.
             self.team_wake()
-        # The shares of the page go with it, and so does the author entry of an agent without another shared page.
-        self._team_forget_page(page)
         self._pages.remove(page)
         self._event('document.deleted', {'id': page['id']}, page['bot_id'], task_id)
 

@@ -11,8 +11,7 @@ an endpoint that takes the request of `body_of` and answers `answers` and `usage
 `key_file` (with `key_name`, a line of an env file). Without the file the route answers 503, and the app falls back
 to its own match. The key is never logged, returned or put in an error.
 
-The full service (server.py) and the team-only service (team_phones.py, for the phone of a member) both serve it. This
-module imports no part of either. Ported from exact/proto/decide.mjs and route.mjs of the branch proto-live-layout.
+The service serves it for the phone of a member (team_phones.py). This module imports no part of the service. Ported from exact/proto/decide.mjs and route.mjs of the branch proto-live-layout.
 """
 from __future__ import annotations
 
@@ -46,7 +45,7 @@ LOG = logging.getLogger(__name__)
 
 
 class _NoRedirect(HTTPRedirectHandler):
-    """A redirect would send the key to another address, so it ends the call (as in pr_tracking.py)."""
+    """A redirect would send the key to another address, so it ends the call."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None

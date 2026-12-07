@@ -8,19 +8,16 @@ agent runner of the agent through the gateway bridge, with at most BOT_TURNS cha
 stops alone (_turns_check). The threads write each complete reply into the chat: a `direct` entry with `bot` that only
 the Mac of the person opens.
 
-Only TeamOnlyService mixes this class in. A full Mac queues no trigger, because its agents are its person's. A space has no
-chat of people since 2026-12-04, so no message of the Team chat or of a named chat starts a turn, and no agent writes
-there.
+TeamOnlyService mixes this class in. A space has no chat of people since 2026-12-04, so no message of the Team chat or of
+a named chat starts a turn, and no agent writes there.
 
 - A trigger runs at most once. Its row gets `started` in the transaction that takes it, and goes when the turn ends.
   A row with `started` at a start of the service is a turn that a stop cut off: the agent posts UNFINISHED and the
   trigger does not run again. A second run could repeat a tool action.
 - The turn gives the harness the text, the sender, the space as a group chat, and the messages of the same conversation
-  since the agent's last message there as quoted context (`team` of GatewayBridge.run_turn).
+  since the agent's last message there as quoted context (`team` of GatewayBridge.submit_turn).
 - Each conversation of a direct chat is its own session in the harness (chat_id). Each message of the reply carries the
   conversation.
-- An approval of a command is denied: nobody can approve in a direct chat. A clarify question goes into the chat, and
-  the answer tells the harness to end the turn. The reply of the person starts the next turn. No task.
 - coconut_ask (POST /v1/gateway/tools, from any harness) writes the question with `ask` as a direct message to the
   member that `person` names, or without `person` to the person of the chat, so that member's Mac makes a blocker
   (team_asks.py). Without one such member, nothing goes out. Its optional `kind` and `priority` go into `ask`
@@ -49,7 +46,7 @@ from .team_typing import BotTyping
 
 log = logging.getLogger(__name__)
 
-# The one choice of a blocker without options (blockers.py). A space blocker reaches the person as a question with this
+# The one choice of a blocker without options. A space blocker reaches the person as a question with this
 # option.
 UNBLOCKED_LABEL = 'Unblocked'
 
@@ -73,9 +70,6 @@ UNAVAILABLE = 'The agent on this Mac does not answer now, so I cannot answer. Wr
 UNFINISHED = 'I could not finish my answer. Write again if you still need it.'
 # The adapter polls, but its harness lacks a part of the team chat (gateway_bridge.lacking_of).
 OUTDATED = 'Coconut on this Mac needs an update, so I cannot answer. Ask the person who runs this Mac to update it.'
-# The answers that the harness gets for a question of a turn in a direct chat with the person `name`.
-DENIED_DIRECT = 'Nobody can approve a command in this chat, so Coconut denied it. Tell {name} that you could not run it.'
-ASKED_DIRECT = 'Coconut put your question in this chat. End your turn now. The reply of {name} starts a new turn.'
 # The results of coconut_ask.
 ASK_CARD = ('Coconut gave {name} a card with your question, and your direct chat with {name} shows it. End your turn '
             'now and write nothing more. The answer of {name} starts a new turn in that chat.')
@@ -260,7 +254,7 @@ def quoted(rows: list[dict]) -> str | None:
 
 
 class TeamTurns:
-    """The turns of the agents of a team-only Mac. TeamOnlyService mixes this class in before Team."""
+    """The turns of the agents of this Mac. TeamOnlyService mixes this class in before Team."""
 
     def _init_team_turns(self):
         self.team_store.answers = True
@@ -566,7 +560,7 @@ class TeamTurns:
                 return True
 
     def gateway_tool(self, data: dict) -> dict:
-        """POST /v1/gateway/tools of a team-only Mac: coconut_ask of a running turn, from the adapter of any harness.
+        """POST /v1/gateway/tools: coconut_ask of a running turn, from the adapter of any harness.
         A turn of a direct chat has no other tool of Coconut."""
         from .service_base import ServiceError
         reply = self._turns_replies.get(data.get('turn_id'))
@@ -868,18 +862,3 @@ class Reply:
         elif kind == 'failed':
             self.flush()
             self.say(UNFINISHED)
-        elif kind == 'gateway_question':
-            self.question(payload)
-
-    def question(self, payload: dict) -> None:
-        bridge = self.service.gateway_bridge
-        name = self.turn['team']['member_name']
-        denied, asked = DENIED_DIRECT.format(name=name), ASKED_DIRECT.format(name=name)
-        if payload['question_kind'] == 'approval':
-            bridge.answer(payload['turn_id'], {'question_id': payload['question_id'], 'text': denied,
-                                               'choice': 'deny'})
-            return
-        self.flush()
-        choices = [choice['label'] for choice in payload.get('choices') or []]
-        self.say('\n'.join([payload['text'], *('- ' + label for label in choices)]))
-        bridge.answer(payload['turn_id'], {'question_id': payload['question_id'], 'text': asked, 'choice': ''})

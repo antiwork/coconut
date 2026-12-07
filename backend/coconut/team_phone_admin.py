@@ -1,4 +1,4 @@
-"""`coconut phones` of a team-only Mac: list the phone members and their phones, and remove one phone or one member.
+"""`coconut phones`: list the phone members and their phones, and remove one phone or one member.
 
 The command writes the store directly, so it works while the service runs or is stopped, and with the setting
 `team-phones` on or off. A removal takes effect at once: the service reads the device of each request from the store
