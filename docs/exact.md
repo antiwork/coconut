@@ -420,7 +420,8 @@ once, and keeps the order of the Mac's lists. A send in a chat with a space agen
 the spaces: the Mac answers the message as the chat of its thread shows it (`tookMessage`). An answer that names no
 thread, as for the words of a page link, waits for a read of the spaces. A message that the Mac took stays in its chat
 until a read holds its ID (`acked`), so a read that started before the send cannot take it or its new chat off the
-screen. A list of pages applies only when its read started after the list on the screen. A Restore reads only the newest
+screen. A read of the spaces and a list of pages apply only when their read started after the one on the screen. A
+Restore keeps a chat that a read of the spaces listed meanwhile, and keeps the old messages when its page fails. A Restore reads only the newest
 page of its own chat. Notifications reads its four routes side by side.
 
 At once. A change of the person shows on the screen before the Mac has it, and its request goes after; a refusal puts
@@ -431,7 +432,10 @@ state shows it, or three reads after the Mac took it. Each request has its own e
 entry. Work hours, notifications and the model keep the state that the Mac last confirmed apart from the edits that
 wait (`withPending`): the screen shows the confirmed state with each waiting edit over it, a request sends the
 confirmed state with its own edit only, and a refusal drops only its own edit. A reaction is an entry of its own over
-the message. Mark read sends the newest message that the chat held when the person opened it. What shows at once, and
+the message. Mark read sends the newest message that the chat held when the person opened it, hides the unread mark
+only while no newer message comes, and then shows the unread count of the Mac's answer. Before the Mac answers, a
+refusal puts back the state that the phone kept (`keptSnap`). The next text size step starts from the size on the
+screen. What shows at once, and
 where a refusal says why:
 
 | Change | Where the reason shows |

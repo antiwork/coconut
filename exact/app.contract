@@ -982,7 +982,7 @@ component Coconut
       else
         decideRef = match decideItems.at(0) { case some(it) => it.ref, case none => "" }
         decideRev = match decideItems.at(0) { case some(it) => it.blocker.revision, case none => 0 }
-        send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideBlocker, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json)
+        send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideBlocker, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json, sizeNow)
         tellDraft = ""
   // The words go to the agent in a new chat, which opens at once (afterStart), with the files, as a Send of Home. The words
   // and the files go as they were at Send: what the person writes or picks after it is the next draft, which this never

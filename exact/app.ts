@@ -788,7 +788,8 @@ const took = (key: string): void => {
 };
 // The state of the Mac again, with no change of this phone that the Mac refused.
 const rebuild = (): void => {
-  if (useLive && latest) liveState = fromSnapshot(latest);
+  const base = latest ?? keptSnap;
+  if (useLive && base) liveState = fromSnapshot(base);
 };
 const putBack = (key: string): void => {
   showing.delete(key);
@@ -1052,24 +1053,36 @@ const askingAtMost = (mac: Tunnel, most: number): Ask => {
     }
   };
 };
+// Reads of the spaces apply in the order that they started: an older read that ends after a newer one changes nothing.
+let spaceReads = 0;
+let spacesApplied = 0;
 const readSpaces = async (mac: Tunnel): Promise<void> => {
   spacesRead = false;
   const from = pairing;
+  const started = ++spaceReads;
   // `X-Coconut-Team: direct` asks for the direct chats.
   const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
   // A refusal (404 of a Mac without spaces) means no spaces. A failure of the Mac (5xx) leaves the spaces as they were,
   // also those of the cache, and the next read asks again.
   if (reply.status !== 200) {
-    if (reply.status < 500) [liveSpaces, spacesRead] = [[], true];
+    if (reply.status < 500 && started > spacesApplied) [liveSpaces, spacesRead, spacesApplied] = [[], true, started];
     return;
   }
   const spaces = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
   const ask = askingAtMost(mac, SPACE_READS);
+  // The deleted chats of this read, which apply with its spaces.
+  const archived = new Map<string, LiveDirect | null>();
   // The spaces, their agents and their chats keep the order of the Mac's lists, whichever answer comes first.
   const listed: LiveSpace[] = await Promise.all(spaces.map(async (r) => ({
     space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
-    directs: await directsOf(ask, r),
+    directs: await directsOf(ask, r, archived),
   })));
+  if (started < spacesApplied) return;
+  spacesApplied = started;
+  for (const [id, kept] of archived) {
+    if (kept) archivedThreads.set(id, kept);
+    else archivedThreads.delete(id);
+  }
   keepAcked(listed);
   liveSpaces = listed;
   // A space that the Mac left is no longer the name of Home.
@@ -1118,7 +1131,7 @@ const tookMessage = async (direct: LiveDirect, made: { thread?: string; message?
 
 // The direct chats of a space: each space agent that answers direct messages, and each chat with one that has messages,
 // with the newest page of those messages. An older Mac can still list a chat of two people (`directs`): it shows nowhere.
-const directsOf = async (ask: Ask, r: LvRoom): Promise<LiveDirect[]> => {
+const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect | null>): Promise<LiveDirect[]> => {
   const found = new Map<string, LiveDirect>();
   const add = (other: string, name: string, unread: number, typing = false): void => {
     const known = found.get(other);
@@ -1144,7 +1157,7 @@ const directsOf = async (ask: Ask, r: LvRoom): Promise<LiveDirect[]> => {
     const chats = await Promise.all((((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []).map(async (t): Promise<LiveDirect | null> => {
       // Deleted chats needs only the title of a deleted chat, so its messages load after Restore.
       if (t.archived === true) {
-        archivedThreads.set(threadChatId(d.other, t.id), { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card, messages: [] });
+        archived.set(threadChatId(d.other, t.id), { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card, messages: [] });
         return null;
       }
       const into = t.id === 'main' ? d : { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '' };
@@ -1153,7 +1166,7 @@ const directsOf = async (ask: Ask, r: LvRoom): Promise<LiveDirect[]> => {
       into.unread = t.unread ?? 0;
       into.blockerChat = t.card;
       into.messages = await threadMessages(ask, base, t.id, into.id);
-      archivedThreads.delete(into.id);
+      archived.set(into.id, null);
       return into === d ? null : into;
     }));
     return chats.filter((c): c is LiveDirect => c !== null);
@@ -1660,7 +1673,7 @@ const forget = (store: Store, storage: Storage): void => {
   macSchedule = null;
   lastPush = null;
   notifyRead = -1;
-  latest = null;
+  [latest, keptSnap] = [null, null];
   cached = false;
   macCatalog = null;
   settingsGot = false;
@@ -1748,6 +1761,8 @@ let quiet = false;
 // The Mac's state as it came, with every update since merged in: what the screens show, and where the next read of
 // updates starts (its cursor). It outlives a round, so a new socket asks only for what changed meanwhile.
 let latest: Snapshot | null = null;
+// The state that the phone kept (`openKept`), until the Mac answers: the base of a rebuild before `latest` is set.
+let keptSnap: Snapshot | null = null;
 // The round that read the Mac once: its next reads wait on the Mac for a change.
 let polled = '';
 
@@ -2263,6 +2278,7 @@ const openKept = async (store: Store, storage: Storage): Promise<void> => {
       // One Mac serves several members: only the pairing that saved them (`device`) gets them.
       liveSpaces = (snap.device === paired.deviceId ? snap.spaces ?? [] : []).map((t) => ({ ...t, directs: t.directs.map((d) => ({ ...d, typing: false })) }));
       liveState = fromSnapshot(snap);
+      keptSnap = snap;
       cached = true;
       version += 1;
     }
@@ -2999,11 +3015,13 @@ const placeOf = (sentence: string, go: string): string[] | undefined => {
   const words = all.filter((w) => w.length > 3);
   return fieldsOf(go).find(([, , name]) => name?.trim() && (all.includes(name.trim().toLowerCase()) || words.some((w) => name.toLowerCase().includes(w))));
 };
-// Words that are surely for the agent, with no blocker in sight: no word of the layout and no name of a place. Off a
-// blocker only `open` and `layout` can change what the app does with them, so they go to the agent with no Decisions call.
+// Words that are surely for the agent, with no blocker in sight: no word of the layout, no name of a place, and no verb
+// that asks to go somewhere ("Go to R&D"). Off a blocker only `open` and `layout` can change what the app does with them,
+// so they go to the agent with no Decisions call.
 const surelyAsk = (sentence: string, go: string): boolean => {
   const own = matchLocally(sentence, 'live');
-  return !own.isLayout && own.probabilities.element === 0 && own.probabilities.operation === 0 && !placeOf(sentence, go);
+  return !own.isLayout && own.probabilities.element === 0 && own.probabilities.operation === 0 && !placeOf(sentence, go)
+    && !/^\s*(open|go to|show)\b/i.test(sentence);
 };
 
 // The file that the last change wrote, until the next read of the Mac's file.
@@ -3292,8 +3310,9 @@ const archiveThread = async (chat: ChatState, on: boolean): Promise<string> => {
     else {
       archivedThreads.delete(chat.id);
       const messages = tunnel ? await threadMessages(askingAtMost(tunnel, 1), base, direct.thread, chat.id).catch((): LvDirectMessage[] => []) : [];
+      // A read of the spaces that listed the chat meanwhile has its newer state; a page that failed keeps the old messages.
       const space = liveSpaces.find((t) => t.space === direct.space);
-      if (space) space.directs = [...space.directs.filter((d) => d.id !== chat.id), { ...direct, messages, unread: 0, typing: false }];
+      if (space && !space.directs.some((d) => d.id === chat.id)) space.directs.push({ ...direct, messages: messages.length > 0 ? messages : direct.messages, unread: 0, typing: false });
     }
     rebuild();
   } else {
@@ -3536,14 +3555,16 @@ const sources: Sources = {
       Object.assign(demoSchedule, shown);
       return done;
     }
-    const push = lastPush;
-    if (!push) return refused('notify', 'Turn on notifications to choose when this iPhone notifies.');
+    const off = 'Turn on notifications to choose when this iPhone notifies.';
+    if (!lastPush) return refused('notify', off);
     schedulePending.add(edit);
     return later('notify', async () => {
       try {
-        // The hours that the Mac confirmed, with this change only.
+        // The hours that the Mac confirmed, with this change only, and the registration as it is when the request goes.
         const next = edit(hoursOf(zone));
         if (wrong(next)) return wrong(next);
+        const push = lastPush;
+        if (!push) return off;
         const { outside, ...hours } = next;
         await registerPush(write, push.subscription, push.config, push.environment, push.route, { schedule: hours, outside_work_hours: outside });
         const status = await readOr<{ schedule?: Schedule } | null>('/v1/device/push', null);
@@ -4353,21 +4374,28 @@ const sources: Sources = {
     markOf(chat, opened);
     // A photo that did not load gets another try.
     unloadable.clear();
+    // The read position is the newest message that the person saw now: a message that comes while the write waits stays
+    // unread, so the mark hides only while the chat holds no newer message.
+    const direct = useLive ? directOf(id) : undefined;
+    const newest = direct ? direct.messages.reduce((most, m) => Math.max(most, m.first), 0) : 0;
     const key = showNow((st) => {
       const c = st.chats.get(id);
-      if (!c || c.unread === 0) return false;
+      if (!c || c.unread === 0 || (direct && directOf(id)?.messages.some((m) => m.first > newest))) return false;
       c.unread = 0;
       return true;
     });
     if (!useLive) return done;
-    // The read position is the newest message that the person saw now: a message that comes while the write waits stays unread.
-    const direct = directOf(id);
-    const newest = direct ? direct.messages.reduce((most, m) => Math.max(most, m.first), 0) : 0;
     return later('', async () => {
       try {
         if (direct) {
-          if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) });
-          direct.unread = 0;
+          const read = newest > 0 ? (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) })) as { unread?: number } : {};
+          // The Mac counts what stays unread after the position, and the mark shows that count.
+          const now = directOf(id);
+          if (now) now.unread = read.unread ?? 0;
+          if (read.unread) {
+            putBack(key);
+            return '';
+          }
         } else await write('POST', `/v1/bots/${id}/read`, {});
         took(key);
         return '';
@@ -4838,7 +4866,7 @@ const sources: Sources = {
   // `open` opens a place, `layout` changes the layout here. `edit`, `ask`, `choose` with `unsure`, a Mac without the
   // route (404), one without its settings file (503), any other failure and an answer that takes over DECIDE_WAIT give
   // `agent`: the words go to the agent as they are. The demo decides with its keyword matcher.
-  decideWords: async ([sentence, live, screen, blocker, options, go, json]) => {
+  decideWords: async ([sentence, live, screen, blocker, options, go, json, shown]) => {
     const agent = { sentence, action: 'agent', reason: '', option: '', target: '', targetKind: '', json: '', size: '' };
     let d: Record<string, unknown> | null = null;
     if (!live) d = demoDecision(sentence, blocker, options, go);
@@ -4869,8 +4897,11 @@ const sources: Sources = {
     if (action === 'choose' && d.reason === 'care') return { ...agent, action: 'care' };
     if (action === 'open' && str(d.target) !== '') return { ...agent, action, target: str(d.target), targetKind: str(d.targetKind) };
     if (action !== 'layout') return agent;
-    // The step counts from the layout that the phone shows, so the new size shows at once; `saveLayout` then writes it.
-    const now = layoutChange(parsedOf(lastArranged ?? json), str(d.element), str(d.operation));
+    // The step counts from the layout and the text size that the phone shows (`shown`, also during an Undo), so the new
+    // size shows at once; `saveLayout` then writes it.
+    const base = parsedOf(lastArranged ?? json);
+    const text = Object.keys(TEXT_SIZES).find((k) => TEXT_SIZES[k] === shown);
+    const now = layoutChange(text ? { ...base, text } : base, str(d.element), str(d.operation));
     if (typeof now === 'string') return { ...agent, action, reason: now };
     lastArranged = JSON.stringify(now);
     return { ...agent, action, json: lastArranged, size: layoutOf(now).textSize };
