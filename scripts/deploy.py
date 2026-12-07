@@ -39,11 +39,6 @@ SERVICE_MODES = ('managed', 'manual', 'stopped', 'app')
 # LaunchAgent.
 APP_MANAGED = 'COCONUT_APP_MANAGED'
 APP_SERVICE_LABEL = 'com.gumroad.coconut.service'
-# Coconut.app sets COCONUT_MODE=team for a Mac that runs Coconut for a team only (backend/coconut/team_only.py). Such an
-# install and each of its updates build no notification helper and
-# start no relay sidecar, unless the phones of its members are on. Its health check asks the main listener.
-MODE_ENVIRONMENT = 'COCONUT_MODE'
-TEAM_MODE = 'team'
 # The service answers its health check after startup finishes.
 HEALTH_WAIT_SECONDS = 300
 # A probe whose failure is expected, such as the check for an already restored service, waits only this long.
@@ -323,29 +318,6 @@ def sync_directory(path):
         os.close(descriptor)
 
 
-def team_folder_refusal(root, package):
-    """The refusal when the data folder of the install belongs to a team-only service, else None. A full install or
-    update must not change that Mac.
-
-    The check is service_base.team_folder of the package, the one helper of this check. deploy.py runs from the app
-    bundle without the source next to it, so it loads that module from the checked package. A folder without a store
-    needs no module: a first install has no data yet.
-    """
-    if not safe_path(root / '.runtime/host/coconut.sqlite3', root).is_file():
-        return None
-    source = package.files.get('backend/coconut/service_base.py')
-    if source is None:
-        # Each package of scripts/remote.py has the module.
-        return None
-    module = type(sys)('coconut_deploy_service_base')
-    exec(compile(source, 'backend/coconut/service_base.py', 'exec'), module.__dict__)
-    try:
-        return module.TEAM_REFUSAL if module.team_folder(root / '.runtime/host') else None
-    except Exception as error:
-        # A store that cannot be read cannot show that this Mac is a full install, so nothing runs.
-        raise DeployError(f'Coconut could not read the data folder, so it changed nothing: {error}') from None
-
-
 def load_host(root):
     source = safe_path(root / 'scripts/host.py', root)
     spec = importlib.util.spec_from_file_location('coconut_deploy_host_' + uuid4().hex, source)
@@ -354,18 +326,7 @@ def load_host(root):
     return module
 
 
-def team_only_mode(environ=None):
-    """True when Coconut.app installs or updates a Mac that runs Coconut for a team only."""
-    return (os.environ if environ is None else environ).get(MODE_ENVIRONMENT) == TEAM_MODE
-
-
 class Operations:
-    # A team-only install (see MODE_ENVIRONMENT). receive() gives it to the Operations that it makes.
-    team_only = False
-
-    def __init__(self, team_only=False):
-        self.team_only = team_only
-
     @staticmethod
     def terminate_group(process):
         """Stop the process group of the command. Return the output that the command wrote and nobody read yet."""
@@ -430,13 +391,8 @@ class Operations:
     def preflight(self, root, package):
         if platform.system() != 'Darwin':
             raise DeployError('The execution host must run macOS.')
-        if self.team_only:
-            # Nothing compiles here: the app carries its helpers. Without the Command Line Tools, the Git command opens
-            # an installation dialog that nobody sees on a Mac without a person.
-            return
-        self.command(['/usr/bin/xcode-select', '-p'], Path.home(), 'Command Line Tools check', timeout=15)
-        self.command(['/usr/bin/xcrun', '--find', 'clang'], Path.home(), 'Compiler check', timeout=15)
-        self.command(['/usr/bin/git', '--version'], Path.home(), 'Git check', timeout=15)
+        # Nothing compiles here: the app carries its helpers. No step checks the Command Line Tools: without them, the
+        # Git command opens an installation dialog that nobody sees on a Mac without a person.
 
     def helper(self, root, operation, state=None, source=None, timeout=60):
         program = '''import importlib.util,json,sys
@@ -501,11 +457,9 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
         self.helper(root, 'restore', state)
 
     def prepare(self, root, package):
-        if not self.team_only:
-            self.command([sys.executable, str(root / 'scripts/push.py'), '--rebuild'], root, 'Notification encryption build')
-        elif (root / '.runtime/host/team-phones').is_file():
-            # A team-only Mac notifies only the phones of its members (backend/coconut/team_phone_push.py). Without a
-            # Swift compiler the build fails: the update goes on, and the phones work without notifications.
+        if (root / '.runtime/host/team-phones').is_file():
+            # A Mac notifies only the phones of its members (backend/coconut/team_phone_push.py). Without a Swift
+            # compiler the build fails: the update goes on, and the phones work without notifications.
             try:
                 self.command([sys.executable, str(root / 'scripts/push.py'), '--rebuild'], root,
                              'Notification encryption build')
@@ -513,18 +467,6 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
                 log('Notification encryption build: failed; the phones of the members get no notifications.')
         # The helper of the team log (docs/team-log.md). Under Coconut.app nothing compiles: the app carries it.
         self.command([sys.executable, str(root / 'scripts/team.py'), 'build'], root, 'Team helper build')
-
-    def tunnel(self, root):
-        """Give the tunnel sidecar the new code, and install it on a Mac that never had it. See tunnel.rebuild.
-
-        This runs after the update is complete, so a rollback never leaves a newer sidecar running. A failure here
-        keeps the update and goes into the result.
-        """
-        try:
-            self.command([sys.executable, str(root / 'scripts/tunnel.py'), 'rebuild'], root, 'Tunnel sidecar build')
-        except DeployError as error:
-            return {'ok': False, 'error': str(error)}
-        return {'ok': True}
 
     def install(self, root):
         """Start the service of a first install. Return its mode."""
@@ -549,16 +491,11 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
         return self._health(root, PROBE_WAIT_SECONDS)
 
     def _health(self, root, seconds):
-        """Check /health on the tunnel listener, which carries the phone's requests.
-
-        The service answers there with plain HTTP on loopback. A team-only service has no tunnel listener, so its check
-        asks the main listener.
-        """
+        """Check /health on the main listener. The tunnel listener opens only when the phones are on."""
         try:
-            host = load_host(root)
-            port = host.PORT if self.team_only else host.TUNNEL_PORT
+            port = load_host(root).PORT
         except (OSError, AttributeError, SyntaxError, DeployError):
-            raise DeployError('The installed host helper does not name the tunnel listener.') from None
+            raise DeployError('The installed host helper does not name the main listener.') from None
         # Startup migrations can take minutes on an active host with a large database. A deadline that is
         # too short fails a healthy update, rolls it back, and restarts the service again.
         deadline = time.monotonic() + seconds
@@ -768,12 +705,12 @@ def recover(directory, *, home=None, operations=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise DeployError('Another Coconut deployment is already running.') from None
-        reconcile(root, operations or Operations(team_only=team_only_mode()))
+        reconcile(root, operations or Operations())
     return True
 
 
-def receive(directory, stream, *, home=None, operations=None, team_only=None, wait=LOCK_WAIT_SECONDS):
-    """Install or update the package. `team_only` defaults to the mode that Coconut.app gives (team_only_mode).
+def receive(directory, stream, *, home=None, operations=None, wait=LOCK_WAIT_SECONDS):
+    """Install or update the package.
 
     A deployment that finds another one running waits for it, for up to `wait` seconds, then installs. When the other
     one installed this package, it changes nothing. Sparkle relaunches the app while the install of the earlier app
@@ -781,7 +718,6 @@ def receive(directory, stream, *, home=None, operations=None, team_only=None, wa
     launch of the app, so a Mac kept an old service for a day.
     """
     os.umask(0o077)
-    team_only = team_only_mode() if team_only is None else team_only
     home = Path(home or Path.home()).resolve()
     root = destination(directory, home)
     package = validate_package(stream)
@@ -792,7 +728,7 @@ def receive(directory, stream, *, home=None, operations=None, team_only=None, wa
             if installed is not None:
                 return installed
         try:
-            return install_package(root, package, operations=operations, team_only=team_only)
+            return install_package(root, package, operations=operations)
         except DeploymentRunning:
             # Another deployment took the lock between the wait and this one.
             if time.monotonic() >= deadline:
@@ -836,14 +772,11 @@ def installed_result(root, package):
             'updated': False, 'installed_already': True}
 
 
-def install_package(root, package, *, operations=None, team_only=False):
+def install_package(root, package, *, operations=None):
     """The install of receive(), which holds the deploy lock for it."""
-    refusal = None if team_only else team_folder_refusal(root, package)
-    if refusal:
-        raise DeployError(refusal)
     marker = read_marker(root)
     runtime_receipt, runtime_present = check_runtime_receipt(root, marker)
-    operations = operations or Operations(team_only=team_only)
+    operations = operations or Operations()
     operations.preflight(root, package)
     if marker is None and root.exists() and any(root.iterdir()):
         raise DeployError('This destination is no longer empty.')
@@ -957,12 +890,8 @@ def install_package(root, package, *, operations=None, team_only=False):
                 raise DeployError(str(recovery_error)) from error
             detail = str(error) if isinstance(error, DeployError) else type(error).__name__
             raise DeployError('The update failed. Previous source and mode were restored; runtime data was not rewound. ' + detail) from error
-        if team_only:
-            # No relay step: the service of a team-only Mac with its phones on runs the sidecar of the app as its
-            # child, and the restart of the update starts the new one (backend/coconut/team_phone_relay.py).
-            result['team_only'] = True
-            return result
-        result['tunnel'] = operations.tunnel(root)
+        # No relay step: the service with its phones on runs the sidecar of the app as its child, and the restart of
+        # the update starts the new one (backend/coconut/team_phone_relay.py).
         return result
 
 

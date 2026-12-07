@@ -51,13 +51,13 @@ def validate(payload: dict) -> dict:
 
 
 def local_payload(member: str | None = None, team: str | None = None, of: str | None = None) -> dict:
-    """The setup of this Mac. `member` and `team` name the member of a team whose phone pairs with a team-only Mac
+    """The setup of this Mac. `member` and `team` name the member of a space whose phone pairs with this Mac
     (backend/coconut/team_phones.py). That phone pairs only by its code (`coconut pair <code> <member>`): no link.
     `of` is the member ID of a member with a Mac whose cards the phone shows too."""
     data = host.DEFAULT_DATA
     if not (data / "tunnel/route.json").is_file():
-        raise SystemExit("Install the relay tunnel with scripts/setup_coconut.py before pairing.")
-    options = ["--team-only", "--member", member, *(["--team", team] if team else []),
+        raise SystemExit("Turn the phones of this Mac on before pairing: coconut settings team-phones on.")
+    options = ["--member", member, *(["--team", team] if team else []),
                *(["--of", of] if of else [])] if member else []
     return tunnel_payload(data, options)
 
@@ -88,7 +88,7 @@ def tunnel_payload(data: Path, member: list[str] | None = None) -> dict:
 
     The backend stores only the hash of the secret. The sidecar gets the ticket hash and the pre-shared key in
     tunnel/tickets, and sends the ticket hash to the relay. `member` are the options of the backend for the phone of a
-    member on a team-only Mac.
+    member of a space.
     """
     route = json.loads((data / "tunnel/route.json").read_text())
     result = subprocess.run([sys.executable, "-m", "coconut", "--data-dir", str(data), "--pair", "--tunnel",

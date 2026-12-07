@@ -103,16 +103,9 @@ def folder_mode(db) -> str | None:
     return None
 
 
-TEAM_REFUSAL = ('This data folder belongs to a team-only Coconut service, so a full install changes nothing. Run: '
-                'open -g /Applications/Coconut.app --args --set-up --team-only')
-
-
 def team_folder(data_dir) -> bool:
-    """True when the store in the data folder has the mark of a team-only service.
-
-    Each step that finds, checks or changes the harness asks this first (deploy.py, 
-    scripts/setup_coconut.py), so a lost preference of Coconut.app never makes a team-only Mac a full install. The store
-    opens read-only: the check writes nothing and makes no file. A missing store has no mark."""
+    """True when the store in the data folder has the mark of the service of a space (scripts/team_chat.py).
+    The store opens read-only: the check writes nothing and makes no file. A missing store has no mark."""
     path = Path(data_dir) / 'coconut.sqlite3'
     if not path.is_file():
         return False

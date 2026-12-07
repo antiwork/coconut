@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Let an agent of a team-only Mac answer in its direct chats, or stop it: `coconut team connect-chat` and `disconnect-chat`.
+"""Let an agent of this Mac answer in its direct chats, or stop it: `coconut team connect-chat` and `disconnect-chat`.
 
     python3 scripts/team_chat.py connect <agent> [--confirm]
     python3 scripts/team_chat.py disconnect <agent>
@@ -9,7 +9,7 @@
 to the harness of the agent, which polls the bridge of the service (`<data>/gateway/bridge.json`). `disconnect` sets
 `chat` to false, so no new turn starts. Both commands are safe to repeat, and neither starts or stops a harness.
 
-A Mac with a person refuses both: its agents answer only that person.
+The data folder of an old full install refuses both.
 """
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ import host
 
 # A second command for the same agent waits this long, then changes nothing.
 LOCK_SECONDS = 10
-FULL_MAC = ('This Mac has a person, so its agents answer only that person. An agent answers in the team chat only on a Mac '
-            'that runs Coconut for a team only.')
+FULL_MAC = ('This data folder belongs to an old full Coconut install, so no agent answers in a space here. Start the '
+            'Coconut service once in a new data folder.')
 # Requests go to loopback only, never through a proxy from the environment.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 

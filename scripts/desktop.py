@@ -31,18 +31,14 @@ def start() -> None:
 
 
 def uninstall(confirmed: bool = False) -> None:
-    """Remove the data of Coconut. `confirmed` skips the question: `Coconut.app --remove` on a team-only Mac runs this
-    without a person."""
-    team_only = host.install_mode() == host.TEAM_MODE
-    if team_only and host.login_item_loaded():
+    """Remove the data of Coconut. `confirmed` skips the question: `Coconut.app --remove` runs this without a person."""
+    if host.login_item_loaded():
         # The login item would start the service again on an empty data folder.
         raise SystemExit("Coconut.app runs this service. Remove it with: pkill -x Coconut; "
                          "open -g /Applications/Coconut.app --args --remove")
     run([sys.executable, "scripts/cleanup.py"])
-    if team_only:
-        print("This removes the teams of this Mac, their keys, the agents of this Mac and their pages stored in the local runtime.")
-    else:
-        print("This removes Coconut's chats, files, and model keys stored in the local runtime. The folders of your agents stay.")
+    print("This removes the spaces of this Mac, their keys, the agents of this Mac and their pages stored in the local "
+          "runtime. The folders of the agents stay.")
     if not confirmed and input("Type DELETE to continue: ").strip() != "DELETE":
         print("The local runtime remains installed.")
         return

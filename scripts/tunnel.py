@@ -151,9 +151,8 @@ def register(data_dir: Path) -> None:
 
 
 def route(data_dir: Path) -> None:
-    """Register a route with the relay once. `coconut settings team-phones on` runs this on a team-only Mac. It also
-    gives the Mac the sender key of its notifications (`<data>/push/sender.key`), as push.py --rebuild does on a full
-    Mac (backend/coconut/team_phone_push.py). An update of a full Mac (app_rebuild) registers only the route."""
+    """Register a route with the relay once. `coconut settings team-phones on` runs this. It also gives the Mac the
+    sender key of its notifications (`<data>/push/sender.key`, backend/coconut/team_phone_push.py)."""
     register(data_dir)
     try:
         build_encryption(data_dir.resolve() / 'push')
