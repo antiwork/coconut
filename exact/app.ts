@@ -2488,7 +2488,7 @@ const blockerView = (c: BlockerData): Blocker => {
     body: body.blocks,
     options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: body.explained.get(o.id) ?? o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
       task: o.task ?? '', typed: typedOk(c, o) })),
-    pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
+    pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding && spaceHas().dismiss !== false, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',
     revision: c.revision, list: (c.list ?? '').replace(/^./, (x) => x.toUpperCase()),
@@ -2697,7 +2697,8 @@ let pageListRead: Promise<string> = Promise.resolve('');
 // What the space has: `has` of GET /v1/state, and `space_name`, the name that the space button shows (empty: the name of
 // the paired Mac). A row of Settings, Notifications and Home shows when the space has its thing. The service sets each
 // value (Service.has, TeamOnlyService.has). Null: the Mac sent none.
-interface Has { layout: boolean; main_agent: boolean; deleted_chats: boolean; work_hours: boolean; all_pages: boolean }
+// `dismiss` (the X of a blocker) is absent from a Mac before it, which dismisses as a full Mac does.
+interface Has { layout: boolean; main_agent: boolean; deleted_chats: boolean; work_hours: boolean; all_pages: boolean; dismiss?: boolean }
 let macHas: Has | null = null;
 let macSpace = '';
 const takeHas = (snap: Snapshot): void => {
@@ -2725,7 +2726,7 @@ const olderMac = (() => {
     learn,
     // The answer of the page list: a refusal is no error to show.
     listed: (code: string, from: unknown): boolean => (noPages = learn(code, from) && from === pairing),
-    has: (): Has => ({ layout: !refused, main_agent: !refused, deleted_chats: !refused, work_hours: !refused, all_pages: !noPages }),
+    has: (): Has => ({ layout: !refused, main_agent: !refused, deleted_chats: !refused, work_hours: !refused, all_pages: !noPages, dismiss: !refused }),
     // The name of the space of the older Mac that refused, which `rooms` gives.
     name: (rooms: string): string => (refused ? rooms : ''),
     forget: (): void => {
