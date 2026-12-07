@@ -1193,8 +1193,10 @@ const modelName = (id: string): string => id.split('-').reduce((name, part) => {
 let macCatalog: Catalog | null = null;
 const macModels = new Map<string, Selection>();
 // The time on the Mac of the last read of its settings: they are read again at most once a
-// minute, and at once when an update says that they changed.
+// minute, and at once when an update says that they changed. `settingsGot`: a read of this pairing answered, so a space
+// with no models (no `model_catalog`) is not read again in each round.
 let settingsAt = -Infinity;
+let settingsGot = false;
 let demoCatalog: Catalog | null = null;
 const catalogNow = (): Catalog | null => {
   if (useLive) return macCatalog;
@@ -1555,6 +1557,7 @@ const forget = (store: Store, storage: Storage): void => {
   latest = null;
   cached = false;
   macCatalog = null;
+  settingsGot = false;
   macModels.clear();
   openedTitle.clear();
   archivedThreads.clear();
@@ -2051,6 +2054,7 @@ const readSettings = async (t: Tunnel, at: number): Promise<void> => {
     if (reply.status !== 200) return;
     const settings = (await jsonOf(reply)) as { bots: Array<{ id: string; model_override: Selection | null; effective_model: Selection | null }>; model_catalog: Catalog | null; notifications?: NotifySettings | null };
     if (settings.model_catalog) macCatalog = settings.model_catalog;
+    settingsGot = true;
     macNotify = settings.notifications ?? null;
     macModels.clear();
     for (const bot of settings.bots) if (bot.model_override) macModels.set(bot.id, bot.effective_model ?? bot.model_override);
@@ -3143,7 +3147,8 @@ const archiveThread = async (s: State, chat: ChatState, on: boolean): Promise<{ 
 // The person's notification settings, the same on each device of the Mac (notification_settings.py), as the last read of
 // GET /v1/state/settings or the last answer of PUT /v1/settings/notifications gave them. Undefined: not read yet. Null:
 // the Mac sent none, so it is older than them.
-type NotifySettings = { paused_until: string | null; people: string; agents: string; github?: string | null; mail?: string | null };
+// `people` is null in a space with no chat of people (a member of a Mac without a person): the row is not offered.
+type NotifySettings = { paused_until: string | null; people: string | null; agents: string; github?: string | null; mail?: string | null };
 // The work hours of this iPhone (push_schedule.py), as GET /v1/device/push answers them.
 type Schedule = { enabled: boolean; start: string; end: string; timezone: string; weekdays: number[]; outside: string };
 let macNotify: NotifySettings | null | undefined;
@@ -3308,7 +3313,7 @@ const sources: Sources = {
     const hours = hoursText(schedule, zone);
     return {
       noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, noWorkHours: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
-      people: settings?.people ?? 'all', agents: settings?.agents ?? 'all',
+      people: settings?.people === null ? '' : settings?.people ?? 'all', agents: settings?.agents ?? 'all',
       github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
       registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),
       days: WEEKDAYS.map((name, i) => ({ value: String(i + 1), title: name, chosen: schedule.weekdays.includes(i + 1) })),
@@ -3552,7 +3557,7 @@ const sources: Sources = {
       // The models of the Mac come with the first state, again when they changed, and at most once a minute. The read
       // runs with the read of the spaces: neither one needs the other.
       const at = next ? parse(next.server_time) : settingsAt;
-      const settingsRead = next && (spaceHas().main_agent || spaceHas().work_hours) && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
+      const settingsRead = next && (spaceHas().main_agent || spaceHas().work_hours) && (!settingsGot || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
       if (next && spacesChanged) await readSpaces(mac).catch(() => undefined);
       if (next && (!page || page.reset || page.cursor !== page.after || spacesChanged)) {
         liveState = fromSnapshot(next);

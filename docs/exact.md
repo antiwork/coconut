@@ -106,7 +106,7 @@ screen on the stack (`/settings/notifications`, PushNotificationSettingsView's w
 so the screen shows two grouped rows that change nothing, "Agents: Every message" and "Work hours: Any time",
 with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
-which answers all of them. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
+which answers all of them. "Notify me about" shows when `people` is not null. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
 `connected: false`; Gmail only when `GET /v1/settings/google` says `connected: true`. The work hours are this
 iPhone's, in its zone (no picker): a change sends the last registration again with `schedule` and
 `outside_work_hours` (`PUT /v1/device/push`), and `GET /v1/device/push` reads them back; a registration without

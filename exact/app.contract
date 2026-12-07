@@ -2016,12 +2016,13 @@ component Coconut
                       option "Cards and replies" value="all"
                       option "Cards" value="cards"
                       option "Urgent cards only" value="urgent"
-                  row
-                    text "Notify me about" flex=1
-                    select value=notify.people change=chooseNotify("people") aria-label="Notify me about" field-sizing="content" testId="notify-people"
-                      option "All new messages" value="all"
-                      option "Direct messages, mentions and keywords" value="mentions"
-                      option "Nothing" value="nothing"
+                  if notify.people != ""
+                    row
+                      text "Notify me about" flex=1
+                      select value=notify.people change=chooseNotify("people") aria-label="Notify me about" field-sizing="content" testId="notify-people"
+                        option "All new messages" value="all"
+                        option "Direct messages, mentions and keywords" value="mentions"
+                        option "Nothing" value="nothing"
                   if notify.github != ""
                     row
                       text "GitHub" flex=1
