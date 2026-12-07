@@ -20,11 +20,12 @@ relay sends it at most once (relay/src/device.js refuses another request with th
 goes again on its own, and the other phones go on. A token
 that Apple or the relay no longer knows loses its registration.
 
-The member has the notification settings of notification_settings.py, the same on each of its phones (_push_settings):
-the pause and `agents` (`all`: replies and blockers, `cards`: blockers, `urgent`: none, as no question of a member is
-urgent). Each phone has its work hours (push_schedule.py, `push_schedules`): outside them a message waits in memory for
-their next opening and is decided again then, or at once when the phone changes its work hours, so a restart loses it.
-Each try reads the settings again. GET /v1/state/settings, PUT
+The member has the notification settings of notification_settings.py, the same on each of its phones, in the file
+`<data>/members/<member>/notifications.json` (_push_settings): the pause and `agents` (`all`: replies and blockers,
+`cards`: blockers, `urgent`: none, as no question of a member is urgent). Each phone has its work hours
+(push_schedule.py, `push_schedules`): outside them a message waits in memory for their next opening and is decided again
+then, or at once when the phone changes its work hours, so a restart loses it. Each try reads the settings again. GET
+/v1/state/settings, PUT
 /v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open and not
 answered (BEFORE) changes the card without a notification: a blocker file that the agent rewrites notifies once. A
 notice that waits for a question that the agent asked again goes for the newest question of the key.
@@ -41,7 +42,7 @@ import time
 from urllib.parse import quote
 from uuid import NAMESPACE_URL, uuid5
 
-from .notification_settings import KEY as NOTIFICATIONS, changed, normalized, notifies
+from .notification_settings import changed, normalized, notifies
 from .pairing import device_for_token
 from .push_schedule import in_window, next_opening, of_device, registered
 from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
@@ -63,6 +64,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 # The notification settings that a member has: a member has no chat of people, no GitHub and no Gmail, so the answer
 # has null for `people`, `keywords`, `github` and `mail`, and a change of them answers 400.
 SETTINGS = ('paused_until', 'agents')
+SETTINGS_FILE = 'notifications.json'
 SETTLE = 2
 TRIES = 5
 LIFETIME = 86400
@@ -181,17 +183,22 @@ class TeamPhonePush:
                                      .fetchone())))
 
     def _push_settings(self, member: str, data: dict | None = None) -> dict:
-        """The notification settings of a member, the same on each of its phones, in the `settings` table under
-        `notifications:<member>` (notification_settings.py; the defaults until the first change). With `data`, PUT
-        /v1/settings/notifications: change SETTINGS, keep them, and answer them. The caller holds the lock for a read."""
-        key = f'{NOTIFICATIONS}:{member}'
-        with self.transaction() if data is not None else self.lock:
-            row = self.db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
-            settings = normalized(json.loads(row[0]) if row else None)
+        """The notification settings of a member, the same on each of its phones (notification_settings.py), in the
+        file `<data>/members/<member>/notifications.json` (SETTINGS_FILE). A missing file, a link, a file of more than
+        16 KB and a file that is no JSON object give the defaults (arrangement.read). With `data`, PUT
+        /v1/settings/notifications: change SETTINGS, write them as the file, whole, as layout.json is written
+        (_phone_member_write), and answer them.
+
+        The old path is the `settings` row `notifications:<member>`. Nothing reads it now: the one-time command
+        `python3 -m coconut.notification_files` copies each row into a missing file."""
+        from .arrangement import read
+        path = self.root / 'members' / member / SETTINGS_FILE
+        with self.lock:
+            linked = any(folder.is_symlink() for folder in self._phone_member_folders(path))
+            settings = normalized(None if linked else read(path)['arrangement'])
             if data is not None:
                 settings = changed(settings, data, SETTINGS)
-                self.db.execute('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET '
-                                'value=excluded.value', (key, json.dumps(settings)))
+                self._phone_member_write(path, json.dumps({name: settings[name] for name in SETTINGS}).encode())
         return {name: settings[name] if name in SETTINGS else None for name in settings}
 
     def _push_register(self, device: str, data: dict) -> dict:
