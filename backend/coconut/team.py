@@ -58,7 +58,6 @@ from uuid import UUID
 from . import team_keys
 from .push_relay import RELAY_URL
 from .team_helper import TeamFormatError, TeamHelper, TeamHelperError
-from .team_asks import TeamAsks
 from .team_directs import TeamDirects, member_id
 from .team_epochs import TeamEpochs
 from .team_keys import ROOM_ID, TeamKeysError
@@ -215,7 +214,7 @@ def team_errors():
 
 
 class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpochs, TeamTyping,
-           TeamReactions, TeamUsage, TeamAsks):
+           TeamReactions, TeamUsage):
     """The spaces of this Mac: the routes of the tools, and the thread that copies each log."""
 
     def _init_team(self):
@@ -890,15 +889,11 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
                 self._event('document.updated', {'team': room_id})
             self._event(TEAM_EVENT, {'team': room_id})
             self.team_store.remove_room(room_id)
-            if not self.team_store.answers:
-                # The questions of the space went, so their blockers close (team_asks.py).
-                self._team_asks(room_id, [])
         team_keys.remove(self.root, room_id)
         for state in (self._team_failures, self._team_status, self._team_announced, self._team_locks,
                       self._team_refusals, self._team_told):
             state.pop(room_id, None)
         self._team_retried.discard(room_id)
-        self._team_asks_found.discard(room_id)
         self._team_unsure.discard(room_id)
         self._team_forget_epochs(room_id)
         self._team_socket_forget(room_id)

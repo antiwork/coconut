@@ -716,13 +716,6 @@ class Documents:
             self._remove_page(page, None)
         return {'status': 'deleted', 'key': key}
 
-    def page_photos(self, agent: str):
-        """The photo reader for page_index.page: the bytes of a photo of the agent or of one of its chats, else None."""
-        def photo(artifact_id: str) -> bytes | None:
-            owner = self._get('bots', self._get('artifacts', artifact_id)['bot_id'])
-            return self.artifact_content(artifact_id)[0] if (owner.get('chat_of') or owner['id']) == agent else None
-        return photo
-
     def _store_page(self, agent: dict, key: str, title: str, page_format: str, content: str, summary: str | None,
                     expires, audience: str | None = None, task_id: str | None = None) -> tuple[dict, bool]:
         """Create the page of the key, or add a version to it, with its version record and its event. task_id is the

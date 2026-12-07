@@ -8,13 +8,9 @@ chat since 2026-12-04, so such a question makes no blocker, and its open blocker
 from __future__ import annotations
 
 import hashlib
-import json
-import logging
 import re
 
 from .service_base import ServiceError
-
-log = logging.getLogger(__name__)
 
 # The longest title and option of an `ask`, and the most options: the limits of a blocker.
 MAX_ASK = 300
@@ -22,9 +18,6 @@ MAX_OPTIONS = 8
 # A question older than this, for example in the history that a Mac reads again, makes no blocker.
 ASK_SECONDS = 7 * 86400
 CHOSE = 'Chose: {label}'
-GONE_DIRECT = 'The question is no longer in your chat with the agent.'
-GONE_CHAT_ASK = 'This question was in the Team chat, which a team no longer has: ask the agent in its direct chat.'
-ANSWERED_DIRECT = 'You answered in your chat with the agent.'
 # The longest task of an option (ask_task), and the characters that hide or turn text: the blocker shows all of a task.
 MAX_TASK = 2000
 # The optional texts of a question: `kind` (the app shows it above the title) and `priority`, as the sender writes
@@ -35,26 +28,6 @@ LABELS = ('kind', 'priority')
 MAX_LABEL = 40
 URGENT = ('high', 'urgent')
 HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
-# The open blockers of one space: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
-PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
-           "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
-# The blocker of one question: at most one for each entry, also after the blocker closed.
-CARD = ("SELECT 1 FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
-        "IS NOT NULL AND json_extract(data,'$._team_ask.entry')=? LIMIT 1")
-NO_CARD = ("NOT EXISTS (SELECT 1 FROM decisions WHERE json_extract(data,'$._team_ask.room')=? "
-           "AND json_extract(data,'$._team_ask') IS NOT NULL AND json_extract(data,'$._team_ask.entry')={})")
-# The stored questions for this Mac's person that are new enough and have no blocker: the direct messages of agents of
-# other members with `ask`. Only a first write counts, as in TeamStore.accept.
-STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.room=d.room AND e.id=d.entry "
-                 "JOIN team_members w ON w.room=d.room AND w.member=d.writer WHERE d.room=? AND d.writer<>? "
-                 "AND d.bot IS NOT NULL AND d.ask IS NOT NULL AND e.kind='direct' AND e.rev=1 AND (e.at>=? OR "
-                 "json_extract(d.ask,'$.closed') IS NOT NULL) AND " + NO_CARD.format('d.entry') + " ORDER BY d.first")
-# The newest blocker of a key of one agent (its `bot` entry) in a space, in any state.
-KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
-         "IS NOT NULL AND json_extract(data,'$._team_ask.bot')=? AND json_extract(data,'$._team_ask.key')=? "
-         "ORDER BY json_extract(data,'$._team_ask.at') DESC LIMIT 1")
-INDEX = ("CREATE INDEX IF NOT EXISTS decisions_team_ask ON decisions (json_extract(data,'$._team_ask.room')) "
-         "WHERE json_extract(data,'$._team_ask') IS NOT NULL")
 RISK_LIMIT = 200
 OPTION_EXPLANATION_LIMIT = 200
 
@@ -182,161 +155,3 @@ def ask_context(text: str, ask: dict) -> str:
     """The text of a question without its title, and without its options when they have no explanation."""
     body = text.strip().removeprefix(ask['title'].strip())
     return body.strip().removesuffix('\n'.join('- ' + o for o in ask['options'])).strip()
-
-
-class TeamAsks:
-    """The blockers of the questions of space agents on a person's Mac. Team mixes this class in."""
-
-    def _team_ask_of(self, room_id: str, entry: str) -> tuple[dict | None, dict | None, dict | None]:
-        """The `ask` of a question, the row of its entry, and the direct message of the agent as its chat shows it
-        (None while it does not show). The caller holds the service lock."""
-        store = self.team_store
-        row = store.entry(room_id, entry)
-        if row is not None and row['kind'] == 'direct':
-            found = self.db.execute('SELECT ask FROM team_directs WHERE room=? AND entry=? AND writer=?',
-                                    (room_id, entry, row['member'])).fetchone()
-            ask = ask_fields(json.loads(found[0])) if found and found[0] else None
-            return ask, row, store.direct(room_id, entry)
-        return None, row, None
-
-    def _team_asks(self, room_id: str, entries: list[str]) -> None:
-        """Make a blocker for each new question for this Mac's person, then close each pending blocker of the space whose
-        question is gone or has an answer. A question that cannot have its blocker yet waits in `asked` for the next
-        pass (_team_asks_waiting). The sync calls it after a change of a chat. The caller holds the transaction."""
-        store = self.team_store
-        # Each question stays in `asked` until a check finds it done, also one that gets its blocker now: a rollback takes
-        # the blocker back, and the next pass drops the question when it finds the blocker.
-        queue = store.asked.setdefault(room_id, [])
-        queue += [entry for entry in dict.fromkeys(entries) if entry not in queue]
-        space = store.room(room_id)
-        active = space is not None and space['state'] == 'active'
-        if not active:
-            store.asked.pop(room_id, None)
-        # The own `member` entry can be missing for a while in an active space (_team_announce). The questions wait.
-        own = store.member(room_id, space['member']) if active else None
-        agent = self._agent_fuse_chat() if own and entries else None
-        for entry in dict.fromkeys(entries) if own else []:
-            ask, row, message = self._team_ask_of(room_id, entry)
-            # A question that is gone, too old, of a member who left, or with its blocker already makes none. A close of
-            # any age still closes its blocker: a Mac that was off for a week reads it late.
-            if (ask is None or 'closed' not in ask and store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
-                    or store.member(room_id, row['member']) is None
-                    or self.db.execute(CARD, (room_id, entry)).fetchone()):
-                queue.remove(entry)
-                continue
-            if message is None:
-                # The `bot` entry or the chat of the question can come on a later page of the log. It waits for them.
-                continue
-            # Only the person of the chat answers a direct question.
-            members = [space['member']] if message['bot'] and message['member'] == row['member'] else []
-            if space['member'] not in members or self._team_ask_answer(room_id, message, members) is not None:
-                queue.remove(entry)
-                continue
-            key = ask.get('key')
-            if key and self._team_ask_keyed(room_id, message['bot'], key, ask, row, message):
-                queue.remove(entry)
-                continue
-            if 'closed' in ask:
-                queue.remove(entry)
-                continue
-            if agent is None:
-                # A Mac without its Coconut chat has no place for the blocker. It waits for the chat.
-                continue
-            context = ask_context(message['text'], ask)
-            text = f'{message["bot_name"] or "An agent"} asks you in {space["name"]}.' + (
-                f'\n\n{context}' if context else '')
-            options = ask_options(ask)
-            # A blocker names the agent (`bot`, its `bot` entry) and its Mac (`peer`). A question with a key names it, and
-            # the time of its newest line (_team_ask_keyed).
-            where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {}))
-            self._lone_blocker(agent, ask['title'], text, options, {'type': 'team_ask'}, **ask_labels(ask),
-                            _team_ask=dict(room=room_id, entry=entry, chat=None, members=members, **where))
-        for blocker in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
-            ask = blocker['_team_ask']
-            if 'bot' not in ask:
-                # A blocker of a question of the Team chat (the form before 2026-12-01). The chat is gone.
-                self._team_ask_close(blocker, GONE_CHAT_ASK)
-                continue
-            message = store.direct(room_id, ask['entry'])
-            answer = self._team_ask_answer(room_id, message, ask['members']) if message else None
-            if answer is None and store.member(room_id, ask['peer']) is None:
-                # The chat keeps its history after the Mac of the agent left, but nobody can answer there.
-                message = None
-            if message is None or answer is not None:
-                self._team_ask_close(blocker, GONE_DIRECT if message is None else ANSWERED_DIRECT,
-                                     bump=answer is None or answer != (space or {}).get('member'))
-
-    def _team_ask_keyed(self, room_id: str, agent: str, key: str, ask: dict, row: dict, message: dict) -> bool:
-        """A direct question or close with a key of the agent of the `bot` entry: one card for each space, `bot` entry
-        and key. True when the line needs no new blocker: the blocker of the key has this line or a newer one, a question
-        changed the open blocker in place (its answer replies to the newest question), or a close resolved it with
-        "Handled: <reason>.". A close without an open blocker does nothing. The caller holds the transaction."""
-        found = self.db.execute(KEYED, (room_id, agent, key)).fetchone()
-        blocker = json.loads(found[0]) if found else None
-        if blocker is None or blocker['_team_ask']['at'] >= row['at']:
-            return blocker is not None
-        blocker['_team_ask'].update(at=row['at'])
-        if blocker['status'] != 'pending':
-            # The blocker of the key ended: a question makes a new blocker, a close finds nothing to close.
-            if 'closed' in ask:
-                self._put('decisions', blocker)
-            return 'closed' in ask
-        if 'closed' in ask:
-            self._team_ask_close(blocker, f"Handled: {ask['closed'].strip().rstrip('.')}.", resolution='asker_closed')
-            return True
-        context = ask_context(message['text'], ask)
-        blocker['_team_ask']['entry'] = message['entry']
-        for name in LABELS:
-            blocker.pop(name, None)
-        blocker.update(**ask_labels(ask), title=ask['title'], explanation=blocker['explanation'].split('\n\n')[0]
-                    + (f'\n\n{context}' if context else ''), revision=blocker['revision'] + 1,
-                    options=ask_options(ask),
-                    inbox_deferred_at=None, inbox_undo_until=None)
-        self._put('decisions', blocker)
-        self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
-        return True
-
-    def _team_asks_waiting(self, room_id: str, start: bool = False) -> bool:
-        """Each pass of the sync: try again the questions of the space that wait for their blocker. After the first read
-        of the space to its end since a start (`start`), first add the stored questions of the last ASK_SECONDS for
-        this Mac's person without a blocker, for example one that came while the Mac had no Coconut chat or while the
-        service was down. _team_asks skips each one with an answer. A team-only Mac makes no blocker. False when the
-        check of a start must run again: a failure, or an active space without this Mac's member."""
-        store = self.team_store
-        if store.answers or not (start or store.asked.get(room_id)):
-            return True
-        try:
-            with self.transaction():
-                space = store.room(room_id)
-                own = store.member(room_id, space['member']) if space and space['state'] == 'active' else None
-                entries = list(store.asked.get(room_id, []))
-                if start and own:
-                    since = int((store.clock() - ASK_SECONDS) * 1000)
-                    entries += [entry for (entry,) in self.db.execute(
-                        STORED_DIRECT, (room_id, space['member'], since, room_id))]
-                self._team_asks(room_id, entries)
-            return own is not None
-        except Exception:
-            log.exception('coconut.team_log room %s: the cards of the questions failed. The next pass tries again.',
-                          room_id[:8])
-            return False
-
-    def _team_ask_answer(self, room_id: str, message: dict, members: list[str]) -> str | None:
-        """The member of the first answer to a question: a direct reply of one of the named `members` in the same chat,
-        or None."""
-        marks = ",".join("?" * len(members))
-        row = self.db.execute(f'''SELECT writer FROM team_directs WHERE room=? AND member=? AND bot=? AND first>?
-            AND reply_to=? AND writer IN ({marks}) ORDER BY first LIMIT 1''',
-                              (room_id, message['member'], message['bot'], message['first'], message['entry'],
-                               *members)).fetchone()
-        return row[0] if row else None
-
-    def _team_ask_close(self, blocker: dict, outcome: str, bump: bool = True, resolution: str = 'source_changed'
-                        ) -> None:
-        """Close a blocker whose question ended. An answer of this Mac's person keeps the revision (`bump` false), so the
-        app still sends a retry of that answer. The caller holds the transaction."""
-        from .service_base import now
-        blocker.update(status='resolved', resolution=resolution, resolved_at=now(), outcome=outcome,
-                        revision=blocker['revision'] + int(bump), inbox_undo_until=None)
-        self._put('decisions', blocker)
-        self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])

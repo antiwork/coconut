@@ -196,7 +196,7 @@ def question(service, room_id: str, direct: str | None, title, context, options:
     person of the direct chat `direct` (a member ID). A name that no person or two people have, no name outside a
     direct chat, a member that cannot get a direct message, and an `ask` that a reader would refuse
     (team_asks.ask_fields) give a reason. A `key` goes into `ask`: the person's Mac keeps one card for each key of
-    the agent, so an ask again changes that blocker (team_asks._team_ask_keyed). `labels` can give `kind` and `priority`
+    the agent, so an ask again changes that blocker (team_phone_cards.py). `labels` can give `kind` and `priority`
     (team_asks.ask_labels)."""
     from .service_base import ServiceError
     from .team_asks import MAX_ASK, ask_fields, ask_labels, ask_text, card_key
@@ -817,7 +817,7 @@ class Reply:
     def close_card(self, arguments: dict) -> dict:
         """coconut_close_card in a turn: a new direct message of the agent, "Handled: <reason>.", with `ask` {key,
         closed} in the chat of the newest question of the key. The person's Mac resolves its blocker of the key
-        (team_asks._team_ask_keyed); an older Mac shows the text. Only an open question of this agent to the person of
+        (team_phone_cards.py); an older Mac shows the text. Only an open question of this agent to the person of
         the chat can close."""
         from .team_asks import card_key
         from .service_base import ServiceError

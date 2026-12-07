@@ -116,8 +116,6 @@ class TeamSync:
         self._team_status: dict[str, dict] = {}
         # The spaces whose waiting bodies this process tried again.
         self._team_retried: set[str] = set()
-        # The spaces whose stored questions this process checked for a blocker after a read to the end (team_asks.py).
-        self._team_asks_found: set[str] = set()
         self._team_announced: dict[str, float] = {}
         # The spaces with a write that got no answer. The relay can have that write, so the next write reads first.
         self._team_unsure: set[str] = set()
@@ -182,10 +180,6 @@ class TeamSync:
             failures, due = self._team_failures.get(space, (0, 0))
             # A space with kept entries to write again with a new space key reads at each pass (TeamEpochs).
             if time.monotonic() < due or not (self._team_due(space, every, woken) or space in self._team_busy):
-                # A question that waits for its blocker tries again at each pass, also in a space that is not due. After a
-                # failure the read can be short of the end, so the question waits for the next read.
-                if not failures:
-                    self._team_asks_waiting(space)
                 continue
             try:
                 self.team_sync_room(space)
@@ -209,8 +203,6 @@ class TeamSync:
                 self._team_failures.pop(space, None)
                 self._team_status[space] = {'synced_at': utc_now(), 'error': None}
                 self._team_socket_read(space)
-                # After a read to the end, so a later answer or erase counts first.
-                self._team_asks_waiting(space)
             self._team_tell_sync(space)
 
     def _team_tell_sync(self, room_id: str) -> None:
@@ -264,10 +256,6 @@ class TeamSync:
             if not more:
                 self._team_retry_directs(room)
             self._team_announce(room)
-            # After the first read to the end, so the answers and erases of the relay count, and after the own `member`
-            # entry: the questions that came while this Mac could make no blocker (team_asks.py).
-            if not more and room not in self._team_asks_found and self._team_asks_waiting(room, start=True):
-                self._team_asks_found.add(room)
             self._team_change_key(room)
             self._team_publish(room)
             self._team_write_again(room)
@@ -547,13 +535,6 @@ class TeamSync:
         if changed:
             self.team_store.changed.discard(room_id)
             self._event(TEAM_EVENT, {'team': room_id})
-        asked = self.team_store.asked.pop(room_id, [])
-        # A question and its answer are in a direct chat with an agent. A change of the members can end a direct
-        # question: its agent left.
-        chatted = changed or any(space == room_id for space, _ in self.team_store.bot_directed)
-        if (asked or chatted) and not self.team_store.answers:
-            # A question for this Mac's person makes a blocker, and an answer or a removal closes it (team_asks.py).
-            self._team_asks(room_id, asked)
         if room_id in self.team_store.typed:
             self.team_store.typed.discard(room_id)
             self._event(TYPING_EVENT, {'team': room_id})

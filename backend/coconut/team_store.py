@@ -79,7 +79,7 @@ import re
 import time
 import unicodedata
 
-from .team_asks import ASK_SECONDS, ask_fields
+from .team_asks import ask_fields
 from .team_relay import HEX32, HEX64, number
 
 log = logging.getLogger(__name__)
@@ -848,9 +848,6 @@ class TeamStore:
         # spaces with a new trigger, and TeamSync wakes the turns. The clock is the wall clock, as the `at` of the relay.
         self.answers = False
         self.triggered: set[str] = set()
-        # On a person's Mac: the new questions of space agents that name this Mac's person, by space (_note_ask). TeamSync
-        # makes their blockers and empties the list.
-        self.asked: dict[str, list[str]] = {}
         # The direct chats that `accept` changed, as (space, other member), and the fresh direct messages of the other
         # members by space (_note_direct_fresh). TeamSync tells the phone and empties both.
         self.directed: set[tuple[str, str]] = set()
@@ -1209,9 +1206,7 @@ class TeamStore:
             if other:
                 self.touched.add(room['room'])
         # The last step, so a failure of an earlier step leaves no note of an entry that the savepoint takes back.
-        # A question for this Mac's person rings the phone as its blocker, not as a message.
-        if existing is None and fields['kind'] == 'direct' and fields['rev'] == 1 and other and opened.get('direct') \
-                and not (not self.answers and self._note_ask(room, entry, opened['direct'])):
+        if existing is None and fields['kind'] == 'direct' and fields['rev'] == 1 and other and opened.get('direct'):
             self._note_direct_fresh(room, entry)
         if existing is None and fields['kind'] == 'notice' and other and shown:
             self._note_notice_fresh(room, entry)
@@ -1683,18 +1678,6 @@ class TeamStore:
 
     # The triggers of the agents of a team-only Mac
 
-    def _note_ask(self, space: dict, entry: dict, message: dict) -> bool:
-        """Keep a question of a space agent for a blocker when it is for this Mac's person, is under ASK_SECONDS old and
-        its member is in the list. True when it does (team_asks.py). A `direct` message of an agent is for the person:
-        its box opened for this Mac."""
-        own = self.member(space['room'], space['member'])
-        if (message.get('ask') is None or own is None or message['bot'] is None
-                or 'closed' not in message['ask'] and self.clock() * 1000 - entry['at'] >= ASK_SECONDS * 1000
-                or self.member(space['room'], entry['member']) is None):
-            return False
-        self.asked.setdefault(space['room'], []).append(entry['id'])
-        return True
-
     def _queue_direct_trigger(self, space: dict, entry: dict, direct: dict) -> None:
         """Queue a turn for the agent of this Mac that a direct message names (docs/team-log.md, "The Mac with no
         person", rule 3). The box opened for this Mac, so `to` names it. The message is under TRIGGER_SECONDS old, its
@@ -1921,10 +1904,6 @@ class TeamStore:
             self._show_reaction(room, entry, direct['reaction'])
         else:
             self._direct_changed(room, self._show_direct(room, entry, entry['rev'], direct))
-            # A question of an agent still makes its blocker (team_asks.py).
-            row = self.room(room)
-            if direct and not self.answers and entry['rev'] == 1 and row and entry['member'] != row['member']:
-                self._note_ask(row, entry, direct)
 
     def direct(self, room: str, entry: str) -> dict | None:
         """One direct message that this Mac shows, or None."""

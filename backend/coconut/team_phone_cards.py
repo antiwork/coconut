@@ -193,7 +193,7 @@ class TeamPhoneCards:
     def _card_reassign(self, space: str, agent: str, entry: str, member: str, ask: dict) -> None:
         """After an agent asked `member` with a key (entry `entry`; docs/blockers.md, "Reassign"): close each open
         question with that key of the same agent for another person of the space, "Handled: Reassigned to <name>.",
-        through the same close as a close of the agent (team_asks._team_ask_keyed). Phone members with the same `of`, and
+        through the same close as a close of the agent (team_turns.close_card). Phone members with the same `of`, and
         a phone with its member of the log, are one person: that person closes nothing. Only a question older than this
         one closes (time, then entry ID), so two asks of one key at the same moment never close each other. An expired
         blocker of a phone (not of a Mac: that Mac checks the real blocker) and a question that its member answered stay: the close checks the answer inside the write, after a

@@ -346,14 +346,13 @@ class FilePages:
         return getattr(self.service, 'team_only', False) and not home.is_dir()
 
     def _adopt(self) -> bool:
-        """Write the version of a direct edit only under the lock of saves and deletes. A read view computes the same
-        version without the write, and the next read under the lock writes it."""
-        return not getattr(self.service, 'read_view', False) and self.service.lock._is_owned()
+        """Write the version of a direct edit only under the lock of saves and deletes. A read without the lock computes
+        the same version without the write, and the next read under the lock writes it."""
+        return self.service.lock._is_owned()
 
     def _index(self, agent: str):
-        """The photo reader for index.html (page_index.page): the bytes of a photo of the agent or of one of its chats.
-        None on a team-only Mac, which writes no index.html."""
-        return None if getattr(self.service, 'team_only', False) else self.service.page_photos(agent)
+        """The photo reader for index.html (page_index.page). Always None: the service writes no index.html."""
+        return None
 
     def _agents(self) -> list[tuple[str, Path]]:
         """Each agent that the Library shows, with its folder. One folder has one agent: the first one."""
