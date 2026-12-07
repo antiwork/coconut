@@ -931,7 +931,7 @@ interface LvDirectMessage {
 // A chat with a space agent of `GET <chat>/threads`, newest first.
 // `typing`: the seconds left of the agent's sign in this chat; `card`: true for a blocker chat, false for
 // a chat about a page, absent from an older Mac.
-interface LvThread { id: string; title: string | null; unread: number; typing?: number | null; card?: boolean }
+interface LvThread { id: string; title: string | null; unread: number; typing?: number | null; card?: boolean; archived?: boolean }
 // One chat with a space agent. A Mac with chats names each of them
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
@@ -1037,8 +1037,10 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
       return had?.thread === thread ? had.messages : [];
     };
     // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac without
-    // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again.
-    const listed = await mac.request('GET', `${base}/threads`, headers('GET'));
+    // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again. A Mac that keeps
+    // the deleted chats lists them too, marked `archived`, and the phone keeps each one for Restore; another Mac
+    // ignores the query.
+    const listed = await mac.request('GET', `${base}/threads?archived=include`, headers('GET'));
     if (listed.status !== 200) {
       d.messages = await read('', d.id);
       continue;
@@ -1046,6 +1048,12 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
     d.thread = 'main';
     d.unread = 0;
     for (const t of ((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []) {
+      if (t.archived === true) {
+        const gone = { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card };
+        gone.messages = await read(t.id, gone.id);
+        archivedThreads.set(gone.id, gone);
+        continue;
+      }
       const into = t.id === 'main' ? d : { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '' };
       // A Mac that names the typing of each chat; an older Mac names only the agent's (`bot_directs`).
       into.typing = t.typing !== undefined ? (t.typing ?? 0) > 0 : d.typing;

@@ -357,7 +357,7 @@ class TeamPhones:
         if (method, rest) == ('POST', ['read']):
             return self._phone_read(space, member, share, data)
         if (method, rest) == ('GET', ['threads']):
-            return self._phone_threads(space, member, share)
+            return self._phone_threads(space, member, share, data.get('archived') == 'include')
         if method == 'PUT' and len(rest) == 2 and rest[0] == 'threads':
             return self._phone_archive(space, member, share, rest[1], data, repeat)
         if method == 'PUT' and len(rest) == 3 and rest[0] == 'messages' and rest[2] == 'reaction':
@@ -683,18 +683,21 @@ class TeamPhones:
             VALUES (?, ?, ?, ?, ?)''', (space, member, share, thread, chat_title(page['title']) or None))
         return thread
 
-    def _phone_threads(self, space: str, member: str, share: str) -> dict:
+    def _phone_threads(self, space: str, member: str, share: str, archived_too: bool = False) -> dict:
         """GET .../threads: the conversations of the chat as TeamDirects.team_direct_threads gives them, newest first,
         each with `typing` (_phone_typing) and `card` (true for the conversation of a blocker, false for one about a page,
         _phone_about). The title is the one in team_direct_threads: the first line of the first message, the model
-        title (_phone_model_title) or the title of the blocker. The original conversation has none."""
+        title (_phone_model_title) or the title of the blocker. The original conversation has none. With
+        `?archived=include` (`archived_too`), the conversations that the member deleted come too, each with
+        `archived: true`, for the Deleted chats of Settings."""
         items = []
         with self.lock:
             titles = dict(self.db.execute('''SELECT thread, title FROM team_direct_threads WHERE room=? AND member=?
                 AND bot=?''', (space, member, share)).fetchall())
             for thread, archived in self.team_store.direct_threads(space, member, share):
                 rows = self._phone_rows(space, member, share, IN_THREAD, (thread,))
-                if not rows or archived is not None and rows[0]['first'] <= archived:
+                gone = bool(rows) and archived is not None and rows[0]['first'] <= archived
+                if not rows or gone and not archived_too:
                     continue
                 last = next((row for row in rows if not card_kind(row)), rows[0])
                 # A conversation that the member started has the ID of its first message, and the conversation of a
@@ -709,7 +712,7 @@ class TeamPhones:
                               'typing': self._phone_typing(space, member, share, thread),
                               'last_message': {'first': last['first'], 'this_mac': last['writer'] == member,
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at'],
-                                               'card': card_kind(last)}})
+                                               'card': card_kind(last)}, **({'archived': True} if gone else {})})
         items.sort(key=lambda item: item['last_message']['first'], reverse=True)
         return {'room': space, 'bot': team_id(space, share), 'threads': items}
 

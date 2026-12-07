@@ -70,8 +70,7 @@ What the space has (2026-12-05). The app holds no mode. The Mac says what its sp
 Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
 in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
 without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
-service says all true (`Service.has`). A phone of a member of a Mac without a person says `layout`, `work_hours` and
-`all_pages` true (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
+service says all true (`Service.has`). A phone of a member of a Mac without a person says all true but `main_agent` (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
 notifications have only the pause and Agents (`people`, `github` and `mail` are null; team_phone_push.py). The app takes the value from the first whole state, also from the cache. A Mac that sends no
 `has` is an older Mac: the one function `olderMac` of `app.ts` keeps what the app did before. A refusal 503 `team_only`
 on a route (the layout, the settings, the page list) says that the space lacks that ability, and a Mac that never
@@ -88,9 +87,10 @@ not a small change. The row is 54 points high under the 8-point lead of the list
 
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, Notifications (with no icon), and the build line on one line ("0.1.0 (1) · update 0": the update number names the
-content, so there is no content stamp). On a full
-Mac it also shows the main agent and Deleted chats, as they have no other place; a space without the abilities
-`main_agent` and `deleted_chats` shows neither.
+content, so there is no content stamp). It also shows the main agent and Deleted chats, as they have no other place,
+when the space has the abilities `main_agent` and `deleted_chats`. A deleted chat with a space agent comes from the
+list of its chats (`GET .../threads?archived=include`, each with `archived: true`); a Mac that ignores the query lists
+none, and the phone keeps the chats that it deleted itself.
 The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
 and the bar talks to it when the Mac has no space. People and agents and Spend are not rows: they are pages, and All
 pages opens them. There is no text size row: a sentence in the bar changes the size.
