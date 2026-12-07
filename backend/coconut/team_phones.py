@@ -689,11 +689,14 @@ class TeamPhones:
         _phone_about). The title is the one in team_direct_threads: the first line of the first message, the model
         title (_phone_model_title) or the title of the blocker. The original conversation has none. With
         `?archived=include` (`archived_too`), the conversations that the member deleted come too, each with
-        `archived: true`, for the Deleted chats of Settings."""
+        `archived: true`, for the Deleted chats of Settings. `changed` differs whenever a message of the conversation
+        differs (a new row of any kind, an edit, a removal, a move to another conversation) or a reaction on one does, so
+        the app reads the messages of only the conversations that changed (_phone_changed)."""
         items = []
         with self.lock:
             titles = dict(self.db.execute('''SELECT thread, title FROM team_direct_threads WHERE room=? AND member=?
                 AND bot=?''', (space, member, share)).fetchall())
+            changed = self._phone_changed(space, member, share)
             for thread, archived in self.team_store.direct_threads(space, member, share):
                 rows = self._phone_rows(space, member, share, IN_THREAD, (thread,))
                 gone = bool(rows) and archived is not None and rows[0]['first'] <= archived
@@ -712,9 +715,27 @@ class TeamPhones:
                               'typing': self._phone_typing(space, member, share, thread),
                               'last_message': {'first': last['first'], 'this_mac': last['writer'] == member,
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at'],
-                                               'card': card_kind(last)}, **({'archived': True} if gone else {})})
+                                               'card': card_kind(last)}, 'changed': changed.get(thread or '', ''),
+                              **({'archived': True} if gone else {})})
         items.sort(key=lambda item: item['last_message']['first'], reverse=True)
         return {'room': space, 'bot': team_id(space, share), 'threads': items}
+
+    def _phone_changed(self, space: str, member: str, share: str) -> dict[str, str]:
+        """The `changed` value of each conversation of the chat, by its thread ('' for the original one): a short hash
+        of the count, the newest `first` and the newest `updated_at` of its rows, and of each reaction row on them (a
+        reaction of a phone changes its row in place, and its removal keeps the row with an empty emoji). One query
+        reads the rows of all conversations and one their reactions. The caller holds the service lock."""
+        parts: dict[str, list[str]] = {}
+        for thread, count, first, updated in self.db.execute(f'''SELECT COALESCE({THREAD_OF}, ''), COUNT(*),
+                MAX(d.first), MAX(d.updated_at) FROM team_directs d WHERE d.room=? AND d.member=? AND d.bot=?
+                GROUP BY 1''', (space, member, share)):
+            parts.setdefault(thread, []).append(f'{count}:{first}:{updated}')
+        for thread, entry, emoji, seq in self.db.execute(f'''SELECT COALESCE({THREAD_OF}, ''), r.entry, r.emoji,
+                r.seq FROM team_reactions r JOIN team_directs d ON d.room=r.room AND d.entry=r.message
+                WHERE r.room=? AND r.peer IS ? AND r.bot IS ? AND d.member=? AND d.bot=? ORDER BY r.entry''',
+                                                       (space, member, share, member, share)):
+            parts.setdefault(thread, []).append(f'{entry}:{emoji}:{seq}')
+        return {thread: digest('|'.join(values))[:16] for thread, values in parts.items()}
 
     def _phone_archive(self, space: str, member: str, share: str, thread: str, data: dict, repeat: str = '') -> dict:
         """PUT .../threads/<id> with `{archived}`: hide a conversation up to its newest message, or show it again. A
