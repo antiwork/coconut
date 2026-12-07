@@ -15,14 +15,14 @@ Most apps ask you to work for them: you open them, learn them, and keep them tid
 
 You need a Mac with macOS 15 or later and an iPhone with iOS 18 or later.
 
-1. [Install the iPhone app](https://testflight.apple.com/join/BftxmcBQ) and open it. It shows a command.
-2. Run that command in Terminal on your Mac:
+1. Run this command in Terminal on your Mac. It installs Coconut.app and starts Coconut:
 
 ```bash
-curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
+curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash
 ```
 
-3. The command installs Coconut.app on the Mac and pairs your iPhone. You are done.
+2. [Install the iPhone app](https://testflight.apple.com/join/BftxmcBQ) and open it. It shows a one-time code.
+3. Pair the phone. See [Pair the iPhone](docs/install-and-update.md#pair-the-iphone).
 
 Your iPhone reaches the Mac through an encrypted relay, so the Mac needs no VPN and no open port. To update, run `coconut update`. More in [install and update](docs/install-and-update.md).
 

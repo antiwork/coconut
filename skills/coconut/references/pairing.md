@@ -12,7 +12,7 @@ The phones of this Mac must be on: `coconut settings team-phones on`. Before a p
 
 `<member>` is the member of the space who owns the phone. Add `--of <member ID>` when the member also has a Mac in the space: the phone then also shows and answers the blockers of the agents for that person. The phone then pairs by itself.
 
-The install script (`curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>`) runs `coconut pair <code>` with no member. That command stops with a line, so the script installs Coconut but pairs no phone. Run the command above after it.
+If this Mac has no Coconut, install it first with `curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash`. Run it with `terminal`. The script pairs no phone. Its last lines are a note for you: tell the person how to turn automatic updates off, and run the pair command that it prints.
 
 ## Rules for the code
 

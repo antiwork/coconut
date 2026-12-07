@@ -74,16 +74,16 @@ let commands = [
             flags: nil),
     Command(name: "page", text: """
           page save --home <agent folder> --key <key> --title <title> [--format markdown|html] [--summary <text>]
-                    [--audience team] --file <path or -> [--json]
+                    --audience team --file <path or -> [--json]
                     For an agent that Coconut does not run: save a page of the Library for the agent of this agent
                     folder. --file - reads the content from standard input. The same key replaces the page. A save
-                    that changes nothing writes nothing. Give --audience team.
+                    that changes nothing writes nothing. The service needs --audience team.
           page read --home <agent folder> [--key <key>]
                     Print the page of the key, with its content and its audience, as JSON. Without --key, print the
                     list of the pages. The service of today refuses it outside a turn.
           page delete --home <agent folder> --key <key> [--json]
                     Delete the page of the key with all its versions. A key with no page changes nothing.
-        """, example: "coconut page save --home \"$HOME/agents/care\" --key spend --title Spend --file spend.md",
+        """, example: "coconut page save --home \"$HOME/agents/care\" --key spend --title Spend --audience team --file spend.md",
             flags: nil),
     Command(name: "team", text: """
           team [--json]

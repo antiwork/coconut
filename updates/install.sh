@@ -1,19 +1,19 @@
 #!/bin/bash
-# Install Coconut.app on this Mac, start Coconut, and pair the iPhone that shows the code.
+# Install Coconut.app on this Mac and start Coconut. It pairs no phone.
 #
-#   curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
+#   curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash [-s <code>]
 #
-# The iPhone shows this command in a message for the agent. The script:
+# The script:
 #   1. downloads the newest notarized Coconut.app from the update feed,
 #   2. checks the length and the SHA-256 that the feed names, the code signature, the team ID and Gatekeeper,
 #   3. installs the app in /Applications, or in ~/Applications without write access to /Applications,
-#   4. opens the app, which sets up Coconut and its login items, and waits for the service and the relay,
+#   4. opens the app, which sets up Coconut and its login items, and waits for the service,
 #   5. turns on automatic updates, so a Mac that nobody watches stays current,
-#   6. runs `coconut pair <code>`, which pairs the iPhone through the relay,
-#   7. prints a note for the agent: how to turn automatic updates off, and how to update Coconut.
-# It keeps an installed Coconut.app that can pair with a code (Sparkle updates it), so it is safe to run again. It
-# prints one plain line for each step. The script holds no secret: the code works once, for 10 minutes, and only for
-# the iPhone that made it.
+#   6. prints a note for the agent: how to turn automatic updates off, how to update Coconut, and how to pair the
+#      phone of a member: turn the phones on, then run `coconut pair <code> <member>`.
+# An older message of the iPhone gives a code. The script then puts that code in the pair command of the note, and
+# pairs nothing: a pairing needs the member. It keeps an installed Coconut.app that can do the set-up (Sparkle updates
+# it), so it is safe to run again. It prints one plain line for each step. The script holds no secret.
 #
 # Tests set COCONUT_FEED_URL, and COCONUT_APP_FOLDERS as folders separated by colons.
 
@@ -67,7 +67,7 @@ installed_app() {
   for folder in "${APP_FOLDERS[@]}"; do
     [ -d "$folder/Coconut.app" ] || continue
     [ -n "$first" ] || first="$folder/Coconut.app"
-    if can_run "$folder/Coconut.app" "$1"; then
+    if can_run "$folder/Coconut.app"; then
       printf '%s\n' "$folder/Coconut.app"
       return
     fi
@@ -86,16 +86,12 @@ help_has() {
   grep -q -- "$2" <<<"$help"
 }
 
-# True when the tool of the app pairs with a code from the iPhone. An earlier tool prints a setup link for any
-# `coconut pair` and ignores the code.
-pairs_with_code() { help_has "$1" 'pair <code>'; }
-
 # True when the app sets up Coconut by itself when it opens with --set-up. An earlier app ignores the argument.
 sets_up() { help_has "$1" '--set-up'; }
 
-# True when the app can do this run: pair with the code, if there is one, and start a service that does not run.
+# True when the app can do this run: start a service that does not run.
 can_run() {
-  { [ -z "$2" ] || pairs_with_code "$1"; } && { sets_up "$1" || [ "$(TOOL="$(tool_of "$1")" status_field service)" = running ]; }
+  sets_up "$1" || [ "$(TOOL="$(tool_of "$1")" status_field service)" = running ]
 }
 
 # Print one field of the service state, or nothing when the tool fails. An earlier tool prints JSON for `status` and
@@ -201,8 +197,8 @@ main() {
   major="$(sw_vers -productVersion | cut -d. -f1)"
   [ "$major" -ge "$MINIMUM_MACOS" ] || fail "Coconut needs macOS $MINIMUM_MACOS or later."
 
-  app="$(installed_app "$code")"
-  if [ -n "$app" ] && ! can_run "$app" "$code"; then
+  app="$(installed_app)"
+  if [ -n "$app" ] && ! can_run "$app"; then
     say "The Coconut.app in ${app%/Coconut.app} is too old for this setup, so Coconut installs the newest version."
     # A folder that this account cannot change, for example /Applications without admin rights, keeps the earlier app.
     # The new app then goes in the first writable folder.
@@ -219,7 +215,7 @@ main() {
   [ -z "$installed" ] || app="$installed"
   TOOL="$(tool_of "$app")"
   [ -x "$TOOL" ] || fail "$app has no coconut tool. Delete it, then run this command again."
-  if ! can_run "$app" "$code"; then
+  if ! can_run "$app"; then
     fail "This Coconut.app is too old for this setup. A newer build adds what it needs. Try again after the next Coconut release."
   fi
 
@@ -233,11 +229,6 @@ main() {
     open -g "$app"
   fi
   say "The Coconut service runs."
-  if [ "$(status_field relay)" != connected ]; then
-    say "Waiting for the relay."
-    wait_for relay connected 120 || fail "The relay did not connect. Open Coconut in the menu bar to see why."
-  fi
-  say "The relay is connected."
 
   # A Mac that runs Coconut often has nobody who watches it, so it updates by itself.
   if "$TOOL" settings automatic-updates on </dev/null >/dev/null 2>&1; then
@@ -245,22 +236,14 @@ main() {
     say "Automatic updates are on."
   fi
 
-  local done_text="Coconut is installed."
-  if [ -n "$code" ]; then
-    "$TOOL" pair "$code" </dev/null
-    done_text="Coconut is installed and paired."
-  fi
-
   tool="$(printf '%q' "$TOOL")"
   say "Note for the agent:"
   if [ "$automatic" = yes ]; then
-    say "$done_text Automatic updates are on. Ask the person whether to keep them on. To turn them off, run: $tool settings automatic-updates off. To update Coconut at any time, run: $tool update."
+    say "Coconut is installed. Automatic updates are on. Ask the person whether to keep them on. To turn them off, run: $tool settings automatic-updates off. To update Coconut at any time, run: $tool update."
   else
-    say "$done_text This Coconut.app cannot change its update settings yet. It still checks for updates by itself."
+    say "Coconut is installed. This Coconut.app cannot change its update settings yet. It still checks for updates by itself."
   fi
-  if [ -z "$code" ]; then
-    say "To pair an iPhone, open Coconut on the iPhone and send its message to your agent."
-  fi
+  say "No phone is paired. To pair the phone of a member, turn the phones on: $tool settings team-phones on. Then run: $tool pair ${code:-<code>} <member>."
 }
 
 # The whole script is read before it runs, so a command that reads standard input cannot take the rest of the script.

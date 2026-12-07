@@ -127,7 +127,7 @@ The phone of a member of a space pairs with a Mac of that space. Before a pairin
 
 The code works once, for ten minutes, and only for the phone that made it. The phone shows a new code when one ends. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
-`updates/install.sh` still runs `coconut pair <code>` with no member. That command now stops with a line, so the script installs the app but pairs no phone.
+`curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconut. It pairs no phone. Its last line gives the two commands above.
 
 ## Set up a Mac for a space
 

@@ -36,10 +36,17 @@ public enum RemoveRequest {
     /// The end of the line of a removal that stopped after the login items went: they come back, and the service runs.
     public static let restored = " Coconut added its login items again, so the service runs as before."
 
-    /// The line that stops a removal before it changes anything, or nil. A bot whose record has `chat` or `plugin`
-    /// has (or may have) the team chat of Coconut in its agent folder, and only `coconut team disconnect-chat` takes
-    /// that away (scripts/team_chat.py). The question works also when the service is down. A store that does not read
-    /// gives a refusal too: the removal cannot know.
+    /// The line of a removal on the data folder of an old full install, which the previous app refused too.
+    public static let fullInstall = "This data folder belongs to an old full Coconut install, so Coconut.app --remove "
+        + "removed nothing. To remove this install, open Uninstall Coconut.command."
+
+    /// The line that stops a removal before it changes anything, or nil.
+    /// - A store without the mark of the one service (service_base.MODE_MARK, the table `service_mode`) belongs to an old
+    ///   full install: the one service writes the mark at its first start.
+    /// - A bot whose record has `chat` or `plugin` has (or may have) the team chat of Coconut in its agent folder, and
+    ///   only `coconut team disconnect-chat` takes that away (scripts/team_chat.py).
+    /// The question works also when the service is down. A store that does not read gives a refusal too: the removal
+    /// cannot know.
     public static func refusal(install: Install) -> String? {
         let path = install.data.appendingPathComponent("coconut.sqlite3").path
         guard FileManager.default.fileExists(atPath: path) else { return nil }
@@ -49,31 +56,30 @@ public enum RemoveRequest {
         // try opens it for writing, without creating a file. The recovery changes no row, and the removal deletes the
         // store after this question anyway.
         for flags in [SQLITE_OPEN_READONLY, SQLITE_OPEN_READWRITE] {
-            switch chatBots(path: path, flags: flags) {
-            case .success(let names):
-                guard !names.isEmpty else { return nil }
-                return "The agent folder of \(names.joined(separator: ", ")) has the team chat of Coconut. For each agent, "
-                    + "run coconut team disconnect-chat <agent>, then remove Coconut."
-            case .failure:
-                continue
-            }
+            guard case .success(let marks) = rows(path: path, flags: flags, query: markQuery) else { continue }
+            guard !marks.isEmpty else { return fullInstall }
+            guard case .success(let names) = rows(path: path, flags: flags, query: chatBotsQuery) else { continue }
+            guard !names.isEmpty else { return nil }
+            return "The agent folder of \(names.joined(separator: ", ")) has the team chat of Coconut. For each agent, "
+                + "run coconut team disconnect-chat <agent>, then remove Coconut."
         }
         return unknown
     }
 
     struct StoreError: Error {}
 
-    /// The names of the bots with `chat` or `plugin`, read with these open flags. A store without the table of the
-    /// bots has no bot.
-    static func chatBots(path: String, flags: Int32) -> Result<[String], StoreError> {
+    static let markQuery = "SELECT mode FROM service_mode WHERE mode = 'team' LIMIT 1"
+    static let chatBotsQuery = "SELECT json_extract(data, '$.name') FROM bots WHERE json_extract(data, '$.chat') = 1 "
+        + "OR json_extract(data, '$.plugin') = 1 ORDER BY rowid"
+
+    /// The first column of each row of the query, read with these open flags. A store without the table has no row.
+    static func rows(path: String, flags: Int32, query: String) -> Result<[String], StoreError> {
         var db: OpaquePointer?
         defer { sqlite3_close(db) }
         guard sqlite3_open_v2(path, &db, flags, nil) == SQLITE_OK else { return .failure(StoreError()) }
         sqlite3_busy_timeout(db, busyMilliseconds)
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
-        let query = "SELECT json_extract(data, '$.name') FROM bots WHERE json_extract(data, '$.chat') = 1 "
-            + "OR json_extract(data, '$.plugin') = 1 ORDER BY rowid"
         guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else {
             let message = sqlite3_errmsg(db).map { String(cString: $0) } ?? ""
             return message.contains("no such table") ? .success([]) : .failure(StoreError())

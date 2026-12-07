@@ -20,5 +20,5 @@ fi
 python /app/cloud/sidecar.py setup --data-dir "$DATA"
 python /app/cloud/sidecar.py run --data-dir "$DATA" --backend 127.0.0.1:8961 &
 
-exec litestream replicate -exec "python -m coconut --data-dir $DATA --port 8960 --tunnel-port 8961 --provider agent-sdk" \
+exec litestream replicate -exec "python -m coconut --data-dir $DATA --port 8960 --tunnel-port 8961 --full --provider agent-sdk" \
   "$DB" "$REPLICA"

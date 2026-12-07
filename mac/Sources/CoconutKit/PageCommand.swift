@@ -16,7 +16,7 @@ public struct PageRun: Equatable, Sendable {
                           "--summary": "summary", "--audience": "audience", "--file": "file"]
     /// The options that each verb needs, and the other options that it takes.
     static let verbs: [String: (needs: Set<String>, takes: Set<String>)] = [
-        "save": (["--home", "--key", "--title", "--file"], ["--format", "--summary", "--audience", "--json"]),
+        "save": (["--home", "--key", "--title", "--audience", "--file"], ["--format", "--summary", "--json"]),
         "read": (["--home"], ["--key"]),
         "delete": (["--home", "--key"], ["--json"]),
     ]
