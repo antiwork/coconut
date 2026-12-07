@@ -18,7 +18,7 @@ The answer of the tool:
 - `days`: 30, the period of `turns` and `models`.
 - `totals`: `agents`, `routines` and `pages` of the agents of this Mac that are not archived; `people` (the people of the spaces); `team_agents` (the agents of other Macs that a space shares).
 - `agents`: the agents of this Mac, the busiest first. Each has `name`, `archived`, `folder` (null when Coconut cannot find it), `models` (the models of its turns, the most tokens first), `turns` (null when Coconut cannot read the usage of the agent now), `last_turn_days` (0 is today, null is no turn in 30 days), `routines` (`name`, `when`, `paused`) and `pages` (`key`, `title`, `audience`).
-- `teams`: each space of this Mac with `name`, `people` (`name`, `this_mac`, `team_only`) and `agents` (`name`, `member`, `this_mac`, `open`). A member with `team_only` true is a Mac that runs Coconut for the team only, with no person at it. `open` true means that the agent answers every member in the chat of the space.
+- `teams`: each space of this Mac with `name`, `people` (`name`, `this_mac`, `team_only`) and `agents` (`name`, `member`, `this_mac`, `open`). A member with `team_only` true is a Mac with no person, with no person at it. `open` true means that the agent answers every member in the chat of the space.
 
 ## Who owns an agent
 
@@ -67,7 +67,7 @@ How to write each value:
 
 ## Example
 
-A Mac on Codex with three agents, in a space with Sahil and a Mac for the team only. This page follows each rule. A save of it gets no notes.
+A Mac on Codex with three agents, in a space with Sahil and a Mac with no person. This page follows each rule. A save of it gets no notes.
 
 ````markdown
 You own 3 agents on this Mac, and the Antiwork team owns 2 more. Your agents run on Codex.

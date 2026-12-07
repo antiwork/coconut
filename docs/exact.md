@@ -100,7 +100,7 @@ UIKit title with no animation. A page whose Mac never says (an older Mac) names 
 another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
 screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A space without the ability
-`work_hours` (an older Mac for a team only) keeps no notification settings and no work hours,
+`work_hours` (an older Mac with no person) keeps no notification settings and no work hours,
 so the screen shows two grouped rows that change nothing, "Agents: Every message" and "Work hours: Any time",
 with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
@@ -627,7 +627,7 @@ checked there: the menu after a pick, and whether the app still drops frames.
 
 `POST /v1/decide` says what one sentence of the bar wants: answer the open blocker, open a place, change the layout, edit
 the open page, or ask the agent (`backend/coconut/decide.py`, a port of `exact/proto/route.mjs` of the branch
-`proto-live-layout`). The full service serves it to a paired device, and a team-only service to the phone of a member
+`proto-live-layout`). The full service serves it to a paired device, and the one service to the phone of a member
 (`team_phones.py`). One model call with no tools answers it; it is no agent turn, because the app needs it in under a
 second. The route reads only the request and the settings file, so a phone member sends only their own context.
 
@@ -657,7 +657,7 @@ The answer (200):
 The instructions to the model are fixed. The screen, the blocker and the places go to the model as JSON data in a
 message of their own, because a shared page title is text of another person.
 
-On a team-only Mac, the route answers 409 while the space of the phone is not active.
+On a Mac with no person, the route answers 409 while the space of the phone is not active.
 
 Other answers: 503 when the Mac has no settings file, 400 for a bad request, 401 for a caller that is not paired.
 
@@ -679,7 +679,7 @@ read -rs KEY && umask 077 && mkdir -p "<data>/connections" && printf '{"url": "%
   > "<data>/connections/decide.json"; unset KEY
 ```
 
-Each call with tokens writes one row of `turn_usage` under the agent `decide`, so Spend counts it. A team-only service
+Each call with tokens writes one row of `turn_usage` under the agent `decide`, so Spend counts it. The one service
 has no usage record, so it keeps nothing of a call. The key is in no log, answer or error.
 
 ## One bar
@@ -731,7 +731,7 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   Back. A pull never answers. The bar says "Answer or reply".
   Its words follow the Decisions call (below): an option that words may choose answers;
   another option says "Read the card, then tap your choice there."; other words go as the reply to this blocker
-  (a space agent's blocker in another chat through `startChat` and `askedOf`; a blocker of a team-only Mac's own chat,
+  (a space agent's blocker in another chat through `startChat` and `askedOf`; a blocker of a Mac with no person's own chat,
   and any other blocker, through `replyBlocker`). The blocker is the
   one of the route at Send (`sendPlace`), never a shared state. Words with files go to the blocker's chat as
   a reply to the blocker, as in that chat, and the blocker stays. After an answer, the next blocker comes in;
@@ -1027,7 +1027,7 @@ What follows the id, and what does not:
   the Mac with no relay route (`relayOrDirect` in `exact/push.ts`).
 - A Mac sends nothing to a token without a route. Since 2026-12-05 a Mac has no path to Apple of its own (no APNs key,
   no `apns-provider`). A cable build has a development token and no route, so no notification reaches it. The Mac
-  keeps the token. A team-only Mac logs one line when the phone registers, and its `GET /v1/push/config` adds `route`
+  keeps the token. A Mac with no person logs one line when the phone registers, and its `GET /v1/push/config` adds `route`
   and `direct` (both false), so the Notifications screen says that notifications do not reach the phone. A full Mac
   adds neither the line nor the fields, so the screen there says that notifications may not reach the phone. Use a
   build that the relay admits.
@@ -1311,7 +1311,7 @@ Native parts:
 | Share extensions | `CoconutShare`, `ShareShared`, `CoconutMacShare` | `share_target` in `app.json` derives an Apple share extension (presentation `compose` or `confirmation`); a route such as `/share` reads `searchParam(entry, "text")` and `sharedFiles(entry, "files")`, and the app asks for the agent. `apps/fieldnotes` does it. The extension of the Mac is not checked |
 | Mac menu bar | The status item of `mac/Sources` | A `button` with `-exact-menu="status"` is the status item; its `popovertarget` menu is the menu |
 | Sparkle | `mac/Sources/CoconutApp/Updater.swift`, the feed in `updates/` | Exact updates the Contract, assets and `app.ts` of an installed Mac app with signed updates (`deploy.store.macos`). A new grant or native code still needs a new binary, so Sparkle or a notarized download stays for those. Exact's recipe `docs/recipes/mac-binary-updates.md` (new at the pin of Nov 25) links Sparkle 2.10.1 through `host.macos.swiftPackages`, with an `Updates` module in `macos/modules/` |
-| Login items and the service | `CoconutKit` (`LoginItems`, `Install`, `PythonLocator`, `Launch`), `CoconutTool` (`coconut service`, `coconut sidecar`, `coconut install-source`), the two plists of `mac/LaunchAgents` and the bundled source | Not checked. The `coconut` tool can stay Swift, built apart and placed with the plists and the source by `host.macos.resources`; `SMAppService` and the menu of the login items need a Swift module in `macos/modules/` |
+| Login items and the service | `CoconutKit` (`LoginItems`, `Install`, `PythonLocator`, `Launch`), `CoconutTool` (`coconut service`, `coconut install-source`), the plist of `mac/LaunchAgents` and the bundled source | Not checked. The `coconut` tool can stay Swift, built apart and placed with the plist and the source by `host.macos.resources`; `SMAppService` and the menu of the login items need a Swift module in `macos/modules/` |
 | Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried). The component of the widget Needs you (the count of the blockers that wait) stays, but `app.json` lists no widget, because its App Group made iOS end the app at each suspension (`0xdead10cc`) |
 
 Decisions the first builds should settle: whether Exact Build takes `deploy.store.ios: "A"`, whether it includes the

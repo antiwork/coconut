@@ -54,19 +54,13 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 |---|---|
 | Show the version, the update state, the service, and the relay | `coconut status` |
 | Install a newer Coconut.app now | `coconut update` |
-| Pair the iPhone that shows a code | `coconut pair <code>` |
-| Print a one-time setup link | `coconut pair` |
+| Pair the phone of a member that shows a code | `coconut pair <code> <member>` |
 | Turn automatic updates on or off | `coconut settings automatic-updates on` or `off` |
-| Show or choose the harness of every agent | `coconut harness`, `coconut harness <name>` |
 | Show the spaces of this Mac, their members and their agents | `coconut team` |
 | Join a space with an invite link | pipe the link to `coconut team join` |
-| On a Mac for a team only: add an agent to the space, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
-| Show the agents of this Mac, with their folders and states | `coconut agent` |
-| Delete an agent as the app does, or restore it | `coconut agent delete <name>`, `coconut agent restore <name>` |
+| Add an agent to the space, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
 
 `coconut help <command>` prints the forms of one command. Most commands take `--json`. A wrong word, flag or number of arguments prints one line and exits with 64.
-
-To delete an agent, run `coconut agent delete <name>` without `--confirm` first, and show its text to the person. Run the command on its last line only after a clear yes. A delete keeps the folder, the chats and the pages, so `coconut agent restore <name>` or Restore in the app brings the agent back.
 
 ## Procedure
 
@@ -135,7 +129,7 @@ A repository of a business function has the GitHub topic `coconut-project`. Sear
 
 ## Spaces
 
-A space with many members is people who share pages and talk to the agents of the space, each person in a direct chat with an agent. On a Mac for a team only, `python3 scripts/team.py create --name <name>` makes a space, and `python3 scripts/team.py invite <room>` makes an invite link. On a person's Mac, only the person makes a space or an invite, from a paired phone, and the Exact app has no screen for it yet. The service refuses the bridge token for both (403).
+A space with many members is people who share pages and talk to the agents of the space, each person in a direct chat with an agent. On a Mac with no person, `python3 scripts/team.py create --name <name>` makes a space, and `python3 scripts/team.py invite <room>` makes an invite link. On a person's Mac, only the person makes a space or an invite, from a paired phone, and the Exact app has no screen for it yet. The service refuses the bridge token for both (403).
 
 1. When a message has an invite link of a space (it starts with `coconut://team/`), pipe the link to the command. Never give the link as an argument:
 
@@ -145,7 +139,7 @@ A space with many members is people who share pages and talk to the agents of th
 
    Without `--name`, the member list shows "Member".
 2. Never repeat the link in a reply, a log, a file, or a memory. It lets any Mac into the space.
-3. On a Mac that runs Coconut for a team only, run `coconut team add-agent <agent>` to give an agent to the space. `<agent>` is the name or the ID of the agent. When this Mac is in more than one space, add `--team <name or ID>`.
+3. On a Mac with no person, run `coconut team add-agent <agent>` to give an agent to the space. `<agent>` is the name or the ID of the agent. When this Mac is in more than one space, add `--team <name or ID>`.
 4. Run `coconut team` to read the members, the agents, and the sync error. Another Mac shows a new page after its next sync, within a minute.
 5. A leave cannot be undone. Run `coconut team leave` without `--confirm` first, and show its text to the person. Run the command that it prints for the chosen team only after a clear yes.
 

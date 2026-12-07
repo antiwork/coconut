@@ -1,5 +1,5 @@
-"""The agents of a team-only Mac answer in a direct chat (docs/team-log.md, "An agent answers" and "The Mac for a team
-only").
+"""The agents of a Mac with no person answer in a direct chat (docs/team-log.md, "An agent answers" and "The
+Mac with no person").
 
 A person of the space writes to an agent in a direct chat: a `direct` entry with `bot` of a member of the log, or a message
 of a phone of this Mac (team_phones.py). TeamStore.accept queues the message as a trigger (`team_triggers`). The threads

@@ -1,4 +1,4 @@
-"""The phones of the members of a space on a Mac for a team only (docs/team-log.md, "Phones of a Mac for a team only").
+"""The phones of the members of a space on a Mac for a team only (docs/team-log.md, "Phones of a Mac with no person").
 
 A member of a space can have no Mac of their own. With the setting `team-phones`, a file in the data folder, the
 team-only service (team_only.py) pairs a phone of such a member and serves it on the tunnel listener, so the member
@@ -124,7 +124,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
     in Unix seconds, and a line for the operator or None. `team` is the space ID or the name of the space; without it,
     this Mac must have one active space. The store keeps only the hash of the secret.
 
-    The rule of the identity (docs/team-log.md, "Phones of a Mac for a team only"):
+    The rule of the identity (docs/team-log.md, "Phones of a Mac with no person"):
     - A new name makes a new member, with a new member ID.
     - A name of a phone member of the space is refused, and the refusal gives the member ID. The member ID in place of
       the name pairs one more phone of that member, so only an explicit ID reads an existing chat.

@@ -675,7 +675,7 @@ def thread_key(row: dict) -> str | None:
 
 
 def direct_typing_fields(plaintext, to: str) -> dict | None:
-    """The typing sign of an agent in the plaintext of a box (docs/team-log.md, "The Mac for a team only", rule 12), or
+    """The typing sign of an agent in the plaintext of a box (docs/team-log.md, "The Mac with no person", rule 12), or
     None when the box is not one. `to` must name this Mac, `bot` is an entry ID, `on` is true or false, and the box
     has no `text`, no `message` and no `emoji`, so it is never a reaction (reaction_box_fields)."""
     fields = box_fields(plaintext, to)
@@ -1678,7 +1678,7 @@ class TeamStore:
     # The typing sign of an agent
 
     def _note_direct_typing(self, space: str, entry: dict, sign: dict) -> None:
-        """Apply the typing sign of an agent in a direct chat (docs/team-log.md, "The Mac for a team only", rule 12). `on`
+        """Apply the typing sign of an agent in a direct chat (docs/team-log.md, "The Mac with no person", rule 12). `on`
         true with an `at` of the relay under TYPING_FRESH_SECONDS from this clock shows the agent for TYPING_BOT_SECONDS
         from now. An older sign changes nothing. `on` false ends it. A message of the agent does not end it."""
         key = (space, entry['member'], sign['bot'])
@@ -1721,8 +1721,8 @@ class TeamStore:
         return True
 
     def _queue_direct_trigger(self, space: dict, entry: dict, direct: dict) -> None:
-        """Queue a turn for the agent of this Mac that a direct message names (docs/team-log.md, "The Mac for a team
-        only", rule 3). The box opened for this Mac, so `to` names it. The message is under TRIGGER_SECONDS old, its
+        """Queue a turn for the agent of this Mac that a direct message names (docs/team-log.md, "The Mac with no
+        person", rule 3). The box opened for this Mac, so `to` names it. The message is under TRIGGER_SECONDS old, its
         member is in the member list, and its `bot` is the `bot` entry of an agent of this Mac that answers in the space.
         A direct message names an agent by its `bot` entry only."""
         room_id = space['room']

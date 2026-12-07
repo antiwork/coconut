@@ -61,8 +61,9 @@ Read these before you change how data is kept or shared. If a change breaks one,
   spaces, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
 - No name of a company, a repository or a product of one company is in the code. Such a name is a setting of a space.
 - A screen for one company or one space is a page that its agent writes, pinned as a tab. It is never app code.
-- A person's tabs and settings are one file, `layout.json` (today `arrangement.json`). A tab that names a missing page
-  never breaks: it says why, and offers to remove the tab.
+- What a person's screen shows (tabs, pins, text size) is one file, `layout.json`. The notification settings are a
+  second file, `notifications.json`. A tab that names a missing page never breaks: it says why, and offers to remove
+  the tab.
 - The agent and the pages of a space are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
 - Only chats, blockers and shared pages cross between Macs. Do not change that format without a path for older

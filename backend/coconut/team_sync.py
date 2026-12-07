@@ -380,7 +380,7 @@ class TeamSync:
     @property
     def _team_opens_directs(self) -> bool:
         """True on a Mac that opens the box of a `direct` entry: a person's Mac that reads direct messages, and a Mac
-        for a team only, whose agents answer in a direct chat (docs/team-log.md, "The Mac for a team only"). The caller
+        for a team only, whose agents answer in a direct chat (docs/team-log.md, "The Mac with no person"). The caller
         holds the service lock."""
         return self._team_agent_only or self._team_reads_directs
 

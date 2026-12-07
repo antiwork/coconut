@@ -1,4 +1,4 @@
-"""Notifications for the phones of the members of a team-only Mac (docs/team-log.md, "Phones of a Mac for a team only").
+"""Notifications for the phones of the members of a team-only Mac (docs/team-log.md, "Phones of a Mac with no person").
 
 With the setting `team-phones`, a phone of a member registers its APNs token as the Exact app does with a person's Mac:
 `GET /v1/push/config`, `PUT` and `DELETE /v1/device/push`, with the same bodies and answers as push.py. The rows go into

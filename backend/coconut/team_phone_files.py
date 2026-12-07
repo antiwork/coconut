@@ -1,5 +1,5 @@
-"""Photos and files in the chat of a phone member of a team-only Mac (docs/team-log.md, "Phones of a Mac for a team
-only").
+"""Photos and files in the chat of a phone member of a Mac with no person (docs/team-log.md,
+"Phones of a Mac with no person").
 
 A phone member is not in the log, so a file of its chat never goes to the relay. The file is a copy on this Mac only:
 the bytes in `<data>/members/<member>/files/<file ID><suffix>` (folders 0700, file 0600), the folder of the member that

@@ -67,10 +67,10 @@ A Mac with no person at it can join a space from a message, as `coconut pair <co
 |---|---|
 | `coconut team` | Prints the spaces of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
 | `coconut team join [--name <text>]` | Joins a space with the invite link on standard input, in the form of the app (`coconut://team/<token>`) or its web form (`https://coconut.gumroad.com/i/<token>`). `--name` is the name of this Mac in the member list. Without it, the service uses "Member". |
-| `coconut team new-agent <name> [--home <path>]` | On a team-only Mac: declares an agent for the agent folder that it stands for. See [A Mac without a person](#a-mac-without-a-person). |
-| `coconut team add-agent <agent> [--team <name or ID>]` | On a Mac for a team only: adds an agent of this Mac to the space. `<agent>` is the ID or the name of the agent. Case does not matter. On a person's Mac it prints how to share a page in the Library. |
-| `coconut team remove-agent <agent> [--team <name or ID>]` | On a Mac for a team only: removes an agent of this Mac from the space. On a person's Mac it prints how to share a page. |
-| `coconut team connect-chat <agent> [--confirm]` | On a team-only Mac: lets the agent answer in its direct chats. Without `--confirm`, it prints each change in the agent folder of the agent and changes nothing. See [Let the agent answer in its direct chats](#let-the-agent-answer-in-its-direct-chats). |
+| `coconut team new-agent <name> [--home <path>]` | Declares an agent for the agent folder that it stands for. See [Set up a Mac for a space](#set-up-a-mac-for-a-space). |
+| `coconut team add-agent <agent> [--team <name or ID>]` | Adds an agent of this Mac to the space. `<agent>` is the ID or the name of the agent. Case does not matter. |
+| `coconut team remove-agent <agent> [--team <name or ID>]` | Removes an agent of this Mac from the space. |
+| `coconut team connect-chat <agent> [--confirm]` | Lets the agent answer in its direct chats. Without `--confirm`, it prints each change in the agent folder of the agent and changes nothing. See [Let the agent answer in its direct chats](#let-the-agent-answer-in-its-direct-chats). |
 | `coconut team disconnect-chat <agent>` | Takes away what `connect-chat` added. |
 | `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the space, and deletes its copy and its keys on this Mac. The name after `--confirm` chooses the space; `--team <ID>` is necessary only when two spaces of this Mac have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space. |
 
@@ -80,7 +80,7 @@ A Mac with no person at it can join a space from a message, as `coconut pair <co
 - Each error prints the text of the service and exits with a status that is not 0. A service that does not answer, a service without the team routes, and a Coconut without its team helper each print one line that says what to do.
 - `COCONUT_INSTALL_DIR` points the tool at another install folder, for example the folder of a test service.
 
-The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). On a Mac for a team only, `python3 scripts/team.py create --name <name>` makes a space, and `python3 scripts/team.py invite <room>` prints an invite link. On a person's Mac, the service takes these two routes only from a paired phone (`team.tool_route`), because an agent can read the bridge token. The Exact app does not offer them yet, so a person's Mac cannot make a space or an invite today. It can join a space with an invite from another member.
+The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). `python3 scripts/team.py create --name <name>` makes a space, and `python3 scripts/team.py invite <room>` prints an invite link.
 
 ## GitHub access
 
@@ -119,52 +119,19 @@ The Mac account's Keychain must permit access. See [native credential storage](h
 
 Install the iPhone app from TestFlight before pairing. See [the iPhone setup](iphone-install.md).
 
-1. Open Coconut on the iPhone. Before a pairing, it shows the command `pair <code>`.
-2. Run `/Applications/Coconut.app/Contents/Helpers/coconut pair <code>` on this Mac, or send the command to an agent of this Mac that runs commands.
-3. The iPhone pairs by itself.
+The phone of a member of a space pairs with a Mac of that space. Before a pairing, turn the phones of the Mac on: `coconut settings team-phones on`.
 
-The code works once, for ten minutes, and only for the iPhone that made it. The iPhone shows a new code when one ends.
-On a Mac for a team only, a member's phone pairs with `coconut pair <code> <member> [<team>]`. Add `--of <member ID>` when that member also has a Mac in the space.
+1. Open Coconut on the phone. Before a pairing, it shows a one-time code.
+2. Run `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
+3. The phone pairs by itself.
 
-### Pair through an agent
+The code works once, for ten minutes, and only for the phone that made it. The phone shows a new code when one ends. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
-A person whose Mac has an agent that runs commands, but no Coconut, can install and pair without this repository and without touching the Mac. The person sends this message with the code of the iPhone to the agent:
+`updates/install.sh` still runs `coconut pair <code>` with no member. That command now stops with a line, so the script installs the app but pairs no phone.
 
-```
-curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
-```
+## Set up a Mac for a space
 
-1. The iPhone makes a one-time pairing code and a rendezvous box on the relay. The message holds the code.
-2. The script (`updates/install.sh`) installs the newest notarized Coconut.app, after it checks the code signature, the team ID and Gatekeeper.
-3. The script opens the app, which sets up Coconut, and waits for the service and the relay.
-4. The script runs `coconut pair <code>`. The Mac seals a new setup for the iPhone in the rendezvous box.
-5. The iPhone opens the setup and pairs by itself.
-
-The code works once, for 10 minutes, and only for the iPhone that made it. Telegram does not encrypt a chat with a Telegram bot end to end, so the code passes through Telegram's servers. After the iPhone pairs, the code is useless. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
-
-A person without such an agent downloads Coconut.app from `https://coconut-updates.gumroad.workers.dev/mac/download`, opens it, chooses **Set Up** in its alert, and runs `/Applications/Coconut.app/Contents/Helpers/coconut pair <code>` in Terminal.
-
-A developer with a checkout of this repository runs `python3 ~/Coconut/scripts/setup_coconut.py` instead. The command does these steps:
-
-1. It checks for macOS and Xcode Command Line Tools. Coconut.app needs macOS 15 or later. A Mac on macOS 14 gets the last build for macOS 14.
-4. It builds the notification encryption helper with `push.py --rebuild`.
-5. It installs Coconut.app when it is missing. It downloads the newest build from the update feed. It accepts the app only when `codesign` and Gatekeeper accept it. The app goes in `/Applications`, or in `~/Applications` when `/Applications` is not writable.
-6. It makes the app run this checkout (the preference `InstallDirectory` of `com.gumroad.coconut.mac`). If the app ran another folder, that service finishes its running turns, and the login items start again with this checkout.
-7. It moves a service of the earlier LaunchAgents to the app with `host.py migrate-to-app`. The running agent turns finish first. The data stays in place.
-8. It opens the app. The app registers its login items (the app itself, the service and the relay), and Coconut and its app start again after a restart. The command waits for the local health check.
-9. It registers the relay route with the sidecar of the app, and restarts the relay login item.
-10. It runs `python3 scripts/pairing.py --share`. It prints the setup link.
-
-Each failed check prints what to do. You can run the command again at any time. It skips the steps that are complete, and it prints a new setup link.
-
-Sparkle updates Coconut.app by itself. The source in this checkout stays yours: update it with `git pull`, then run `python3 scripts/host.py restart` while no agent works. The restart stops running agent turns at once.
-Coconut.app has no window. `/Applications/Coconut.app/Contents/Helpers/coconut status` shows the state of the service and the relay, and `coconut pair` prints a new setup link, also without the Command Line Tools.
-
-If the iPhone already has a pairing, Coconut asks before a link replaces it.
-
-## A Mac without a person
-
-Use this when a Mac runs an agent and nobody sits at it, and you want its agent to publish pages for your space or to answer in its direct chats. The Mac gets the normal Coconut.app in team-only mode, with the same updates as any other Mac. Coconut pairs no phone, and it changes the harness of this Mac only when you run `coconut team connect-chat --confirm`.
+Use this when a Mac runs an agent, and you want its agent to publish pages for your space or to answer in its direct chats. Coconut changes the harness of this Mac only when you run `coconut team connect-chat --confirm`.
 
 You work in a terminal on that Mac, for example over SSH. In the steps, `coconut` is `/Applications/Coconut.app/Contents/Helpers/coconut`.
 
@@ -176,10 +143,10 @@ You work in a terminal on that Mac, for example over SSH. In the steps, `coconut
 ### Install
 
 1. Download Coconut.app from `https://coconut-updates.gumroad.workers.dev/mac/download`, unzip it, and move it to `/Applications`.
-2. Run `open -g /Applications/Coconut.app --args --set-up --team-only`.
-3. Wait one or two minutes. Then run `coconut status`. Expect `Mode: team only` and `Service: running (/Users/<you>/Coconut)`.
+2. Run `open -g /Applications/Coconut.app --args --set-up`.
+3. Wait one or two minutes. Then run `coconut status`. Expect `Service: running (/Users/<you>/Coconut)`.
 
-If macOS asks to allow Coconut in Login Items, allow it in System Settings → General → Login Items. If Coconut already runs on this Mac, the set-up does nothing: `open` gives no arguments to an app that runs. To see why, stop the app first with `pkill -x Coconut`, then run step 2 again. If the Mac has a full Coconut install, the set-up then changes nothing, and `coconut status` shows the reason as `Last update error:`.
+If macOS asks to allow Coconut in Login Items, allow it in System Settings → General → Login Items. If Coconut already runs on this Mac, the set-up does nothing: `open` gives no arguments to an app that runs. To see why, stop the app first with `pkill -x Coconut`, then run step 2 again. If the data folder belongs to an old full Coconut install, the service refuses to start, and `coconut status` shows the reason as `Last update error:`.
 
 ### Join a space and add an agent
 
@@ -211,7 +178,6 @@ The other Macs of the space drop the page from their Library within a minute. Th
 Run `coconut status`. Expect:
 
 ```
-Mode: team only
 Service: running (/Users/<you>/Coconut)
 Agents: Reporter
 Team chat of Reporter: off. To turn it on, run: coconut team connect-chat Reporter
@@ -222,7 +188,7 @@ A line that needs an action says what to run, for example `Teams: none. To join 
 
 ### What the phone of a member shows
 
-The state answer of the service (`GET /v1/state`) has `has`: what a person can do in the space of this Mac. It has five booleans: `layout`, `main_agent`, `deleted_chats`, `work_hours` and `all_pages`. The app shows a row only when the space has its thing. A full Mac sets all five to true (`Service.has`). A Mac without a person sets all but `main_agent` to true (`TeamOnlyService.has`), because its phone listener serves the layout, the notification settings, the work hours and the deleted chats of each member and the list of pages, and no choice of a main agent. The answer to a phone of a member also has `space_name`, the name of the space. Each route that this listener does not serve (for example the settings) still answers 503 with `code` `team_only`, so an older app and the tools keep working.
+The state answer of the service (`GET /v1/state`) has `has`: what a person can do in the space of this Mac. It has five booleans: `layout`, `main_agent`, `deleted_chats`, `work_hours` and `all_pages`. The app shows a row only when the space has its thing. The one service sets all but `main_agent` to true (`TeamOnlyService.has`), because its phone listener serves the layout, the notification settings, the work hours and the deleted chats of each member and the list of pages, and no choice of a main agent. The answer to a phone of a member also has `space_name`, the name of the space. Each route that this listener does not serve (for example the settings) still answers 503 with `code` `team_only`, so an older app and the tools keep working.
 
 ### Let the agent answer in its direct chats
 
@@ -304,7 +270,7 @@ Coconut does not confine its own runs (`runner.py`): a Mac with one person has o
 
 ### Update
 
-Coconut.app updates itself, as on every Mac. The Mac stays in team-only mode. To update now, run `coconut update`.
+Coconut.app updates itself, as on every Mac. To update now, run `coconut update`.
 
 ### Remove
 
@@ -317,7 +283,12 @@ Coconut.app updates itself, as on every Mac. The Mac stays in team-only mode. To
 
 ### For developers
 
-The app reads `--set-up`, `--team-only` and `--remove` only when it starts, so a command for an app that runs does nothing. The app keeps the mode in its preference `InstallMode` (`team`) and registers two login items: the app and the service. In each mode the app has no Dock icon and no window. The service runs with `COCONUT_MODE=team` (see [team-only mode](team-log.md#team-only-mode)). An update of this mode runs no harness check, no skill or plugin step, no notification build and no relay sidecar step, and checks health on the main listener. The data folder decides too: when its store has the mark of a team-only service, the app and the tool take team-only mode, and `deploy.py`, `scripts/hermes_skills.py` and `scripts/setup_coconut.py` stop before they touch the harness (`service_base.team_folder`). `coconut pair`, `coconut migrate` and `coconut install-source --set-up` refuse on this Mac with one line.
+The app reads `--set-up` and `--remove` only when it starts, so a command for an app that runs does nothing. It accepts `--team-only` from an older script, and the flag changes nothing. The app registers two login items: the app and the service. It has no Dock icon and no window. Coconut has one service (see [the one service](team-log.md#the-one-service)). `python -m coconut --full` starts the full service for a developer.
+
+- For one release, `coconut service` sets `COCONUT_MODE=team`, so a backend before 2026-12-07 also starts the one service.
+- An update runs no harness check and no skill or plugin step. It builds the notification helper only while the phones are on, and checks health on the main listener.
+- The one service refuses the data folder of an old full install (`service_base.check_data_folder`).
+- `coconut pair` needs a code and a member, and the phones on.
 
 ## Releases
 

@@ -1,4 +1,4 @@
-"""The typing sign of an agent in a direct chat (docs/team-log.md, "The Mac for a team only", rule 12).
+"""The typing sign of an agent in a direct chat (docs/team-log.md, "The Mac with no person", rule 12).
 
 While a turn of an agent runs, the Mac for a team only writes the typing sign of the agent as a `direct` entry that only the
 person's Mac opens (BotTyping): `on` true when the turn starts in the gateway, again every AGAIN_SECONDS, and `on` false

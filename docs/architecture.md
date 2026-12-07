@@ -117,11 +117,11 @@ A project is a name and its chats (`backend/coconut/bot_profiles.py`, `PROJECTS`
 - A bot view carries `project`: true for a project, false for an agent of an earlier release. An agent of an earlier release keeps its profile, its chats and its routines. Removing it is the person's choice.
 - A bot view of an agent (no `chat_of`) carries `chats`: true when `POST /v1/bots/<id>/chats` makes a new chat of it now, that is when it is not archived and its `profiles` row is active. Every such agent takes new chats, a project or not. A Mac without `chats` takes new chats only in a project.
 - The Coconut project is the Coconut chat: it carries the mark `coconut_chat`, and its chats have `coconut_settings`.
-- The Coconut agent is on every Mac with a person (not on a team-only Mac). Without the profile `coconut`, the service makes it on the agent folder, as Personal, and the mark keeps its ID after that. Its name is always Coconut: every bot view, push title and agent lookup reads "Coconut" whatever name is stored (a project of an earlier release can keep the placeholder "New chat"), and `PATCH /v1/bots/<id>` with another `name` answers 409. Nobody archives or deletes it.
+- The Coconut agent is only in the full service (`--full`), not in the one service. Without the profile `coconut`, the service makes it on the agent folder, as Personal, and the mark keeps its ID after that. Its name is always Coconut: every bot view, push title and agent lookup reads "Coconut" whatever name is stored (a project of an earlier release can keep the placeholder "New chat"), and `PATCH /v1/bots/<id>` with another `name` answers 409. Nobody archives or deletes it.
 - `PATCH /v1/bots/<id>` refuses `model_override`, `instructions`, `approval_override` and `worker_limit` with 409, and ignores `avatar` and `color`. The API still sends both, empty, so older apps decode a bot.
 - Coconut keeps its own files of an agent in `<data-dir>/bots/<uuid>`: workspace, browser and temporary files.
 - New chat: the Exact app lists every agent. `POST /v1/bots/<id>/chats` makes a bot with `chat_of` (the agent's ID), a new session, and a `profiles` row with the folder of the agent's profile. Its first message is its title (`chat_title`). A chat can be archived or removed by itself.
-- A better title: with the file `<data>/connections/title.json`, a small model names a new chat after its first message (`AgentChats._model_title`). The file has the fields of `decide.json` (`url`, `model`, `key` or `key_file`, mode 0600). As in `decide.json`, `url` is the full address that gets the POST: here a chat completions endpoint, for example `{"url": "https://<gateway>/v1/chat/completions", "model": "<model id>", "key_file": "title.key"}`. With `key_name`, `key_file` is an env file: the key is the value of its line `<key_name>=<value>`, read with the rules of a `.env` file of an agent (`runtime_environment.py`: `export`, quotes, a comment after the value), for example `{"key_file": "~/.mote/.env", "key_name": "AI_GATEWAY_API_KEY"}`. The env file must be mode 0600 too. A missing file, a missing name or an empty value means no call. `decide.json` takes `key_name` the same way. The model must accept `max_tokens`. The first-line title shows at once. A background thread then sends the first 2,000 characters of the message as data, waits 10 seconds at most and never retries. The service writes the answer (its first line, without quotes, at most 72 characters) only while the chat keeps its first-line title, so a rename wins, and sends `bot.updated`. Each answer with tokens writes one row of `turn_usage` under the agent `title`, which Spend counts as one agent. A Mac for a team only has no usage record, so it keeps no row of a call. The call starts only after the message commits. Without the file there is no call; a fault leaves one log line and the first-line title.
+- A better title: with the file `<data>/connections/title.json`, a small model names a new chat after its first message (`AgentChats._model_title`). The file has the fields of `decide.json` (`url`, `model`, `key` or `key_file`, mode 0600). As in `decide.json`, `url` is the full address that gets the POST: here a chat completions endpoint, for example `{"url": "https://<gateway>/v1/chat/completions", "model": "<model id>", "key_file": "title.key"}`. With `key_name`, `key_file` is an env file: the key is the value of its line `<key_name>=<value>`, read with the rules of a `.env` file of an agent (`runtime_environment.py`: `export`, quotes, a comment after the value), for example `{"key_file": "~/.mote/.env", "key_name": "AI_GATEWAY_API_KEY"}`. The env file must be mode 0600 too. A missing file, a missing name or an empty value means no call. `decide.json` takes `key_name` the same way. The model must accept `max_tokens`. The first-line title shows at once. A background thread then sends the first 2,000 characters of the message as data, waits 10 seconds at most and never retries. The service writes the answer (its first line, without quotes, at most 72 characters) only while the chat keeps its first-line title, so a rename wins, and sends `bot.updated`. Each answer with tokens writes one row of `turn_usage` under the agent `title`, which Spend counts as one agent. The call starts only after the message commits. Without the file there is no call; a fault leaves one log line and the first-line title.
 - Merge: `POST /v1/bots/<id>/merge` with `chat_id` merges that chat into the chat or the project `<id>` (`AgentChats.merge_chat`, the pinch of the grid on the iPhone). Both belong to one project and neither is archived; a project never goes into a chat, and a chat with a routine does not merge (409). The service stops the active tasks of the chat that goes in, puts its waiting blockers into its transcript, and archives it (`_merged_into`); its last line says where it went, "Merged into “title”" with `merged_into` (id and title). The other chat gets the message "Merged “title”" of the person, with `merged_chat` (id and title), which starts a turn. Its private `_merged_chat` keeps the newest 12000 characters of the transcript, each message cut at 3000 (`MERGE_TRANSCRIPT`, `MERGE_MESSAGE`); `_with_merges` adds them to the history of the turn, where `MERGED_CHAT` (native_conversation.py) tells the agent to take over the work. A chat without a title takes the title of the chat that comes in.
 - A chat goes to Archived by itself after a time without activity (`AgentChats.archive_idle_chats`, every 10 minutes from the dispatcher): the setting `auto_archive_hours`, 14 until the person picks another time on You or in the Coconut chat, 0 for never (`PUT /v1/settings/auto-archive`; both states carry it). Activity is a visible message, a change of its newest task, a read of a new reply (`_read_at`), its start, and a restore from Archived (`_restored_at`). A chat stays while it is pinned, has an unread reply, or still waits for something: a queued, running, waiting or paused task, a blocker, a wait or a result on its way back, Work that runs, or a scheduled or paused routine. An archived chat runs nothing and sends no notification, so the pass leaves those alone. A message of the person brings an archived chat back, where the service refused it before. The Chats list of the iPhone and the Mac sidebar list Archived last, under Personal, newest first. Neither shows a number of chats on any section, Archived included (the person, 2026-11-26: "Don't need counts of chats stressful"); the Agents list of the Exact app still shows an archived chat among the others, by its newest activity.
 - Deleting an agent means "Remove from Coconut": its sessions stay.
@@ -185,9 +185,7 @@ turn. Coconut owns the
 files of the agent in its profile folder and everything between turns.
 
 - The setting is the row `harness` of the settings table (`runtimes.current`). Without the row it is `hermes`, so an
-  update changes no Mac. The setting `harness` of `coconut_settings` ("run every agent on mote") changes it, and so does
-  `coconut harness <name>` in Terminal, which writes the row directly and so works while the service is stopped or the
-  chats fail. Both refuse a harness that is not ready: its command is
+  update changes no Mac. The setting `harness` of `coconut_settings` ("run every agent on mote") changes it. It refuses a harness that is not ready: its command is
   missing, or mote finds no model key (`runtimes.unready`). The Coconut chat moves with the setting too.
 - An earlier Coconut kept a choice for each agent in the files `runtime` and `mote.on` of its profile folder. They stay
   on disk for a rollback, and nothing reads them now.
@@ -362,15 +360,15 @@ files of the agent in its profile folder and everything between turns.
 A Library page has two stores, and one settings row chooses the store for the whole Mac. Without the row
 `pages_in_files`, Coconut keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
 row, each page is a folder `pages/<key>/` in the folder of its agent: `page.json` holds the fields, and `page.md` or
-`page.html` holds the current content (page_files.FilePages). The agent folder is the agent folder folder on a full
-Mac, and the declared home of the agent on a team-only Mac. Documents._pages is the one place that chooses the store, and
+`page.html` holds the current content (page_files.FilePages). The agent folder is the profile folder in the full
+service, and the declared home of the agent in the one service. Documents._pages is the one place that chooses the store, and
 each caller (the Library routes, the agent tools, the team sync, the direct messages about a page) goes through it. An
 agent can edit its content file directly: the edit becomes a new version when Coconut next reads the page.
 
 An agent that Coconut does not run saves, reads and deletes its pages with `coconut page save|read|delete`
 (`mac/Sources/CoconutKit/PageCommand.swift`). The command calls `POST` and `DELETE /v1/gateway/document`, and
 `POST /v1/gateway/tools` without a turn for a read, with the token of the bridge file. The agent folder names the agent.
-A team-only service has no read outside a turn.
+The one service has no read outside a turn.
 
 The page IDs, the routes of the apps and the page entries of a space do not change, so a Mac with files and a Mac with
 rows share pages as before. The person moves the pages once, with Coconut stopped:
@@ -379,13 +377,13 @@ the row on, and `--back` writes the files back into the rows and turns it off. A
 row store and the choice in Documents._pages, the switch, `--move`, `--back`, the two tables with documents.SCHEMA, and
 the one-time step TeamPages._team_migrate_page_shares (page_files.py lists them).
 
-## Team-only mode
+## The one service
 
-A Mac can run a production agent with no person at it and no Coconut. To let that agent publish pages to a
-space, such a Mac runs the service with `--team-only` or `COCONUT_MODE=team` (`backend/coconut/team_only.py`). The
-service then keeps only the spaces and the pages of the agents that the Mac declares. It imports nothing of the harness and
-nothing of the full service, changes no harness file, starts no gateway and pairs no phone. A full service and a
-team-only service never start on the data folder of the other. See [team-only mode](team-log.md#team-only-mode).
+Coconut has one service (`backend/coconut/team_only.py`). `python3 -m coconut` starts it. It keeps the spaces and the
+pages of the agents that the Mac declares. It imports nothing of the harness and nothing of the full service, and
+changes no harness file. It pairs the phones of the members only while the phones of the Mac are on. The full service
+of this document starts only with `--full`, for a developer. The two services never start on the data folder of the
+other. See [the one service](team-log.md#the-one-service).
 
 ## Transport and future providers
 
