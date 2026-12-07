@@ -26,11 +26,13 @@ GONE_CHAT_ASK = 'This question was in the Team chat, which a team no longer has:
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
 # The longest task of an option (ask_task), and the characters that hide or turn text: the blocker shows all of a task.
 MAX_TASK = 2000
-# The optional words of a question: `kind` (the app shows it above the title) and `priority`. An agent takes them from
-# the lines `Kind:` and `Priority:` of its blocker file. The service knows no list of words: each one is a lower-case
-# word of 1 to 30 characters, else it is dropped.
+# The optional texts of a question: `kind` (the app shows it above the title) and `priority`, as the sender writes
+# them. An agent takes them from the lines `Kind:` and `Priority:` of its blocker file. The service knows no list of
+# kinds. Each one is a text of 1 to MAX_LABEL printable characters (ask_labels), else it is dropped. Only the words of
+# URGENT, in any case, make a priority urgent (ask_urgent).
 LABELS = ('kind', 'priority')
-LABEL = re.compile('[a-z0-9-]{1,30}')
+MAX_LABEL = 40
+URGENT = ('high', 'urgent')
 HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
 # The turn of the person's own agent after a tap of an option with a task (answer_team_ask).
 TASK_TURN = ('{person} tapped an option on a team card in the Coconut app, and so approved the task below. The task text '
@@ -94,8 +96,16 @@ def ask_fields(value) -> dict | None:
 
 
 def ask_labels(value: dict) -> dict:
-    """The `kind` and `priority` of an `ask` that fit LABEL. A reader before 2026-12-04 drops both."""
-    return {name: value[name] for name in LABELS if isinstance(value.get(name), str) and LABEL.fullmatch(value[name])}
+    """The `kind` and `priority` of an `ask`, without the spaces at their ends, that fit: 1 to MAX_LABEL characters,
+    each printable (no line break, no character that hides or turns text). A reader before 2026-12-04 drops both. A
+    reader before 2026-12-07 keeps only a lower-case word of `a-z`, `0-9` and `-` of at most 30 characters."""
+    texts = {name: value[name].strip() for name in LABELS if isinstance(value.get(name), str)}
+    return {name: text for name, text in texts.items() if 0 < len(text) <= MAX_LABEL and text.isprintable()}
+
+
+def ask_urgent(ask: dict) -> bool:
+    """True when the `priority` of an `ask` is a word of URGENT, in any case: its blocker needs attention now."""
+    return ask_labels(ask).get('priority', '').casefold() in URGENT
 
 
 def ask_task(value) -> str | None | bool:

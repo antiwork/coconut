@@ -22,10 +22,11 @@ that Apple or the relay no longer knows loses its registration.
 
 The member has the notification settings of notification_settings.py, the same on each of its phones, in the file
 `<data>/members/<member>/notifications.json` (_push_settings): the pause and `agents` (`all`: replies and blockers,
-`cards`: blockers, `urgent`: none, as no question of a member is urgent). Each phone has its work hours
-(push_schedule.py, `push_schedules`): outside them a message waits in memory for their next opening and is decided again
-then, or at once when the phone changes its work hours, so a restart loses it. Each try reads the settings again. GET
-/v1/state/settings, PUT
+`cards`: blockers, `urgent`: the urgent blockers only). A question whose `priority` is `high` or `urgent`
+(team_asks.ask_urgent) is an urgent blocker: it notifies also in a pause, as on a person's Mac. Each phone has its work
+hours (push_schedule.py, `push_schedules`): outside them a message waits in memory for their next opening and is decided
+again then, or at once when the phone changes its work hours, so a restart loses it. An urgent blocker waits only when
+Outside work hours is `nothing` (push_schedule.holds_urgent). Each try reads the settings again. GET /v1/state/settings, PUT
 /v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open and not
 answered (BEFORE) changes the card without a notification: a blocker file that the agent rewrites notifies once. A
 notice that waits for a question that the agent asked again goes for the newest question of the key.
@@ -44,9 +45,10 @@ from uuid import NAMESPACE_URL, uuid5
 
 from .notification_settings import changed, normalized, notifies
 from .pairing import device_for_token
-from .push_schedule import in_window, next_opening, of_device, registered
+from .push_schedule import holds_urgent, in_window, next_opening, of_device, registered
 from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
 from .service_base import ServiceError
+from .team_asks import ask_urgent
 from .team_directs import card_kind
 from .team_phone_cards import ANSWERED, ask_cutoff, linked_card
 from .team_store import ACTIVE
@@ -305,6 +307,8 @@ class TeamPhonePush:
                 entry, kept = last[3], None
                 rows = find(entry)
             found = self.team_store.room(space)
+            # A question with the priority `high` or `urgent` is an urgent blocker (team_asks.ask_urgent).
+            urgent = bool(rows) and card_kind(rows[0]) == 'ask' and ask_urgent(json.loads(rows[0]['ask']))
             # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
             # the space (_phone_share): nothing notifies.
             if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
@@ -314,9 +318,10 @@ class TeamPhonePush:
                     or card_kind(rows[0]) == 'ask' and entry not in {
                         blocker['id'] for blocker in self._phone_cards(space, member)}
                     # The settings of the member (_push_settings), as notification_settings.notifies reads them for a
-                    # reply and a blocker of an agent, at each try. A question of a member is never urgent.
+                    # reply and a blocker of an agent, at each try. An urgent blocker notifies also in a pause and
+                    # with `agents` `urgent`, as on a person's Mac.
                     or not notifies(self._push_settings(member),
-                                                  'decision' if card_kind(rows[0]) == 'ask' else 'message')):
+                                    'decision' if card_kind(rows[0]) == 'ask' else 'message', urgent)):
                 return
             badge = sum(1 for chat in self._phone_space(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data
@@ -330,10 +335,11 @@ class TeamPhonePush:
             if not route or not self._push_relay.configured:
                 # No path to this phone, and a retry cannot make one. The app reads that from /v1/push/config.
                 continue
-            if kept is None and schedule['enabled'] and not in_window(schedule, current):
+            if kept is None and (holds_urgent(schedule, current) if urgent else
+                                 schedule['enabled'] and not in_window(schedule, current)):
                 # Outside the work hours of this phone, an item that did not reach the relay waits for their next
-                # opening and is decided again then. A question of a member is never urgent, so both choices of
-                # Outside work hours hold it.
+                # opening and is decided again then. An urgent blocker waits only when Outside work hours is
+                # `nothing` (push.py does the same).
                 self._push_later(next_opening(schedule, current) - current, space, member, share, entry, device_id,
                                  tries)
                 continue

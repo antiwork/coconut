@@ -23,7 +23,8 @@ there.
   the answer tells the harness to end the turn. The reply of the person starts the next turn. No task.
 - coconut_ask (POST /v1/gateway/tools, from any harness) writes the question with `ask` as a direct message to the
   member that `person` names, or without `person` to the person of the chat, so that member's Mac makes a blocker
-  (team_asks.py). Without one such member, nothing goes out.
+  (team_asks.py). Without one such member, nothing goes out. Its optional `kind` and `priority` go into `ask`
+  (team_asks.ask_labels), as for a send of POST /v1/gateway/messages.
 - The entry ID of a reply comes from the space, the trigger, the agent and the number of the part, so a write that runs
   again adds no message. A message in a direct chat has no `reply_to`.
 - While a turn runs in the gateway, the person sees the agent as typing: BotTyping (team_typing.py) writes the typing
@@ -797,7 +798,7 @@ class Reply:
         # question decides whether the choices fit a blocker, as for a send of a job.
         text, ask, member, name, reason = question(self.service, self.turn['room'], self.turn.get('direct'),
                                                    arguments.get('title'), arguments.get('context'), options,
-                                                   arguments.get('person'), arguments.get('key'))
+                                                   arguments.get('person'), arguments.get('key'), arguments)
         if reason:
             return {'status': 'refused', 'card': False, 'instruction': ASK_REFUSED.format(reason=reason)}
         with self.lock:
