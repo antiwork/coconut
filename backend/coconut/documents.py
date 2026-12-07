@@ -40,10 +40,6 @@ LONGEST_LIFE = timedelta(days=366)
 # of its agent. On a person's Mac only the person shares a page, so a save there names no audience (team_pages.py).
 AUDIENCES = ('private', 'team')
 BOT_SHARE = 'Only the person can share a page with a team. Save the page without audience.'
-# What a save outside a Coconut chat turn tells the agent. No chat shows a page card, so the agent must say where
-# the person finds it.
-OUTSIDE_SAVE_NOTE = ('Coconut keeps this page in the Library of the Coconut app. No chat shows a card for it. Tell the '
-                     'person that the page is in the Library.')
 
 # The page rules of HTML read only the code of a page, which an HTML parser finds: the CSS of its <style> elements
 # and style attributes, its scripts and event attributes, its tags, and the color attributes of its tags. The text of
@@ -143,59 +139,6 @@ def _declarations(css: str) -> str:
     parts = re.split(r'([{};])', css)
     return ''.join('' if index + 1 < len(parts) and parts[index + 1] == '{' else part
                    for index, part in enumerate(parts))
-
-# The recipe of a page and its blocks (page.js in the app). The save tool names them, so each agent knows them. The
-# coconut skill has the full recipe with an example (skills/coconut/references/pages.md).
-BLOCKS = ('Write a page like a short report. First, one or two sentences that state the point. Then the key '
-          'numbers: a table with one row of numbers shows them large, with a label in each header. Then sections, '
-          'each with a short heading and one table or one chart. A callout is only for one decision or one warning, '
-          'in one or two sentences without a list: a quote that starts with [!NOTE], [!TIP], [!IMPORTANT], '
-          '[!WARNING] or [!CAUTION], with an optional title on the same line. A table that does not fit a phone shows '
-          'each row as a record with the first cell as its name and a short last cell at its end, so put the name '
-          'column first and the status last. Give each column one fact, not facts joined by dashes, and a header of at '
-          'most 16 characters. A ```chart block draws a graph from JSON {"type": "bar", "line", "area" or "dot", "data": [...], "x": "field", "y": '
-          '"field", "series": "field", "title": "..."}: give days as dates (YYYY-MM-DD). A ```mermaid block draws a '
-          'diagram (flowchart, sequence, timeline, gantt, pie). Task lists and photos work too. HTML pages have the '
-          'same blocks: <pre class="mermaid">, <aside class="callout tip"> and <p class="lead">. The coconut skill '
-          'has the recipe with an example: references/pages.md.')
-SAVE_SCHEMA = {'name': 'coconut_save_document', 'description': (
-    'Save a document in the Library of Coconut, where the person reads it on the phone. A save with an existing key '
-    'replaces that document and adds a version. Use a document for content that outlives the chat: something to '
-    'track, to reuse or to check later. A short answer stays in the chat. ' + BLOCKS + ' '
-    'HTML suits an interactive page. Coconut sets the font, the colors and the spacing of '
-    'each page: in HTML use only these tokens for color: var(--c1) to var(--c6), var(--text), var(--text-2), '
-    'var(--bg), var(--surface), var(--line), or coconut.palette (an array of the six colors) in a script. A page has '
-    'd3 and Plot (Observable Plot) and has no network access. Coconut refuses a page that sets a font, writes a '
-    'color as a value, loads something or uses a class that neither the kit nor the page defines, and names the '
-    'reason. The answer of a save can have notes: apply them in '
-    'the next save of the page. The tool also works outside a Coconut chat, for '
-    'example in another messaging app: there no chat shows a card, so tell the person that the page is in the '
-    'Library of Coconut.'),
-    'parameters': {'type': 'object', 'properties': {
-        'key': {'type': 'string', 'description': (
-            'A stable name for this document, in lowercase letters, digits and hyphens, for example signups-daily. '
-            'Use the same key to update the document.')},
-        'title': {'type': 'string', 'maxLength': MAX_TITLE, 'description': 'The title that the Library shows.'},
-        'format': {'type': 'string', 'enum': list(FORMATS)},
-        'content': {'type': 'string', 'description': (
-            'The full document: Markdown, or the body of an HTML page with its scripts. At most 512 KB. The Library '
-            'shows the title as the heading of the page, so do not start the content with it.')},
-        'summary': {'type': 'string', 'maxLength': MAX_SUMMARY, 'description': (
-            'One short line about the current content, for example "412 signups today, up 9%".')},
-        'expires_at': {'type': 'string', 'description': (
-            'For a temporary document: the date (YYYY-MM-DD) or the time (ISO 8601) after which the Library no '
-            'longer shows it. Omit it for a document that stays. Send an empty text to remove an end date.')}},
-        'required': ['key', 'title', 'format', 'content']}}
-READ_SCHEMA = {'name': 'coconut_read_document', 'description': (
-    'Read a document of this agent from the Library of Coconut, with its content, to update it. Without a key, list '
-    'the documents of this agent.'),
-    'parameters': {'type': 'object', 'properties': {
-        'key': {'type': 'string', 'description': 'The key of the document. Omit it to list the documents.'}}}}
-DELETE_SCHEMA = {'name': 'coconut_delete_document', 'description': (
-    'Delete a document of this agent from the Library of Coconut, with all its versions.'),
-    'parameters': {'type': 'object', 'properties': {
-        'key': {'type': 'string', 'description': 'The key of the document.'}},
-        'required': ['key']}}
 
 
 class _PageCode(HTMLParser):
@@ -688,25 +631,6 @@ class Documents:
         from .service_base import now
         return now()
 
-    def save_document(self, task_id: str, arguments: dict) -> dict:
-        """coconut_save_document of an agent turn: create the page of the key, or replace its content."""
-        from .service_base import ServiceError
-        key, title, page_format, content, summary = page_to_save(arguments, agent=True)
-        ends = page_end(arguments, datetime.now(timezone.utc))
-        notes = page_notes(page_format, content)
-        with self.transaction():
-            task = self._running_task(task_id)
-            # A chat of an agent keeps its pages in the Library of the agent.
-            agent = self._get('bots', self._agent_id(task['bot_id']))
-            if agent['archived'] or agent.get('_deleted'):
-                raise ServiceError(409, 'The agent is archived or deleted.')
-            audience = self._page_audience(arguments, self._pages.of_key(agent['id'], key),
-                                           (key, title, page_format, content, summary))
-            page = self._write_page(task, agent, key, title, page_format, content, summary, expires=ends,
-                                            audience=audience)
-        return _with_notes({'status': 'saved', 'key': key, 'version': page['version'],
-                            'expires_at': page.get('expires_at')}, notes)
-
     def publish_page(self, bot_id: str, arguments: dict) -> dict:
         """A page that the tooling of the Mac keeps for an agent, without a turn.
 
@@ -731,20 +655,6 @@ class Documents:
             page, _ = self._store_page(agent, key, title, page_format, content, summary, ends, audience)
         return _with_notes({'status': 'saved', 'key': key, 'version': page['version'],
                             'expires_at': page.get('expires_at')}, notes)
-
-    def show_display(self, turn_id: str, display) -> dict | None:
-        """The display of the session of a running turn, saved as the page of its agent (displays.py). A save that
-        changes nothing writes nothing (publish_page), so the whole display that a new process sends first adds no
-        version. None for a display that is no page and for a turn that no longer runs."""
-        from . import displays
-        arguments = displays.page(display)
-        bridge = getattr(self, 'gateway_bridge', None)
-        task_id = bridge.task_of(turn_id) if bridge is not None and arguments is not None else None
-        if task_id is None:
-            return None
-        with self.lock:
-            bot_id = self._agent_id(self._get('tasks', task_id)['bot_id'])
-        return self.publish_page(bot_id, arguments)
 
     def _page_audience(self, arguments: dict, document: dict | None, page: tuple) -> str | None:
         """The audience of a save on a Mac that runs Coconut for a team only: the one of the arguments, else the one
@@ -788,57 +698,6 @@ class Documents:
                 and (page.get('summary') or '') == (summary or '').strip()
                 and (self._pages.content(page) or '') == content)
 
-    def read_document(self, task_id: str, arguments: dict) -> dict:
-        """coconut_read_document of an agent turn: one page of the agent with its content, or the list of them."""
-        with self._read_view() as view, view._read_transaction():
-            return view._read_pages(view._agent_id(view._get('tasks', task_id)['bot_id']), arguments)
-
-    def read_page(self, bot_id: str, arguments: dict) -> dict:
-        """coconut_read_document outside a Coconut chat turn, for the agent of the profile that runs the chat."""
-        with self._read_view() as view, view._read_transaction():
-            view._get('bots', bot_id)
-            return view._read_pages(bot_id, arguments)
-
-    def _read_pages(self, bot_id: str, arguments: dict) -> dict:
-        """One page of the agent with its content, or the list of them. The caller holds the read transaction."""
-        from .service_base import ServiceError
-        key = arguments.get('key')
-        if not key:
-            current = self._now()
-            pages = self._pages.of_bot(bot_id, reader=True)
-            documents = sorted((page for page in pages if not expired(page, current)),
-                               key=lambda page: page['updated_at'], reverse=True)
-            return {'documents': [self._page_summary(page) for page in documents]}
-        page = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
-        if page is None or expired(page, self._now()):
-            raise ServiceError(404, 'This agent has no page with this key.')
-        return dict(self._page_summary(page), content=self._pages.content(page) or '')
-
-    def _page_summary(self, page: dict) -> dict:
-        """What an agent reads about one of its pages. On a person's Mac the audience is "team" while the person
-        shares the page with a space."""
-        from .team_store import TeamStore
-        summary = _summary(page)
-        if self.library_reader:
-            # A read view has its own connection, so the store of that connection reads the shares.
-            summary['audience'] = 'team' if TeamStore(self.db).page_teams(page['id']) else 'private'
-        return summary
-
-    def delete_bot_document(self, task_id: str, arguments: dict) -> dict:
-        """coconut_delete_document of an agent turn."""
-        with self.transaction():
-            return self._delete_key(self._agent_id(self._running_task(task_id)['bot_id']), arguments.get('key'), task_id)
-
-    def delete_page(self, bot_id: str, arguments: dict) -> dict:
-        """coconut_delete_document outside a Coconut chat turn. No turn asked for the delete, so the event names no
-        task, as a delete from the phone."""
-        from .service_base import ServiceError
-        with self.transaction():
-            agent = self._get('bots', bot_id)
-            if agent['archived'] or agent.get('_deleted'):
-                raise ServiceError(409, 'The agent is archived or deleted.')
-            return self._delete_key(bot_id, arguments.get('key'), None)
-
     def unpublish_page(self, bot_id: str, arguments: dict) -> dict:
         """A page that the tooling of the Mac deletes for an agent, without a turn (DELETE /v1/gateway/document).
 
@@ -857,150 +716,12 @@ class Documents:
             self._remove_page(page, None)
         return {'status': 'deleted', 'key': key}
 
-    def _delete_key(self, bot_id: str, key, task_id: str | None) -> dict:
-        """Delete the page of a key of the agent. The caller holds the transaction."""
-        from .service_base import ServiceError
-        page = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
-        if page is None:
-            raise ServiceError(404, 'This agent has no page with this key.')
-        self._remove_page(page, task_id)
-        return {'status': 'deleted', 'key': key}
-
-    def documents(self) -> dict:
-        """GET /v1/documents: the pages of the agents that the phone shows, without content. The pinned pages
-        come first. Each part has its newest page first.
-
-        The list also has the space pages of the other Macs of each space (team_pages.py). `team_bots` names their
-        agents. A phone that does not know these agents hides their pages.
-        """
-        from .page_index import kit_hash
-        from .team_pages import page_audience, team_library
-        from .team_store import TeamStore
-        current = self._now()
-        with self._read_view() as view, view._read_transaction():
-            agents = {agent['id'] for agent in view._all('bots') if not agent.get('_deleted')}
-            rows = view._pages.all()
-            team_pages, team_bots = team_library(view.db, current)
-            teams = TeamStore(view.db).shared_pages()
-        # A local page has its spaces, and `audience` for an app of today.
-        shown = [dict(page, **page_audience(teams.get(page['id'], []))) for page in rows
-                 if page['bot_id'] in agents and not expired(page, current)]
-        shown += team_pages
-        shown.sort(key=lambda page: (page.get('pinned') is True, page['updated_at'], page['id']),
-                   reverse=True)
-        return {'documents': shown, 'team_bots': team_bots, 'kit': kit_hash()}
-
-    def document(self, page_id: str) -> dict:
-        """GET /v1/documents/<id>: one page with the content of its current version. The ID can also be a key
-        (_keyed_page)."""
-        from .team_pages import team_ids, team_page
-        page_id = self._keyed_page(page_id)
-        with self._read_view() as view, view._read_transaction():
-            if team_ids(page_id):
-                return team_page(view.db, page_id, view._now(), content=True)
-            page = view._shown_page(page_id)
-            return dict(view._team_shared_page(page), content=view._pages.content(page) or '')
-
-    def document_page(self, page_id: str) -> str:
-        """GET /v1/documents/<id>/page: the page as one HTML file that loads nothing (page_index.py), for an app that
-        shows it in a web view. It reads the page as GET /v1/documents/<id> does, on a Mac with pages in files or in
-        the database. A space page of another Mac has no photos here."""
-        from .page_index import page
-        from .service_base import ServiceError
-        from .team_pages import team_ids
-        page_id = self._keyed_page(page_id)
-        document = self.document(page_id)
-        with self._read_view() as view, view._read_transaction():
-            photo = None
-            if not team_ids(page_id):
-                agent = view._get('bots', document['bot_id'])
-                photo = view.page_photos(agent.get('chat_of') or agent['id'])
-            try:
-                return page(document, document.get('content') or '', photo, app=True)
-            except OSError:
-                raise ServiceError(503, 'Coconut on your Mac is missing the files that show a page. Update Coconut.')
-
-    def _keyed_page(self, value: str) -> str:
-        """The ID of a page for a route that names it. A value that is no ID of a page but a key (a link
-        `coconut://page/<key>` of a page) names the newest page with that key that the Mac shows: a page of an agent,
-        else a space page, also one that the Library hides (team_store.APP_PAGES). Else the value as it is."""
-        from .team_pages import team_id, team_ids
-        from .team_store import TeamStore
-        if team_ids(value) or not KEY.fullmatch(value):
-            return value
-        with self._read_view() as view, view._read_transaction():
-            if view._pages.get(value) is not None:
-                return value
-            current = view._now()
-            agents = {agent['id'] for agent in view._all('bots') if not agent.get('_deleted')}
-            own = [page for page in view._pages.all() if page.get('key') == value
-                   and page['bot_id'] in agents and not expired(page, current)]
-            if own:
-                return max(own, key=lambda page: page['updated_at'])['id']
-            row = TeamStore(view.db).keyed_page(value, current)
-            return team_id(row['room'], row['entry']) if row else value
-
     def page_photos(self, agent: str):
         """The photo reader for page_index.page: the bytes of a photo of the agent or of one of its chats, else None."""
         def photo(artifact_id: str) -> bytes | None:
             owner = self._get('bots', self._get('artifacts', artifact_id)['bot_id'])
             return self.artifact_content(artifact_id)[0] if (owner.get('chat_of') or owner['id']) == agent else None
         return photo
-
-    def delete_document(self, page_id: str) -> dict:
-        """DELETE /v1/documents/<id> from the phone. A page that is already gone counts as deleted. Only the Mac
-        that shares a space page can delete it."""
-        from .service_base import ServiceError
-        from .team_pages import team_ids
-        with self.transaction():
-            ids = team_ids(page_id)
-            if ids:
-                if self.team_store.page(*ids):
-                    raise ServiceError(403, 'This page belongs to another Mac of the space. Only that Mac can delete it.')
-                return {'ok': True}
-            page = self._pages.get(page_id)
-            if page:
-                self._remove_page(page, None)
-        return {'ok': True}
-
-    def pin_document(self, page_id: str, data: dict) -> dict:
-        """PATCH /v1/documents/<id> from the phone: pin the page in the Library, or remove its pin.
-
-        A pin is how this Mac shows the Library to its person. It is not content of the page: it changes no version
-        and no update time, an agent does not read it, and a save of the page keeps it. A change of a pin adds one
-        page event, so that each other app of the person loads the Library list again: the Mac sidebar shows the
-        pinned pages.
-        """
-        from .service_base import ServiceError
-        from .team_pages import team_ids, team_page
-        pinned = data.get('pinned')
-        if not isinstance(pinned, bool):
-            raise ServiceError(400, 'pinned must be true or false.')
-        with self.transaction():
-            ids = team_ids(page_id)
-            if ids:
-                # The pin of a space page is of this Mac only. The other Macs of the space do not see it. A page that
-                # the Library does not show raises here, and the transaction takes the pin back.
-                self.team_store.pin(*ids, pinned)
-                self._event('document.updated', {'id': page_id})
-                return team_page(self.db, page_id, self._now())
-            page = self._shown_page(page_id)
-            if (page.get('pinned') is True) != pinned:
-                page['pinned'] = pinned
-                self._pages.put(page)
-                self._event('document.updated', {'id': page_id}, page['bot_id'])
-            return self._team_shared_page(page)
-
-    def _write_page(self, task: dict, agent: dict, key: str, title: str, page_format: str, content: str,
-                        summary: str | None, *, expires, audience: str | None = None) -> dict:
-        """Create the page of the key, or add a version to it, and show it in the chat. `expires` is the new end
-        date, None to remove it, or ... to keep it. `audience` None keeps the audience of the page. The caller
-        holds the transaction."""
-        from .library_replies import show_card
-        page, created = self._store_page(agent, key, title, page_format, content, summary, expires, audience,
-                                             task_id=task['id'])
-        show_card(self, task, page, created)
-        return page
 
     def _store_page(self, agent: dict, key: str, title: str, page_format: str, content: str, summary: str | None,
                     expires, audience: str | None = None, task_id: str | None = None) -> tuple[dict, bool]:
@@ -1035,27 +756,6 @@ class Documents:
         self._event('document.created' if created else 'document.updated', page, agent['id'], task_id)
         return page, created
 
-    def _running_task(self, task_id: str) -> dict:
-        """The task of a write. The person can cancel the turn while the tool call waits for the write lock, so the
-        write checks the task again inside its transaction, as a provider event does."""
-        from .service import YieldForDecision
-        task = self._get('tasks', task_id)
-        if task['status'] != 'working' or self.stopping.is_set():
-            raise YieldForDecision('This task no longer accepts provider output.')
-        return task
-
-    def _shown_page(self, page_id: str) -> dict:
-        """A page that the Library shows, or the reason for the phone. The caller holds the transaction."""
-        from .service_base import ServiceError
-        page = self._pages.get(page_id)
-        if page is None:
-            raise ServiceError(404, 'Page was not found.')
-        if self._get('bots', page['bot_id']).get('_deleted'):
-            raise ServiceError(404, 'Page was not found.')
-        if expired(page, self._now()):
-            raise ServiceError(404, 'This page ended.')
-        return page
-
     def _remove_page(self, page: dict, task_id: str | None):
         if page.get('audience') == 'team':
             # The next pass of the space sync deletes the page entry.
@@ -1070,11 +770,3 @@ class Documents:
         caller holds the transaction."""
         for page in self._pages.of_bot(bot_id):
             self._remove_page(page, None)
-
-
-def _summary(page: dict) -> dict:
-    """What an agent reads about one of its pages."""
-    return dict({name: page.get(name) for name in
-                 ('key', 'title', 'format', 'summary', 'version', 'updated_at', 'expires_at')},
-                audience=page.get('audience', 'private'))
-

@@ -151,26 +151,6 @@ def body_text(value):
     return notification_text(value, limit=BODY_LIMIT, byte_limit=BODY_BYTES, lines=True)
 
 
-def subject(task, body=''):
-    """The subtitle of a notification of an agent: the work that the message is about, unless the body says it."""
-    title = notification_text(task.get('title'), limit=100, byte_limit=300)
-    return 'Re: ' + title if title and title.casefold() not in body[:len(title) + 20].casefold() else ''
-
-
-def decision_text(decision):
-    """A blocker in full: its question, why, its risk, and the choices, so the person can decide from the lock screen."""
-    parts = [decision['title']]
-    for field in ('context', 'explanation'):
-        if decision.get(field):
-            parts.append(decision[field])
-    if decision.get('risk'):
-        parts.append('Risk: ' + decision['risk'])
-    labels = [option.get('label') for option in decision.get('options') or [] if isinstance(option, dict)]
-    if labels:
-        parts.append('Choices: ' + ' · '.join(label for label in labels if label))
-    return '\n\n'.join(parts)
-
-
 def message_text(service, message):
     """The text of a message of an agent. A file card names the file and its preview."""
     if message.get('artifact_id'):
@@ -181,97 +161,9 @@ def message_text(service, message):
     return message['text']
 
 
-def with_subject(title, task, body):
-    alert = {'title': title, 'body': body}
-    if subtitle := subject(task, body):
-        alert['subtitle'] = subtitle
-    return alert
-
-
-def turn_replies(service, task, bot):
-    """The replies of the agent in the newest turn of a task that a person sees, newest first."""
-    rows = service.db.execute('''SELECT data FROM messages
-        WHERE json_extract(data, '$.task_id')=? AND json_extract(data, '$.role')='assistant'
-          AND json_extract(data, '$.kind') IN ('text','artifact')
-          AND json_extract(data, '$.created_at')>=?
-          AND COALESCE(json_extract(data, '$.sender_bot_id'), ?)=?
-          AND COALESCE(json_array_length(data, '$.recipient_bot_ids'), 0)=0
-          AND COALESCE(json_extract(data, '$._hidden'), 0)=0
-          AND COALESCE(json_extract(data, '$._interim'), 0)=0
-        ORDER BY rowid DESC''', (task.get('_result_task_id', task['id']), task.get('_turn_started_at', task['created_at']), bot['id'], bot['id']))
-    return [json.loads(data) for (data,) in rows]
-
-
-def notification_alert(service, job, bot, task, decision):
-    from .coconut_chat import view
-    title = notification_text(view(service, bot, dict(bot))['name'], limit=80, byte_limit=256)
-    if decision:
-        return {'title': title, 'subtitle': 'Needs your decision', 'body': body_text(decision_text(decision))}
-    if job['kind'] == 'failed':
-        # Tool errors can contain credentials. Keep those inside the chat.
-        return {'title': title, 'subtitle': 'Could not finish', 'body': notification_text(task['title'])}
-    if job.get('message_id'):
-        message = service._get('messages', job['message_id'])
-        return with_subject(title, task, body_text(message_text(service, message)))
-    rows = turn_replies(service, task, bot)
-    # The newest messages of the turn, oldest first, so the notification reads as the reply does.
-    texts = []
-    for message in rows:
-        text = body_text(message_text(service, message))
-        if text:
-            texts.insert(0, text)
-        if len('\n\n'.join(texts)) >= BODY_LIMIT:
-            break
-    if texts:
-        return with_subject(title, task, body_text('\n\n'.join(texts)))
-    return {'title': title, 'subtitle': 'Finished', 'body': notification_text(task['title'])}
-
-
-def direct_alert(store, room, entry):
-    """The alert of a direct message, in the pattern of a chat with one person: the writer in the title and the text in
-    the body, with no subtitle. The writer of a message of a chat with an agent is the agent. When the store has no name for
-    the writer, the title is the name of the space."""
-    return message_alert(store.direct(room, entry), store.room(room)['name'])
-
-
 def message_alert(message, team):
     """The alert of one direct message (direct_alert) from its row and the name of its space."""
     writer = notification_text(message['bot_name'] if message['bot'] else message['member_name'], limit=80,
                                byte_limit=256)
     title = writer or notification_text(team, limit=80, byte_limit=256)
     return {'title': title, 'body': body_text(message['text'])}
-
-
-def source_alert(data):
-    """The alert of a notification of GitHub or Gmail, from what the Mac read when it came (notification_sources).
-    GitHub: the repository and number in the title, why it notifies in the subtitle, the title of the issue or pull
-    request in the body. Gmail: the sender in the title, the subject in the subtitle, the start of the mail in the body."""
-    title = notification_text(data.get('title'), limit=80, byte_limit=256) or (
-        'GitHub' if data.get('kind') == 'github' else 'Gmail')
-    subtitle = notification_text(data.get('subtitle'), limit=140, byte_limit=512)
-    body = body_text(data.get('body'))
-    if not body:
-        body, subtitle = subtitle or title, ''
-    return {'title': title, **({'subtitle': subtitle} if subtitle else {}), 'body': body}
-
-
-GROUP_NOUNS = (('decision', 'card', 'cards'), ('message', 'message', 'messages'), ('team', 'team message', 'team messages'),
-               ('direct', 'direct message', 'direct messages'), ('notice', 'notice', 'notices'), ('failed', 'failed task', 'failed tasks'),
-               ('completed', 'finished task', 'finished tasks'), ('github', 'GitHub notification', 'GitHub notifications'),
-               ('mail', 'email', 'emails'))
-
-
-def group_lines(lines, total):
-    """The body of a group that the Mac seals: one line for each item, newest last, at most 6, and the count of the
-    rest."""
-    shown = lines[-6:]
-    rest = total - len(shown)
-    return '\n'.join(shown + ([f'and {rest} more'] if rest > 0 else []))
-
-
-def group_text(items):
-    """The count of a group, for example "3 cards and 1 message are waiting". It names no agent and no content."""
-    counts = {kind: sum(item['kind'] == kind for item in items) for kind, _, _ in GROUP_NOUNS}
-    parts = [f'{counts[kind]} {one if counts[kind] == 1 else many}' for kind, one, many in GROUP_NOUNS if counts[kind]]
-    text = parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' and ' + parts[-1]
-    return text + (' is waiting' if sum(counts.values()) == 1 else ' are waiting')

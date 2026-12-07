@@ -33,7 +33,7 @@ from .service_base import ServiceError
 
 # The rows of turn_usage of the call: one agent `decide` in the usage report (usage.py).
 DECIDE = 'decide'
-# The rows of the chat titles (agent_chats._model_title). Spend counts each of these calls as one agent (usage.py).
+# The rows of the chat titles (agent_chats.model_title). Spend counts each of these calls as one agent (usage.py).
 TITLE = 'title'
 MODEL_CALLS = (DECIDE, TITLE)
 SETTINGS = Path('connections') / 'decide.json'

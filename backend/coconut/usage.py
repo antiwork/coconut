@@ -27,7 +27,7 @@ from urllib.parse import unquote
 from .profiles import ProfileError, read_regular
 from .service_base import OWN, WORK_CHAT
 from .decide import MODEL_CALLS
-from .team_usage import USAGE_DAYS, person_days
+from .team_usage import USAGE_DAYS
 
 DEFAULT_DAYS = 30
 MAX_DAYS = 90
@@ -564,12 +564,11 @@ class UsageRecord:
         """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
         canonical form of the text do not matter). Several agents can have one name, for example a deleted one and a
         new one: the tool does not guess, it asks for the ID. An archived agent counts."""
-        from .coconut_chat import NAME
         from .service_base import ServiceError
 
         def named(bot):
-            # The Coconut agent is always called Coconut (coconut_chat.view). Here no agent is a further chat.
-            return NAME if bot.get('coconut_chat') else bot['name']
+            # The Coconut agent of an older store is always called Coconut. Here no agent is a further chat.
+            return 'Coconut' if bot.get('coconut_chat') else bot['name']
 
         def same(text):
             return unicodedata.normalize('NFC', unicodedata.normalize('NFC', text).casefold())
@@ -645,15 +644,6 @@ class UsageRecord:
 
 class Usage(UsageRecord):
     """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its spaces."""
-
-    def usage(self, days=DEFAULT_DAYS, now=None) -> dict:
-        """The report of the agents (usage_report), and `teams`: the people of each space of this Mac with their days,
-        for the leaderboard of the Usage page (team_usage.py). The person of this Mac has the sum of the agents. The
-        part of the spaces reads the space store at each call, so a new entry of another member shows at once."""
-        report = self.usage_report(days, now)
-        own, known = person_days(report)
-        teams = self.team_usage_view(own, known, report['days'], report['today']) if hasattr(self, 'team_store') else []
-        return dict(report, teams=teams)
 
     def usage_report(self, days=DEFAULT_DAYS, now=None) -> dict:
         return self._usage_state(days, now)[0]
@@ -862,22 +852,3 @@ class Usage(UsageRecord):
         return ([item for item in result if item['turns'] or item['cost_usd']],
                 sorted((dict(by, cost_usd=None if by['cost_usd'] is None else round(by['cost_usd'], 4))
                         for by in starters.values()), key=lambda by: (-(by['cost_usd'] or 0), -by['tokens'])))
-
-    def chat_usage(self, bot_id, days=DEFAULT_DAYS, now=None) -> dict:
-        """`GET /v1/bots/<id>/usage`: the tokens and the cost of one chat, since its start and by day. A new chat of an
-        agent uses the profile of the agent, and the harness names the chat in its sessions."""
-        days = max(1, min(int(days), MAX_DAYS))
-        current = time.time() if now is None else now
-        with self._read_view() as view, view._read_transaction():
-            bot = view._get('bots', bot_id)
-            agent = view._get('bots', bot['chat_of']) if bot.get('chat_of') else bot
-            runs = priced(runs_of(view.db, agent['id'], bot_id), self.root)
-        try:
-            report = read_usage(self.profiles.home(agent) / 'state.db', days, current, chat_id=bot_id, runs=runs)
-        except (OSError, sqlite3.Error, ValueError, ProfileError):
-            report = _report({}, {}, False, False)
-            report['total'] = _total({})
-        # A chat without a store, or a store without its sessions, has nothing yet.
-        report.setdefault('total', _total({}))
-        report.setdefault('turns', [])
-        return dict(report, bot_id=bot_id, today=date.fromtimestamp(current).isoformat())

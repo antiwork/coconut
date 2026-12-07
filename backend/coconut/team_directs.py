@@ -134,7 +134,7 @@ class TeamDirects:
         without an answer finds that write and sends no second message. In a chat with an agent, `about_document_id` names the page that the message is about.
         `answer` is the option of a question of the agent that the message answers, from its blocker (team_asks.py), and
         goes into the box. `check` runs under the space lock before a new write, and can refuse it. `by` is the mark of a
-        message that the Coconut agent wrote for the person (team_seat), and goes into the box only.
+        message that the Coconut agent of an older Mac wrote for the person, and goes into the box only.
         """
         from .service_base import ServiceError
         from .team import team_errors
@@ -168,67 +168,6 @@ class TeamDirects:
             self._team_write_direct(space, entry, member, agreement, {'kind': 'direct'}, text, reply_to, agent, page,
                                     preview=preview, extra={'answer': answer, 'thread': thread or None, 'by': by})
         return self._team_direct_answer(room_id, member, agent, entry, 'thread' in data)
-
-    def team_seat(self, task_id: str, arguments: dict) -> dict:
-        """coconut_team_direct: the Coconut agent writes in the person's own chat with an agent of another Mac, or reads
-        it (docs/team-log.md, "Coconut in the person's seat"). Only a turn of the Coconut chat that the person started
-        can call it. A message starts with "Coconut, for <person>: " and its box has `by`: "coconut". It never answers
-        a blocker: it has no reply_to, and a blocker closes only on a reply to its question (team_asks.py)."""
-        from .coconut_chat import is_coconut
-        from .service_base import ServiceError, require_text
-        from .team_pages import team_id
-        if not isinstance(arguments, dict):
-            raise ServiceError(400, 'Send agent, an optional team, an optional thread and an optional text.')
-        with self.lock:
-            task = self._get('tasks', task_id)
-        if not is_coconut(self, task['bot_id']) or any(task.get(name) for name in (
-                '_bot_messages', '_agent_mail', '_outside_origin', '_technical_lane')):
-            raise ServiceError(403, "Only the Coconut chat writes in the person's chats, when the person asks there.")
-        if self._team_agent_only:
-            raise ServiceError(409, TEAM_ONLY)
-        wanted = require_text(arguments, 'agent', 200).strip().casefold()
-        team = str(arguments.get('team') or '').strip().casefold()
-        found, names = [], set()
-        with self.lock:
-            for space in self.team_store.rooms():
-                if team and space['name'].casefold() != team:
-                    continue
-                for agent in self.team_store.bots(space['room']):
-                    names.add(f'{agent["name"]} ({space["name"]})')
-                    if agent['name'].casefold() == wanted:
-                        found.append((space, agent))
-        if len(found) != 1:
-            raise ServiceError(400, f'Name one agent of another member exactly, with its team when two have its name. '
-                                    f'The agents: {", ".join(sorted(names)) or "none"}.')
-        space, agent = found[0]
-        chat = team_id(space['room'], agent['entry'])
-        thread = arguments.get('thread')
-        if arguments.get('text') is None:
-            page = self.team_direct_messages(space['room'], chat, {'thread': thread or MAIN, 'limit': '10'})
-            return {'team': space['name'], 'agent': agent['name'], 'thread': page['thread'],
-                    'messages': [{'id': m['id'], 'from': 'you' if m['this_mac'] else agent['name'], 'text': m['text'],
-                                  'card': m.get('card'), 'at': m['created_at']} for m in reversed(page['messages'])]}
-        with self.lock:
-            # A write needs a message that the person typed in this turn: a routine, a resume or a merge has none. A
-            # turn that a blocker resumes keeps the messages of the turn that asked the blocker, so only one typed after it
-            # counts: the answer to a blocker is not a word to send.
-            blocker = self.db.execute("SELECT json_extract(data,'$.created_at') FROM decisions WHERE id=?",
-                                   (task.get('_resume_decision'),)).fetchone()
-            asked = any(m['role'] == 'user' and m.get('_human_source_kind') == 'chat' and not m.get('decision_id')
-                        and not m.get('merged_chat') and not m.get('_deleted')
-                        and (blocker is None or m['created_at'] > (blocker[0] or '')) for m in (json.loads(data) for (data,) in
-                        self.db.execute('SELECT data FROM messages WHERE id IN (SELECT value FROM json_each(?))',
-                                        (json.dumps(task.get('_turn_message_ids') or []),))))
-            person = self.team_store.member(space['room'], space['member'])
-        if not asked:
-            raise ServiceError(403, "Only the Coconut chat writes in the person's chats, when the person asks there.")
-        text = f'Coconut, for {person["name"] if person else "the person"}: {message_text(arguments["text"])}'
-        repeat = hashlib.sha256(f'{task_id}:{chat}:{thread}:{text}'.encode()).hexdigest()
-        sent = self.team_direct_send(space['room'], chat, {'text': text, 'thread': thread or 'new'}, repeat, by='coconut')
-        return {'status': 'sent', 'team': space['name'], 'agent': agent['name'], 'thread': sent['thread'],
-                'message_id': sent['message']['id'],
-                'note': ('Read the answer later with the same agent and this thread, and no text. An agent on an older '
-                         'Mac answers in thread main.')}
 
     def team_direct_edit(self, room_id: str, chat: str, entry: str, data: dict) -> dict:
         """Change the text of a direct message of this Mac's person. The reply, the agent and the page stay. The link
