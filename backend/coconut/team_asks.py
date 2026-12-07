@@ -97,10 +97,12 @@ def ask_fields(value) -> dict | None:
 
 def ask_labels(value: dict) -> dict:
     """The `kind` and `priority` of an `ask`, without the spaces at their ends, that fit: 1 to MAX_LABEL characters,
-    each printable (no line break, no character that hides or turns text). A reader before 2026-12-04 drops both. A
+    each printable (no line break, no character that hides or turns text), and at least one letter or digit, so no
+    blank label hides the agent. A reader before 2026-12-04 drops both. A
     reader before 2026-12-07 keeps only a lower-case word of `a-z`, `0-9` and `-` of at most 30 characters."""
     texts = {name: value[name].strip() for name in LABELS if isinstance(value.get(name), str)}
-    return {name: text for name, text in texts.items() if 0 < len(text) <= MAX_LABEL and text.isprintable()}
+    return {name: text for name, text in texts.items()
+            if len(text) <= MAX_LABEL and text.isprintable() and any(char.isalnum() for char in text)}
 
 
 def ask_urgent(ask: dict) -> bool:

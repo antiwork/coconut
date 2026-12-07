@@ -36,13 +36,15 @@ class _Members(TeamPhoneFiles):
         self.root = root
 
 
-def run(data_dir, action=None) -> str:
-    """Without `action`, list what `--move` does and change nothing. `move` and `back` take the lock of the service
+def run(data_dir, action=None) -> tuple[str, bool]:
+    """The text of the command, and False when it could not finish: the service runs, or it skipped a row. Without
+    `action`, list what `--move` does and change nothing. `move` and `back` take the lock of the service
     (service_base.take_data_folder) for the whole command, so they refuse while Coconut runs."""
-    root = Path(data_dir).expanduser()
+    from .arrangement import read
+    root = Path(data_dir).expanduser().resolve()
     store = root / 'coconut.sqlite3'
     if not store.is_file():
-        return f'No Coconut store in {root}.'
+        return f'No Coconut store in {root}.', False
     lock = None
     try:
         if action:
@@ -50,7 +52,8 @@ def run(data_dir, action=None) -> str:
             try:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return 'Quit Coconut on this Mac first (its service runs for this data folder). Run this again, then open Coconut.'
+                return ('Quit Coconut on this Mac first (its service runs for this data folder). Run this again, then '
+                        'open Coconut.', False)
         db = sqlite3.connect(f'{store.as_uri()}?mode=ro', uri=True)
         try:
             rows = db.execute('SELECT key, value FROM settings WHERE key LIKE ?', (f'{KEY}:%',)).fetchall()
@@ -66,9 +69,13 @@ def run(data_dir, action=None) -> str:
                 if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', member):
                     raise ValueError('the member ID is no name of a folder')
                 settings = normalized(json.loads(value))
-                text = json.dumps({name: settings[name] for name in SETTINGS})
+                kept = {name: settings[name] for name in SETTINGS}
+                text = json.dumps(kept)
                 there = path.exists() or path.is_symlink()
-                if action == 'back' and there and not path.is_symlink() and path.read_bytes() == text.encode():
+                # Only a regular file of at most 16 KB, with no link in its folder chain, as the service reads it.
+                if (action == 'back' and there and not any(folder.is_symlink() for folder in
+                                                            members._phone_member_folders(path))
+                        and read(path) == {'arrangement': kept}):
                     path.unlink()
                     lines.append(f'back {member}: deleted {path}')
                 elif there:
@@ -88,8 +95,9 @@ def run(data_dir, action=None) -> str:
     done = {'move': 'The settings are files now. Run again with --back to delete these files.',
             'back': 'The files that hold their row are deleted. The rows stay as they were.'}.get(
         action, 'Run again with --move to write these files.')
-    skipped = ['The command skips each row of a PROBLEM line.'] if any(line.startswith('PROBLEM') for line in lines) else []
-    return '\n'.join([f'The notification settings of members in rows: {len(rows)}', *lines, *skipped, done])
+    problem = any(line.startswith('PROBLEM') for line in lines)
+    skipped = ['The command skips each row of a PROBLEM line.'] if problem else []
+    return '\n'.join([f'The notification settings of members in rows: {len(rows)}', *lines, *skipped, done]), not problem
 
 
 def main(arguments=None) -> int:
@@ -102,8 +110,9 @@ def main(arguments=None) -> int:
     group.add_argument('--move', action='store_const', const='move', dest='action')
     group.add_argument('--back', action='store_const', const='back', dest='action')
     args = parser.parse_args(arguments)
-    print(run(args.data_dir, args.action))
-    return 0
+    text, finished = run(args.data_dir, args.action)
+    print(text)
+    return 0 if finished else 1
 
 
 if __name__ == '__main__':

@@ -42,11 +42,14 @@ def stamp(moment: datetime) -> str:
 
 
 def instant(value) -> datetime | None:
+    """The time of a text, or None. A time that UTC cannot hold (9999-12-31T23:59:59-01:00) is None too."""
     try:
         moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
-    except (TypeError, ValueError):
+        moment = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+        moment.astimezone(timezone.utc)
+    except (TypeError, ValueError, OverflowError):
         return None
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return moment
 
 
 def normalized(value) -> dict:
