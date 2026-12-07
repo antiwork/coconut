@@ -416,15 +416,23 @@ reads: the reader opens the next message and hands its frame to the request of i
 each frame for its own time, 20 seconds, or 45 for a read of updates; one that runs out sends CANCEL and fails alone,
 and an ended socket fails them all. A write no longer asks for a read after it: the change it makes ends the read that
 waits. A read of the spaces (`readSpaces`) asks for its spaces, agents and chats side by side, at most six requests at
-once, and keeps the order of the Mac's lists. A send in a chat with a space agent, a new chat, and the words of a page
-link wait for no read of the spaces: the Mac answers the message as the chat shows it. A Restore reads only the newest
+once, and keeps the order of the Mac's lists. A send in a chat with a space agent and a new chat wait for no read of
+the spaces: the Mac answers the message as the chat of its thread shows it (`tookMessage`). An answer that names no
+thread, as for the words of a page link, waits for a read of the spaces. A message that the Mac took stays in its chat
+until a read holds its ID (`acked`), so a read that started before the send cannot take it or its new chat off the
+screen. A list of pages applies only when its read started after the list on the screen. A Restore reads only the newest
 page of its own chat. Notifications reads its four routes side by side.
 
 At once. A change of the person shows on the screen before the Mac has it, and its request goes after; a refusal puts
 the screen back and says why where the person looks. Each such source answers a `Change` (`shapes.contract`) with the
 id of its request; `commitChange` sends it, in the order of the taps (`shown`, then `committed`, both queues). A
 change that the Mac's state does not show yet stays over each new read of the state (`showing` in `app.ts`) until the
-state shows it, or three reads after the Mac took it. What shows at once, and where a refusal says why:
+state shows it, or three reads after the Mac took it. Each request has its own entry, so its answer changes only that
+entry. Work hours, notifications and the model keep the state that the Mac last confirmed apart from the edits that
+wait (`withPending`): the screen shows the confirmed state with each waiting edit over it, a request sends the
+confirmed state with its own edit only, and a refusal drops only its own edit. A reaction is an entry of its own over
+the message. Mark read sends the newest message that the chat held when the person opened it. What shows at once, and
+where a refusal says why:
 
 | Change | Where the reason shows |
 |---|---|
@@ -437,9 +445,10 @@ state shows it, or three reads after the Mac took it. What shows at once, and wh
 | Pin and Unpin, a share with a space, Delete of a page (after its question) | The page or All pages; else the line of the bar |
 | Text size by a sentence, and its Undo | The line of the bar |
 
-The work hours have no schedule in the answer of `PUT /v1/device/push`, so one read follows it, behind the screen. A
-page that the phone keeps for the version that the last list named opens with no read and no wait, while no page
-changed since that list. Not at once: a new chat with an id of the phone, several unsent messages in a row, the answer
+The work hours have no schedule in the answer of `PUT /v1/device/push`, so one read follows it, behind the screen. Only
+the answer of the newest text size send changes the held size and the Undo: an older answer cannot clear the Undo of a
+newer change. A page always reads its file before it opens, so a page that the Mac made private never opens from the
+phone's copy. Not at once: a new chat with an id of the phone, several unsent messages in a row, the answer
 of a blocker (it has its own 10 seconds of Undo) and Save of Edit draft.
 
 Answers that Exact stops. Every answer shares the one session, and Exact can stop an answer on its way: a newer send

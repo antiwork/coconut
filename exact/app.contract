@@ -1163,14 +1163,16 @@ component Coconut
       arrangementJson = arrangedJson
     let n = arrangeDone + 1
     arrangeDone = n
+    // Only the answer of the newest send changes the held size and the Undo: an older answer leaves those of a newer change.
+    let latest = n == arrangeSent
     if arrangedError != ""
-      sizeHeld = ""
-    if n == undoAt
       barNote = arrangedError
-      if arrangedError == ""
-        layoutBefore = ""
-    else if arrangedError != ""
-      barNote = arrangedError
+      if latest
+        sizeHeld = ""
+        if n != undoAt
+          layoutBefore = ""
+    else if n == undoAt and latest
+      barNote = ""
       layoutBefore = ""
   task followingLayout when layout.json != "" and layout.json != arrangementJson and not pending(layout) and not pending(arrangedNow) key=layout.json
     after(1, keepLayout)

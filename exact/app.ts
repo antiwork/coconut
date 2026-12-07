@@ -770,12 +770,17 @@ const later = (where: string, send: () => Promise<string>): Change => {
 const done: Change = { id: '', ok: true, error: '', where: '' };
 const refused = (where: string, error = ''): Change => ({ id: '', ok: false, error, where });
 // What the Mac's state does not show yet. Each read of the Mac builds the state again (`fromSnapshot`), and each entry
-// changes it once more, until the state shows it by itself (`apply` answers false) or three reads after the Mac took
-// it. The demo's state is changed once, for good.
+// changes it once more, in the order of the taps, until the state shows it by itself (`apply` answers false) or three
+// reads after the Mac took it. Each change owns its entry (the key that `showNow` answers), so a refusal takes back
+// only its own change: the screen then shows the Mac's state with the changes that still wait. The demo's state is
+// changed once, for good.
 const showing = new Map<string, { apply: (s: State) => boolean; left: number }>();
-const showNow = (key: string, apply: (s: State) => boolean): void => {
+let showCount = 0;
+const showNow = (apply: (s: State) => boolean): string => {
+  showCount += 1;
+  const key = `show-${showCount}`;
   if (apply(ensure()) && useLive) showing.set(key, { apply, left: Infinity });
-  else showing.delete(key);
+  return key;
 };
 const took = (key: string): void => {
   const shown = showing.get(key);
@@ -789,6 +794,11 @@ const putBack = (key: string): void => {
   showing.delete(key);
   rebuild();
 };
+// The changes of one value of the Mac (the notification settings, the work hours, the model) that wait for it, in the
+// order of the taps. The screen shows the value that the Mac last confirmed with each of them; a request builds on that
+// value with its own change only, and a refusal drops only its own change.
+type Pending<T> = Set<(v: T) => T>;
+const withPending = <T>(value: T, pending: Pending<T>): T => [...pending].reduce((v, edit) => edit(v), value);
 
 // MARK: Delivered and Read
 
@@ -1060,6 +1070,7 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
     space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
     directs: await directsOf(ask, r),
   })));
+  keepAcked(listed);
   liveSpaces = listed;
   // A space that the Mac left is no longer the name of Home.
   if (from === pairing && macSpace !== '' && !listed.some((l) => l.name === macSpace)) {
@@ -1068,6 +1079,41 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
     if (latest) latest.space_name = '';
   }
   spacesRead = true;
+};
+
+// The messages that the Mac took (its answer to a send), by their chat, until a read of the spaces holds them: a read
+// that started before the send can end after it, and it must not take the message or its new chat off the screen.
+const acked = new Map<string, { direct: LiveDirect; messages: LvDirectMessage[] }>();
+const keepAcked = (listed: LiveSpace[]): void => {
+  for (const [id, kept] of acked) {
+    const space = listed.find((l) => l.space === kept.direct.space);
+    if (!space || archivedThreads.has(id)) {
+      acked.delete(id);
+      continue;
+    }
+    let into = space.directs.find((d) => d.id === id);
+    if (!into) space.directs.push(into = { ...kept.direct, messages: [] });
+    const known = new Set(into.messages.map((m) => m.id));
+    const missing = kept.messages.filter((m) => !known.has(m.id));
+    if (missing.length === 0) acked.delete(id);
+    else into.messages = [...into.messages, ...missing];
+  }
+};
+// A message that the Mac took goes into the chat of the thread that its answer names, and stays until a read holds
+// it. An answer that names no thread (an older Mac, or a send that named none) waits for a read of the spaces.
+const tookMessage = async (direct: LiveDirect, made: { thread?: string; message?: LvDirectMessage }): Promise<void> => {
+  const message = made.message;
+  const into = made.thread && message?.id
+    ? liveSpaces.flatMap((t) => t.directs).find((d) => d.space === direct.space && d.id === threadChatId(direct.other, made.thread ?? ''))
+    : undefined;
+  if (!into || !message) {
+    await readSpaces(tunnel as Tunnel).catch(() => undefined);
+    return;
+  }
+  if (!into.messages.some((m) => m.id === message.id)) into.messages = [...into.messages, message];
+  const kept = acked.get(into.id) ?? { direct: into, messages: [] };
+  kept.messages.push(message);
+  acked.set(into.id, kept);
 };
 
 // The direct chats of a space: each space agent that answers direct messages, and each chat with one that has messages,
@@ -1254,8 +1300,10 @@ const macModels = new Map<string, Selection>();
 let settingsAt = -Infinity;
 let settingsGot = false;
 let demoCatalog: Catalog | null = null;
+// The model and the effort that wait for the Mac, over the ones that it confirmed (`macCatalog`).
+const modelPending: Pending<Selection> = new Set();
 const catalogNow = (): Catalog | null => {
-  if (useLive) return macCatalog;
+  if (useLive) return macCatalog && modelPending.size > 0 ? { ...macCatalog, default: withPending(macCatalog.default, modelPending) } : macCatalog;
   if (!demoCatalog) demoCatalog = { default: { ...fx.model_catalog.default }, models: fx.model_catalog.models };
   return demoCatalog;
 };
@@ -1624,9 +1672,12 @@ const forget = (store: Store, storage: Storage): void => {
   pageList = [];
   listedList = [];
   pageEdits.clear();
-  listedAt = -1;
   showing.clear();
   toSend.clear();
+  notifyPending.clear();
+  schedulePending.clear();
+  modelPending.clear();
+  acked.clear();
   pageListOpens = -1;
   liveSpaces = [];
   spacesRead = false;
@@ -2366,16 +2417,9 @@ const parasOf = (body: string): Para[] => {
   return out;
 };
 
-const reactionsOf = (m: Msg): string[] => {
-  const mine = reacted.get(m.id);
-  if (mine && mine.join() === m.reactions.join()) reacted.delete(m.id);
-  return mine ?? m.reactions;
-};
-
 // The reactions of a message (MessageReactions): the person's own, on a saved message of a
 // chat with an agent, Thumbs up and Thumbs down. A change shows at once and stays until the Mac's state has it.
 const REACTIONS = ['👍', '👎', '❤️', '😄', '🎉', '👀'];
-const reacted = new Map<string, string[]>();
 
 // The one reaction of the person on a message of a chat with a space agent (docs/team-log.md, "Reactions"): a new
 // emoji replaces it, and the same emoji again takes it back (PUT <chat>/messages/<entry>/reaction, as
@@ -2389,27 +2433,27 @@ const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Cha
   const direct = useLive ? directOf(chat.id) : undefined;
   const entry = encodeURIComponent(m.entry ?? '');
   if (useLive && (!direct || entry === '')) return refused('');
-  const all = [...m.reactions.filter((e) => e !== before), after];
-  Object.assign(m, { reactions: SPACE_REACTIONS.filter((e) => all.includes(e)), chosen: after === '' ? [] : [after] });
+  const key = showNow((st) => {
+    const x = st.chats.get(chat.id)?.messages.find((y) => y.id === m.id);
+    const had = x?.chosen?.[0] ?? '';
+    if (!x || had === after) return false;
+    const all = [...x.reactions.filter((e) => e !== had), after];
+    Object.assign(x, { reactions: SPACE_REACTIONS.filter((e) => all.includes(e)), chosen: after === '' ? [] : [after] });
+    return true;
+  });
   if (!direct) return done;
-  // The next build of the chat reads the reactions from the Mac's copy, so that copy changes too.
-  const source = direct.messages.find((x) => x.id === m.entry);
-  const prev = source?.reactions ?? null;
-  if (source) {
-    const others = (prev ?? []).filter((r) => !r.mine && r.emoji !== after);
-    const mine = after === '' ? [] : [{ emoji: after, mine: true } as LvReaction];
-    source.reactions = [...others, ...mine];
-  }
   const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
   return later('chat', async () => {
     try {
       const answer = (await write('PUT', `${base}/messages/${entry}/reaction`, { emoji: after })) as { message?: { reactions?: LvReaction[] | null } };
+      // The Mac's copy of the message takes the reactions that the Mac answered.
+      const source = directOf(chat.id)?.messages.find((x) => x.id === m.entry);
       if (source) source.reactions = answer.message?.reactions ?? [];
+      took(key);
       rebuild();
       return '';
     } catch (error) {
-      if (source) source.reactions = prev;
-      rebuild();
+      putBack(key);
       return `The reaction was not confirmed. ${failed(error)}`;
     }
   });
@@ -2418,20 +2462,26 @@ const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Cha
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 // The model and the effort of every chat. A Mac that refuses says why in the chat: for example a Personal budget that
-// holds the model.
-// The new choice shows at once; a refusal puts the old one back.
-const choose = (catalog: Catalog, chatId: string, selection: Selection): Change => {
-  const resolved: Selection = { ...selection, reasoning_effort: selection.reasoning_effort ?? entryOf(catalog, selection)?.default_reasoning_effort ?? null };
-  const before = catalog.default;
-  catalog.default = resolved;
-  if (!useLive) return done;
+// holds the model. The new choice shows at once (`modelPending`); a refusal drops it. `pick` makes the choice from a
+// selection: the one on the screen, and for the request the one that the Mac confirmed.
+const choose = (catalog: Catalog, chatId: string, pick: (s: Selection) => Selection): Change => {
+  const edit = (s: Selection): Selection => {
+    const selection = pick(s);
+    return { ...selection, reasoning_effort: selection.reasoning_effort ?? entryOf(catalog, selection)?.default_reasoning_effort ?? null };
+  };
+  if (!useLive) {
+    catalog.default = edit(catalog.default);
+    return done;
+  }
+  modelPending.add(edit);
   return later('', async () => {
+    const confirmed = macCatalog?.default ?? catalog.default;
+    const selection = pick(confirmed);
     try {
       const answer = (await write('PUT', '/v1/settings/model', selection)) as { model_catalog?: Catalog };
-      if (answer.model_catalog) macCatalog = answer.model_catalog;
+      macCatalog = answer.model_catalog ?? (macCatalog && { ...macCatalog, default: edit(confirmed) });
       return '';
     } catch (error) {
-      catalog.default = before;
       const s = ensure();
       const chat = s.chats.get(chatId);
       if (chat) {
@@ -2440,6 +2490,8 @@ const choose = (catalog: Catalog, chatId: string, selection: Selection): Change 
         chat.messages = [...chat.messages, message(`${chat.id}-f${s.counter}`, 'activity', false, Number.isFinite(at) ? at : 0, `The model did not change: ${failed(error)}`)];
       }
       return 'failed';
+    } finally {
+      modelPending.delete(edit);
     }
   });
 };
@@ -2747,7 +2799,6 @@ let demoPages: LvDocument[] = [
 // that says where its title is, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
 // that opens.
 const PAGES = `${UPLOADS}/pages`;
-const keptPage = (id: string, version: number): string => `${PAGES}/${id}-${version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
 // The files of chats with space agents that the phone opened (openFile).
 const FILES = `${UPLOADS}/files`;
 const PAGE_FILES = 20;
@@ -2760,9 +2811,10 @@ let pageList: LvDocument[] = [];
 // ends, or at once when the Mac refuses it.
 let listedList: LvDocument[] = [];
 const pageEdits = new Map<string, { id: string; edit: (d: LvDocument) => LvDocument | null; read: number }>();
+// The count of the reads of the list, and the newest read whose answer the list holds: an older answer that ends later
+// is not applied.
 let listReads = 0;
-// The count of the changes of pages that the last read of the list saw (`pagesChanged`).
-let listedAt = -1;
+let listApplied = 0;
 const withEdits = (): void => {
   let list = listedList;
   for (const e of pageEdits.values()) list = list.flatMap((d) => (d.id !== e.id ? [d] : [e.edit(d)].filter((x): x is LvDocument => x !== null)));
@@ -2829,13 +2881,13 @@ const readPageList = async (): Promise<LvDocument[]> => {
   const from = pairing;
   listReads += 1;
   const started = listReads;
-  const changedAt = pagesChanged;
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
   listRefused = olderMac.listed(reply.status === 503 ? codeOf(reply) : '', from);
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents; kit?: string };
+  if (started < listApplied) return pageList;
+  listApplied = started;
   listedList = listed.documents ?? [];
-  listedAt = changedAt;
   for (const [key, e] of pageEdits) if (e.read < started) pageEdits.delete(key);
   withEdits();
   kitOfMac = listed.kit ?? '';
@@ -2940,10 +2992,12 @@ const demoDecision = (sentence: string, blocker: string, options: string, go: st
   if (place) return { action: 'open', target: place[1], targetKind: place[0] };
   return { action: 'ask' };
 };
-// The place (`kind`, `id`, `name`) whose name holds a word of four letters or more of the sentence.
+// The place (`kind`, `id`, `name`) whose name holds a word of four letters or more of the sentence, or whose whole name
+// is a word of the sentence ("Open QA").
 const placeOf = (sentence: string, go: string): string[] | undefined => {
-  const words = sentence.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
-  return fieldsOf(go).find(([, , name]) => name && words.some((w) => name.toLowerCase().includes(w)));
+  const all = sentence.toLowerCase().split(/\W+/);
+  const words = all.filter((w) => w.length > 3);
+  return fieldsOf(go).find(([, , name]) => name?.trim() && (all.includes(name.trim().toLowerCase()) || words.some((w) => name.toLowerCase().includes(w))));
 };
 // Words that are surely for the agent, with no blocker in sight: no word of the layout and no name of a place. Off a
 // blocker only `open` and `layout` can change what the app does with them, so they go to the agent with no Decisions call.
@@ -3193,10 +3247,12 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       return { id: '' };
     }
     // The Mac has the message and answers it as the chat shows it, so the chat opens with no read of the spaces: the
-    // chat is routable from this answer, with the file capability of its agent, until the next read of the spaces lists it.
+    // chat is routable from this answer, with the file capability of its agent, until a read of the spaces lists it
+    // (`acked`: an older read keeps it).
     if (!directOf(threadChatId(directAgent, thread))) {
-      liveSpaces.find((t) => t.space === direct.space)?.directs.push({ ...direct, id: threadChatId(directAgent, thread), thread, title: heading, messages: first ? [first] : [], unread: 0, typing: false, blockerChat: false });
+      liveSpaces.find((t) => t.space === direct.space)?.directs.push({ ...direct, id: threadChatId(directAgent, thread), thread, title: heading, messages: [], unread: 0, typing: false, blockerChat: false });
     }
+    if (first) await tookMessage(direct, { thread, message: first });
     if (latest) liveState = fromSnapshot(latest);
     version += 1;
   }
@@ -3260,6 +3316,11 @@ let macNotify: NotifySettings | null | undefined;
 // GET /v1/device/push and whether the Mac has a GitHub login and a Google connection, read once for each opening of the
 // screen (`notifyRound`).
 let macSchedule: Schedule | null = null;
+// The choices of Notifications that wait for the Mac, over `macNotify` and `macSchedule`.
+const notifyPending: Pending<NotifySettings> = new Set();
+const schedulePending: Pending<Schedule> = new Set();
+// The work hours, as the Mac confirmed them or before it says any, and as the screen shows them.
+const hoursOf = (zone: string): Schedule => macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
 let githubConnected: boolean | undefined;
 let googleConnected: boolean | undefined;
 let notifyRead = -1;
@@ -3409,9 +3470,9 @@ const sources: Sources = {
         return { noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: true, error: '', known: false, noWorkHours: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
           registered: lastPush !== null, outside: 'same', start: '09:00', end: '18:00', hours: '', times: [], days: [], detail: '' };
       }
-      settings = macNotify;
+      settings = macNotify ? withPending(macNotify, notifyPending) : macNotify;
       if (settings === undefined) error = lastError || 'Your Mac is not connected.';
-      schedule = macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
+      schedule = withPending(hoursOf(zone), schedulePending);
       github = settings?.github != null && githubConnected !== false;
       mail = settings?.mail != null && googleConnected === true;
       registered = lastPush !== null;
@@ -3441,50 +3502,57 @@ const sources: Sources = {
         Object.assign(demoNotify, body);
         return done;
       }
-      const before = macNotify;
-      if (!before) return refused('notify', lastError || 'Your Mac is not connected.');
-      macNotify = { ...before, ...body } as NotifySettings;
+      if (!macNotify) return refused('notify', lastError || 'Your Mac is not connected.');
+      const edit = (v: NotifySettings): NotifySettings => ({ ...v, ...body }) as NotifySettings;
+      notifyPending.add(edit);
       return later('notify', async () => {
         try {
           macNotify = (await write('PUT', '/v1/settings/notifications', body)) as NotifySettings;
           return '';
         } catch (error) {
-          macNotify = before;
           return failed(error);
+        } finally {
+          notifyPending.delete(edit);
         }
       });
     }
-    const base: Schedule = live ? (macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' }) : demoSchedule;
-    const next: Schedule = { ...base, weekdays: [...base.weekdays], timezone: zone };
-    if (key === 'outside') {
-      next.enabled = value !== 'same';
-      next.outside = value === 'nothing' ? 'nothing' : 'urgent';
-    } else if (key === 'start') next.start = value;
-    else if (key === 'end') next.end = value;
-    else if (key === 'day') {
-      const day = Math.abs(Number(value));
-      next.weekdays = value.startsWith('-') ? next.weekdays.filter((d) => d !== day) : [...new Set([...next.weekdays, day])].sort();
-    }
-    if (next.start >= next.end) return refused('notify', 'Start must be before end.');
-    if (next.weekdays.length === 0) return refused('notify', 'Choose at least one work day.');
+    const edit = (base: Schedule): Schedule => {
+      const next: Schedule = { ...base, weekdays: [...base.weekdays], timezone: zone };
+      if (key === 'outside') {
+        next.enabled = value !== 'same';
+        next.outside = value === 'nothing' ? 'nothing' : 'urgent';
+      } else if (key === 'start') next.start = value;
+      else if (key === 'end') next.end = value;
+      else if (key === 'day') {
+        const day = Math.abs(Number(value));
+        next.weekdays = value.startsWith('-') ? next.weekdays.filter((d) => d !== day) : [...new Set([...next.weekdays, day])].sort();
+      }
+      return next;
+    };
+    const wrong = (s: Schedule): string => (s.start >= s.end ? 'Start must be before end.' : s.weekdays.length === 0 ? 'Choose at least one work day.' : '');
+    const shown = edit(live ? withPending(hoursOf(zone), schedulePending) : demoSchedule);
+    if (wrong(shown)) return refused('notify', wrong(shown));
     if (!live) {
-      Object.assign(demoSchedule, next);
+      Object.assign(demoSchedule, shown);
       return done;
     }
     const push = lastPush;
     if (!push) return refused('notify', 'Turn on notifications to choose when this iPhone notifies.');
-    const before = macSchedule;
-    macSchedule = next;
+    schedulePending.add(edit);
     return later('notify', async () => {
       try {
+        // The hours that the Mac confirmed, with this change only.
+        const next = edit(hoursOf(zone));
+        if (wrong(next)) return wrong(next);
         const { outside, ...hours } = next;
         await registerPush(write, push.subscription, push.config, push.environment, push.route, { schedule: hours, outside_work_hours: outside });
         const status = await readOr<{ schedule?: Schedule } | null>('/v1/device/push', null);
         macSchedule = status?.schedule ?? next;
         return '';
       } catch (error) {
-        macSchedule = before;
         return failed(error);
+      } finally {
+        schedulePending.delete(edit);
       }
     });
   },
@@ -3804,11 +3872,10 @@ const sources: Sources = {
             return { ok: true, error: '' };
           }
           const about = page && page.bot_id === agent.id ? { about_document_id: page.id } : {};
-          const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.space)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about })) as { message?: LvDirectMessage };
-          // The one-to-one chat shows the words at once: the Mac answers the message as the chat shows it, so no read of
-          // the spaces waits here.
-          const into = directOf(direct);
-          if (into && made.message?.id && !into.messages.some((m) => m.id === made.message?.id)) into.messages = [...into.messages, made.message];
+          await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.space)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about });
+          // The send names no thread, so the Mac's answer names none: a read of the spaces brings the message into the
+          // chat of the thread that the Mac chose (a page's message goes to the thread of that page).
+          await readSpaces(tunnel as Tunnel).catch(() => undefined);
           if (latest) liveState = fromSnapshot(latest);
           version += 1;
           return { ok: true, error: '' };
@@ -3876,13 +3943,6 @@ const sources: Sources = {
       const page = demoPages.find((d) => d.id === id);
       return page ? { id, key: '', title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
     }
-    // A page that the phone keeps for the version that the last list named opens at once, while no page changed since
-    // that read: no read of the list and no connection wait before it.
-    const known = pageOf(id);
-    if (known && listedAt === pagesChanged) {
-      const path = keptPage(id, known.version);
-      if (await storage.fs.stat(path).then(() => true, () => false)) return { id, key: known.key ?? '', title: known.title, path, error: '', old: false };
-    }
     if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
     if (pageGate.id === id) await pageGate.open;
     pageGate = { id, open: new Promise<void>((resolve) => setTimeout(resolve, PAGE_EVERY)) };
@@ -3897,7 +3957,7 @@ const sources: Sources = {
       }
       if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
       title = page.title;
-      const path = keptPage(id, page.version);
+      const path = `${PAGES}/${id}-${page.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
       const kept = await storage.fs.stat(path).then(() => true, () => false);
       if (!kept) {
         const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));
@@ -3989,22 +4049,20 @@ const sources: Sources = {
     const m = chat?.messages.find((x) => x.id === id);
     if (chat && m && chat.kind !== 'agent') return reactInDirect(chat, m, emoji, on);
     if (!REACTIONS.includes(emoji)) return done;
-    const before = m ? reactionsOf(m) : [];
-    const after = on ? [...before.filter((e) => e !== emoji), emoji] : before.filter((e) => e !== emoji);
-    const had = reacted.get(id);
-    reacted.set(id, after);
-    if (m) m.reactions = after;
+    const key = showNow((st) => {
+      const x = st.chats.get(chatId)?.messages.find((y) => y.id === id);
+      if (!x || x.reactions.includes(emoji) === on) return false;
+      x.reactions = on ? [...x.reactions, emoji] : x.reactions.filter((e) => e !== emoji);
+      return true;
+    });
     if (!useLive) return done;
     return later('chat', async () => {
       try {
-        const answer = (await write('POST', `/v1/messages/${encodeURIComponent(id)}/reactions`, { emoji, active: on })) as { reactions?: string[] };
-        reacted.set(id, answer.reactions ?? after);
-        rebuild();
+        await write('POST', `/v1/messages/${encodeURIComponent(id)}/reactions`, { emoji, active: on });
+        took(key);
         return '';
       } catch (error) {
-        if (had) reacted.set(id, had);
-        else reacted.delete(id);
-        rebuild();
+        putBack(key);
         return `The reaction was not confirmed. ${failed(error)}`;
       }
     });
@@ -4050,7 +4108,7 @@ const sources: Sources = {
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail,
           failed: m.failed, startsDay: day !== lastDay, stamped, follows, tail: true, newLine: read && !m.mine,
           sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, blocker,
-          receipt: '', held: editable.has(m.id), reactions: reactionsOf(m), chosen: m.chosen ?? reactionsOf(m),
+          receipt: '', held: editable.has(m.id), reactions: m.reactions, chosen: m.chosen ?? m.reactions,
           // A saved text, whole (not still streaming): in a chat with a space agent one that the Mac has (`entry`), or one of
           // the demo.
           react: m.kind === 'text' && !m.failed && !m.streaming && !m.fixed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !m.quiet && (!useLive || !!m.entry)),
@@ -4197,8 +4255,7 @@ const sources: Sources = {
     const chat = s.chats.get(id);
     const thread = !!chat && hasThreads(chat);
     if (!chat || (!thread && (chat.kind !== 'agent' || chat.coconut))) return refused('bar');
-    const key = `archive:${id}`;
-    showNow(key, (st) => {
+    const key = showNow((st) => {
       const c = st.chats.get(id);
       if (!c || c.archived === on) return false;
       c.archived = on;
@@ -4296,19 +4353,19 @@ const sources: Sources = {
     markOf(chat, opened);
     // A photo that did not load gets another try.
     unloadable.clear();
-    const key = `read:${id}`;
-    showNow(key, (st) => {
+    const key = showNow((st) => {
       const c = st.chats.get(id);
       if (!c || c.unread === 0) return false;
       c.unread = 0;
       return true;
     });
     if (!useLive) return done;
+    // The read position is the newest message that the person saw now: a message that comes while the write waits stays unread.
+    const direct = directOf(id);
+    const newest = direct ? direct.messages.reduce((most, m) => Math.max(most, m.first), 0) : 0;
     return later('', async () => {
       try {
-        const direct = directOf(id);
         if (direct) {
-          const newest = direct.messages.reduce((most, m) => Math.max(most, m.first), 0);
           if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) });
           direct.unread = 0;
         } else await write('POST', `/v1/bots/${id}/read`, {});
@@ -4489,12 +4546,13 @@ const sources: Sources = {
         const ids = await upload(storage, send.words, send.files, send.photos, spaceFile(spaceBase));
         const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(direct.other)}/messages`, {
           text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
-        })) as { message?: LvDirectMessage };
-        // The accepted message keeps its rows (`went`, with the Mac's ID) until a read of the chat holds that ID.
-        if (send.send && made.message?.id) outgoing.set(chatId, [...accepted(chatId), { ...send.send, id: made.message.id, went: true }]);
-        // The Mac answers the message as the chat shows it: the chat holds it now, with no read of the spaces, and the
-        // next read of the spaces brings the rest.
-        if (made.message?.id && !direct.messages.some((m) => m.id === made.message?.id)) direct.messages = [...direct.messages, made.message];
+        })) as { thread?: string; message?: LvDirectMessage };
+        // The accepted message keeps its rows (`went`, with the Mac's ID) in the chat of its thread until a read of that
+        // chat holds that ID.
+        const where = made.thread ? threadChatId(direct.other, made.thread) : chatId;
+        if (send.send && made.message?.id) outgoing.set(where, [...accepted(where), { ...send.send, id: made.message.id, went: true }]);
+        // The Mac answers the message as the chat of its thread shows it (tookMessage).
+        await tookMessage(direct, made);
       } catch (error) {
         lastError = failed(error);
         if (send.send) outgoing.set(chatId, [...accepted(chatId), send.send]);
@@ -4541,8 +4599,7 @@ const sources: Sources = {
     const chat = ensure().chats.get(chatId);
     const task = running.get(chatId);
     if (!chat || (useLive && !task)) return refused('');
-    const key = `stop:${chatId}`;
-    showNow(key, (st) => {
+    const key = showNow((st) => {
       const c = st.chats.get(chatId);
       if (!c?.run || (useLive && running.get(chatId) !== task)) return false;
       c.run = null;
@@ -4567,8 +4624,7 @@ const sources: Sources = {
     const words = text.trim();
     const { chat, held } = queuedIn(chatId, id);
     if (!chat || !held || words === '' || !changes(held) || words === held.text) return done;
-    const key = `held:${id}`;
-    showNow(key, (st) => {
+    const key = showNow((st) => {
       const c = st.chats.get(chatId);
       const m = c?.messages.find((x) => x.id === id);
       if (!c || !m || m.body === words) return false;
@@ -4965,13 +5021,13 @@ const sources: Sources = {
     const catalog = catalogNow();
     const model = catalog?.models.find((m) => keyOf(m) === key);
     if (!catalog || !model) return refused('');
-    return choose(catalog, chatId, { model: model.id, provider: model.provider, reasoning_effort: null });
+    return choose(catalog, chatId, () => ({ model: model.id, provider: model.provider, reasoning_effort: null }));
   },
 
   setEffort: ([chatId, effort]) => {
     const catalog = catalogNow();
     if (!catalog || !(entryOf(catalog, catalog.default)?.reasoning_efforts ?? []).includes(effort)) return refused('');
-    return choose(catalog, chatId, { model: catalog.default.model, provider: catalog.default.provider, reasoning_effort: effort });
+    return choose(catalog, chatId, (s) => ({ model: s.model, provider: s.provider, reasoning_effort: effort }));
   },
 
   // The request of a change that already shows (`later`). It answers why the Mac refused it, after it put the screen back.
