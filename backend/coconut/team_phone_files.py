@@ -14,6 +14,9 @@ team_turns.member_rules names, and one row in `team_phone_files`. The limits are
 - The turn of the agent gets one line for each file, with the path of the copy, so the agent on this Mac opens it.
 - The agent sends a file into the chat with `POST /v1/gateway/files` (_phone_gateway_file), as in a team chat.
 
+The layout of the member (GET and PUT `/v1/arrangement`, arrangement.py) is `<data>/members/<member>/layout.json`, with
+the same safe read and write (_phone_layout).
+
 A direct chat of a member of the log takes no file, as before. The space of a phone has `direct_files: true`, so the app
 offers files only here.
 """
@@ -76,13 +79,25 @@ class TeamPhoneFiles:
                                (member, time.time() - SPACE_SECONDS)).fetchone()[0]
         if used + item['size'] > FILE_BUDGET:
             raise ServiceError(413, SPACE_FULL)
-        path = self._phone_file_path(member, file, item['name'])
-        for folder in (path.parents[2], path.parents[1], path.parent):
+        self._phone_member_write(self._phone_file_path(member, file, item['name']), content)
+        self.db.execute('''INSERT OR REPLACE INTO team_phone_files (member, id, room, name, type, size, hash, width,
+            height, created, entry) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                        (member, file, space, *(item[name] for name in ('name', 'type', 'size', 'hash', 'width',
+                                                                         'height')), time.time(), entry))
+        return {name: item[name] for name in FIELDS}
+
+    def _phone_member_folders(self, path: Path) -> list[Path]:
+        """The folders from `<data>/members` down to the folder of `path`, a path in the folder of a member."""
+        top = self.root / 'members'
+        return [top, *(folder for folder in reversed(path.parents) if folder.is_relative_to(top) and folder != top)]
+
+    def _phone_member_write(self, path: Path, content: bytes) -> None:
+        """Write a file of the folder of a member whole (0600), with its folders (0700). The agent can write in the
+        folder of a member: a link there could send the bytes elsewhere, so a link in the chain answers 409."""
+        for folder in self._phone_member_folders(path):
             folder.mkdir(mode=0o700, exist_ok=True)
-            # The agent can write in the folder of the member: a link there could send the bytes elsewhere.
             if folder.is_symlink():
-                raise ServiceError(409, 'The files folder of this member is a symbolic link. Coconut keeps no file '
-                                        'there.')
+                raise ServiceError(409, 'A folder of this member is a symbolic link. Coconut keeps no file there.')
         # A new name that no link can hold: the open refuses an existing path and a link. The writes use paths, not
         # directory descriptors, by decision: the agent runs as this account with no sandbox and can write anywhere.
         part = path.with_name(f'.{token_hex(16)}.part')
@@ -94,11 +109,35 @@ class TeamPhoneFiles:
         except BaseException:
             part.unlink(missing_ok=True)
             raise
-        self.db.execute('''INSERT OR REPLACE INTO team_phone_files (member, id, room, name, type, size, hash, width,
-            height, created, entry) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                        (member, file, space, *(item[name] for name in ('name', 'type', 'size', 'hash', 'width',
-                                                                         'height')), time.time(), entry))
-        return {name: item[name] for name in FIELDS}
+
+    def _phone_layout(self, member: str, method: str, data: dict, repeat: str) -> dict:
+        """GET and PUT /v1/arrangement of a phone member: `<data>/members/<member>/layout.json`, with the answers of the
+        full service (arrangement.py). A link in the folder chain reads as a file that is no JSON object. A repeated PUT
+        with the same Idempotency-Key gets the first answer and writes nothing, as TeamPhones._phone_archive."""
+        from .arrangement import NAME, checked, read
+        from .team import clock
+        path = self.root / 'members' / member / NAME
+        if method == 'GET':
+            if any(folder.is_symlink() for folder in self._phone_member_folders(path)):
+                return {'arrangement': None, 'error': f'{NAME} is not a JSON object.'}
+            return read(path)
+        value, text = checked(data)
+        slot = (f'phone:{member}', repeat)
+        with self.lock:
+            with self._team_replies_lock:
+                kept = self._team_replies.get(slot) if repeat else None
+            if kept is not None:
+                if kept['fingerprint'] != ('layout', text):
+                    raise ServiceError(409, REPEATED)
+                return dict(kept['answer'])
+            self._phone_member_write(path, text.encode())
+            answer = {'arrangement': value}
+            if repeat:
+                with self._team_replies_lock:
+                    self._team_replies[slot] = {'fingerprint': ('layout', text), 'answer': answer, 'at': clock(),
+                                                'stored': True}
+                    self._team_prune_replies()
+        return dict(answer)
 
     def _phone_files_bind(self, space: str, member: str, entry: str | None, ids) -> None:
         """Bind the drafts of a send to its message, or answer 400. Without `entry`, only check that each draft can
@@ -146,6 +185,8 @@ class TeamPhoneFiles:
     def phone_request(self, method, path, data, place, repeat=''):
         space, member = place
         parts = path.strip('/').split('/')
+        if method in ('GET', 'PUT') and path == '/v1/arrangement':
+            return self._phone_layout(member, method, data, repeat)
         if method == 'POST' and parts[:3] == ['v1', 'team', 'rooms'] and parts[4:] == ['files']:
             if parts[3] != space:
                 raise ServiceError(404, 'This phone is not in this team.')

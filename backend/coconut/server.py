@@ -375,8 +375,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif url.path == '/v1/state/settings':
                     self._json(200, service.native_snapshot())
                 elif url.path == '/v1/arrangement':
-                    from .arrangement import read
-                    self._json(200, read(service))
+                    from .arrangement import read_coconut
+                    self._json(200, read_coconut(service))
                 elif url.path == '/v1/updates':
                     query = parse_qs(url.query)
                     try:

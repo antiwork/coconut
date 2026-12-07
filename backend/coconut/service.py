@@ -1507,8 +1507,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     return self.answer_native(blocker, task, data, device, callbacks)
                 return self._answer(blocker, task, data, device)
         if parts == ['v1', 'arrangement'] and method == 'PUT':
-            from .arrangement import write
-            return write(self, data)
+            from .arrangement import write_coconut
+            return write_coconut(self, data)
         if parts == ['v1', 'settings', 'auto-archive'] and method == 'PUT':
             return self.set_auto_archive(data)
         if parts == ['v1', 'settings', 'notifications'] and method == 'PUT':

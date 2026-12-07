@@ -70,8 +70,8 @@ What the space has (2026-12-05). The app holds no mode. The Mac says what its sp
 Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
 in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
 without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
-service says all true (`Service.has`). A phone of a member of a Mac without a person says only `all_pages` true
-(`TeamOnlyService.has`). The app takes the value from the first whole state, also from the cache. A Mac that sends no
+service says all true (`Service.has`). A phone of a member of a Mac without a person says `layout` and `all_pages`
+true (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac. The app takes the value from the first whole state, also from the cache. A Mac that sends no
 `has` is an older Mac: the one function `olderMac` of `app.ts` keeps what the app did before. A refusal 503 `team_only`
 on a route (the layout, the settings, the page list) says that the space lacks that ability, and a Mac that never
 refuses has every ability. `olderMac` goes when each Mac sends `has`. The service still answers 503 `team_only`.

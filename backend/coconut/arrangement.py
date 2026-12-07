@@ -9,10 +9,15 @@ The app reads it with GET /v1/arrangement and writes it whole with PUT /v1/arran
 most 16 KB; the app reads each field it knows and keeps its default for the rest. No other Mac sees the file.
 
 A Mac without these routes answers 404, and the app keeps the arrangement on the phone.
+
+A phone member of a space has the same routes, with the same answers, for its own file `<data>/members/<member>/layout.json`
+(team_phone_files.py). Both services use `read` and `checked`.
 """
 from __future__ import annotations
 
 import json
+import os
+import stat
 from pathlib import Path
 
 NAME = 'layout.json'
@@ -28,33 +33,46 @@ def _home(agents: list[dict], profiles) -> Path:
     return profiles.existing_home(coconut)
 
 
-def read(service) -> dict:
-    """GET /v1/arrangement: the file as an object, or null when there is none or it is no JSON object."""
-    with service._read_view() as view:
-        home = _home(view._all('bots'), service.profiles)
-    # `layout.json`, else the older `arrangement.json`; a link or another odd thing named `layout.json` counts as there.
-    path = home / NAME
-    if not path.exists() and not path.is_symlink():
-        path = home / OLD_NAME
-    # Only a regular file of at most LIMIT bytes in the folder itself: no link, no pipe.
-    if not path.exists() and not path.is_symlink():
-        return {'arrangement': None}
+def read(path: Path) -> dict:
+    """GET /v1/arrangement for the file at `path`: the file as an object, or null when there is none or it is no JSON
+    object. Only a regular file of at most LIMIT bytes counts: a link, a folder or a pipe at `path` is an error."""
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > LIMIT:
+        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError(path.name)
+            content = stream.read(LIMIT + 1)
+        if len(content) > LIMIT:
             raise ValueError(path.name)
-        value = json.loads(path.read_text(encoding='utf-8'))
+        value = json.loads(content.decode('utf-8'))
+    except FileNotFoundError:
+        return {'arrangement': None}
     except (OSError, ValueError):
         return {'arrangement': None, 'error': f'{path.name} is not a JSON object.'}
     return {'arrangement': value if isinstance(value, dict) else None}
 
 
-def write(service, data: dict) -> dict:
-    """PUT /v1/arrangement with `arrangement`: the whole file, written so that a reader never sees half of it."""
-    from .runner import write_file
+def checked(data: dict) -> tuple[dict, str]:
+    """The object of a PUT /v1/arrangement and the text of its file, or 400."""
     from .service_base import ServiceError
     value = data.get('arrangement')
     text = json.dumps(value, indent=2, ensure_ascii=False) + '\n'
     if not isinstance(value, dict) or len(text.encode()) > LIMIT:
         raise ServiceError(400, f'Send the arrangement as one JSON object of at most {LIMIT // 1024} KB.')
+    return value, text
+
+
+def read_coconut(service) -> dict:
+    """GET /v1/arrangement of the full service: `layout.json` of the Coconut agent, else the older `arrangement.json`.
+    A link or another odd thing named `layout.json` counts as there."""
+    with service._read_view() as view:
+        home = _home(view._all('bots'), service.profiles)
+    path = home / NAME
+    return read(path if os.path.lexists(path) else home / OLD_NAME)
+
+
+def write_coconut(service, data: dict) -> dict:
+    """PUT /v1/arrangement of the full service: the whole file, written so that a reader never sees half of it."""
+    from .runner import write_file
+    value, text = checked(data)
     write_file(_home(service._all('bots'), service.profiles) / NAME, text)
     return {'arrangement': value}
