@@ -30,6 +30,12 @@ Outside work hours is `nothing` (push_schedule.holds_urgent). Each try reads the
 /v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open and not
 answered (BEFORE) changes the card without a notification: a blocker file that the agent rewrites notifies once. A
 notice that waits for a question that the agent asked again goes for the newest question of the key.
+
+A phone that shows a chat names it with each read of updates (`viewing`, the chat ID of `navigate`) and with each
+read mark of the chat. A read position never stops the notification of a question. A message of an
+agent, not a question, in the chat that a phone shows waits HOLD seconds from the message for that phone only. In that
+time the app shows the message and marks it read, so nothing notifies. Else it notifies then. The other phones of the
+member notify after SETTLE, as before. The chat of each phone lives in memory only (_push_views).
 """
 from __future__ import annotations
 
@@ -37,6 +43,7 @@ import hashlib
 import heapq
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -49,7 +56,7 @@ from .push_schedule import holds_urgent, in_window, next_opening, of_device, reg
 from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
 from .service_base import ServiceError
 from .team_asks import ask_urgent
-from .team_directs import card_kind
+from .team_directs import MAIN, card_kind
 from .team_phone_cards import ANSWERED, ask_cutoff, linked_card
 from .team_store import ACTIVE
 from .team_turns import KEY_LINE, SAID, reply_entry
@@ -68,6 +75,15 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 SETTINGS = ('paused_until', 'agents')
 SETTINGS_FILE = 'notifications.json'
 SETTLE = 2
+# A chat is on the screen of a phone while its read of updates with `viewing` runs, and VIEW_GAP seconds after that read
+# ends: the app starts the next read 0.1 seconds after an answer, or after it read the chats that changed. The app shows
+# a new message and marks it read in about four calls through the relay after the read ends, so HOLD seconds from the
+# message leave room for a slow network.
+VIEW_GAP = 5
+HOLD = 5
+# The `kept` of the item of a phone that shows the chat: a new work hours of the phone moves only the items that wait for
+# the work hours (_push_register), not this one.
+HELD = 'held'
 TRIES = 5
 LIFETIME = 86400
 # The line of a key before a new line (KEY_LINE without the entry of the new line): its ask, entry, time, and the reply
@@ -96,6 +112,8 @@ class TeamPhonePush:
         self._push_due: list[tuple] = []
         self._push_number = 0
         self._push_wake = threading.Condition()
+        # The chat that each device shows: [chat ID, the end of its newest read of updates, or inf while it runs].
+        self._push_views: dict[str, list] = {}
         threading.Thread(target=self._push_run, name='coconut-phone-push', daemon=True).start()
 
     def phone_member(self, token: str, peer: str) -> tuple[str, str]:
@@ -134,7 +152,32 @@ class TeamPhonePush:
         if method == 'GET' and path in ('/v1/settings/github', '/v1/settings/google'):
             # A member has no sign-in of its own, so the app shows no GitHub and no Gmail row.
             return {'connected': False}
-        return super().phone_request(method, path, data, place, repeat)
+        if (method, path) == ('GET', '/v1/updates') and self.team_phones:
+            # The chat on the screen of this phone while this read runs (_push_open). The entry of a read without
+            # `viewing` goes when the read ends.
+            view = [str(data.get('viewing') or ''), math.inf]
+            with self._push_wake:
+                self._push_views[place.device] = view
+            try:
+                return super().phone_request(method, path, data, place, repeat)
+            finally:
+                with self._push_wake:
+                    view[1] = time.time()
+                    if not view[0] and self._push_views.get(place.device) is view:
+                        del self._push_views[place.device]
+        answer = super().phone_request(method, path, data, place, repeat)
+        parts = path.strip('/').split('/')
+        if method == 'POST' and len(parts) == 7 and parts[4] == 'directs' and parts[6] == 'read' and self.team_phones:
+            # A read mark comes from the chat on the screen, so the Mac knows that chat at once, before a read of
+            # updates names it: while the read of updates that runs now runs, else for VIEW_GAP seconds.
+            thread = data.get('thread')
+            chat = f'dm-{parts[5]}' + (f'-{thread}' if thread and thread != MAIN else '')
+            with self._push_wake:
+                view = self._push_views.setdefault(place.device, [chat, time.time()])
+                view[0] = chat
+                if view[1] != math.inf:
+                    view[1] = time.time()
+        return answer
 
     def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, **card) -> None:
         # `card` is the ask of a question or the answer of a blocker (team_phone_cards.py). The caller holds the lock.
@@ -235,6 +278,7 @@ class TeamPhonePush:
         elif schedule is not None:
             # The messages that wait for the work hours of this phone are decided again now, with the new work hours.
             with self._push_wake:
+                # Only an item that waits for the work hours has no `kept` (len 8): a held chat (HELD) keeps its time.
                 self._push_due = [(time.time(), *item[1:]) if item[6] == device and len(item) == 8 else item
                                   for item in self._push_due]
                 heapq.heapify(self._push_due)
@@ -265,6 +309,12 @@ class TeamPhonePush:
             self._push_due = [item for item in self._push_due if item[6] != device]
             heapq.heapify(self._push_due)
 
+    def _push_open(self, device: str, chat: str) -> bool:
+        """True while the device shows the chat: its newest read of updates names it and runs, or ended less than
+        VIEW_GAP seconds ago."""
+        view = self._push_views.get(device)
+        return bool(view) and view[0] == chat and time.time() - view[1] < VIEW_GAP
+
     def _push_later(self, delay, *item) -> None:
         with self._push_wake:
             self._push_number += 1
@@ -278,6 +328,9 @@ class TeamPhonePush:
             with self._push_wake:
                 wait = self._push_due[0][0] - time.time() if self._push_due else 1
                 if wait > 0:
+                    # A chat that no read of a phone shows any more leaves the map (_push_open).
+                    stale = time.time() - VIEW_GAP
+                    self._push_views = {device: view for device, view in self._push_views.items() if view[1] > stale}
                     self._push_wake.wait(min(wait, 1))
                     continue
                 item = heapq.heappop(self._push_due)[2:]
@@ -293,6 +346,8 @@ class TeamPhonePush:
         refuses another request with the same notification ID."""
         if self.stopping.is_set() or not self._push_configured():
             return
+        if kept == HELD:
+            kept = None
         with self.lock:
             # A blocker of the member of the log of a linked phone is in the chat of that member.
             def find(entry):
@@ -310,9 +365,10 @@ class TeamPhonePush:
             # A question with the priority `high` or `urgent` is an urgent blocker (team_asks.ask_urgent).
             urgent = bool(rows) and card_kind(rows[0]) == 'ask' and ask_urgent(json.loads(rows[0]['ask']))
             # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
-            # the space (_phone_share): nothing notifies.
+            # the space (_phone_share): nothing notifies. A read never stops a question: the app marks a chat read when
+            # it shows it, also by itself, and only an answer or a close ends a blocker.
             if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
-                    or rows[0]['member'] == member
+                    or rows[0]['member'] == member and card_kind(rows[0]) != 'ask'
                     and rows[0]['first'] <= self._phone_read_position(space, member, share, rows[0]['thread'] or '')
                     # A question that the member answered before the notice is no longer a blocker.
                     or card_kind(rows[0]) == 'ask' and entry not in {
@@ -330,10 +386,17 @@ class TeamPhonePush:
                                       (member, device)).fetchall()
             schedules = {row[0]: of_device(self.db, row[0]) for row in devices}
         chat, current = (member, share), time.time()
+        # The conversation of the message, as push.direct_location names it and as the app names its chat.
+        chat_id = f'dm-t-{space}-{share}' + (f'-{rows[0]["thread"]}' if rows[0]['thread'] else '')
         for device_id, token, environment, updated, route in devices:
             schedule = schedules[device_id]
             if not route or not self._push_relay.configured:
                 # No path to this phone, and a retry cannot make one. The app reads that from /v1/push/config.
+                continue
+            if device is None and card_kind(rows[0]) != 'ask' and self._push_open(device_id, chat_id):
+                # This phone shows the chat: its notification waits until HOLD seconds after the message, and is decided
+                # again then, with the read position of the member.
+                self._push_later(HOLD - SETTLE, space, member, share, entry, device_id, tries, HELD)
                 continue
             if kept is None and (holds_urgent(schedule, current) if urgent else
                                  schedule['enabled'] and not in_window(schedule, current)):
@@ -353,9 +416,7 @@ class TeamPhonePush:
                            'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
                                        'direct': direct_target(space, chat)},
                            # The conversation of the message, as push.direct_location names it.
-                           'navigate': chat_location(f'dm-t-{space}-{share}' + (f'-{rows[0]["thread"]}' if
-                                                                               rows[0]['thread'] else ''),
-                                                     card=entry if card_kind(rows[0]) == 'ask' else None)
+                           'navigate': chat_location(chat_id, card=entry if card_kind(rows[0]) == 'ask' else None)
                            + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}
             if 'envelope' not in sent:
