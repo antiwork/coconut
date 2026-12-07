@@ -1048,10 +1048,9 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
     d.thread = 'main';
     d.unread = 0;
     for (const t of ((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []) {
+      // Deleted chats needs only the title of a deleted chat, so its messages load after Restore.
       if (t.archived === true) {
-        const gone = { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card };
-        gone.messages = await read(t.id, gone.id);
-        archivedThreads.set(gone.id, gone);
+        archivedThreads.set(threadChatId(d.other, t.id), { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card, messages: [] });
         continue;
       }
       const into = t.id === 'main' ? d : { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '' };
