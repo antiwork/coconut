@@ -12,7 +12,7 @@ adapter calls these loopback routes on the main listener, with the token of `<da
   (usage.record_gateway_usage). Coconut keeps it as one row of the usage record, with the starter of the turn. A bad
   object loses the row, never the turn.
 - `POST /v1/gateway/tools` runs coconut_ask for a running turn (TeamTurns.gateway_tool).
-- `POST /v1/gateway/messages` and `POST /v1/gateway/files` go to TeamOnlyService.gateway_message and .gateway_file.
+- `POST /v1/gateway/messages` and `POST /v1/gateway/files` go to Service.gateway_message and .gateway_file.
 
 The service thread of the turn translates these events into the events of a reply (TurnEvents). A turn that no
 adapter takes in TAKE_SECONDS fails with GatewayUnavailable.

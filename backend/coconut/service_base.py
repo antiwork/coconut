@@ -1,6 +1,6 @@
 """What the service needs, with the standard library only.
 
-The service (team_only.py), the space modules and documents.py share these helpers.
+The service (service.py), the space modules and documents.py share these helpers.
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def take_data_folder(data_dir: str | Path) -> tuple[Path, IO]:
     return root, process_lock
 
 
-# The service (team_only.py) writes this mark in its store at its first start. Only the mark tells the owner of a
+# The service (service.py) writes this mark in its store at its first start. Only the mark tells the owner of a
 # folder: a folder that the service opened is its folder, also before it has an agent or a space.
 TEAM_MODE = 'team'
 MODE_MARK = '''CREATE TABLE IF NOT EXISTS service_mode (mode TEXT PRIMARY KEY);

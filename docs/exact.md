@@ -70,7 +70,7 @@ What the space has (2026-12-05). The app holds no mode. The Mac says what its sp
 Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
 in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
 without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
-service says all true (`Service.has`). A phone of a member of a Mac without a person says all true but `main_agent` (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
+service of an older release says all true. A phone of a member of a Mac without a person says all true but `main_agent` (`Service.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
 notifications have only the pause and Agents (`people`, `github` and `mail` are null; team_phone_push.py). The app takes the value from the first whole state, also from the cache. A Mac that sends no
 `has` has every ability (`spaceHas`), and the app learns nothing from a refusal. A route that such a Mac refuses
 shows its own error: the layout stays the phone's copy, a text size change says "your Mac did not answer. Try

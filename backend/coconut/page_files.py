@@ -670,7 +670,7 @@ def run(data_dir, action=None, folders=()) -> str:
 def _named_folders(agents: dict, folders, team: bool) -> list[str] | str:
     """Set the folder of each `--folder <agent>=<path>` on its agent in the `agents` dict, also for a dry run (run() writes `bots`). The IDs, or the reason to refuse."""
     from .service_base import ServiceError
-    from .team_only import checked_folder
+    from .service import checked_folder
     named = []
     for text in folders:
         name, _, path = text.partition('=')

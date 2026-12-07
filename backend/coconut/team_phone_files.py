@@ -48,7 +48,7 @@ REPEATED = 'This idempotency key belongs to a different request.'
 
 
 class TeamPhoneFiles:
-    """The files of the chats of phone members. TeamOnlyService mixes this class in before TeamPhones."""
+    """The files of the chats of phone members. Service mixes this class in before TeamPhones."""
 
     def _init_team_phones(self, phones: bool) -> None:
         super()._init_team_phones(phones)

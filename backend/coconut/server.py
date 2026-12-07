@@ -222,11 +222,11 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(200, answer)
 
-    def _team_only(self, service, method, url):
-        """The routes of the service (team_only.py): the space routes and the page route (POST saves, DELETE
+    def _service_routes(self, service, method, url):
+        """The routes of the service (service.py): the space routes and the page route (POST saves, DELETE
         deletes), for a tool of this Mac, the usage routes of `coconut usage record` and `coconut usage read`, and
         the routes of the adapter (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route gets
-        the refusal of the service (TeamOnlyService.refuse). The tunnel
+        the refusal of the service (Service.refuse). The tunnel
         listener, which only the setting `team-phones` opens, serves the phones of the members (_team_phone)."""
         if self.server.tunnel:
             self._team_phone(service, method, url)
@@ -300,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == 'GET' and url.path == '/health':
                 self._json(200, {'ok': True, 'api_version': 1})
                 return
-            self._team_only(service, method, url)
+            self._service_routes(service, method, url)
         except ServiceError as error:
             # An error can come before the request body was read. Unread body bytes would corrupt the next request.
             self._json(error.status, {'error': str(error), **getattr(error, 'details', {})}, close=True)
@@ -321,7 +321,7 @@ def write_process_record(service):
         'pid': os.getpid(), 'data_dir': str(service.root),
         'project': str(Path(__file__).resolve().parents[2]),
         'drain': service.drains,
-        # An older Mac app and tool read `mode` (team_only.py). `phones` is the setting that this process serves
+        # An older Mac app and tool read `mode` (service.py). `phones` is the setting that this process serves
         # (team_phones.py), which `coconut settings team-phones` checks.
         'mode': 'team', 'phones': service.team_phones,
     }))
@@ -331,7 +331,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Run Coconut on this Mac.')
     parser.add_argument('--data-dir', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8960, help='The port of the main listener on 127.0.0.1.')
-    # The service of the spaces (team_only.py) is the one service. An installed Mac and an older app still give
+    # The service of the spaces (service.py) is the one service. An installed Mac and an older app still give
     # --team-only, COCONUT_MODE=team and --provider: they change nothing.
     parser.add_argument('--provider', choices=('fixture', 'hermes', 'agent-sdk', 'mote'), default='fixture',
                         help='It has no effect. An older app gives it.')
@@ -369,8 +369,8 @@ def main(argv=None):
             parser.error(str(error))
         return
     try:
-        from .team_only import TeamOnlyService
-        service = TeamOnlyService(args.data_dir, phones=phones)
+        from .service import Service
+        service = Service(args.data_dir, phones=phones)
     except ServiceError as error:
         parser.error(str(error))
     server = tunnel = relay = None

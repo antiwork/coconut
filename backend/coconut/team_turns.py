@@ -8,7 +8,7 @@ agent runner of the agent through the gateway bridge, with at most BOT_TURNS cha
 stops alone (_turns_check). The threads write each complete reply into the chat: a `direct` entry with `bot` that only
 the Mac of the person opens.
 
-TeamOnlyService mixes this class in. A space has no chat of people since 2026-12-04, so no message of the Team chat or of
+Service mixes this class in. A space has no chat of people since 2026-12-04, so no message of the Team chat or of
 a named chat starts a turn, and no agent writes there.
 
 - A trigger runs at most once. Its row gets `started` in the transaction that takes it, and goes when the turn ends.
@@ -162,7 +162,7 @@ def parse_chat(chat) -> tuple[str, str, str | None, str | None, str | None] | No
     """The space, the agent, the named chat, the person of a direct chat and the conversation of a direct chat (None for
     the original one) of a chat ID of a space, or None. A harness can still name the Team chat (`<bot>:team:<room>`, the
     third value None and no person) or a named chat (`<bot>:team:<room>:<chat>`) from a session of before 2026-12-04.
-    Such a chat has no person, so a send there goes nowhere (team_only.NO_PERSON)."""
+    Such a chat has no person, so a send there goes nowhere (service.NO_PERSON)."""
     agent, separator, rest = str(chat).partition(':team:')
     space, _, place = rest.partition(':')
     if not (separator and space and agent):
@@ -254,7 +254,7 @@ def quoted(rows: list[dict]) -> str | None:
 
 
 class TeamTurns:
-    """The turns of the agents of this Mac. TeamOnlyService mixes this class in before Team."""
+    """The turns of the agents of this Mac. Service mixes this class in before Team."""
 
     def _init_team_turns(self):
         self.team_store.answers = True

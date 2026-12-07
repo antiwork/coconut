@@ -8,7 +8,7 @@ import Foundation
 ///
 /// The invite link lets a Mac into a team, so `join` reads it from standard input. No output of the tool has it.
 ///
-/// The service (backend/coconut/team_only.py) takes no bot from the harness: `new-agent` declares one for the agent
+/// The service (backend/coconut/service.py) takes no bot from the harness: `new-agent` declares one for the agent
 /// folder that it stands for, and `add-agent` and `remove-agent` give it to a team or take it back.
 /// `connect-chat` and `disconnect-chat` change the agent folder of a bot, so scripts/team_chat.py runs them under
 /// Python (`chatArguments`), not this tool.

@@ -130,7 +130,7 @@ def member_profile(data: dict, current: dict | None = None, *, field: str = 'mem
     """What this Mac writes about itself in its `member` entry: name, avatar and color. `current` is the profile of
     the space for a change: a field that the caller leaves out keeps its value.
 
-    An agent of this Mac (team_only.py) has the same three fields with the same rules: `field` names the name
+    An agent of this Mac (service.py) has the same three fields with the same rules: `field` names the name
     in the data, and `noun` names it in the text of an error."""
     from .service_base import ServiceError
     current = current or {'name': MEMBER_NAME, 'avatar': '', 'color': ''}

@@ -379,7 +379,7 @@ the one-time step TeamPages._team_migrate_page_shares (page_files.py lists them)
 
 ## The one service
 
-Coconut has one service (`backend/coconut/team_only.py`). `python3 -m coconut` starts it. It keeps the spaces and the
+Coconut has one service (`backend/coconut/service.py`). `python3 -m coconut` starts it. It keeps the spaces and the
 pages of the agents that the Mac declares. It imports nothing of the harness and nothing of the full service, and
 changes no harness file. It pairs the phones of the members only while the phones of the Mac are on. The full service
 of this document starts only with `--full`, for a developer. The two services never start on the data folder of the

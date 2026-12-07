@@ -1,7 +1,7 @@
 """The phones of the members of a space on this Mac (docs/team-log.md, "Phones of a Mac with no person").
 
 A member of a space can have no Mac of their own. With the setting `team-phones`, a file in the data folder, the
-service (team_only.py) pairs a phone of such a member and serves it on the tunnel listener, so the member
+service (service.py) pairs a phone of such a member and serves it on the tunnel listener, so the member
 writes to the agents of this Mac in a private chat. Without the setting, nothing of this module runs, and the store has
 none of its tables. `coconut settings team-phones on|off` of the Mac app writes and removes the file.
 
@@ -204,7 +204,7 @@ def page_thread(room: str, member: str, share: str, page: str) -> str:
 
 
 class TeamPhones:
-    """The phone side of TeamOnlyService. TeamTurns calls `_team_person` and `_team_request_at`, so a message of a
+    """The phone side of Service. TeamTurns calls `_team_person` and `_team_request_at`, so a message of a
     phone member starts a turn as a `direct` entry does. Without the setting, each method answers for the log only."""
 
     team_phones = False
@@ -316,7 +316,7 @@ class TeamPhones:
             with self.lock:
                 blockers = self._phone_cards(space, member)
                 row = self.team_store.room(space)
-            # `has` and `space_name` tell the app what this space has and the name that it shows (TeamOnlyService.has).
+            # `has` and `space_name` tell the app what this space has and the name that it shows (Service.has).
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
                     'decisions': blockers, 'artifacts': [], 'has': self.has,
                     'space_name': row['name'] if row and row['state'] == ACTIVE else ''}

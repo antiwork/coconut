@@ -73,7 +73,7 @@ def linked_card(ask: dict) -> bool:
 
 
 class TeamPhoneCards:
-    """The part of TeamOnlyService that shows the questions of the agents to a phone member as blockers."""
+    """The part of Service that shows the questions of the agents to a phone member as blockers."""
 
     def _phone_cards(self, space: str, member: str) -> list[dict]:
         """The open blockers of the member, as blockers of GET /v1/state. The caller holds the service lock."""

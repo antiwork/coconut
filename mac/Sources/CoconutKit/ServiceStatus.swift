@@ -1,6 +1,6 @@
 import Foundation
 
-/// What `coconut status` shows of the service: `GET /v1/team/status` (backend/coconut/team_only.py, team_status) and
+/// What `coconut status` shows of the service: `GET /v1/team/status` (backend/coconut/service.py, team_status) and
 /// the names of the bots of `GET /v1/team/bots`.
 public struct TeamServiceStatus: Codable, Equatable, Sendable {
     public var version: String?

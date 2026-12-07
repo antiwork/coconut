@@ -100,7 +100,7 @@ class Place(tuple):
 
 
 class TeamPhonePush:
-    """The notifications of TeamPhones. TeamOnlyService has this class before TeamPhones."""
+    """The notifications of TeamPhones. Service has this class before TeamPhones."""
 
     def _init_team_phones(self, phones: bool) -> None:
         super()._init_team_phones(phones)

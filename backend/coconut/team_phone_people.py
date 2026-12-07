@@ -33,7 +33,7 @@ def pick(members: list[dict], person: str) -> list[dict]:
 
 
 class TeamPhonePeople:
-    """The part of TeamOnlyService that tells the agent about the identity of a phone member."""
+    """The part of Service that tells the agent about the identity of a phone member."""
 
     def _team_phone_members(self, space: str) -> list[dict]:
         """The phone members of the space in the shape of TeamStore.members, for a question (team_turns.question).

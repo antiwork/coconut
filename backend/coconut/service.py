@@ -144,9 +144,9 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople, TeamPhones,
-                      TeamTurns, Documents, Team, Usage):
-    """The one service object. server.Handler serves it with Handler._team_only."""
+class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople, TeamPhones,
+              TeamTurns, Documents, Team, Usage):
+    """The one service object. server.Handler serves it with Handler._service_routes."""
 
     # An update waits for a running turn of an agent (TeamTurns._team_poll_drain, host.drain_for_update).
     drains = True
@@ -182,7 +182,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         self.version = code_version(PROJECT)
         self.lock = threading.RLock()
         self.stopping = threading.Event()
-        # Handler._team_only serves the poll, the events and the messages of the adapter of the harness.
+        # Handler._service_routes serves the poll, the events and the messages of the adapter of the harness.
         self.gateway_bridge = GatewayBridge(self.root)
         # The `usage` of a `done` of a turn of a space (usage.record_gateway_usage).
         self.gateway_bridge.spent = self.record_gateway_usage

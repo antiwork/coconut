@@ -58,7 +58,7 @@ def bot_entry(bot: dict, open: bool = False) -> dict:
     A lone surrogate becomes U+FFFD, because UTF-8 cannot encode it and the other Macs refuse it.
 
     `open` marks an agent that answers each member in the team chat: an agent whose record has `chat` true
-    (team_only.py). The same agent answers direct messages, so the entry also gets `direct`.
+    (service.py). The same agent answers direct messages, so the entry also gets `direct`.
     """
     fields = {'kind': 'bot'}
     for name, limit in MEMBER_LIMITS.items():
