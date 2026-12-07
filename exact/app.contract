@@ -1436,7 +1436,7 @@ component Coconut
               image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
               text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
           button press=pinPage(p.id, not p.pinned) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-pin-${p.id}`
-            image (p.pinned ? "symbol:sf/pin.slash" : "symbol:sf/pin")
+            image "symbol:pin"
             text (p.pinned ? "Unpin" : "Pin")
           button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-send-${p.id}`
             image "symbol:share"
