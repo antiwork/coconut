@@ -14,8 +14,8 @@ The routes have the paths and the answers that the app uses on a full Mac (Docum
   another Mac. `team_bots` lists the agents of the space. A page that the sync did not write yet has no entry and is not shown.
 - A pin is of the member: `pins` of its `layout.json` (TeamPhoneFiles._phone_layout), a list of page keys that the member
   or an agent writes. `pinned` is true for a page whose key is in the list. A value that is no list, an item that is no
-  text and the items after MAX_PINS count as no pin, a key twice counts once, and a key of a page that the member no
-  longer sees pins nothing. `PATCH /v1/documents/<id>` with `{pinned}` (the route of a full Mac,
+  text, a key that the list hides (APP_PAGES) and the items after MAX_PINS count as no pin, a key twice counts once,
+  and a key of a page that the member no longer sees pins nothing. A page that the list hides cannot be pinned. `PATCH /v1/documents/<id>` with `{pinned}` (the route of a full Mac,
   Documents.pin_document) changes the list and writes the file with its other fields. That write drops the keys of the
   pages that the member no longer sees.
 - A read holds the service lock for the share state, the page and its content, and reads the page again after the
@@ -34,11 +34,12 @@ MAX_PINS = 20
 
 
 def pins_of(layout) -> list[str]:
-    """The page keys of `pins` of a layout file, as far as they are valid."""
+    """The page keys of `pins` of a layout file, as far as they are valid. A key that the list hides is no pin."""
     pins = layout.get('pins') if isinstance(layout, dict) else None
     if not isinstance(pins, list):
         return []
-    return list(dict.fromkeys(key for key in pins if isinstance(key, str)))[:MAX_PINS]
+    keys = (key for key in pins if isinstance(key, str) and not key.startswith(APP_PAGES))
+    return list(dict.fromkeys(keys))[:MAX_PINS]
 
 
 class TeamPhonePages:
@@ -123,6 +124,8 @@ class TeamPhonePages:
             if 'error' in current:
                 raise ServiceError(409, f'Coconut could not read {NAME}: {current["error"]}')
             layout, key = current['arrangement'] or {}, found[0]['key']
+            if pinned and key.startswith(APP_PAGES):
+                raise ServiceError(409, 'This page is not in the list of pages, so it cannot be pinned.')
             scope = self._phone_scope(space)
             seen = {view['key'] for page in self._pages.all() if (view := self._phone_shown(space, scope, page))}
             pins = [pin for pin in pins_of(layout) if pin in seen and pin != key] + ([key] if pinned else [])

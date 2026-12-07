@@ -47,7 +47,7 @@ def read(path: Path) -> dict:
         value = json.loads(content.decode('utf-8'))
     except FileNotFoundError:
         return {'arrangement': None}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {'arrangement': None, 'error': f'{path.name} is not a JSON object.'}
     return {'arrangement': value if isinstance(value, dict) else None}
 
@@ -57,10 +57,15 @@ def checked(data: dict) -> tuple[dict, str]:
     from .service_base import ServiceError
     value = data.get('arrangement')
     refused = ServiceError(400, f'Send the arrangement as one JSON object of at most {LIMIT // 1024} KB.')
-    # The compact text first: the indented text of a large or deep body is many times larger.
-    if not isinstance(value, dict) or len(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()) > LIMIT:
+    if not isinstance(value, dict):
         raise refused
-    text = json.dumps(value, indent=2, ensure_ascii=False) + '\n'
+    try:
+        # The compact text first: the indented text of a large or deep body is many times larger.
+        if len(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()) > LIMIT:
+            raise refused
+        text = json.dumps(value, indent=2, ensure_ascii=False) + '\n'
+    except RecursionError:
+        raise refused
     if len(text.encode()) > LIMIT:
         raise refused
     return value, text

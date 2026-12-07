@@ -194,7 +194,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ServiceError(415, 'Send the request as application/json.')
         try:
             value = json.loads(self.rfile.read(size)) if size else {}
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
             raise ServiceError(400, 'The request does not contain valid JSON.')
         if not isinstance(value, dict):
             raise ServiceError(400, 'Send a JSON object.')
