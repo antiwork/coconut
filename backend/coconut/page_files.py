@@ -16,7 +16,7 @@ only (team_only.py), it is `bot['folder']`, the folder of the space that owns th
 without it keeps its pages under its home, where an older Coconut put them. A folder changes only after a read of the
 current one finds no page. A removed agent keeps its files, which nothing reads; the sync deletes their entries. There
 are no old versions: nothing read them. A save writes the content file first, then page.json, each whole
-(runner.write_file). Coconut finds a page by its ID with a read of each `pages/*/page.json`, cached by the change time
+(write_file). Coconut finds a page by its ID with a read of each `pages/*/page.json`, cached by the change time
 and the size of the file.
 
 One switch for each Mac: the settings row `pages_in_files`. Without it, Coconut keeps pages in the rows `documents` and
@@ -59,6 +59,7 @@ from pathlib import Path
 import sqlite3
 from stat import S_ISLNK, S_ISREG
 import sys
+import tempfile
 import threading
 
 SETTING = 'pages_in_files'
@@ -76,6 +77,23 @@ _CACHE_LOCK = threading.Lock()
 
 class PageError(ValueError):
     pass
+
+
+def read_file(path: Path) -> str:
+    """The text of a file, or empty."""
+    try:
+        return path.read_text(errors='replace')
+    except OSError:
+        return ''
+
+
+def write_file(path: Path, text: str) -> None:
+    """Write a file whole, so a reader never sees half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=path.parent, prefix='.' + path.name + '-',
+                                     delete=False) as handle:
+        handle.write(text)
+    os.replace(handle.name, path)
 
 
 def enabled(db) -> bool:
@@ -126,7 +144,6 @@ def _lstat(path: Path) -> tuple[int, int, int]:
 
 def _write_meta(folder: Path, fields: dict, stamp) -> None:
     """Write page.json with the size and the change time of the content file (`stamp`), as one save left them."""
-    from .runner import write_file
     fields = {name: value for name, value in fields.items() if name not in PLACE}
     write_file(folder / META, json.dumps(dict(fields, stamp=stamp), indent=2, sort_keys=True) + '\n')
 
@@ -135,7 +152,6 @@ def _write_index(folder: Path, fields: dict, index) -> None:
     """Write index.html of a page folder (page_index.py), when `index` is given: the photo reader of the service, or of
     the command (_photos). A missing kit leaves the file as it was: it is not the page."""
     from .page_index import page
-    from .runner import write_file
     if index is None:
         return
     content = read(folder.parent.parent, folder.name, fields['format'])
@@ -264,7 +280,6 @@ def write(home, page: dict, content: str | None = None, index=None) -> None:
     """Write a page: its content first, when it is given, then page.json, then index.html with `index`. A key folder
     with the same name in other letters, or a link on the way, raises PageError."""
     from .documents import MAX_CONTENT
-    from .runner import write_file
     folder = _place(Path(home), page['key'])
     path = folder / CONTENT[page['format']]
     earlier = _lstat(path)

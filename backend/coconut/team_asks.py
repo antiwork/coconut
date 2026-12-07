@@ -13,6 +13,8 @@ import logging
 import re
 import threading
 
+from .service_base import ServiceError
+
 log = logging.getLogger(__name__)
 
 # The longest title and option of an `ask`, and the most options: the limits of a blocker.
@@ -60,6 +62,61 @@ KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')
          "ORDER BY json_extract(data,'$._team_ask.at') DESC LIMIT 1")
 INDEX = ("CREATE INDEX IF NOT EXISTS decisions_team_ask ON decisions (json_extract(data,'$._team_ask.room')) "
          "WHERE json_extract(data,'$._team_ask') IS NOT NULL")
+RISK_LIMIT = 200
+OPTION_EXPLANATION_LIMIT = 200
+
+
+def decision_risk(payload):
+    level, reason = payload.get('risk_level'), payload.get('risk', '')
+    if (level not in (None, 'low', 'medium', 'high', 'not_assessed')
+            or not isinstance(reason, str) or (level is not None and not reason.strip())):
+        raise ServiceError(400, 'Use low, medium, high, or not_assessed for risk_level, with a concrete reason in risk.')
+    if level is None and reason.strip():
+        # The blocker shows the level as the heading of the risk. A reason alone shows only "Risk".
+        raise ServiceError(400, 'Set risk_level to low, medium, high, or not_assessed whenever you state a risk.')
+    if len(reason) > RISK_LIMIT:
+        raise ServiceError(400, f'State the risk in one sentence of at most {RISK_LIMIT} characters.')
+    return dict(risk_level=level, risk=reason.strip())
+
+
+def decision_options(options):
+    if (not isinstance(options, list) or not 1 <= len(options) <= 8
+            or any(not isinstance(option, dict)
+                   or any(not isinstance(option.get(key), str) or not option[key].strip() or len(option[key]) > limit
+                          for key, limit in (('id', 80), ('label', 300)))
+                   or not isinstance(option.get('explanation', ''), str) for option in options)
+            or len({option['id'] for option in options}) != len(options)):
+        raise ServiceError(400, 'Supply one to eight distinct choices with concise explanations.')
+    if any(len(option.get('explanation', '')) > OPTION_EXPLANATION_LIMIT for option in options):
+        raise ServiceError(400, f'Keep each option explanation to one short sentence of at most {OPTION_EXPLANATION_LIMIT} characters.')
+    return [dict(id=option['id'], label=option['label'], answer='approve',
+                 explanation=option.get('explanation', ''), **decision_risk(option)) for option in options]
+
+
+def closed_reason(decision, text):
+    """The text of a refusal for a blocker that is no longer pending. For a blocker that Coconut closed because its GitHub
+    source ended, the outcome follows, so that the agent and the person learn why. The first sentence stays as it is."""
+    if decision.get('status') == 'resolved' and decision.get('resolution') in ('source_changed', 'asker_closed') \
+            and decision.get('outcome'):
+        return text + ' ' + decision['outcome']
+    return text
+
+
+def card_key(value):
+    """The key of a blocker: 1 to 100 characters on one line, without the spaces at its ends."""
+    key = value.strip() if isinstance(value, str) else ''
+    if not 1 <= len(key) <= 100 or '\n' in key:
+        raise ServiceError(400, 'Give the card a key of 1 to 100 characters on one line.')
+    return key
+
+
+def decision_correction(data: dict) -> str:
+    value = data.get('correction')
+    if value is None:
+        return ''
+    if not isinstance(value, str) or len(value) > 10000:
+        raise ServiceError(400, 'Corrections must contain at most 10000 characters.')
+    return value
 
 
 def ask_fields(value) -> dict | None:
@@ -123,7 +180,6 @@ def ask_task(value) -> str | None | bool:
 def ask_options(ask: dict) -> list[dict]:
     """The options of the blocker of an `ask`. An option with a task has `task` and `task_hash`, the sha256 of the text
     that the blocker shows: a tap sends the hash back, so only the shown text runs."""
-    from .decision_inbox import decision_options
     options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
     for option, task in zip(options, ask.get('tasks') or []):
         if task:
@@ -306,9 +362,7 @@ class TeamAsks:
         reply to the question, in the chat of the question. It writes to the relay, so it runs outside the service
         transaction."""
         with ANSWERING:
-            from .decision_inbox import closed_reason
-            from .service import decision_correction
-            from .service_base import ServiceError, now
+            from .service_base import now
             from .team_pages import team_id
             with self.lock:
                 blocker = self._get('decisions', decision_id)

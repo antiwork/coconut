@@ -40,12 +40,12 @@ import signal
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
 from . import displays
 from .gateway_bridge import POLL_SECONDS
+from .page_files import read_file, write_file
 
 LOG = logging.getLogger(__name__)
 
@@ -59,23 +59,6 @@ POLL_SECONDS_STEER = 1
 CLOSE_SECONDS = 5
 # The note for a turn with a working folder of its own, for a harness whose process works in its home (Runner.workdir).
 FOLDER_TEXT = '\n\nThe working folder of this turn is {folder}. Run the commands of this turn there.'
-
-
-def read_file(path: Path) -> str:
-    """The text of a file, or empty."""
-    try:
-        return path.read_text(errors='replace')
-    except OSError:
-        return ''
-
-
-def write_file(path: Path, text: str) -> None:
-    """Write a file whole, so a reader never sees half of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=path.parent, prefix='.' + path.name + '-',
-                                     delete=False) as handle:
-        handle.write(text)
-    os.replace(handle.name, path)
 
 
 def _signal(pid: int, number) -> None:

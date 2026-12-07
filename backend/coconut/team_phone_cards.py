@@ -27,7 +27,7 @@ import logging
 import time
 
 from .service_base import ServiceError, digest, instant
-from .team_asks import ASK_SECONDS, CHOSE, HIDDEN, ask_context, ask_fields, ask_labels, ask_options
+from .team_asks import ASK_SECONDS, CHOSE, HIDDEN, ask_context, ask_fields, ask_labels, ask_options, decision_correction
 from .team_pages import team_id, team_ids
 from .team_turns import KEY_LINE, REASSIGNED, SAID
 
@@ -120,7 +120,6 @@ class TeamPhoneCards:
             return dict(done, status='approved' if first[0] else 'replied', selected_option_label=first[0])
         if found is None:
             raise ServiceError(409, CLOSED)
-        from .service import decision_correction
         option = next((item for item in found['options'] if item['id'] == data.get('option_id')), None)
         text = CHOSE.format(label=option['label']) if option else decision_correction(data).strip()
         if not text:

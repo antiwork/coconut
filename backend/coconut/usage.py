@@ -25,7 +25,7 @@ import unicodedata
 from urllib.parse import unquote
 
 from .profiles import ProfileError, read_regular
-from .runtimes import OWN
+from .service_base import NAME, OWN, WORK_CHAT
 from .decide import MODEL_CALLS
 from .team_usage import USAGE_DAYS, person_days
 
@@ -564,7 +564,6 @@ class UsageRecord:
         """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
         canonical form of the text do not matter). Several agents can have one name, for example a deleted one and a
         new one: the tool does not guess, it asks for the ID. An archived agent counts."""
-        from .coconut_chat import NAME
         from .service_base import ServiceError
 
         def named(bot):
@@ -604,7 +603,6 @@ class UsageRecord:
         session that a script resumed). `run` is the key: the same run a second time changes nothing, and the same run
         with other numbers or another agent is a conflict. A script, not a person, starts the run, so its starter is
         `system`. A row of an earlier build keeps '', and a repeat compares no starter."""
-        from .gateway_chat import WORK_CHAT
         from .service_base import ServiceError
         try:
             tokens = checked_usage(data, {'harness', 'model', 'provider', 'run', 'session', 'total', 'started_at',

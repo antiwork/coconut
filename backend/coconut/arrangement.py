@@ -82,7 +82,7 @@ def read_coconut(service) -> dict:
 
 def write_coconut(service, data: dict) -> dict:
     """PUT /v1/arrangement of the full service: the whole file, written so that a reader never sees half of it."""
-    from .runner import write_file
+    from .page_files import write_file
     value, text = checked(data)
     write_file(_home(service._all('bots'), service.profiles) / NAME, text)
     return {'arrangement': value}

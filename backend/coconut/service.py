@@ -46,15 +46,7 @@ class YieldForDecision(RuntimeError):
 RETIREMENT_CLOSE_SECONDS = 30
 
 
-def decision_correction(data: dict) -> str:
-    value = data.get('correction')
-    if value is None:
-        return ''
-    if not isinstance(value, str) or len(value) > 10000:
-        raise ServiceError(400, 'Corrections must contain at most 10000 characters.')
-    return value
-
-
+from .team_asks import decision_correction
 from .work_sources import WorkSources, card_answer_steps
 from .work_status import PROPOSAL_EXECUTION, WorkStatus
 from .background_processes import BackgroundProcesses, PENDING_COMPLETIONS

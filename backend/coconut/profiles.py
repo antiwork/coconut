@@ -14,7 +14,7 @@ import stat
 import tempfile
 from uuid import UUID
 
-from .runtimes import OWN
+from .service_base import OWN
 
 if __package__:
     from . import profile_registry

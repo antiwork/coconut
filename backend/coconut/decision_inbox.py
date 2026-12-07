@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import json
 
+from .team_asks import closed_reason, decision_options, decision_risk
+
 
 # Hard limits back up the writing rules. Recent blockers used a median of 324
 # context characters; the rules aim for about 300 and reject longer text.
 CARD_TEXT_LIMITS = dict(context=400, uncertainty=200)
-RISK_LIMIT = 200
-OPTION_EXPLANATION_LIMIT = 200
 # The blockers with an open or expired Undo window. The partial index decisions_undo holds them.
 # No ORDER BY: it makes SQLite scan the table. The few rows sort in Python.
 SWIPED_DECISIONS = "SELECT rowid, data FROM decisions WHERE json_extract(data,'$.inbox_undo_until') IS NOT NULL"
@@ -16,20 +16,6 @@ SWIPED_DECISIONS = "SELECT rowid, data FROM decisions WHERE json_extract(data,'$
 DISMISSED_OUTCOME = 'Dismissed. No answer was sent.'
 DISMISSED_RESPONSE = ('The person dismissed this card without an answer. This is not a rejection and not an approval. '
                       'Do not act on the card, and do not ask the same question again while its facts are unchanged.')
-
-
-def decision_risk(payload):
-    from .service import ServiceError
-    level, reason = payload.get('risk_level'), payload.get('risk', '')
-    if (level not in (None, 'low', 'medium', 'high', 'not_assessed')
-            or not isinstance(reason, str) or (level is not None and not reason.strip())):
-        raise ServiceError(400, 'Use low, medium, high, or not_assessed for risk_level, with a concrete reason in risk.')
-    if level is None and reason.strip():
-        # The blocker shows the level as the heading of the risk. A reason alone shows only "Risk".
-        raise ServiceError(400, 'Set risk_level to low, medium, high, or not_assessed whenever you state a risk.')
-    if len(reason) > RISK_LIMIT:
-        raise ServiceError(400, f'State the risk in one sentence of at most {RISK_LIMIT} characters.')
-    return dict(risk_level=level, risk=reason.strip())
 
 
 MERGE_RISK_LEVELS = ('low', 'medium', 'high')
@@ -93,36 +79,12 @@ def invalidate_assessment(decision):
     return False
 
 
-def decision_options(options):
-    from .service import ServiceError
-    if (not isinstance(options, list) or not 1 <= len(options) <= 8
-            or any(not isinstance(option, dict)
-                   or any(not isinstance(option.get(key), str) or not option[key].strip() or len(option[key]) > limit
-                          for key, limit in (('id', 80), ('label', 300)))
-                   or not isinstance(option.get('explanation', ''), str) for option in options)
-            or len({option['id'] for option in options}) != len(options)):
-        raise ServiceError(400, 'Supply one to eight distinct choices with concise explanations.')
-    if any(len(option.get('explanation', '')) > OPTION_EXPLANATION_LIMIT for option in options):
-        raise ServiceError(400, f'Keep each option explanation to one short sentence of at most {OPTION_EXPLANATION_LIMIT} characters.')
-    return [dict(id=option['id'], label=option['label'], answer='approve',
-                 explanation=option.get('explanation', ''), **decision_risk(option)) for option in options]
-
-
 def require_recommended_first(options, recommended_id):
     """A blocker lists its recommended choice first. The agent must put it there: Coconut does not reorder the choices,
     because an agent often letters them and quotes the letter in the text that a choice posts."""
     from .service import ServiceError
     if recommended_id is not None and options and options[0]['id'] != recommended_id:
         raise ServiceError(400, RECOMMENDED_FIRST.format(recommended=recommended_id))
-
-
-def closed_reason(decision, text):
-    """The text of a refusal for a blocker that is no longer pending. For a blocker that Coconut closed because its GitHub
-    source ended, the outcome follows, so that the agent and the person learn why. The first sentence stays as it is."""
-    if decision.get('status') == 'resolved' and decision.get('resolution') in ('source_changed', 'asker_closed') \
-            and decision.get('outcome'):
-        return text + ' ' + decision['outcome']
-    return text
 
 
 # The open blocker of one key of one agent (coconut_ask with `key`). A key is private, so no app reads it.
@@ -132,15 +94,6 @@ OPEN_CARD = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pe
 ASKED_AGAIN = 'Coconut changed your open card with this key. It is still one card. Continue your turn.'
 # The party that waited for a blocker that its agent closed gets this response.
 CLOSED_RESPONSE = 'The agent that asked closed this card: {reason}. No answer was sent. Do not act on the card.'
-
-
-def card_key(value):
-    """The key of a blocker: 1 to 100 characters on one line, without the spaces at its ends."""
-    from .service import ServiceError
-    key = value.strip() if isinstance(value, str) else ''
-    if not 1 <= len(key) <= 100 or '\n' in key:
-        raise ServiceError(400, 'Give the card a key of 1 to 100 characters on one line.')
-    return key
 
 
 def card_key_of(decision, agent):

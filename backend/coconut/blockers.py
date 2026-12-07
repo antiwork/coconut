@@ -33,6 +33,8 @@ from pathlib import Path
 import stat
 import time
 
+from .team_turns import UNBLOCKED_LABEL
+
 LOG = logging.getLogger(__name__)
 
 FOLDER = 'blockers'
@@ -72,8 +74,6 @@ The person reads each file as a card in the Inbox of Coconut and answers there. 
 the file and sends it to you. Then finish the work and delete the file: a deleted file closes the card. For a new \
 question in the same file, change the file: the card asks again."""
 UNBLOCKED = 'I did what this blocker asks. Go on.'
-# The one choice of a blocker without options. A space blocker reaches the person as a question with this option.
-UNBLOCKED_LABEL = 'Unblocked'
 WONT_DO = "Won't do. Drop this blocker and leave its work undone."
 # The answer of a person at the end of a blocker file.
 ANSWER = '\n\n## Answer of {who}, {day}\n\n{text}\n'
@@ -128,8 +128,7 @@ def parse_options(text: str) -> tuple[str, list[dict] | None]:
     (text, None) when the text has no such section, or one that does not fit: no item, more than MAX_OPTIONS, a line
     that is not an item, an empty label or a label, explanation or task that is too long. The blocker then shows the whole
     text and the one choice Unblocked."""
-    from .decision_inbox import OPTION_EXPLANATION_LIMIT
-    from .team_asks import ask_task
+    from .team_asks import OPTION_EXPLANATION_LIMIT, ask_task
     lines = text.splitlines()
     start = next((index for index in range(len(lines) - 1, -1, -1) if OPTIONS.fullmatch(lines[index].strip())), None)
     if start is None:

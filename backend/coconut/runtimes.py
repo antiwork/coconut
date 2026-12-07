@@ -46,6 +46,7 @@ import sys
 import threading
 
 from .runner import read_file
+from .service_base import OWN
 
 LOG = logging.getLogger(__name__)
 
@@ -58,9 +59,6 @@ LOG = logging.getLogger(__name__)
 # - MISSING, command(), prepare(profile) and RUNNER, the class of its runner (runner.py);
 # - CAPABILITIES, what it can do (OWN_CAPABILITIES names each one).
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
-# The value of a service whose provider runs the turns itself (the fixtures and the Agent SDK). The stores of earlier
-# versions hold this word, so it stays. No person can choose it (CHOICES).
-OWN = 'hermes'
 RUNTIMES = (OWN, *MODULES)
 CHOICES = tuple(MODULES)
 # The harness of a Mac whose person never chose one, when it can take the turns there (current).

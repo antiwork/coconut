@@ -41,7 +41,6 @@ from pathlib import Path
 import threading
 import time
 
-from .blockers import UNBLOCKED_LABEL
 from .gateway_bridge import GatewayBusy, GatewayUnavailable
 from .team_directs import member_id
 from .team_store import ACTIVE, MAX_TEXT, TRIGGER_SECONDS, shown_text
@@ -49,6 +48,10 @@ from .team_sync import ROOM_ERRORS
 from .team_typing import BotTyping
 
 log = logging.getLogger(__name__)
+
+# The one choice of a blocker without options (blockers.py). A space blocker reaches the person as a question with this
+# option.
+UNBLOCKED_LABEL = 'Unblocked'
 
 # A turn waits this long, from its start, until the adapter of the agent runner takes it. The bridge counts an
 # adapter as there for 60 seconds after its last poll, and a turn that no adapter takes in 30 seconds goes back
@@ -195,9 +198,8 @@ def question(service, room_id: str, direct: str | None, title, context, options:
     (team_asks.ask_fields) give a reason. A `key` goes into `ask`: the person's Mac keeps one card for each key of
     the agent, so an ask again changes that blocker (team_asks._team_ask_keyed). `labels` can give `kind` and `priority`
     (team_asks.ask_labels)."""
-    from .decision_inbox import card_key
     from .service_base import ServiceError
-    from .team_asks import MAX_ASK, ask_fields, ask_labels, ask_text
+    from .team_asks import MAX_ASK, ask_fields, ask_labels, ask_text, card_key
     from .team_phone_people import NO_TASK, TWO_NAMES, pick
     if not isinstance(title, str) or not title.strip() or not isinstance(context or '', str):
         raise ServiceError(400, 'Give the question a title.')
@@ -817,7 +819,7 @@ class Reply:
         closed} in the chat of the newest question of the key. The person's Mac resolves its blocker of the key
         (team_asks._team_ask_keyed); an older Mac shows the text. Only an open question of this agent to the person of
         the chat can close."""
-        from .decision_inbox import card_key
+        from .team_asks import card_key
         from .service_base import ServiceError
         key, reason = card_key(arguments.get('key')), arguments.get('reason')
         reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''

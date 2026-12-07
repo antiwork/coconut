@@ -17,6 +17,14 @@ import sqlite3
 from typing import Any, IO
 from uuid import uuid4
 
+# The name of the Coconut agent (coconut_chat.view).
+NAME = 'Coconut'
+# The harness value of a service whose provider runs the turns itself (the fixtures and the Agent SDK). The stores of
+# earlier versions hold this word, so it stays. No person can choose it (runtimes.CHOICES).
+OWN = 'hermes'
+# The chat of a task with its own work session holds this mark: `<agent>:work:<execution>` (gateway_chat.py).
+WORK_CHAT = ':work:'
+
 
 class ServiceError(Exception):
     def __init__(self, status: int, message: str, **details):

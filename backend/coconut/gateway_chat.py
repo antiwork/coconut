@@ -37,6 +37,7 @@ from .gateway_bridge import (OTHER_PATHS, WORK_MESSAGE_FIELDS, WORK_SESSION_INPU
                              plain_chat_turn)
 from .coconut_chat import view as named
 from .runtimes import OWN
+from .service_base import WORK_CHAT
 from .native_conversation import current_messages, reaction_only_turn
 from .work_capacity import bot_input_turn
 
@@ -251,9 +252,8 @@ def gateway_resume(task: dict, decision: dict, cron_session: str = '') -> bool:
     return chat and decision.get('action_type') != 'native_approval' and not decision.get('_receipt_id')
 
 
-# The chat of a task with its own work session, or of a status question, is not the agent's chat. The harness gives each chat
-# its own session, so such a turn runs beside the agent's chat, and later turns of the same work continue it.
-WORK_CHAT = ':work:'
+# The chat of a task with its own work session (WORK_CHAT), or of a status question, is not the agent's chat. The harness
+# gives each chat its own session, so such a turn runs beside the agent's chat, and later turns of the same work continue it.
 STATUS_CHAT = ':status:'
 STATUS_TEXT = ('Answer a work status question from saved evidence. Report verified progress, the current step or '
                'blocker, and what happens next. Use short plain sentences. A running process alone does not prove '

@@ -515,7 +515,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             blocker = {'card': True, 'person': name}
         elif data.get('close') is not None:
             # The close of the blocker of a key, for example of a blocker whose file the agent deleted.
-            from .decision_inbox import card_key
+            from .team_asks import card_key
             close = data['close'] if isinstance(data['close'], dict) else {}
             key, reason, person = card_key(close.get('key')), close.get('reason'), data.get('person')
             reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''

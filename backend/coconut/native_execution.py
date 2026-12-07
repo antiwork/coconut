@@ -41,7 +41,7 @@ class NativeExecution:
             keyed = None
             if kind == 'native_question' and payload.get('key') is not None:
                 # One open blocker for each key of an agent: an ask again changes that blocker (decision_inbox._ask_again).
-                from .decision_inbox import card_key
+                from .team_asks import card_key
                 keyed = dict(_card_key=card_key(payload['key']), _card_agent=self._agent_id(task['bot_id']),
                              _card_hash=digest(encoded({k: v for k, v in payload.items() if k != 'key'})))
                 blocker = self._open_blocker(keyed['_card_agent'], keyed['_card_key'])
