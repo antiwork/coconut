@@ -1,9 +1,8 @@
 import Foundation
 
-/// What `coconut status` shows of a team-only service: `GET /v1/team/status` (backend/coconut/team_only.py,
-/// team_status) and the names of the bots of `GET /v1/team/bots`.
+/// What `coconut status` shows of the service: `GET /v1/team/status` (backend/coconut/team_only.py, team_status) and
+/// the names of the bots of `GET /v1/team/bots`.
 public struct TeamServiceStatus: Codable, Equatable, Sendable {
-    public var mode: String
     public var version: String?
     /// False when this Mac has no team helper, so it cannot join or sync a team.
     public var helper: Bool
@@ -14,7 +13,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
     public var chats: [Chat] = []
 
     enum CodingKeys: String, CodingKey {
-        case mode, version, helper, rooms
+        case version, helper, rooms
     }
 
     public struct Room: Codable, Equatable, Sendable {
@@ -109,11 +108,11 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
     }
 }
 
-/// `coconut status --json` on a team-only Mac. It has the mode, and no field of the relay, a phone or the harness.
-public struct TeamOnlyReport: Encodable, Equatable {
-    public var mode = InstallMode.team.rawValue
+/// `coconut status --json`: the install, the service, the relay sidecar of the phones, and the spaces.
+public struct StatusReport: Encodable, Equatable {
     public var install: String
     public var service: Status.Service
+    public var relay: String
     public var helper: Bool?
     public var bots: [String]?
     public var teamChats: [TeamServiceStatus.Chat]?
@@ -124,6 +123,7 @@ public struct TeamOnlyReport: Encodable, Equatable {
     public init(status: Status, team: Result<TeamServiceStatus, TeamFailure>) {
         install = status.install
         service = status.service
+        relay = status.relay
         switch team {
         case .success(let answer):
             helper = answer.helper
@@ -149,12 +149,11 @@ extension StatusText {
     public static let noTeams = "Teams: none. To join one, pipe an invite link to: coconut team join"
     public static let noAnswer = "Teams: unknown, because the service does not answer."
 
-    /// The plain text of `coconut status` on a team-only Mac, for a person or a bot in a terminal: the update lines as
-    /// on a full Mac, then the mode, the service, the bots and each team. A line that needs an action says what to run.
-    public static func teamLines(version: String, preferences: UpdatePreferences, status: Status,
-                                 team: Result<TeamServiceStatus, TeamFailure>) -> [String] {
+    /// The plain text of `coconut status`, for a person or an agent in a terminal: the update lines, the service, the
+    /// relay, the bots and each team. A line that needs an action says what to run.
+    public static func lines(version: String, preferences: UpdatePreferences, status: Status,
+                             team: Result<TeamServiceStatus, TeamFailure>) -> [String] {
         var lines = updateLines(version: version, preferences: preferences)
-        lines.append("Mode: team only")
         lines += serviceLines(status)
         switch team {
         case .success(let answer):

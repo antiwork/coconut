@@ -1,12 +1,11 @@
 # Coconut.app
 
-Coconut.app runs Coconut on the person's Mac. It has no window, no Dock icon and no menu (`LSUIElement`). It has three login items: the app itself and two LaunchAgents. The `coconut` tool in `Contents/Helpers` is its interface. The Exact app (`exact/`) is the client.
+Coconut.app runs the Coconut service of the spaces of a Mac. It has no window, no Dock icon and no menu (`LSUIElement`). It has two login items: the app itself and one LaunchAgent. The `coconut` tool in `Contents/Helpers` is its interface. The Exact app (`exact/`) is the client.
 
 This package (`mac/Package.swift`) has the app (`mac/Sources/CoconutApp`), `CoconutKit` and the `coconut` tool. The app registers the login items, installs the source that it carries, and runs Sparkle. A person who opens the app from Finder or the Dock sees one alert: Coconut runs in the background, and the command `coconut status`. On a Mac without Coconut, the alert offers **Set Up**, as `--set-up` does.
 
 - The app (`SMAppService.mainApp`) opens at login. Then Sparkle, which runs in the app, checks for updates after a restart of the Mac.
-- `com.gumroad.coconut.service` runs `coconut service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder.
-- `com.gumroad.coconut.relay` runs `coconut sidecar`. The tool starts the bundled relay sidecar when the Mac has a relay route.
+- `com.gumroad.coconut.service` runs `coconut service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder. While the phones of the members are on, the service runs the bundled relay sidecar as its child.
 
 The install folder is `~/Coconut`. The app and its login items read another folder from the app's preferences:
 
@@ -23,26 +22,21 @@ Each launch registers a login item that is missing. A login item that waits for 
 The app carries the Coconut source: `Contents/Resources/coconut-source.tar.gz`, its package ID, and `scripts/deploy.py`.
 `coconut install-source` installs that source with `deploy.py receive`, the same installer that `remote.py` and the Mac mini updater use.
 
-- `Coconut.app --set-up` registers the three login items, then installs the source. The service tool waits until the source exists, and the install starts it.
+- `Coconut.app --set-up` registers the two login items, then installs the source. The service tool waits until the source exists, and the install starts it.
 - At each start, the app runs `coconut install-source --if-needed`. After an update of the app, the new source goes in at once.
-- An update lets the running turns finish first, for up to ten minutes (`host.drain_for_update`). Then `host.py` writes `.runtime/host/update-hold` and stops the service. The service gets two minutes to stop its agent runner and its workers. Then it gets SIGKILL, and `host.py` stops the child processes that remain. `deploy.py` uses the `host.py` of the new source for this stop, so a fix to the stop also stops the service of an older source. launchd starts the tool again, and the tool waits while the hold lasts. After the source changes, the hold goes away, the service starts, and `deploy.py` checks the harness and health. A failed check restores the earlier source. `deploy.py` adds the output of each run, with the traceback of a failure, to `.runtime/host/logs/install-source.log`.
+- An update lets the running turns finish first, for up to ten minutes (`host.drain_for_update`). Then `host.py` writes `.runtime/host/update-hold` and stops the service. The service gets two minutes to stop its agent runner and its workers. Then it gets SIGKILL, and `host.py` stops the child processes that remain. `deploy.py` uses the `host.py` of the new source for this stop, so a fix to the stop also stops the service of an older source. launchd starts the tool again, and the tool waits while the hold lasts. After the source changes, the hold goes away, the service starts, and `deploy.py` checks its health on the main listener. A failed check restores the earlier source. `deploy.py` adds the output of each run, with the traceback of a failure, to `.runtime/host/logs/install-source.log`.
 - The hold ends after 30 minutes, also when an update stops halfway.
-- `scripts/tunnel.py` uses the sidecar of the app (`COCONUT_SIDECAR`). It registers a relay route once, then restarts the relay login item. It compiles nothing.
+- `coconut settings team-phones on` runs `scripts/tunnel.py route` with the sidecar of the app (`COCONUT_SIDECAR`). It registers a relay route once. It compiles nothing.
 - The service uses the team helper of the app (`Contents/Helpers/team-helper`), which `coconut service` and `coconut update` name in `COCONUT_TEAM_HELPER`. So `scripts/team.py build` in an update compiles nothing. See [team log](../docs/team-log.md#mac).
-- A Mac that still runs the earlier LaunchAgents moves with `coconut install-source`, then `coconut migrate` (`host.py migrate-to-app`). The running turns finish first, then the earlier LaunchAgents stop, and their files move to `.runtime/legacy-agents`. The data stays in place, so agents and paired iPhones keep working. The command opens Coconut.app, whose login items take over, and waits up to one minute for the service. If the service does not start, it names the approval in System Settings > General > Login Items.
+- While a LaunchAgent of an earlier install exists, the app registers no login item.
+- For one release, `coconut service` also sets `COCONUT_MODE=team`. A backend before 2026-12-07 starts the full service without it. A new app runs the old backend until `install-source` ends.
 
-The update still needs the Command Line Tools, because `push.py` compiles its notification helper.
+An update builds the notification helper only while the phones are on. That build needs the Command Line Tools. Without them, the update goes on, and the phones get no notifications.
 
-`coconut status` shows the state of the service and the relay. This command prints a one-time setup link for a phone. It does not need the Command Line Tools:
-
-```sh
-/Applications/Coconut.app/Contents/Helpers/coconut pair
-```
-
-The iPhone can also start pairing: it shows a one-time code in a message for the harness. With that code, the command seals a new setup for the iPhone, sends it through the relay, and waits until the iPhone pairs. It prints one plain line for each step. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
+`coconut status` shows the state of the service, the relay, the agents and the teams. The phone of a member shows a one-time code in a message for the harness. With that code, this command seals a new setup for the phone, sends it through the relay, and waits until the phone pairs. It prints one plain line for each step. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
 ```sh
-/Applications/Coconut.app/Contents/Helpers/coconut pair <code>
+/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member>
 ```
 
 ## Build

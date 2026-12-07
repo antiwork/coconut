@@ -1,10 +1,10 @@
 import Foundation
 import ServiceManagement
 
-/// A login item of Coconut.app: the app itself, or one of its two agents.
+/// A login item of Coconut.app: the app itself, or its agent.
 ///
-/// The agents start the service and the relay. The app opens too, so Sparkle, which runs
-/// in the app, checks for updates after a restart of the Mac.
+/// The agent starts the service. The app opens too, so Sparkle, which runs in the app, checks for updates after a
+/// restart of the Mac.
 public enum LoginItem: Hashable, CaseIterable, Sendable {
     case app
     case agent(Agent)
@@ -47,14 +47,6 @@ public struct LoginItems {
 
     public func statuses() -> [LoginItem: SMAppService.Status] {
         Dictionary(uniqueKeysWithValues: LoginItem.allCases.map { ($0, service($0).status) })
-    }
-
-    /// Register the items of the mode, and remove each other item. A team-only Mac has no relay sidecar, also when a
-    /// person changed a full install by hand. Return a message for the last item that failed, or nil.
-    public func register(for mode: InstallMode) -> String? {
-        let failure = register(mode.loginItems)
-        let removed = unregister(LoginItem.allCases.filter { !mode.loginItems.contains($0) })
-        return removed ?? failure
     }
 
     /// Register each item that is not enabled. An item that waits for approval stays registered, and the person

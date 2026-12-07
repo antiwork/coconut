@@ -46,8 +46,8 @@ public struct Status: Codable, Equatable {
 }
 
 public struct StatusReader {
-    /// The tunnel listener of the service, which the relay sidecar uses. It serves plain HTTP on 127.0.0.1 (host.TUNNEL_PORT).
-    public static let healthURL = URL(string: "http://127.0.0.1:8961/health")!
+    /// The main listener of the service (host.PORT). The tunnel listener opens only while the phones are on.
+    public static let healthURL = URL(string: "http://127.0.0.1:8960/health")!
 
     public let install: Install
     public let fileManager: FileManager

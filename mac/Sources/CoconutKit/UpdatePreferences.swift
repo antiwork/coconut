@@ -157,12 +157,11 @@ public enum UpdateRequestAction: Equatable {
     }
 }
 
-/// The plain text of `coconut status`, for a person or an agent.
+/// The plain text of `coconut status`, for a person or an agent (StatusText.lines).
 public enum StatusText {
-    public static func lines(version: String, preferences: UpdatePreferences, status: Status,
-                             now: Date = Date()) -> [String] {
-        var lines = updateLines(version: version, preferences: preferences)
-        lines += serviceLines(status)
+    /// The service, the relay sidecar of the phones and the notification previews of each phone.
+    static func serviceLines(_ status: Status) -> [String] {
+        var lines = ["Service: \(status.service.rawValue.replacingOccurrences(of: "_", with: " ")) (\(status.install))"]
         lines.append("Relay: \(status.relay.replacingOccurrences(of: "_", with: " "))")
         if let last = status.relayLastDisconnect {
             var line = "Last relay disconnect: \(last.at), \(last.cause)"
@@ -176,11 +175,7 @@ public enum StatusText {
         return lines
     }
 
-    static func serviceLines(_ status: Status) -> [String] {
-        ["Service: \(status.service.rawValue.replacingOccurrences(of: "_", with: " ")) (\(status.install))"]
-    }
-
-    /// The version, the update settings and the last update, the same in each mode.
+    /// The version, the update settings and the last update.
     static func updateLines(version: String, preferences: UpdatePreferences) -> [String] {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]

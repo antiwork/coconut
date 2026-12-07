@@ -12,18 +12,16 @@ public struct Launch: Equatable {
 
     /// The service: `host.py serve`.
     /// `teamHelper` is the helper of the team log in this bundle, which the service runs (team_helper.py).
-    /// In team-only mode, `COCONUT_MODE=team` makes the service a team-only service (server.py). `sidecar` is the relay
-    /// sidecar of this bundle, which a team-only service runs as its child while the phones of the members are on
-    /// (backend/coconut/team_phone_relay.py).
+    /// `sidecar` is the relay sidecar of this bundle, which the service runs as its child while the phones of the
+    /// members are on (backend/coconut/team_phone_relay.py). OlderBackend gives the variable that an older backend needs.
     public static func service(install: Install, python: URL, environment: [String: String],
-                               teamHelper: URL? = nil, mode: InstallMode = .full, sidecar: URL? = nil) -> Launch {
-        var environment = environment
-        mode.apply(to: &environment)
+                               teamHelper: URL? = nil, sidecar: URL? = nil) -> Launch {
+        var environment = environment.merging(OlderBackend.environment) { _, older in older }
         environment["PYTHONUNBUFFERED"] = "1"
         if let teamHelper {
             environment["COCONUT_TEAM_HELPER"] = teamHelper.path
         }
-        if let sidecar, mode == .team {
+        if let sidecar {
             environment["COCONUT_SIDECAR"] = sidecar.path
         }
         // host.py asks launchd whether this login item runs this process. Then a bot can ask for a restart: the service
@@ -36,31 +34,10 @@ public struct Launch: Equatable {
                       standardError: install.logs.appendingPathComponent("error.log"))
     }
 
-    /// Print a new one-time setup link with scripts/pairing.py, in the "Setup link: …" line of `pairing.py --share`.
-    /// `pairing.py --share` also draws a QR image with `swift`, which needs the Command Line Tools. The app draws the QR
-    /// code itself, so this command makes the link only.
-    public static func pairingLink(install: Install, python: URL, environment: [String: String]) -> Launch {
-        let script = """
-            import subprocess, sys
-            sys.path.insert(0, sys.argv[1])
-            import pairing
-            try:
-                payload = pairing.local_payload()
-                link = pairing.link(payload)
-            except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
-                sys.exit('Coconut could not create a setup link. Check that the service runs, then try again.')
-            print('Setup link: ' + link)
-            print('The setup code works once and expires after ten minutes. Send it only to the person who pairs.')
-            """
-        return Launch(executable: python,
-                      arguments: [python.path, "-c", script, install.root.appendingPathComponent("scripts").path],
-                      environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
-    }
-
-    /// Print a new one-time version 2 setup as JSON, for `coconut pair <code>`. The tool seals it for the rendezvous box
-    /// of the code, on the relay of the setup. `member` is the name of a member of a team and, optionally, the team, for
-    /// the phone of that member on a team-only Mac (backend/coconut/team_phones.py). The backend's refusal of a member
-    /// is the line that the tool prints.
+    /// Print a new one-time version 2 setup as JSON, for `coconut pair <code> <member>`. The tool seals it for the
+    /// rendezvous box of the code, on the relay of the setup. `member` is the name of a member of a space and,
+    /// optionally, the space (backend/coconut/team_phones.py). The backend's refusal of a member is the line that the
+    /// tool prints.
     public static func pairingSetup(install: Install, python: URL, environment: [String: String],
                                     member: [String] = []) -> Launch {
         let script = """
@@ -94,17 +71,7 @@ public struct Launch: Equatable {
                environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
     }
 
-    /// `coconut harness [<name>]`: print or choose the harness of every agent (backend/coconut/runtimes.py, main). It
-    /// writes the store of the service directly, so it also works while the service is stopped or its chats fail.
-    public static func harness(install: Install, python: URL, environment: [String: String],
-                               arguments: [String]) -> Launch {
-        let script = "import sys; from coconut.runtimes import main; sys.exit(main(sys.argv[1:]))"
-        return Launch(executable: python,
-                      arguments: [python.path, "-c", script, "--data-dir", install.data.path] + arguments,
-                      environment: environment, directory: install.backend, standardOutput: nil, standardError: nil)
-    }
-
-    /// `coconut phones [remove <ID>]` on a team-only Mac: backend/coconut/team_phone_admin.py lists the phone members
+    /// `coconut phones [remove <ID>]`: backend/coconut/team_phone_admin.py lists the phone members
     /// and their phones, or removes one phone or one member. It writes the store directly, so it also works while the
     /// service is stopped.
     public static func phones(install: Install, python: URL, environment: [String: String],
@@ -130,15 +97,6 @@ public struct Launch: Equatable {
                       standardOutput: nil, standardError: nil)
     }
 
-    /// The relay sidecar of the bundle. It forwards the iPhone's requests from the relay to the service's tunnel
-    /// listener, as the LaunchAgent of scripts/tunnel.py does.
-    public static func sidecar(install: Install, binary: URL, environment: [String: String]) -> Launch {
-        Launch(executable: binary,
-               arguments: [binary.path, "run", "--data-dir", install.data.path, "--backend", "127.0.0.1:8961"],
-               environment: environment, directory: install.data,
-               standardOutput: install.logs.appendingPathComponent("tunnel.log"),
-               standardError: install.logs.appendingPathComponent("tunnel-error.log"))
-    }
 }
 
 /// The environment of a login item. launchd gives an agent only a short PATH, but the bots need the tools of the
@@ -148,25 +106,9 @@ public enum LoginEnvironment {
     public static let fallbackPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     static let mark = "COCONUT-PATH-7f3c"
 
-    /// The settings in the app's preferences (`ServiceEnvironment`) that the service and the tool take: the Python of
-    /// the service and the folder of the agents (mote_provider.agents_home).
-    public static let savedKeys = ["COCONUT_PYTHON", "COCONUT_AGENTS_HOME"]
-
-    public static func savedSettings(
-        _ value: Any? = CFPreferencesCopyAppValue("ServiceEnvironment" as CFString, Install.preferencesDomain as CFString)
-    ) -> [String: String] {
-        guard let saved = value as? [String: Any] else { return [:] }
-        return saved.reduce(into: [:]) { result, entry in
-            if savedKeys.contains(entry.key), let text = entry.value as? String, !text.isEmpty {
-                result[entry.key] = text
-            }
-        }
-    }
-
-    /// The environment of a command: the base, the PATH of the login shell, and the saved settings.
-    public static func make(base: [String: String], loginPath: String?,
-                            saved: [String: String] = savedSettings()) -> [String: String] {
-        var environment = base.merging(saved) { _, saved in saved }
+    /// The environment of a command: the base and the PATH of the login shell.
+    public static func make(base: [String: String], loginPath: String?) -> [String: String] {
+        var environment = base
         if let loginPath, !loginPath.isEmpty {
             environment["PATH"] = loginPath
         } else if (environment["PATH"] ?? "").isEmpty || environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin" {

@@ -1,12 +1,11 @@
-// The `coconut` tool in Coconut.app/Contents/Helpers. The login items run `service` and `sidecar`. A person or a
-// agent runs `pair`, `status`, `agent` and `team`. On a team-only Mac (InstallMode), each command for a phone or
-// for the harness prints one line and exits with 1 (TeamOnlyRefusal). A word that is not a command, an unknown flag or a
-// wrong number of arguments prints one line and exits with 64.
+// The `coconut` tool in Coconut.app/Contents/Helpers. The login item runs `service`. A person or an agent runs `pair`,
+// `status` and `team`. A word that is not a command, an unknown flag or a wrong number of arguments prints one line and
+// exits with 64.
 import CoconutKit
 import Foundation
 
 /// One command of the tool: its forms and what it does, one example, and the words that it takes. `flags` nil means
-/// that the command reads its own words (agent, team).
+/// that the command reads its own words (team, usage, page, confine).
 struct Command {
     let name: String
     let text: String
@@ -21,8 +20,7 @@ let commands = [
     Command(name: "status", text: """
           status [--json]
                     Print the version, the update settings, the last update check and error, and the state of the
-                    service, the relay and the harness. On a Mac that runs Coconut for a team only: the mode, the service and
-                    each team. --json prints the service state as JSON.
+                    service, the relay, the agents and each team. --json prints the service state as JSON.
         """, example: "coconut status --json", flags: ["--json"]),
     Command(name: "update", text: """
           update [--wait] [--json]
@@ -37,48 +35,26 @@ let commands = [
           settings automatic-updates on|off [--json]
                     Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
           settings team-phones on|off
-                    On a Mac that runs Coconut for a team only: let the phones of the members of its teams pair
-                    with coconut pair <code> <member>, or stop them. The service starts again, and with the phones on
-                    it runs the relay sidecar. The command waits for that, and exits with 1 when it fails.
+                    Let the phones of the members of the teams of this Mac pair with coconut pair <code> <member>,
+                    or stop them. The service starts again, and with the phones on it runs the relay sidecar. The
+                    command waits for that, and exits with 1 when it fails.
         """, example: "coconut settings automatic-updates on", flags: ["--json"], arguments: 0...2),
-    Command(name: "harness", text: """
-          harness [--json]
-                    Print the harness that runs the chats of every agent, and the choices.
-          harness <name> [--json]
-                    Move every agent to mote, claude-code or codex. The next turn of each chat runs there. Works
-                    while the service runs or is stopped.
-        """, example: "coconut harness mote", flags: ["--json"], arguments: 0...1),
     Command(name: "pair", text: """
-          pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
-          pair <code>
-                    Pair the iPhone that shows this code. The harness runs this from the iPhone's message.
           pair <code> <member> [<team>] [--of <member ID>]
-                    On a Mac that runs Coconut for a team only, with the phones of the members on: pair the phone
-                    that shows this code for this member of a team. <team> names the team when the Mac has more than
-                    one. The member then writes to the agents of this Mac in a private chat. A new name makes a
-                    new member. For one more phone of a member, give its member ID (coconut phones) as <member>.
-                    --of with the member ID of a member of the team with a Mac links a new member to that person:
-                    the phone also shows and answers the cards of the agents for that member.
-        """, example: "coconut pair <the code on the iPhone>", arguments: 0...3),
+                    With the phones of the members on: pair the phone that shows this code for this member of a
+                    team. <team> names the team when the Mac has more than one. The member then writes to the agents
+                    of this Mac in a private chat. A new name makes a new member. For one more phone of a member, give
+                    its member ID (coconut phones) as <member>. --of with the member ID of a member of the team with a
+                    Mac links a new member to that person: the phone also shows and answers the cards of the agents
+                    for that member.
+        """, example: "coconut pair <the code on the phone> <member>", arguments: 2...3),
     Command(name: "phones", text: """
           phones [--json]
-                    On a Mac that runs Coconut for a team only: print each phone member of its teams, with the
-                    member ID and the ID of each phone.
+                    Print each phone member of the teams of this Mac, with the member ID and the ID of each phone.
           phones remove <phone ID or member ID> [--json]
                     Remove one phone, or a member with all of its phones. The phone says at once that it is no
                     longer paired, also after team-phones goes off and on. The chat of a removed member stays.
         """, example: "coconut phones remove <member ID>", flags: ["--json"], arguments: 0...2),
-    Command(name: "agent", text: """
-          agent [--json]
-                    Print the agents of this Mac: the name, the ID, the state (active or deleted) and the folder.
-          agent delete <name or ID> [--confirm <name>] [--json]
-                    Delete the agent as Delete in the app does: its folder, its chats and its pages stay, its routines
-                    stop and its work waits. Without --confirm, print what the delete does and the command that does
-                    it, and change nothing. The name after --confirm must be the exact name of the agent. When two
-                    agents have the same name, give the ID. The Coconut agent and the projects stay.
-          agent restore <name or ID> [--json]
-                    Bring back a deleted agent. Restore in the app does the same.
-        """, example: "coconut agent delete Research", flags: nil),
     Command(name: "usage", text: """
           usage record --agent <name or ID> --harness <name> --model <ID> [--provider <name>] --input <N>
                     --output <N> --cache-read <N> --cache-write <N> [--reasoning <N>] --started <Unix seconds>
@@ -101,11 +77,10 @@ let commands = [
                     [--audience team] --file <path or -> [--json]
                     For an agent that Coconut does not run: save a page of the Library for the agent of this agent
                     folder. --file - reads the content from standard input. The same key replaces the page. A save
-                    that changes nothing writes nothing. On a Mac that runs Coconut for a team only, give --audience
-                    team. On a Mac with a person, give no --audience: only the person shares a page.
+                    that changes nothing writes nothing. Give --audience team.
           page read --home <agent folder> [--key <key>]
                     Print the page of the key, with its content and its audience, as JSON. Without --key, print the
-                    list of the pages. Not on a Mac that runs Coconut for a team only.
+                    list of the pages. The service of today refuses it outside a turn.
           page delete --home <agent folder> --key <key> [--json]
                     Delete the page of the key with all its versions. A key with no page changes nothing.
         """, example: "coconut page save --home \"$HOME/agents/care\" --key spend --title Spend --file spend.md",
@@ -118,8 +93,8 @@ let commands = [
                     Join a team with the invite link on standard input. The link is a secret: pipe it to the command.
                     --name is the name of this Mac in the member list.
           team new-agent <name> [--home <path>]
-                    On a Mac that runs Coconut for a team only: declare an agent for the agent folder that it stands for.
-                    Without --home, the service takes its own agent folder.
+                    Declare an agent for the agent folder that it stands for. Without --home, the service takes its
+                    own agent folder.
           team add-agent <agent> [--team <name or ID>]
                     Add an agent of this Mac to the team. <agent> is the ID or the name of the agent. --team is necessary
                     when this Mac is in more than one team.
@@ -130,8 +105,7 @@ let commands = [
                     does and the command for each team, and change nothing. The name after --confirm chooses the team.
                     --team <ID> is necessary only when two teams of this Mac have the same name.
           team connect-chat <agent> [--confirm]
-                    On a Mac that runs Coconut for a team only: let the agent answer each member of its teams who names it
-                    in the team chat. Without --confirm, print each change in the agent folder of the agent and change
+                    Let the agent answer each member of its teams who names it in the team chat. Without --confirm, print each change in the agent folder of the agent and change
                     nothing. With --confirm, make the changes. Then restart the agent runner of the agent yourself.
           team disconnect-chat <agent>
                     Take away what connect-chat added. Then restart the agent runner of the agent yourself.
@@ -156,21 +130,13 @@ let commands = [
                     Print this list, or the forms of one command. coconut <command> --help does the same.
         """, example: "coconut help team", arguments: 0...1),
     Command(name: "install-source", text: """
-          install-source [--if-needed] [--set-up]
+          install-source [--if-needed]
                     Install the Coconut source that this app carries. --if-needed skips an install that is current.
-                    The app runs this after each update. --set-up also adds the coconut skill to the harness (full install
-                    only).
-        """, example: "coconut install-source --if-needed", flags: ["--if-needed", "--set-up"], appOnly: true),
-    Command(name: "migrate", text: """
-          migrate   Stop the service of the earlier LaunchAgents and move them aside, so the app's login items run it.
-                    It opens Coconut.app and waits up to one minute for the service of its login items.
-        """, example: "coconut migrate", appOnly: true),
+                    The app runs this after each update.
+        """, example: "coconut install-source --if-needed", flags: ["--if-needed"], appOnly: true),
     Command(name: "service", text: """
           service   Run the Coconut service. The login item uses this command.
         """, example: "coconut service", appOnly: true),
-    Command(name: "sidecar", text: """
-          sidecar   Run the relay sidecar. The login item uses this command.
-        """, example: "coconut sidecar", appOnly: true),
 ]
 
 let usage = """
@@ -182,9 +148,9 @@ let usage = """
     \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
     Coconut.app has no window. Coconut.app --set-up sets up Coconut without a click. The install script opens the
-    app with it. Coconut.app --set-up --team-only sets up a Mac with no person for a team only: Coconut keeps
-    its teams and the pages of its agents, and touches nothing of the harness until coconut team connect-chat --confirm.
-    Coconut.app --remove removes a team-only install. See docs/install-and-update.md, "A Mac without a person".
+    app with it. Coconut keeps the teams of this Mac and the pages of its agents, and touches nothing of the harness
+    until coconut team connect-chat --confirm. Coconut.app --remove removes the install. See
+    docs/install-and-update.md.
     """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
@@ -250,18 +216,6 @@ func printJSON<Value: Encodable>(_ value: Value) {
 let executable = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath().path
 let helpers = URL(fileURLWithPath: executable).deletingLastPathComponent()
 let install = Install.standard()
-var mode = InstallMode.standard()
-
-/// Before a step that can reach the harness (the service, an install), the store of the install decides too. When its data
-/// folder has the mark of a team-only service, the command runs in team-only mode, also if the preference is lost. The
-/// tool writes the preference again, except for a command that COCONUT_INSTALL_DIR points at another folder.
-func takeModeFromFolder() {
-    guard mode == .full, TeamFolderMark.isTeamOnly(install: install) else { return }
-    mode = .team
-    if (ProcessInfo.processInfo.environment["COCONUT_INSTALL_DIR"] ?? "").isEmpty {
-        AppPreferences().set(InstallMode.team.preferenceValue, forKey: InstallMode.preferenceKey)
-    }
-}
 
 /// Wait, then exit. launchd starts a login item again after each exit, also after a clean one: the service exits
 /// with 0 when a bot asks for a restart. The wait keeps a login item that cannot start from a restart every few seconds.
@@ -413,14 +367,14 @@ func readStatus() -> Status {
     var healthy = false
     // Detached: this top-level code runs on the main thread, which waits below.
     Task.detached {
-        healthy = await StatusReader.checkHealth(url: mode.healthURL)
+        healthy = await StatusReader.checkHealth()
         semaphore.signal()
     }
     semaphore.wait()
     return StatusReader(install: install).read(healthy: healthy)
 }
 
-/// The teams of a team-only service (`GET /v1/team/status`).
+/// The teams of the service (`GET /v1/team/status`).
 func readTeamStatus() -> Result<TeamServiceStatus, TeamFailure> {
     let semaphore = DispatchSemaphore(value: 0)
     var result = Result<TeamServiceStatus, TeamFailure>.failure(.noAnswer)
@@ -480,7 +434,7 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
     fail("The iPhone did not pair before the code expired. Make a new code on the iPhone, then try again.")
 }
 
-/// `coconut settings team-phones on|off` on a team-only Mac: the phones of the members of its teams
+/// `coconut settings team-phones on|off`: the phones of the members of the teams of this Mac
 /// (backend/coconut/team_phones.py). On registers a relay route once (scripts/tunnel.py route), then writes the file of
 /// the setting (TeamPhones). Off removes the file. The service reads the setting only when it starts, so the command
 /// starts it again with launchd and waits until the new process serves the setting: its process.json says `phones`,
@@ -488,8 +442,6 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
 /// The login item must run the service of this installation (COCONUT_INSTALL_DIR), else nothing changes.
 func setTeamPhones(_ on: Bool) -> Never {
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    takeModeFromFolder()
-    guard mode == .team else { fail("coconut settings team-phones works only on a Mac that runs Coconut for a team only.") }
     let file = TeamPhones.file(install: install)
     let record = install.data.appendingPathComponent("process.json")
     let status = install.tunnel.appendingPathComponent("status.json")
@@ -512,7 +464,7 @@ func setTeamPhones(_ on: Bool) -> Never {
     }
     if on {
         var environment = commandEnvironment(loginPath: nil)
-        guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
+        guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
         // tunnel.py uses the sidecar of this bundle, as in an update (Launch.update), and compiles no sidecar. It can
         // still build another helper, such as the helper of the notifications.
         environment["COCONUT_SIDECAR"] = helpers.appendingPathComponent("tunnel-sidecar").path
@@ -542,7 +494,7 @@ func setTeamPhones(_ on: Bool) -> Never {
     }
     let oldSidecar = pid(in: status).flatMap { alive($0) ? $0 : nil }
     let started = Date()
-    // A team-only service stops its relay sidecar on SIGTERM (server.py), and launchd starts the service again.
+    // The service stops its relay sidecar on SIGTERM (server.py), and launchd starts the service again.
     guard wait(URL(fileURLWithPath: "/bin/launchctl"),
                ["kickstart", "-k", "gui/\(getuid())/\(Agent.service.rawValue)"], quiet: true) == 0 else {
         fail("launchctl did not start the service again, so the running service (process \(job)) serves the phones as "
@@ -688,38 +640,23 @@ func team(_ arguments: [String]) -> Never {
         fail(TeamFailure.usage.lines.joined(separator: "\n"), code: 64)
     }
     if let arguments = command.chatArguments {
-        // The change of an agent folder runs in Python (scripts/team_chat.py). It refuses on a Mac with a person.
+        // The change of an agent folder runs in Python (scripts/team_chat.py).
         guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-        takeModeFromFolder()
         let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
-        guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
+        guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
         run(.teamChat(install: install, python: python, environment: environment, arguments: arguments))
     }
     let tool = TeamTool(transport: BridgeTransport(install: install, timeout: command.timeout), readLink: readInviteLink)
     serve { await tool.run(command) }
 }
 
-/// `coconut agent`: see AgentTool in CoconutKit.
-func agent(_ arguments: [String]) -> Never {
-    let command: AgentCommand
-    do {
-        command = try AgentCommand.parse(arguments)
-    } catch {
-        fail(AgentCommand.usage, code: 64)
-    }
-    // A delete waits for the lock of the service, which a busy Mac holds for some seconds at a time.
-    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60), tool: executable)
-    serve { await tool.run(command) }
-}
-
-/// The environment of a command that starts Python. A team-only Mac takes no saved agent settings.
+/// The environment of a command that starts Python.
 func commandEnvironment(loginPath: String?) -> [String: String] {
-    LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: loginPath,
-                          saved: mode == .team ? [:] : LoginEnvironment.savedSettings())
+    LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: loginPath)
 }
 
-/// What the tool says when it finds no Python. A team-only Mac takes no Python of the harness.
-var noPython: String { PythonLocator.missingLine(mode: mode) }
+/// What the tool says when it finds no Python.
+let noPython = PythonLocator.missingLine
 
 let words = Array(CommandLine.arguments.dropFirst())
 let name = words.first ?? ""
@@ -742,13 +679,6 @@ if rest.prefix(while: { $0 != "--" }).contains(where: { $0 == "--help" || $0 == 
     exit(0)
 }
 let (flags, arguments) = check(command, rest)
-// The rule of a team-only Mac for `pair` needs the mode of the folder, also without COCONUT_MODE.
-if name == "pair" {
-    takeModeFromFolder()
-}
-if let line = TeamOnlyRefusal.line(words, mode: mode, phones: TeamPhones.isOn(install: install)) {
-    fail(line)
-}
 switch name {
 case "help":
     guard let wanted = arguments.first else {
@@ -763,32 +693,20 @@ case "service":
         sleep(2)
     }
     guard install.isInstalled() else { waitAndExit("Coconut is not installed in \(install.root.path).") }
-    takeModeFromFolder()
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
-    guard let python = PythonLocator(environment: environment, mode: mode).locate() else { waitAndExit(noPython) }
+    guard let python = PythonLocator(environment: environment).locate() else { waitAndExit(noPython) }
     run(.service(install: install, python: python, environment: environment,
-                 teamHelper: helpers.appendingPathComponent("team-helper"), mode: mode,
+                 teamHelper: helpers.appendingPathComponent("team-helper"),
                  sidecar: helpers.appendingPathComponent("tunnel-sidecar")))
-case "sidecar":
-    guard install.hasRelayRoute() else { waitAndExit("This Mac has no relay route yet. Pair an iPhone first.") }
-    run(.sidecar(install: install, binary: helpers.appendingPathComponent("tunnel-sidecar"),
-                 environment: ProcessInfo.processInfo.environment))
 case "pair":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    // A member name pairs the phone of a member of a team, only on a team-only Mac (TeamOnlyRefusal for the phones).
-    guard arguments.count < 2 || mode == .team else {
-        fail("coconut pair: a member name works only on a Mac that runs Coconut for a team only.", code: 64)
+    guard TeamPhones.isOn(install: install) else {
+        fail("The phones of the members are off on this Mac. Run coconut settings team-phones on.")
     }
     let environment = commandEnvironment(loginPath: nil)
-    guard let python = PythonLocator(environment: environment, mode: mode).locate() else {
-        fail("Coconut found no Python 3.11 or later.")
-    }
-    guard let word = arguments.first else { run(.pairingLink(install: install, python: python, environment: environment)) }
-    guard let code = PairingCode(word) else {
-        fail("This is not a Coconut pairing code. Copy the message from the iPhone again.")
-    }
-    guard linkedTo.isEmpty || arguments.count >= 2 else {
-        fail("coconut pair: --of works only with a member.", code: 64)
+    guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
+    guard let code = PairingCode(arguments[0]) else {
+        fail("This is not a Coconut pairing code. Copy the message from the phone again.")
     }
     pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment,
                                                 member: linkedTo + Array(arguments.dropFirst())))
@@ -806,14 +724,11 @@ case "install-source":
         print("Coconut is up to date.")
         exit(0)
     }
-    takeModeFromFolder()
-    if let line = TeamOnlyRefusal.line(words, mode: mode) { fail(line) }
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
-    guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
+    guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
     let launch = Launch.update(install: install, source: source, directory: directory, python: python,
                                sidecar: helpers.appendingPathComponent("tunnel-sidecar"),
-                               teamHelper: helpers.appendingPathComponent("team-helper"), environment: environment,
-                               setUp: flags.contains("--set-up"), mode: mode)
+                               teamHelper: helpers.appendingPathComponent("team-helper"), environment: environment)
     let process = Process()
     process.executableURL = launch.executable
     process.arguments = Array(launch.arguments.dropFirst())
@@ -827,56 +742,24 @@ case "install-source":
     }
     process.waitUntilExit()
     exit(process.terminationStatus)
-case "migrate":
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    let environment = LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: nil)
-    guard let python = PythonLocator(environment: environment).locate() else {
-        fail("Coconut found no Python 3.11 or later.")
-    }
-    // Only the running app registers the login items that replace the earlier LaunchAgents.
-    openApp()
-    let migrate = Launch.migrate(install: install, python: python, environment: environment)
-    let process = Process()
-    process.executableURL = migrate.executable
-    process.arguments = Array(migrate.arguments.dropFirst())
-    process.environment = migrate.environment
-    process.currentDirectoryURL = migrate.directory
-    do { try process.run() } catch { fail("Coconut could not start Python: \(error.localizedDescription)") }
-    process.waitUntilExit()
-    guard process.terminationStatus == 0 else { exit(process.terminationStatus) }
-    print("Waiting for the login items of Coconut.app to start the service.")
-    for _ in 0..<30 where readStatus().service != .running { sleep(2) }
-    guard readStatus().service == .running else {
-        fail("The service did not start within one minute. If Coconut waits for approval, allow it in System Settings "
-             + "> General > Login Items. Then run: coconut status")
-    }
-    print("The service runs from the login items of Coconut.app.")
-case "status" where mode == .team:
+case "status":
     let status = readStatus()
     // A stopped service has no listener to ask.
     let team = status.service == .stopped || status.service == .notInstalled ? .failure(.noAnswer) : readTeamStatus()
     if flags.contains("--json") {
         do {
-            print(try TeamOnlyReport(status: status, team: team).json())
+            print(try StatusReport(status: status, team: team).json())
         } catch {
             fail("Coconut could not write the answer as JSON: \(error.localizedDescription)")
         }
     } else {
-        StatusText.teamLines(version: appVersion(), preferences: UpdatePreferences(), status: status, team: team)
+        StatusText.lines(version: appVersion(), preferences: UpdatePreferences(), status: status, team: team)
             .forEach { print($0) }
-    }
-case "status":
-    if flags.contains("--json") {
-        printJSON(readStatus())
-    } else {
-        StatusText.lines(version: appVersion(), preferences: UpdatePreferences(), status: readStatus()).forEach { print($0) }
     }
 case "update":
     exit(checkForUpdates(wait: flags.contains("--wait"), json: flags.contains("--json")))
 case "team":
     team(rest)
-case "agent":
-    agent(rest)
 case "usage":
     let run: UsageRun
     do {
@@ -886,7 +769,7 @@ case "usage":
     } catch {
         fail(UsageRun.usage, code: 64)
     }
-    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60), tool: executable)
+    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
     serve { await tool.record(run) }
 case "page":
     let run: PageRun
@@ -895,7 +778,7 @@ case "page":
     } catch {
         fail(PageRun.usage, code: 64)
     }
-    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60), tool: executable)
+    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
     serve { await tool.page(run) }
 case "settings":
     let preferences = UpdatePreferences()
@@ -917,31 +800,18 @@ case "settings":
     } else {
         print("Automatic updates: \(preferences.automaticUpdates ? "on" : "off")")
     }
-case "harness":
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    takeModeFromFolder()
-    if let line = TeamOnlyRefusal.line(words, mode: mode) { fail(line) }
-    // The login PATH and the saved agent settings, as for the service, so the check of a harness finds its command.
-    let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
-    guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
-    run(.harness(install: install, python: python, environment: environment, arguments: rest))
 case "phones":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    takeModeFromFolder()
-    guard mode == .team else { fail("coconut phones works only on a Mac that runs Coconut for a team only.") }
     guard arguments.isEmpty || (arguments.count == 2 && arguments[0] == "remove") else {
         fail("coconut phones: the form is coconut phones, or coconut phones remove <ID>.", code: 64)
     }
     let environment = commandEnvironment(loginPath: nil)
-    guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
+    guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
     run(.phones(install: install, python: python, environment: environment,
                 arguments: arguments + (flags.contains("--json") ? ["--json"] : [])))
 case "confine":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    takeModeFromFolder()
-    guard let python = PythonLocator(environment: commandEnvironment(loginPath: nil), mode: mode).locate() else {
-        fail(noPython)
-    }
+    guard let python = PythonLocator(environment: commandEnvironment(loginPath: nil)).locate() else { fail(noPython) }
     // The run keeps the environment of its starter, not the login environment of the service.
     run(.confine(install: install, python: python, environment: ProcessInfo.processInfo.environment,
                  bundle: helpers.deletingLastPathComponent().deletingLastPathComponent(), arguments: rest))

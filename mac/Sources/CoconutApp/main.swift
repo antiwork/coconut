@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // opened the app on a Mac without Coconut. Without the login item of the app, a login cannot start it.
         let preferences = UpdatePreferences()
         if !TestIsolation.active && !model.install.isInstalled() && LegacyAgents.present().isEmpty
-            && SetUpRequest.mode(arguments: CommandLine.arguments) == nil
+            && !SetUpRequest.asked(arguments: CommandLine.arguments)
             && !RemoveRequest.asked(arguments: CommandLine.arguments)
             && SMAppService.mainApp.status == .notRegistered
             && preferences.pendingInstall == nil && preferences.pendingRequest == nil {

@@ -8,9 +8,8 @@ import Foundation
 ///
 /// The invite link lets a Mac into a team, so `join` reads it from standard input. No output of the tool has it.
 ///
-/// A Mac that runs Coconut for a team only (backend/coconut/team_only.py) takes no bot from the harness: `new-agent` declares
-/// one for the agent folder that it stands for, and `add-agent` and `remove-agent` give it to a team or take it back. On a
-/// person's Mac the bots stay the person's: the person shares a page in the Library, so these commands print how.
+/// The service (backend/coconut/team_only.py) takes no bot from the harness: `new-agent` declares one for the agent
+/// folder that it stands for, and `add-agent` and `remove-agent` give it to a team or take it back.
 /// `connect-chat` and `disconnect-chat` change the agent folder of a bot, so scripts/team_chat.py runs them under
 /// Python (`chatArguments`), not this tool.
 public enum TeamCommand: Equatable, Sendable {
@@ -164,13 +163,6 @@ public struct TeamFailure: Error, Equatable {
         "The Coconut service did not start yet. Run coconut status, then try again.")
     public static let noLink = TeamFailure(
         "Give the invite link on standard input: pipe it to coconut team join. Do not put the link in the command.")
-    public static let fullMac = TeamFailure(
-        "This Mac has its own agents, so it declares no agent. To share a page with a team, open it "
-        + "in the Library of the Coconut app.")
-    /// The text of the service for the bot routes on a person's Mac (backend/coconut/team_pages.py, PERSONAL_BOTS).
-    public static let personalBots = TeamFailure(
-        "The agents of this Mac stay yours, so a team does not get them. To share a page with the team, open it in the "
-        + "Library of the Coconut app.")
 }
 
 public struct TeamResponse: Sendable {
@@ -195,7 +187,7 @@ public struct BridgeTransport: TeamTransport {
     /// status read asks with a short timeout, so a service that hangs does not hold it.
     public let timeout: TimeInterval
 
-    /// The timeout of the team read of `coconut status` on a team-only Mac and of the refresh of the app. The status
+    /// The timeout of the team read of `coconut status` and of the refresh of the app. The status
     /// must show its other lines soon, and the refresh runs every five seconds.
     public static let readTimeout: TimeInterval = 2
 
@@ -244,10 +236,6 @@ struct TeamRooms: Decodable {
     var helper: Bool?
     /// The bots of this Mac that a team can take. A service before this field does not send it.
     var macBots: [MacBot]?
-    /// "team" for a Mac that runs Coconut for a team only. A full Mac sends no mode.
-    var mode: String?
-
-    var teamOnly: Bool { mode == "team" }
 
     struct MacBot: Decodable {
         var id: String
@@ -268,7 +256,7 @@ struct TeamRoom: Decodable {
         var name: String
         var admin: Bool
         var thisMac: Bool
-        /// True for a Mac for a team only: no person is at it. A service before this field does not send it.
+        /// True for a Mac with no person at it (`bot_only` of the log). A service before this field does not send it.
         var botOnly: Bool?
     }
 
@@ -411,10 +399,9 @@ public struct TeamTool: Sendable {
         return TeamOutput(lines: ["This Mac joined the team \(room.name)."] + room.lines)
     }
 
-    /// Declare a bot on a Mac that runs Coconut for a team only. The service checks the name and the home, and
-    /// takes its own agent folder when the command gives none.
+    /// Declare a bot on this Mac. The service checks the name and the home, and takes its own agent folder when the
+    /// command gives none.
     func newBot(_ name: String, home: String?) async throws -> TeamOutput {
-        guard try decode(try await call("GET", "/v1/team/rooms")).teamOnly else { throw TeamFailure.fullMac }
         var body: [String: Any] = ["name": name]
         if let home {
             // The service takes only a full path. A path of the shell is relative to the current folder.
@@ -427,7 +414,6 @@ public struct TeamTool: Sendable {
 
     func addBot(_ argument: String, team: String?) async throws -> TeamOutput {
         let answer = try decode(try await call("GET", "/v1/team/rooms"))
-        guard answer.teamOnly else { throw TeamFailure.personalBots }
         let room = try choose(team, in: answer.rooms)
         let bot = try match(argument, in: answer.macBots, declare: true)
         if room.bots.contains(where: { $0.thisMac && $0.botId == bot.id }) {
@@ -443,7 +429,6 @@ public struct TeamTool: Sendable {
 
     func removeBot(_ argument: String, team: String?) async throws -> TeamOutput {
         let answer = try decode(try await call("GET", "/v1/team/rooms"))
-        guard answer.teamOnly else { throw TeamFailure.personalBots }
         let room = try choose(team, in: answer.rooms)
         // A bot of this Mac in the team can be missing from the list of bots that a team can take, for a short time.
         var bots = answer.macBots

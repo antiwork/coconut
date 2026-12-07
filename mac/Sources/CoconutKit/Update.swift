@@ -31,7 +31,7 @@ extension Install {
         return marker["package_id"] as? String
     }
 
-    /// True for a Git checkout that scripts/setup_coconut.py set up: it has `.git` and no install of deploy.py. Its owner
+    /// True for a Git checkout: it has `.git` and no install of deploy.py. Its owner
     /// updates the source with git pull, so the app does not install its own source over it.
     public func isCheckout(fileManager: FileManager = .default) -> Bool {
         fileManager.fileExists(atPath: root.appendingPathComponent(".git").path)
@@ -60,23 +60,15 @@ extension Install {
 extension Launch {
     /// Install or update the bundled source with scripts/deploy.py. The package goes to standard input.
     ///
-    /// deploy.py drains the running turns, stops the service, replaces the source, checks the harness and health, and
-    /// restores the earlier source when a check fails. With COCONUT_APP_MANAGED, a first install starts the login item
-    /// instead of a LaunchAgent. COCONUT_SIDECAR names the sidecar of this bundle for scripts/tunnel.py, and
-    /// COCONUT_TEAM_HELPER names its team helper for scripts/team.py, so neither script compiles. With
-    /// `setUp`, the person asked for the setup. deploy.py now sets Coconut's own harness entries at each install, so
-    /// COCONUT_SET_UP no longer changes what it does. In team-only mode, COCONUT_MODE=team makes deploy.py skip each
-    /// step that finds, checks or changes the harness, and the relay sidecar.
+    /// deploy.py drains the running turns, stops the service, replaces the source, checks health, and restores the
+    /// earlier source when the check fails. With COCONUT_APP_MANAGED, a first install starts the login item instead of a
+    /// LaunchAgent. COCONUT_SIDECAR names the sidecar of this bundle for scripts/tunnel.py, and COCONUT_TEAM_HELPER
+    /// names its team helper for scripts/team.py, so neither script compiles.
     public static func update(install: Install, source: BundledSource, directory: String, python: URL, sidecar: URL,
                               teamHelper: URL? = nil, environment: [String: String],
-                              home: URL = Install.homeFolder(), setUp: Bool = false,
-                              mode: InstallMode = .full) -> Launch {
+                              home: URL = Install.homeFolder()) -> Launch {
         var environment = environment
-        mode.apply(to: &environment)
         environment["COCONUT_APP_MANAGED"] = "1"
-        if setUp {
-            environment["COCONUT_SET_UP"] = "1"
-        }
         environment["COCONUT_SIDECAR"] = sidecar.path
         if let teamHelper {
             environment["COCONUT_TEAM_HELPER"] = teamHelper.path
@@ -87,12 +79,6 @@ extension Launch {
                       // deploy.py creates the install folder and its parents. The home folder exists already.
                       environment: environment, directory: home, standardOutput: nil, standardError: nil)
     }
-
-    /// Hand the service from the LaunchAgents of host.py and tunnel.py to the login items (host.migrate_to_app).
-    public static func migrate(install: Install, python: URL, environment: [String: String]) -> Launch {
-        Launch(executable: python, arguments: [python.path, install.hostScript.path, "migrate-to-app"],
-               environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
-    }
 }
 
 /// The last line `COCONUT_DEPLOY_RESULT=<json>` of scripts/deploy.py.
@@ -100,8 +86,6 @@ public struct DeployResult: Equatable {
     public let ok: Bool
     public let error: String?
     public let packageID: String?
-    /// The error of the relay step. deploy.py keeps a complete update when only that step fails.
-    public let relayError: String?
 
     /// The line of a failed `coconut install-source`: the error of deploy.py, else the last line of the tool, for
     /// example the line of PythonLocator.missingLine. The app keeps it as the last update error.
@@ -118,7 +102,5 @@ public struct DeployResult: Equatable {
         self.ok = ok
         error = object["error"] as? String
         packageID = object["package_id"] as? String
-        let tunnel = object["tunnel"] as? [String: Any]
-        relayError = tunnel?["ok"] as? Bool == false ? (tunnel?["error"] as? String ?? "The relay step failed.") : nil
     }
 }

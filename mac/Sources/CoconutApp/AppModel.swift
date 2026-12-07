@@ -4,14 +4,12 @@ import Foundation
 import ServiceManagement
 
 /// The work of the app on this Mac: the login items, the set-up, the install of the source after a Sparkle update, and
-/// the removal of a team-only install. The app has no window, so each failure goes to the last update error, which
+/// the removal of the install. The app has no window, so each failure goes to the last update error, which
 /// `coconut status` prints.
 @MainActor
 final class AppModel {
     static let startAtLoginKey = "startAtLogin"
 
-    /// The mode of the install (InstallMode). Only `--set-up` changes it, at the start.
-    let mode: InstallMode
     // The login items start without the environment of the app, so the app ignores COCONUT_INSTALL_DIR too. Both
     // read the same preference.
     let install = Install.standard(environment: [:])
@@ -21,27 +19,9 @@ final class AppModel {
     private var couldRegister = false
     /// True while an install, an update or a removal runs.
     private var busy = false
-    /// Why `--set-up` did not run: the Mac has an install of the other mode.
-    private var setUpRefusal: String?
 
     init() {
         UserDefaults.standard.register(defaults: [Self.startAtLoginKey: true])
-        // The mode comes from the preference, which a locked screen does not hide (pull request 432).
-        var mode = InstallMode.standard(environment: [:])
-        // A lost preference must not make a team-only Mac a full install. The store decides too, once per launch: the
-        // read opens it read-only and never waits for a lock (TeamFolderMark), so it cannot hold the main thread.
-        if mode == .full && TeamFolderMark.isTeamOnly(install: install) {
-            UserDefaults.standard.set(InstallMode.team.preferenceValue, forKey: InstallMode.preferenceKey)
-            mode = .team
-        }
-        if let requested = SetUpRequest.mode(arguments: CommandLine.arguments) {
-            setUpRefusal = SetUpRequest.check(requested: requested, recorded: mode, installed: install.isInstalled())
-            if setUpRefusal == nil && requested != mode {
-                UserDefaults.standard.set(requested.preferenceValue, forKey: InstallMode.preferenceKey)
-                mode = requested
-            }
-        }
-        self.mode = mode
         status = StatusReader(install: install).read(healthy: false)
         start()
     }
@@ -63,23 +43,15 @@ final class AppModel {
         // A test run hosts the app, and it must not register login items, install or update the person's Coconut.
         guard timer == nil, !TestIsolation.active else { return }
         if RemoveRequest.asked(arguments: CommandLine.arguments) {
-            if mode == .team {
-                // No registration and no update: the app removes what it installed, then quits.
-                Task { await remove() }
-                return
-            }
-            // A full install changes nothing and starts as always. `coconut status` shows the line.
-            fail(RemoveRequest.fullInstall)
+            // No registration and no update: the app removes what it installed, then quits.
+            Task { await remove() }
+            return
         }
         registerIfNeeded()
         Task {
             await refresh()
-            if let refusal = setUpRefusal {
-                // A command opened the app, so `coconut status` shows this line as the last update error.
-                return fail(refusal)
-            }
             // The install script (updates/install.sh) opens the app with --set-up, so the person needs no click.
-            if CommandLine.arguments.contains(SetUpRequest.argument) && legacyAgents.isEmpty
+            if SetUpRequest.asked(arguments: CommandLine.arguments) && legacyAgents.isEmpty
                 && status.service != .running {
                 await setUp()
             } else if legacyAgents.isEmpty && install.isInstalled() && !install.isCheckout() {
@@ -102,7 +74,7 @@ final class AppModel {
     /// Read the status again, and return the login item status of this read.
     @discardableResult
     func refresh() async -> [LoginItem: SMAppService.Status] {
-        let healthy = await StatusReader.checkHealth(url: mode.healthURL)
+        let healthy = await StatusReader.checkHealth()
         status = StatusReader(install: install).read(healthy: healthy)
         legacyAgents = LegacyAgents.present()
         // Coconut can be installed, or `coconut migrate` can remove the earlier LaunchAgents, while the app runs.
@@ -114,7 +86,7 @@ final class AppModel {
         return await Task.detached(priority: .utility) { LoginItems().statuses() }.value
     }
 
-    /// Register the login items of the mode (the app and its agents) when the person wants them, Coconut is installed
+    /// Register the login items (the app and its agent) when the person wants them, Coconut is installed
     /// and no old LaunchAgent runs it. Each launch registers them again when one is missing.
     /// A first install registers them before the source exists: the tool of the agents waits, and the install starts it.
     /// Return the failure line, or nil.
@@ -122,7 +94,7 @@ final class AppModel {
     func registerIfNeeded(beforeInstall: Bool = false) -> String? {
         legacyAgents = LegacyAgents.present()
         guard startAtLogin, legacyAgents.isEmpty, beforeInstall || install.isInstalled() else { return nil }
-        return LoginItems().register(for: mode)
+        return LoginItems().register()
     }
 
     /// Install Coconut in the install folder, with the source of this app.
@@ -134,10 +106,9 @@ final class AppModel {
         let loginError = registerIfNeeded(beforeInstall: true)
         let loginItems = await refresh()
         guard loginItems[.agent(.service)] == .enabled else {
-            let argument = mode == .team ? " \(SetUpRequest.teamOnlyArgument)" : ""
             return fail(loginItems.values.contains(.requiresApproval)
                 ? "Allow Coconut in System Settings > General > Login Items. Then run: pkill -x Coconut; "
-                    + "open -g \(Bundle.main.bundleURL.path) --args \(SetUpRequest.argument)\(argument)"
+                    + "open -g \(Bundle.main.bundleURL.path) --args \(SetUpRequest.argument)"
                 : loginError ?? "Coconut could not add its login items.")
         }
         await update(ifNeeded: false, setUp: true)
@@ -147,15 +118,12 @@ final class AppModel {
     func update(ifNeeded: Bool, setUp: Bool = false) async {
         guard !busy else { return }
         busy = true
-        let result = await runTool(SetUpRequest.installSourceArguments(ifNeeded: ifNeeded, setUp: setUp, mode: mode))
+        let result = await runTool(SetUpRequest.installSourceArguments(ifNeeded: ifNeeded))
         busy = false
         let preferences = UpdatePreferences()
         if result.0 != 0 {
             // `coconut update --wait` and `coconut status` report this step after an app update.
             fail("The service update failed: \(DeployResult.failureLine(output: result.1))")
-        } else if let relayError = DeployResult(output: result.1)?.relayError {
-            // deploy.py keeps the source and exits 0, but a paired phone cannot reach this Mac.
-            fail("The relay did not restart: \(relayError)")
         } else if preferences.pendingInstall != nil || setUp {
             // The new app runs, and the service has its source. The app update is complete. A set-up that works after
             // an approval of the login items also replaces the earlier failure line.
@@ -164,12 +132,11 @@ final class AppModel {
         await refresh()
     }
 
-    /// `Coconut.app --remove` on a team-only Mac with no person: remove the login items of the app, which needs no
-    /// approval, run the uninstaller of the install folder of this app, move that folder to the Trash, remove the
-    /// preference, and quit. The install is the one of the preference (Install.standard ignores COCONUT_INSTALL_DIR),
-    /// so the app never removes another folder. A failure goes to the last update error, which coconut status prints.
+    /// `Coconut.app --remove`: remove the login items of the app, which needs no approval, run the uninstaller of the
+    /// install folder of this app, move that folder to the Trash, remove the preferences, and quit. The install is the
+    /// one of the preference (Install.standard ignores COCONUT_INSTALL_DIR), so the app never removes another folder.
+    /// A failure goes to the last update error, which coconut status prints.
     func remove() async {
-        guard mode == .team else { return fail(RemoveRequest.fullInstall) }
         let install = install
         let key = Self.startAtLoginKey
         busy = true
@@ -183,7 +150,7 @@ final class AppModel {
                                   return LoginItems().unregister()
                               },
                               unloaded: RemoveRequest.serviceUnloaded, uninstall: { Self.uninstall(install) },
-                              register: { LoginItems().register(for: .team) })
+                              register: { LoginItems().register() })
         }.value
         busy = false
         if let failure {
@@ -204,10 +171,8 @@ final class AppModel {
         guard install.isInstalled(), !install.isCheckout() else {
             return "Coconut.app --remove removes only a folder that it installed: \(install.root.path)."
         }
-        let environment = LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: nil, saved: [:])
-        guard let python = PythonLocator(environment: environment, mode: .team).locate() else {
-            return PythonLocator.missingLine(mode: .team)
-        }
+        let environment = LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: nil)
+        guard let python = PythonLocator(environment: environment).locate() else { return PythonLocator.missingLine }
         let process = Process()
         process.executableURL = python
         process.arguments = [install.root.appendingPathComponent("scripts/desktop.py").path, "uninstall", "--yes"]
@@ -242,8 +207,6 @@ final class AppModel {
         // The tool must use the install folder of the app, also when the app inherited another COCONUT_INSTALL_DIR.
         var environment = ProcessInfo.processInfo.environment
         environment["COCONUT_INSTALL_DIR"] = install.root.path
-        // With COCONUT_INSTALL_DIR, the tool takes the mode from COCONUT_MODE (InstallMode.standard).
-        mode.apply(to: &environment)
         return await Task.detached { () -> (Int32, String) in
             let process = Process()
             process.executableURL = tool

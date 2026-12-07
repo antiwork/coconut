@@ -138,20 +138,9 @@ extension AgentTool {
             if let days = run.days {
                 return TeamOutput(lines: [try Self.text(try await call("GET", "/v1/agents/usage?days=\(days)"))])
             }
-            let body = try run.body()
-            // The service finds the agent by name or ID: a team-only Mac has no list of the agents of a person. A
-            // service before this change reads the name as an ID, so a refusal falls back to the list, once.
-            let path = { "/v1/agents/\(TeamTool(transport: transport).path($0))/usage" }
-            let data: Data
-            do {
-                data = try await call("POST", path(run.agent), body)
-            } catch let failure as TeamFailure where failure.lines == ["Agent was not found."] {
-                // The answer of an older service for an ID that it does not know. A new service never gives this text.
-                let agents = try await list()
-                let agent = try find(run.agent, in: agents, verb: "coconut usage record --agent")
-                guard agent.id != run.agent else { throw failure }
-                data = try await call("POST", path(agent.id), body)
-            }
+            // The service finds the agent by name or ID.
+            let data = try await call("POST", "/v1/agents/\(TeamTool(transport: transport).path(run.agent))/usage",
+                                      try run.body())
             if run.json { return TeamOutput(lines: [try Self.text(data)]) }
             let answer = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             let name = TeamTool.shellWord(run.fields["run"] ?? "")

@@ -1,11 +1,9 @@
 import Foundation
 
-/// The two login items of Coconut.app. Each one is a launch agent plist in `Contents/Library/LaunchAgents`, which the
-/// app registers with `SMAppService.agent(plistName:)`. Both start `Contents/Helpers/coconut` with one command:
-/// `service` for the service and `sidecar` for the relay.
+/// The login item of the service of Coconut.app: a launch agent plist in `Contents/Library/LaunchAgents`, which the
+/// app registers with `SMAppService.agent(plistName:)`. It starts `Contents/Helpers/coconut service`.
 public enum Agent: String, CaseIterable, Sendable {
     case service = "com.gumroad.coconut.service"
-    case relay = "com.gumroad.coconut.relay"
 
     public var plistName: String { "\(rawValue).plist" }
 }

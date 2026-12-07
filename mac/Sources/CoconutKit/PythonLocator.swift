@@ -10,34 +10,22 @@ public struct PythonLocator {
     public let environment: [String: String]
     public let home: URL
     public let fileManager: FileManager
-    /// A team-only install takes only the Python of Homebrew, never the one that COCONUT_PYTHON names.
-    public let mode: InstallMode
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment,
-                home: URL = FileManager.default.homeDirectoryForCurrentUser, fileManager: FileManager = .default,
-                mode: InstallMode = .full) {
+                home: URL = FileManager.default.homeDirectoryForCurrentUser, fileManager: FileManager = .default) {
         self.environment = environment
         self.home = home
         self.fileManager = fileManager
-        self.mode = mode
     }
 
-    /// The Pythons to try, in order, without duplicates. Nothing here runs a Python.
+    /// The Pythons to try, in order: only the Python of Homebrew. Nothing here runs a Python.
     public func candidates() -> [URL] {
-        var found: [URL] = []
-        if mode == .full, let explicit = environment["COCONUT_PYTHON"], !explicit.isEmpty {
-            found.append(URL(fileURLWithPath: (explicit as NSString).expandingTildeInPath))
-        }
-        found += [URL(fileURLWithPath: "/opt/homebrew/bin/python3"), URL(fileURLWithPath: "/usr/local/bin/python3")]
-        var seen = Set<String>()
-        return found.filter { seen.insert($0.path).inserted }
+        [URL(fileURLWithPath: "/opt/homebrew/bin/python3"), URL(fileURLWithPath: "/usr/local/bin/python3")]
     }
 
     /// The line when no candidate fits. 3.11 is the oldest Python that the tests of Coconut run on.
-    public static func missingLine(mode: InstallMode) -> String {
-        "Coconut found no Python 3.11 or later in /opt/homebrew/bin or /usr/local/bin. Install it with Homebrew: "
-            + "brew install python"
-    }
+    public static let missingLine = "Coconut found no Python 3.11 or later in /opt/homebrew/bin or /usr/local/bin. "
+        + "Install it with Homebrew: brew install python"
 
     /// The first candidate that exists and that `accepts` approves. The default check runs the Python once.
     public func locate(accepts: (URL) -> Bool = PythonLocator.isSupported) -> URL? {
