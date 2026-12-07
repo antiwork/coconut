@@ -118,10 +118,7 @@ class TeamPhonePush:
             with self.transaction():
                 for table in ('push_devices', 'push_routes', 'push_schedules'):
                     self.db.execute(f'DELETE FROM {table} WHERE device_id=?', (place.device,))
-            # Its waiting notifications go too (PushDelivery.unregister_jobs), so a later registration gets none of them.
-            with self._push_wake:
-                self._push_due = [item for item in self._push_due if item[6] != place.device]
-                heapq.heapify(self._push_due)
+            self._push_drop(place.device)
             return {'registered': False, 'configured': self._push_configured()}
         if (method, path) == ('GET', '/v1/state/settings'):
             # The answer of the full service has the models too: a member chooses none (`main_agent` is false).
@@ -224,7 +221,9 @@ class TeamPhonePush:
                 (?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET token=excluded.token,environment=excluded.environment,
                 enabled=excluded.enabled,updated=excluded.updated''', (device, token, environment, int(enabled),
                                                                         time.time()))
-        if schedule is not None:
+        if not enabled:
+            self._push_drop(device)
+        elif schedule is not None:
             # The messages that wait for the work hours of this phone are decided again now, with the new work hours.
             with self._push_wake:
                 self._push_due = [(time.time(), *item[1:]) if item[6] == device and len(item) == 8 else item
@@ -249,6 +248,13 @@ class TeamPhonePush:
 
     def _push_configured(self) -> bool:
         return self._push_relay.configured
+
+    def _push_drop(self, device: str) -> None:
+        """Drop the waiting notifications of a phone whose notifications are off (PushDelivery.unregister_jobs), so a
+        later registration gets none of them."""
+        with self._push_wake:
+            self._push_due = [item for item in self._push_due if item[6] != device]
+            heapq.heapify(self._push_due)
 
     def _push_later(self, delay, *item) -> None:
         with self._push_wake:
@@ -314,6 +320,9 @@ class TeamPhonePush:
         chat, current = (member, share), time.time()
         for device_id, token, environment, updated, route in devices:
             schedule = schedules[device_id]
+            if not route or not self._push_relay.configured:
+                # No path to this phone, and a retry cannot make one. The app reads that from /v1/push/config.
+                continue
             if kept is None and schedule['enabled'] and not in_window(schedule, current):
                 # Outside the work hours of this phone, an item that did not reach the relay waits for their next
                 # opening and is decided again then. A question of a member is never urgent, so both choices of
@@ -323,7 +332,7 @@ class TeamPhonePush:
                 continue
             notification = str(uuid5(NAMESPACE_URL, f'{device_id}:item:direct:{space}:{entry}'))
             collapse = hashlib.sha256(entry.encode()).hexdigest()
-            route = json.loads(route) if route else None
+            route = json.loads(route)
             sent = kept
             if sent is None:
                 payload = {'aps': {'alert': message_alert(rows[0], found['name']), 'sound': 'default',
@@ -336,9 +345,6 @@ class TeamPhonePush:
                                                      card=entry if card_kind(rows[0]) == 'ask' else None)
                            + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}
-            if not route or not self._push_relay.configured:
-                # No path to this phone, and a retry cannot make one. The app reads that from /v1/push/config.
-                continue
             if 'envelope' not in sent:
                 sent['payload']['aps']['badge'] = badge
                 try:
