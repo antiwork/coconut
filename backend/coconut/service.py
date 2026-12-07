@@ -135,9 +135,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     # What a person can do in the space of this Mac. The phone reads it in `has` of GET /v1/state (docs/exact.md).
     # `layout`: GET and PUT /v1/arrangement. `main_agent`: the choice of the main agent. `deleted_chats`: the list of
     # the chats that the person deleted. `work_hours`: the notification settings and the work hours. `all_pages`: the
-    # list of the pages in GET /v1/documents. `dismiss`: the X of a blocker (POST /v1/decisions/<id>/inbox).
-    has = {'layout': True, 'main_agent': True, 'deleted_chats': True, 'work_hours': True, 'all_pages': True,
-           'dismiss': True}
+    # list of the pages in GET /v1/documents.
+    has = {'layout': True, 'main_agent': True, 'deleted_chats': True, 'work_hours': True, 'all_pages': True}
 
     def __init__(self, data_dir: str | Path, provider: Any, *, start_workers: bool = True, pr_tracker: Any = None,
                  agents_home: str | Path | None = None):

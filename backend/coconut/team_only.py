@@ -159,9 +159,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
     # What the phone of a member can do here (`has` of GET /v1/state, Service.has): its own layout
     # (TeamPhoneFiles._phone_layout), its notification settings and work hours (team_phone_push.py) and the list of
     # pages (_phone_library), and its deleted chats (TeamPhones._phone_threads). `phone_request` serves no choice of a
-    # main agent and no dismissal of a blocker: a blocker of a member closes by its answer.
-    has = {'layout': True, 'main_agent': False, 'deleted_chats': True, 'work_hours': True, 'all_pages': True,
-           'dismiss': False}
+    # main agent.
+    has = {'layout': True, 'main_agent': False, 'deleted_chats': True, 'work_hours': True, 'all_pages': True}
 
     def __init__(self, data_dir, phones: bool = False):
         self.root, self.process_lock = take_data_folder(data_dir)

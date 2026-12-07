@@ -66,13 +66,11 @@ tiktok tons of flags and then things can be dynamically changed OTA easily and p
 with a default there, not a release.
 
 What the space has (2026-12-05). The app holds no mode. The Mac says what its space has in `has` of the answer of
-`GET /v1/state`, six booleans, and the name that the space button shows in `space_name` (empty: the name of the paired
+`GET /v1/state`, five booleans, and the name that the space button shows in `space_name` (empty: the name of the paired
 Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
 in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
-without it, the two fixed rows), `all_pages` (the All pages pin and the read of `GET /v1/documents`), and `dismiss`
-(the X of a blocker; a Mac without the key dismisses). The full service says all true (`Service.has`). A phone of a
-member of a Mac without a person says all true but `main_agent` and `dismiss` (`TeamOnlyService.has`): a blocker of a
-member closes only by its answer. Its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
+without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
+service says all true (`Service.has`). A phone of a member of a Mac without a person says all true but `main_agent` (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
 notifications have only the pause and Agents (`people`, `github` and `mail` are null; team_phone_push.py). The app takes the value from the first whole state, also from the cache. A Mac that sends no
 `has` is an older Mac: the one function `olderMac` of `app.ts` keeps what the app did before. A refusal 503 `team_only`
 on a route (the layout, the settings, the page list) says that the space lacks that ability, and a Mac that never
