@@ -245,9 +245,12 @@ test "hey from the bar opens a new chat"
   clock data
   clock settle
   expect tree has "chat-input"
+  back
+  clock settle
+  expect tree has "home"
 
-// A sentence that changes the text size shows the new size.
-test "bigger text from the bar changes the text size"
+// A sentence that changes the text size shows the new size, and its Undo shows the old one.
+test "bigger text from the bar changes the text size, and Undo takes it back"
   tap "pair-demo"
   clock data
   clock settle
@@ -258,6 +261,15 @@ test "bigger text from the bar changes the text size"
   clock data
   clock settle
   expect state textSet == "115%"
+  tap "bar-undo"
+  clock data
+  clock settle
+  expect state textSet == "medium"
+  expect state layoutBefore == ""
+  tap "pin-recent"
+  clock settle
+  clock data
+  expect tree has "recent-title"
 
 // Back from Notifications comes to Settings and removes Notifications. The platform's Back reaches `goTo("/settings")`;
 // it must pop, not open a second Settings over Notifications.

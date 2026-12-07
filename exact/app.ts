@@ -4823,9 +4823,10 @@ const sources: Sources = {
   // The text size that a sentence chose, as a value, into the Mac's file as it is now (or the phone's own file), so an
   // agent's other edits stay. It answers the file that the phone keeps, or why the Mac refused, and the app then puts
   // the size back.
-  saveLayout: async ([json, live]) => {
+  // `before` is the phone's file before the sentence, which a phone that keeps its own layout changes.
+  saveLayout: async ([json, before, live]) => {
     const want = parsedOf(json);
-    const changed = await withField(live, json, () => want);
+    const changed = await withField(live, before, () => want);
     const refusedWith = (why: string) => {
       lastArranged = null;
       return { json: '', error: why };

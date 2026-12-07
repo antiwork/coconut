@@ -11,7 +11,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
 use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -1011,7 +1011,8 @@ component Coconut
       sizeBefore = sizeNow
       sizeHeld = decidedSize
       barNote = "Changed your layout"
-      send arrangedNow = saveLayout(decidedJson, mode == "live")
+      arrangeSent = arrangeSent + 1
+      send arrangedNow = saveLayout(decidedJson, layoutBefore, mode == "live")
     else if decision == "layout"
       barNote = decidedReason
     else if decision == "answer"
@@ -1060,10 +1061,16 @@ component Coconut
       toAgent(decidedWords, askTitle, askKey, false, barTo)
   // Undo of a change of the layout by a sentence: the file before it. The line and its Undo stay until the Mac takes
   // it; a failure says why in the line and keeps Undo, so the person can try again.
-  state undoing = false
+  // The answers of `arrangedNow` come in the order of their sends: `arrangeSent` counts the sends, `arrangeDone` the
+  // answers, and `undoAt` is the number of the last Undo, so the answer of a size change that an Undo follows is not
+  // taken for the Undo's.
+  state arrangeSent = 0
+  state arrangeDone = 0
+  state undoAt = 0
   action undoLayout
     if layoutBefore != ""
-      undoing = true
+      undoAt = arrangeSent + 1
+      arrangeSent = arrangeSent + 1
       sizeHeld = sizeBefore
       send arrangedNow = restoreLayout(arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
     else
@@ -1080,8 +1087,9 @@ component Coconut
   action applyTextSize
     setRootFontSize(sizeNow)
     textSet = sizeNow
-  // The layout holds the size that showed at once: the layout's own size shows again.
-  task sizeSettling when sizeHeld != "" and not pending(arrangedNow) and not pending(layout) and layout.json == arrangementJson key=arrangementJson
+  // The layout holds the size that showed at once: the layout's own size shows again. Each answer re-arms it, also one
+  // that left the file as it was.
+  task sizeSettling when sizeHeld != "" and arrangeDone == arrangeSent and not pending(arrangedNow) and not pending(layout) and layout.json == arrangementJson key=`${arrangementJson}:${arrangeDone}`
     after(1, settleSize)
   action settleSize
     sizeHeld = ""
@@ -1152,10 +1160,11 @@ component Coconut
   action afterArrange
     if arrangedJson != ""
       arrangementJson = arrangedJson
+    let n = arrangeDone + 1
+    arrangeDone = n
     if arrangedError != ""
       sizeHeld = ""
-    if undoing
-      undoing = false
+    if n == undoAt
       barNote = arrangedError
       if arrangedError == ""
         layoutBefore = ""
@@ -1973,9 +1982,8 @@ component Coconut
                       Control(first=false, small=true, still=still, disabled=false, pick=restoreChat(d.id), slop="4px 0px", label="Restore", test=`settings-restore-${d.id}`)
                         text "Restore" font="-exact-subheadline" font-weight=600 color=ink()
                   // A Restore that the Mac refused brings its row back, and says why here.
-                  if barNote != ""
-                    footer
-                      text barNote testId="settings-deleted-note"
+                  footer
+                    text barNote testId="settings-deleted-note"
               // Which binary and which content this phone runs, so the person can say it when something is wrong.
               section
                 footer
