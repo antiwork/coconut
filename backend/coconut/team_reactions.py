@@ -8,7 +8,8 @@ nothing. The app takes the reaction back when the person picks the same emoji ag
 A reaction is a `direct` entry with a box, as a direct message, so the other members do not learn who talks with whom.
 A Mac derives the entry ID from the message, so a change of the reaction is the next `rev` of the same entry. A
 reaction changes no unread count and no read position, notifies nothing, and starts no turn of an agent. A Mac for a team
-only has no person, so it answers 409. A `reaction` entry of an older Mac, on a message of the Team chat, shows nowhere.
+only has no person, so it answers 409. A phone member of such a Mac reacts in its own chat, and the row stays on that
+Mac (TeamPhones._phone_react). A `reaction` entry of an older Mac, on a message of the Team chat, shows nowhere.
 """
 from __future__ import annotations
 

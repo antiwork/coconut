@@ -26,8 +26,8 @@ session `...:direct:<member>:<thread>`. Each answered blocker has a conversation
 by the question of the blocker. An app without conversations sends and reads without `thread`, so it sees each
 message of the chat in one list.
 
-While a turn of an agent for the member waits or runs, the chat has `typing` (_phone_typing). Not in this version:
-reactions. Photos and files are in team_phone_files.py, notifications in team_phone_push.py.
+While a turn of an agent for the member waits or runs, the chat has `typing` (_phone_typing). The member reacts on a
+message of its chat (_phone_react). Photos and files are in team_phone_files.py, notifications in team_phone_push.py.
 """
 from __future__ import annotations
 
@@ -349,6 +349,8 @@ class TeamPhones:
             return self._phone_threads(space, member, share)
         if method == 'PUT' and len(rest) == 2 and rest[0] == 'threads':
             return self._phone_archive(space, member, share, rest[1], data, repeat)
+        if method == 'PUT' and len(rest) == 3 and rest[0] == 'messages' and rest[2] == 'reaction':
+            return self._phone_react(space, member, share, rest[1], data)
         raise ServiceError(404, NO_ROUTE)
 
     # Steps
@@ -732,6 +734,29 @@ class TeamPhones:
                                                 'stored': True}
                     self._team_prune_replies()
         return dict(answer)
+
+    def _phone_react(self, space: str, member: str, share: str, entry: str, data: dict) -> dict:
+        """PUT .../messages/<entry>/reaction with `{emoji}`: the one reaction of the member on a message of its chat, or
+        an empty emoji to take it back (team_reactions.py). The row is in `team_reactions` of this Mac, with `peer` the
+        member and `bot` the agent, as the views read it (TeamDirects._team_direct_views). No entry of the log has it, so
+        no other Mac sees it. The same emoji again writes nothing. A reaction starts no turn and notifies nothing."""
+        from .team_reactions import reaction_emoji
+        emoji = reaction_emoji(data.get('emoji'))
+        with self.transaction():
+            row = self.team_store.room(space)
+            if row is None or row['state'] != ACTIVE:
+                raise ServiceError(409, NOT_ACTIVE)
+            rows = self._phone_rows(space, member, share, 'AND d.entry=?', (entry,)) if entry_id(entry) else []
+            if not rows:
+                raise ServiceError(404, GONE_MESSAGE)
+            if self.team_store.own_reaction(space, entry, member, member, share) != emoji:
+                self.db.execute('''INSERT INTO team_reactions (room, entry, message, member, emoji, seq, peer, bot)
+                    VALUES (?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT (room, entry) DO UPDATE SET emoji=excluded.emoji''',
+                                (space, digest(f'{space}:phone-reaction:{member}:{entry}')[:32], entry, member, emoji,
+                                 member, share))
+                self._phones_tell(member)
+            message = self._phone_view(space, member, share, rows)[0]
+        return {'room': space, 'bot': team_id(space, share), 'message': message}
 
     def _phone_write(self, room: str, entry: str, writer: str, member: str, share: str, text: str,
                      reply_to: str | None = None, thread: str | None = None, ask: dict | None = None,
