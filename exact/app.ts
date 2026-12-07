@@ -1077,13 +1077,17 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
     space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
     directs: await directsOf(ask, r, archived),
   })));
-  if (started < spacesApplied) return;
+  // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing, and
+  // the newest such read reads once more.
+  if (started < spacesApplied || started <= spacesWritten) {
+    if (started === spaceReads && started <= spacesWritten) await readSpaces(mac);
+    return;
+  }
   spacesApplied = started;
   for (const [id, kept] of archived) {
     if (kept) archivedThreads.set(id, kept);
     else archivedThreads.delete(id);
   }
-  keepAcked(listed);
   liveSpaces = listed;
   // A space that the Mac left is no longer the name of Home.
   if (from === pairing && macSpace !== '' && !listed.some((l) => l.name === macSpace)) {
@@ -1094,27 +1098,16 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
   spacesRead = true;
 };
 
-// The messages that the Mac took (its answer to a send), by their chat, until a read of the spaces holds them: a read
-// that started before the send can end after it, and it must not take the message or its new chat off the screen.
-const acked = new Map<string, { direct: LiveDirect; messages: LvDirectMessage[] }>();
-const keepAcked = (listed: LiveSpace[]): void => {
-  for (const [id, kept] of acked) {
-    const space = listed.find((l) => l.space === kept.direct.space);
-    if (!space || archivedThreads.has(id)) {
-      acked.delete(id);
-      continue;
-    }
-    let into = space.directs.find((d) => d.id === id);
-    if (!into) space.directs.push(into = { ...kept.direct, messages: [] });
-    const known = new Set(into.messages.map((m) => m.id));
-    const missing = kept.messages.filter((m) => !known.has(m.id));
-    if (missing.length === 0) acked.delete(id);
-    else into.messages = [...into.messages, ...missing];
-  }
+// The newest read of the spaces that started before the last write of a chat that the Mac took (a send, a new chat, a
+// Delete or a Restore of a chat).
+let spacesWritten = 0;
+const wrote = (): void => {
+  spacesWritten = spaceReads;
 };
-// A message that the Mac took goes into the chat of the thread that its answer names, and stays until a read holds
-// it. An answer that names no thread (an older Mac, or a send that named none) waits for a read of the spaces.
+// A message that the Mac took goes into the chat of the thread that its answer names. An answer that names no thread
+// (an older Mac, or a send that named none) waits for a read of the spaces.
 const tookMessage = async (direct: LiveDirect, made: { thread?: string; message?: LvDirectMessage }): Promise<void> => {
+  wrote();
   const message = made.message;
   const into = made.thread && message?.id
     ? liveSpaces.flatMap((t) => t.directs).find((d) => d.space === direct.space && d.id === threadChatId(direct.other, made.thread ?? ''))
@@ -1124,9 +1117,6 @@ const tookMessage = async (direct: LiveDirect, made: { thread?: string; message?
     return;
   }
   if (!into.messages.some((m) => m.id === message.id)) into.messages = [...into.messages, message];
-  const kept = acked.get(into.id) ?? { direct: into, messages: [] };
-  kept.messages.push(message);
-  acked.set(into.id, kept);
 };
 
 // The direct chats of a space: each space agent that answers direct messages, and each chat with one that has messages,
@@ -1690,7 +1680,6 @@ const forget = (store: Store, storage: Storage): void => {
   notifyPending.clear();
   schedulePending.clear();
   modelPending.clear();
-  acked.clear();
   pageListOpens = -1;
   liveSpaces = [];
   spacesRead = false;
@@ -2827,6 +2816,7 @@ let pageList: LvDocument[] = [];
 // ends, or at once when the Mac refuses it.
 let listedList: LvDocument[] = [];
 const pageEdits = new Map<string, { id: string; edit: (d: LvDocument) => LvDocument | null; read: number }>();
+let pageEditCount = 0;
 // The count of the reads of the list, and the newest read whose answer the list holds: an older answer that ends later
 // is not applied.
 let listReads = 0;
@@ -3266,7 +3256,8 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     }
     // The Mac has the message and answers it as the chat shows it, so the chat opens with no read of the spaces: the
     // chat is routable from this answer, with the file capability of its agent, until a read of the spaces lists it
-    // (`acked`: an older read keeps it).
+    // (`wrote`: a read that started before cannot take it off).
+    wrote();
     if (!directOf(threadChatId(directAgent, thread))) {
       liveSpaces.find((t) => t.space === direct.space)?.directs.push({ ...direct, id: threadChatId(directAgent, thread), thread, title: heading, messages: [], unread: 0, typing: false, blockerChat: false });
     }
@@ -3306,6 +3297,7 @@ const archiveThread = async (chat: ChatState, on: boolean): Promise<string> => {
     } catch (error) {
       return failed(error);
     }
+    wrote();
     if (on) archivedThreads.set(chat.id, direct);
     else {
       archivedThreads.delete(chat.id);
@@ -4017,7 +4009,9 @@ const sources: Sources = {
       demoPages = demoPages.flatMap((d) => (d.id !== id ? [d] : [edit(d)].filter((x): x is LvDocument => x !== null)));
       return done;
     }
-    const key = `${op}:${id}:${space}`;
+    // Each request owns its edit, in the order of the taps: a refusal takes back only its own.
+    pageEditCount += 1;
+    const key = `page-${pageEditCount}`;
     const entry = { id, edit, read: Infinity };
     pageEdits.set(key, entry);
     withEdits();
@@ -4037,7 +4031,7 @@ const sources: Sources = {
         pageListOpens = -1;
         return '';
       } catch (error) {
-        if (pageEdits.get(key) === entry) pageEdits.delete(key);
+        pageEdits.delete(key);
         withEdits();
         return (error as Error).message || 'Your Mac did not change the page.';
       }
@@ -4378,9 +4372,14 @@ const sources: Sources = {
     // unread, so the mark hides only while the chat holds no newer message.
     const direct = useLive ? directOf(id) : undefined;
     const newest = direct ? direct.messages.reduce((most, m) => Math.max(most, m.first), 0) : 0;
+    // An agent's chat names its newest message (`message_id`, unread.named on the Mac).
+    const own = (): LvMessage[] => (latest?.messages ?? []).filter((m) => m.bot_id === id);
+    const seen = own().reduce<LvMessage | null>((most, m) => (!most || m.created_at > most.created_at ? m : most), null);
+    const newer = (): boolean => (direct ? !!directOf(id)?.messages.some((m) => m.first > newest)
+      : own().some((m) => !seen || m.created_at > seen.created_at));
     const key = showNow((st) => {
       const c = st.chats.get(id);
-      if (!c || c.unread === 0 || (direct && directOf(id)?.messages.some((m) => m.first > newest))) return false;
+      if (!c || c.unread === 0 || (useLive && newer())) return false;
       c.unread = 0;
       return true;
     });
@@ -4396,7 +4395,7 @@ const sources: Sources = {
             putBack(key);
             return '';
           }
-        } else await write('POST', `/v1/bots/${id}/read`, {});
+        } else await write('POST', `/v1/bots/${id}/read`, seen ? { message_id: seen.id } : {});
         took(key);
         return '';
       } catch (error) {
@@ -4528,10 +4527,11 @@ const sources: Sources = {
         ...photoRow(`out-${sends}-p`, launchAt + at),
         ...others.map((f, i) => message(`out-${sends}-${i}`, 'artifact', true, launchAt + at, bytesText(f.size), { title: f.name }))];
       chat.messages = [...chat.messages, ...rows];
-      // Its rows go to `outgoing` when the Mac accepts it, until a read holds it, or when it fails, so they stay with the
-      // reason; a new send drops the failed ones.
-      outgoing.set(chatId, accepted(chatId));
-      unsent.set(chatId, { words, files, photos, at, send: { id: `out-${sends}`, rows, text: words, files: files.length, before: new Set(), went: false, states: 0, failed: false }, reply });
+      // Its rows stay in `outgoing` while it waits (so a rebuild keeps them), until a read holds it, or with the reason
+      // when it fails; a new send drops the failed ones.
+      const send: Outgoing = { id: `out-${sends}`, rows, text: words, files: files.length, before: new Set(), went: false, states: 0, failed: false };
+      outgoing.set(chatId, [...accepted(chatId), send]);
+      unsent.set(chatId, { words, files, photos, at, send, reply });
       return { id: chatId };
     }
     sends += 1;
@@ -4578,6 +4578,7 @@ const sources: Sources = {
         // The accepted message keeps its rows (`went`, with the Mac's ID) in the chat of its thread until a read of that
         // chat holds that ID.
         const where = made.thread ? threadChatId(direct.other, made.thread) : chatId;
+        outgoing.set(chatId, (outgoing.get(chatId) ?? []).filter((o) => o !== send.send));
         if (send.send && made.message?.id) outgoing.set(where, [...accepted(where), { ...send.send, id: made.message.id, went: true }]);
         // The Mac answers the message as the chat of its thread shows it (tookMessage).
         await tookMessage(direct, made);
