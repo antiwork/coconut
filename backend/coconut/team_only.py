@@ -148,9 +148,6 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                       TeamTurns, Documents, Team, Usage):
     """The one service object. server.Handler serves it with Handler._team_only."""
 
-    # decide.record keeps no row of usage for this service.
-    team_only = True
-
     # An update waits for a running turn of an agent (TeamTurns._team_poll_drain, host.drain_for_update).
     drains = True
     restart_enabled = False

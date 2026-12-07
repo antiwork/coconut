@@ -335,7 +335,7 @@ class TeamPhones:
                 row = self.team_store.room(space)
             if row is None or row['state'] != ACTIVE:
                 raise ServiceError(409, NOT_ACTIVE)
-            return decide(self, data)
+            return decide(self, data, member)
         if (method, path) == ('GET', '/v1/team/rooms'):
             with self.lock:
                 row = self.team_store.room(space)
@@ -585,7 +585,7 @@ class TeamPhones:
         """The model title of a new conversation (agent_chats.model_title), kept in team_direct_threads. The caller
         holds `_phones_titling`, and this call lets it go."""
         try:
-            title = model_title(self, text)
+            title = model_title(self, text, member)
             if title and title != chat_title(text):
                 with self.transaction():
                     self.db.execute('''UPDATE team_direct_threads SET title=? WHERE room=? AND member=? AND bot=?

@@ -26,10 +26,10 @@ def chat_title(text: str) -> str:
     return line if len(line) <= TITLE_LENGTH else line[:TITLE_LENGTH - 1].rstrip() + '…'
 
 
-def model_title(service, text: str) -> str | None:
+def model_title(service, text: str, starter: str = 'system') -> str | None:
     """One call of the model of connections/title.json (a chat completions URL) for a better title of a chat whose
     first message is `text`, or None. A fault leaves one log line. The call makes one row of turn_usage under the agent
-    `title` (decide.record), on a service with a usage record."""
+    `title` (decide.record), with `starter`, the member whose message started the chat."""
     from http.client import HTTPException
     from urllib.error import HTTPError
     from urllib.request import Request
@@ -47,7 +47,7 @@ def model_title(service, text: str) -> str | None:
         record(service, {'input_tokens': usage.get('prompt_tokens'), 'output_tokens': usage.get('completion_tokens'),
                          'input_tokens_details': usage.get('prompt_tokens_details'),
                          'output_tokens_details': usage.get('completion_tokens_details')}, settings['model'], started,
-               TITLE)
+               TITLE, starter)
         content = reply['choices'][0]['message']['content']
         if not isinstance(content, str):
             raise TypeError

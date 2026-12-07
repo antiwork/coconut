@@ -266,8 +266,8 @@ def checked_usage(data, known: set) -> dict:
 
 
 class UsageRecord:
-    """The rows of turn_usage: `record_turn_usage`, `record_gateway_usage` and `record_outside_run`. A team-only
-    service (team_only.py) keeps no row for a model call of Coconut (decide.record)."""
+    """The rows of turn_usage: `record_turn_usage`, `record_gateway_usage` and `record_outside_run`. A model call of
+    Coconut writes its own row (decide.record)."""
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
                           ended_at: float | None = None, starter: str = '') -> bool:

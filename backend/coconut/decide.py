@@ -338,9 +338,10 @@ def _request(data: dict) -> tuple[str, dict]:
     return sentence, context_of(*(data.get(name, '') for name in ('card', 'options', 'go', 'screen')))
 
 
-def decide(service, data: dict) -> dict:
+def decide(service, data: dict, starter: str = 'system') -> dict:
     """POST /v1/decide for a paired device of `service`. A fault of the model answers 200 with `action` choose, `reason`
-    error and `error`, so the app falls back. Each call with tokens writes one row of usage (record)."""
+    error and `error`, so the app falls back. Each call with tokens writes one row of usage (record), with `starter`,
+    the member of the device."""
     sentence, ctx = _request(data)
     settings = _settings(service.root)
     started, usage, error = time.time(), None, ''
@@ -362,7 +363,7 @@ def decide(service, data: dict) -> dict:
     if error:
         out = {'action': 'choose', 'reason': 'error'}
     if usage:
-        record(service, usage, settings['model'], started)
+        record(service, usage, settings['model'], started, starter=starter)
     return dict(out, ms=ms, error=error)
 
 
@@ -393,11 +394,9 @@ def _call(request: Request, deadline: float, timeout: float = TIMEOUT):
     raise box.get('fault') or TimeoutError()
 
 
-def record(service, usage: dict, model: str, started: float, agent: str = DECIDE) -> None:
+def record(service, usage: dict, model: str, started: float, agent: str = DECIDE, starter: str = 'system') -> None:
     """One row of turn_usage (usage.py) for the call, under the agent `agent` (`decide`, or `title` of agent_chats.py),
-    so the Spend page counts it. The team-only service keeps nothing of a call."""
-    if getattr(service, 'team_only', False) or not callable(getattr(service, 'usage_report', None)):
-        return
+    so the Spend page counts it. `starter` is the member ID of the person whose request made the call (TURN_USAGE)."""
     try:
         # A malformed usage block loses the usage row, never the model result.
         cached = int(_number((usage.get('input_tokens_details') or {}).get('cached_tokens')))
@@ -409,8 +408,8 @@ def record(service, usage: dict, model: str, started: float, agent: str = DECIDE
             service.db.execute(
                 'INSERT INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, input_tokens, '
                 'output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, started_at, '
-                "ended_at, starter) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, NULL, ?, ?, 'system')",
-                (f'{agent}:{token_hex(8)}', agent, agent, agent, model, *tokens, started, time.time()))
+                "ended_at, starter) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, NULL, ?, ?, ?)",
+                (f'{agent}:{token_hex(8)}', agent, agent, agent, model, *tokens, started, time.time(), starter))
         service.usage_wrote()
     except Exception as fault:
         # Also a closed service while the call ran: one line, never a trace.
