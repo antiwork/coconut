@@ -1163,14 +1163,14 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
   const talked = new Set((r.bot_directs ?? []).map((d) => d.bot ?? ''));
   const more = await allEnded([...found.values()].filter((d) => talked.has(d.other)).map(async (d): Promise<LiveDirect[]> => {
     const base = `/v1/team/rooms/${encodeURIComponent(r.room)}/directs/${encodeURIComponent(d.other)}`;
-    // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac without
-    // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again. A Mac that keeps
-    // the deleted chats lists them too, marked `archived`, and the phone keeps each one for Restore; another Mac
-    // ignores the query.
+    // A space agent: each chat that the list of the Mac has. A list that fails keeps the chats of this agent that the
+    // phone holds, and the next read asks again. The deleted chats come too, marked `archived`, and the phone keeps
+    // each one for Restore.
     const listed = await ask('GET', `${base}/threads?archived=include`);
     if (listed.status !== 200) {
-      d.messages = await threadMessages(ask, base, '', d.id);
-      return [];
+      const held = liveSpaces.find((l) => l.space === r.room)?.directs.filter((h) => h.other === d.other) ?? [];
+      Object.assign(d, held.find((h) => h.id === d.id) ?? {});
+      return held.filter((h) => h.id !== d.id);
     }
     d.thread = 'main';
     d.unread = 0;
@@ -1725,8 +1725,6 @@ const forget = (store: Store, storage: Storage): void => {
   unloadable.clear();
   macHas = null;
   macSpace = '';
-  listRefused = false;
-  olderMac.forget();
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
   try {
@@ -2195,11 +2193,8 @@ const jsonOf = async (reply: Reply): Promise<unknown> => {
 // that fails keeps what the app had, and a later one tries again.
 const readSettings = async (t: Tunnel, at: number): Promise<void> => {
   settingsAt = at;
-  const from = pairing;
   try {
     const reply = await t.request('GET', '/v1/state/settings', headers('GET', { 'Accept-Encoding': 'gzip' }));
-    // A Mac for a space keeps no settings (503 `team_only`): `sync` asks no more for this pairing (spaceHas).
-    if (reply.status === 503) olderMac.learn(codeOf(reply), from);
     if (reply.status !== 200) return;
     const settings = (await jsonOf(reply)) as { bots: Array<{ id: string; model_override: Selection | null; effective_model: Selection | null }>; model_catalog: Catalog | null; notifications?: NotifySettings | null };
     if (settings.model_catalog) macCatalog = settings.model_catalog;
@@ -2643,8 +2638,9 @@ const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<
   });
   return { blocks, explained };
 };
-// A blocker as the chat shows it, with the answer that the phone holds for it.
-const blockerView = (c: BlockerData): Blocker => {
+// A blocker as the chat shows it, with the answer that the phone holds for it. A blocker of a space (`space`) has no
+// Dismiss: the Mac of a space refuses it.
+const blockerView = (c: BlockerData, space: boolean): Blocker => {
   const holding = answers.get(c.ref);
   const body = blockerBody(c);
   const gone = dismissed.has(c.ref) || c.status === 'dismissed';
@@ -2657,7 +2653,7 @@ const blockerView = (c: BlockerData): Blocker => {
     body: body.blocks,
     options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: body.explained.get(o.id) ?? o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
       task: o.task ?? '', typed: typedOk(c, o) })),
-    pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
+    pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding && !space, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',
     revision: c.revision, list: (c.list ?? '').replace(/^./, (x) => x.toUpperCase()),
@@ -2723,9 +2719,9 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     const mac = blockerRows.get(w.ref);
     const data = where?.blocker ?? (mac ? blockerOf(mac, blockerRows) : null);
     if (!data) continue;
-    const blocker = blockerView(data);
-    if (!blocker.pending && !blocker.waiting && !blocker.sending) continue;
     const chat = where?.chat ?? s.chats.get(w.chat);
+    const blocker = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct');
+    if (!blocker.pending && !blocker.waiting && !blocker.sending) continue;
     const asker = s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : askedOf(s, w.ref, data)?.chat ?? '';
     rows.push({
       item: {
@@ -2888,46 +2884,13 @@ const takeHas = (snap: Snapshot): void => {
   macHas = snap.has ?? null;
   macSpace = snap.space_name ?? '';
 };
-// 2026-12-05: a Mac that sends no `has` is an older Mac. The phone learns what it has from a refusal: 503 `team_only` on
-// a route says that the Mac keeps no layout, main agent, deleted chats or work hours, and on the page list that it has no
-// pages. Without a refusal the phone takes every ability. This function goes when each Mac sends `has`.
-const olderMac = (() => {
-  let refused = false;
-  let noPages = false;
-  // True for the code of that refusal. The first one moves the version once, so the home reads at once; it never goes
-  // back before a new pairing.
-  // `from` is the pairing when the request started: a refusal of another pairing is a refusal, and teaches nothing.
-  const learn = (code: string, from: unknown): boolean => {
-    if (code !== 'team_only') return false;
-    if (!refused && from === pairing && pairing != null) {
-      refused = true;
-      version += 1;
-    }
-    return true;
-  };
-  return {
-    learn,
-    // The answer of the page list: a refusal is no error to show.
-    listed: (code: string, from: unknown): boolean => (noPages = learn(code, from) && from === pairing),
-    has: (): Has => ({ layout: !refused, main_agent: !refused, deleted_chats: !refused, work_hours: !refused, all_pages: !noPages }),
-    // The name of the space of the older Mac that refused, which `rooms` gives.
-    name: (rooms: string): string => (refused ? rooms : ''),
-    forget: (): void => {
-      refused = false;
-      noPages = false;
-    },
-  };
-})();
-const spaceHas = (): Has => macHas ?? olderMac.has();
-// True while the last read of the page list got 503 `team_only`, whatever `has` says.
-let listRefused = false;
+// A Mac that sends no `has` has every ability: a route that it refuses shows its error line.
+const ALL: Has = { layout: true, main_agent: true, deleted_chats: true, work_hours: true, all_pages: true };
+const spaceHas = (): Has => macHas ?? ALL;
 const readPageList = async (): Promise<LvDocument[]> => {
-  listRefused = false;
-  const from = pairing;
   listReads += 1;
   const started = listReads;
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
-  listRefused = olderMac.listed(reply.status === 503 ? codeOf(reply) : '', from);
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents; kit?: string };
   if (started < listApplied) return pageList;
@@ -3061,17 +3024,16 @@ let rawFile: Record<string, unknown> | null = null;
 let undoField: { before: string; after: string } | null = null;
 const fieldOf = (a: RawArrangement): string => a.text ?? 'normal';
 // The Mac's file as it is now, read just before a change of one field. False when the Mac did not answer: then the
-// change does not go, so it never writes over a file that the phone did not read. A Mac that keeps no layout (space
-// only, or without the route) answers too: the phone changes its own file then.
+// change does not go, so it never writes over a file that the phone did not read. A space without `layout` asks
+// nothing: the phone changes its own file then.
 // The answer is why there is no fresh read, or '' after one. A Mac that cannot read its own file (`error`) gives no read.
 const readRaw = async (): Promise<string> => {
   const silent = 'your Mac did not answer. Try again.';
   if (!connected()) return silent;
   if (!spaceHas().layout) return '';
-  const from = pairing;
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-    if (reply.status !== 200) return reply.status === 404 || olderMac.learn(codeOf(reply), from) ? '' : silent;
+    if (reply.status !== 200) return silent;
     const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
     if (typeof body.error === 'string') return `your Mac could not read its layout file (${body.error})`;
     rawFile = filed(body.arrangement) ? (body.arrangement as Record<string, unknown>) : null;
@@ -3092,9 +3054,6 @@ const withField = async (live: boolean, local: string, change: (a: RawArrangemen
   if (typeof now === 'string') return now;
   return { file: { ...(rawFile ?? {}), text: fieldOf(now) }, now, before: fieldOf(current) };
 };
-// A Mac that keeps no layout for the phone: a space without `layout` (an older Mac says it with a refusal), or a Mac
-// without the route (404). The phone keeps the layout then.
-const keptHere = (error: unknown): boolean => olderMac.learn(String((error as { code?: unknown }).code ?? ''), (error as { from?: unknown }).from) || failed(error) === 'This route was not found.';
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
 // with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
@@ -3434,8 +3393,7 @@ const timesOf = (s: Schedule): { value: string; title: string; chosen: boolean }
 const readOr = async <T>(path: string, fallback: T): Promise<T> => {
   try {
     return (await write('GET', path, new Uint8Array())) as T;
-  } catch (error) {
-    olderMac.learn((error as { code?: string }).code ?? '', (error as { from?: unknown }).from);
+  } catch {
     return fallback;
   }
 };
@@ -3857,7 +3815,7 @@ const sources: Sources = {
       spaceAgents,
       // The bar of the one bar writes to the first space agent: the files that one message to it takes.
       spaceFiles: spaceAgents.length > 0 ? fileLimit(spaceAgents[0].id, 'direct', live) : 0,
-      spaceName: live ? macHas ? macSpace : olderMac.name(s.spaceName) : s.spaceName,
+      spaceName: live ? macSpace : s.spaceName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       mainAgent: !live || spaceHas().main_agent,
       deletedChats: !live || spaceHas().deleted_chats,
@@ -3886,11 +3844,9 @@ const sources: Sources = {
       if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, noAllPages: false };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
-    // A Mac that says `all_pages: false` is not asked. An older Mac is asked at each load, and a success clears its refusal.
-    const none = macHas !== null && !macHas.all_pages;
-    // Known limit: a refusal of an older Mac that a timeout follows shows no error and no Retry (no such Mac is in use).
-    const error = none ? '' : await pageListFor(opens);
-    if (none || listRefused || !spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, noAllPages: true };
+    // A Mac that says `all_pages: false` is not asked.
+    if (!spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, noAllPages: true };
+    const error = await pageListFor(opens);
     return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, noAllPages: false };
   },
 
@@ -4146,7 +4102,7 @@ const sources: Sources = {
       const time = at + m.at;
       const day = dayOf(time);
       const photos = m.photos.map(photoOf);
-      const blocker = m.blocker ? [blockerView(m.blocker)] : [];
+      const blocker = m.blocker ? [blockerView(m.blocker, chat.kind === 'direct')] : [];
       missing += photos.filter((p) => p.state === 'loading').length + blocker.reduce((n, c) => n + c.previews.filter((p) => p.state === 'loading').length, 0);
       // Photos that one agent sent one after another on one day are one row (TranscriptEntry.grouped).
       const last = lines[lines.length - 1];
@@ -4963,7 +4919,7 @@ const sources: Sources = {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: changed.file });
       } catch (error) {
-        if (!keptHere(error)) return refusedWith(`The layout did not change: ${failed(error)}`);
+        return refusedWith(`The layout did not change: ${failed(error)}`);
       }
     }
     undoField = { before: changed.before, after: fieldOf(changed.now) };
@@ -4996,8 +4952,7 @@ const sources: Sources = {
   },
 
   // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The demo, a
-  // Mac without the route (404), a space without `layout` and a file that the Mac cannot read keep the
-  // phone's copy.
+  // read that fails, a space without `layout` and a file that the Mac cannot read keep the phone's copy.
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
     const kept = (): Layout => layoutOf(parsedOf(local));
@@ -5007,10 +4962,8 @@ const sources: Sources = {
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     if (!spaceHas().layout) return kept();
-    const from = pairing;
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-      olderMac.learn(reply.status === 503 ? codeOf(reply) : '', from);
       if (reply.status !== 200) return kept();
       const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
       if (typeof body.error === 'string') return kept();
@@ -5038,7 +4991,7 @@ const sources: Sources = {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: one.file });
       } catch (error) {
-        if (!keptHere(error)) return { json: base, error: failed(error) };
+        return { json: base, error: failed(error) };
       }
     }
     rawFile = one.file;

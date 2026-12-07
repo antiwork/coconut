@@ -60,7 +60,7 @@ The layout. The person's options are one file of their own: `layout.json` in the
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
 name and answer, byte for byte, as older apps and Macs call them). The app reads only `text`, the text size, and keeps the other fields of the Mac's file as they are. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
 older file with `tabs`, `opens`, `preset` or `oneBar` loads with no fault: those fields do nothing. The app reads the file each round of the connection and keeps a copy
-(`arrangementJson`, kept with `persist`). The demo, a Mac without the route (404) and a space without the ability
+(`arrangementJson`, kept with `persist`). The demo, a read that fails and a space without the ability
 `layout` keep the layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
@@ -72,9 +72,10 @@ in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings
 without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
 service says all true (`Service.has`). A phone of a member of a Mac without a person says all true but `main_agent` (`TeamOnlyService.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
 notifications have only the pause and Agents (`people`, `github` and `mail` are null; team_phone_push.py). The app takes the value from the first whole state, also from the cache. A Mac that sends no
-`has` is an older Mac: the one function `olderMac` of `app.ts` keeps what the app did before. A refusal 503 `team_only`
-on a route (the layout, the settings, the page list) says that the space lacks that ability, and a Mac that never
-refuses has every ability. `olderMac` goes when each Mac sends `has`. The service still answers 503 `team_only`.
+`has` has every ability (`spaceHas`), and the app learns nothing from a refusal. A route that such a Mac refuses
+shows its own error: the layout stays the phone's copy, a text size change says "your Mac did not answer. Try
+again." (a refused read) or "The layout did not change: …" (a refused write), All pages shows the error of its read,
+and Settings keeps what it had.
 
 The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
 holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`): "Demo" in the
@@ -100,7 +101,7 @@ UIKit title with no animation. A page whose Mac never says (an older Mac) names 
 another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
 screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A space without the ability
-`work_hours` (an older Mac with no person) keeps no notification settings and no work hours,
+`work_hours` keeps no notification settings and no work hours,
 so the screen shows two grouped rows that change nothing, "Agents: Every message" and "Work hours: Any time",
 with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
@@ -357,6 +358,8 @@ with the blocker's revision and the hashes of the draft and the previews that th
 receipt has an arrow, and the receipt of an answered blocker has the choice with a check
 (`DecisionSelection`): "Approved for sending" or "Discarded" for a draft, "Could not finish" with the reason for one
 that failed, Dismissed, or what the Mac closed it with. Why a choice or a dismissal did not go shows under the blocker.
+A blocker of a space has no Dismiss (its chat is `direct`), because the Mac of a space refuses
+`POST /v1/decisions/<ref>/inbox`.
 The demo answers at once, as the preview of the Swift app does. A blocker that the person answered in words leaves the
 chat, and the answer quotes it.
 
