@@ -751,6 +751,45 @@ const notSent = (chatId: string, mine: Outgoing | null | undefined, at: number, 
   showOutgoing(chatId);
 };
 
+// MARK: Changes that show at once
+
+// A change of the person shows before the Mac has it (docs/exact.md, "At once"). Its source changes what the phone shows
+// and answers a Change with an id; `commitChange` then sends it. A refusal puts the screen back, and the Change says why
+// and where the screen says it (`where`: bar, chat, page or notify; '' for nowhere).
+type Change = { id: string; ok: boolean; error: string; where: string };
+const toSend = new Map<string, { where: string; send: () => Promise<string> }>();
+let changeCount = 0;
+// `send` answers '' when the Mac took the change, else why not, and puts the screen back itself.
+const later = (where: string, send: () => Promise<string>): Change => {
+  changeCount += 1;
+  const id = `change-${changeCount}`;
+  toSend.set(id, { where, send });
+  return { id, ok: true, error: '', where };
+};
+// A change that is complete on the phone (the demo), and one that the phone refuses before it shows.
+const done: Change = { id: '', ok: true, error: '', where: '' };
+const refused = (where: string, error = ''): Change => ({ id: '', ok: false, error, where });
+// What the Mac's state does not show yet. Each read of the Mac builds the state again (`fromSnapshot`), and each entry
+// changes it once more, until the state shows it by itself (`apply` answers false) or three reads after the Mac took
+// it. The demo's state is changed once, for good.
+const showing = new Map<string, { apply: (s: State) => boolean; left: number }>();
+const showNow = (key: string, apply: (s: State) => boolean): void => {
+  if (apply(ensure()) && useLive) showing.set(key, { apply, left: Infinity });
+  else showing.delete(key);
+};
+const took = (key: string): void => {
+  const shown = showing.get(key);
+  if (shown) shown.left = 3;
+};
+// The state of the Mac again, with no change of this phone that the Mac refused.
+const rebuild = (): void => {
+  if (useLive && latest) liveState = fromSnapshot(latest);
+};
+const putBack = (key: string): void => {
+  showing.delete(key);
+  rebuild();
+};
+
 // MARK: Delivered and Read
 
 // The messages of the person that a task of the Mac held for its next turn at any time this launch, with that task.
@@ -985,6 +1024,24 @@ const settled = (s: State, c: ChatState): boolean => {
 // False while no read of the spaces ended. A read ends only after all its requests, so a read that failed, or that a new
 // round let go, leaves the spaces as they were; the next round then reads them again, also with no space change.
 let spacesRead = false;
+// The requests of one read of the spaces go side by side, at most SPACE_READS at once (the tunnel was checked with eight
+// at once: docs/exact.md, "Requests side by side"). Each caller waits for a free place.
+const SPACE_READS = 6;
+type Ask = (method: string, path: string) => Promise<Reply>;
+const askingAtMost = (mac: Tunnel, most: number): Ask => {
+  let active = 0;
+  const waiting: Array<() => void> = [];
+  return async (method, path) => {
+    while (active >= most) await new Promise<void>((resolve) => waiting.push(resolve));
+    active += 1;
+    try {
+      return await mac.request(method, path, headers(method));
+    } finally {
+      active -= 1;
+      waiting.shift()?.();
+    }
+  };
+};
 const readSpaces = async (mac: Tunnel): Promise<void> => {
   spacesRead = false;
   const from = pairing;
@@ -997,11 +1054,12 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
     return;
   }
   const spaces = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
-  const listed: LiveSpace[] = [];
-  for (const r of spaces) {
-    const people = [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))];
-    listed.push({ space: r.room, name: r.name, people, directs: await directsOf(mac, r) });
-  }
+  const ask = askingAtMost(mac, SPACE_READS);
+  // The spaces, their agents and their chats keep the order of the Mac's lists, whichever answer comes first.
+  const listed: LiveSpace[] = await Promise.all(spaces.map(async (r) => ({
+    space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
+    directs: await directsOf(ask, r),
+  })));
   liveSpaces = listed;
   // A space that the Mac left is no longer the name of Home.
   if (from === pairing && macSpace !== '' && !listed.some((l) => l.name === macSpace)) {
@@ -1014,7 +1072,7 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
 
 // The direct chats of a space: each space agent that answers direct messages, and each chat with one that has messages,
 // with the newest page of those messages. An older Mac can still list a chat of two people (`directs`): it shows nowhere.
-const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
+const directsOf = async (ask: Ask, r: LvRoom): Promise<LiveDirect[]> => {
   const found = new Map<string, LiveDirect>();
   const add = (other: string, name: string, unread: number, typing = false): void => {
     const known = found.get(other);
@@ -1024,46 +1082,45 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
   for (const b of (r.bots ?? []).filter((b) => b.direct === true && !b.this_mac).sort((a, b) => a.name.localeCompare(b.name))) add(b.id, b.name, 0);
   for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, d.unread ?? 0, (d.typing ?? 0) > 0);
   const talked = new Set((r.bot_directs ?? []).map((d) => d.bot ?? ''));
-  const more: LiveDirect[] = [];
-  for (const d of found.values()) {
-    if (!talked.has(d.other)) continue;
+  const more = await Promise.all([...found.values()].filter((d) => talked.has(d.other)).map(async (d): Promise<LiveDirect[]> => {
     const base = `/v1/team/rooms/${encodeURIComponent(r.room)}/directs/${encodeURIComponent(d.other)}`;
-    // A page that fails keeps the messages that the phone had for that chat (also those of the cache), only of the same
-    // thread: `main` and the one chat of a Mac without chats share an id.
-    const read = async (thread: string, id: string): Promise<LvDirectMessage[]> => {
-      const page = await mac.request('GET', `${base}/messages?limit=${SPACE_PAGE}${thread === '' ? '' : `&thread=${encodeURIComponent(thread)}`}`, headers('GET'));
-      if (page.status === 200) return ((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? [];
-      const had = directOf(id);
-      return had?.thread === thread ? had.messages : [];
-    };
     // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac without
     // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again. A Mac that keeps
     // the deleted chats lists them too, marked `archived`, and the phone keeps each one for Restore; another Mac
     // ignores the query.
-    const listed = await mac.request('GET', `${base}/threads?archived=include`, headers('GET'));
+    const listed = await ask('GET', `${base}/threads?archived=include`);
     if (listed.status !== 200) {
-      d.messages = await read('', d.id);
-      continue;
+      d.messages = await threadMessages(ask, base, '', d.id);
+      return [];
     }
     d.thread = 'main';
     d.unread = 0;
-    for (const t of ((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []) {
+    const chats = await Promise.all((((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []).map(async (t): Promise<LiveDirect | null> => {
       // Deleted chats needs only the title of a deleted chat, so its messages load after Restore.
       if (t.archived === true) {
         archivedThreads.set(threadChatId(d.other, t.id), { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card, messages: [] });
-        continue;
+        return null;
       }
       const into = t.id === 'main' ? d : { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '' };
       // A Mac that names the typing of each chat; an older Mac names only the agent's (`bot_directs`).
       into.typing = t.typing !== undefined ? (t.typing ?? 0) > 0 : d.typing;
       into.unread = t.unread ?? 0;
       into.blockerChat = t.card;
-      into.messages = await read(t.id, into.id);
+      into.messages = await threadMessages(ask, base, t.id, into.id);
       archivedThreads.delete(into.id);
-      if (into !== d) more.push(into);
-    }
-  }
-  return [...found.values(), ...more];
+      return into === d ? null : into;
+    }));
+    return chats.filter((c): c is LiveDirect => c !== null);
+  }));
+  return [...found.values(), ...more.flat()];
+};
+// The newest page of one chat with a space agent. A page that fails keeps the messages that the phone had for that chat
+// (also those of the cache), only of the same thread: `main` and the one chat of a Mac without chats share an id.
+const threadMessages = async (ask: Ask, base: string, thread: string, id: string): Promise<LvDirectMessage[]> => {
+  const page = await ask('GET', `${base}/messages?limit=${SPACE_PAGE}${thread === '' ? '' : `&thread=${encodeURIComponent(thread)}`}`);
+  if (page.status === 200) return ((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? [];
+  const had = directOf(id);
+  return had?.thread === thread ? had.messages : [];
 };
 const directOf = (chatId: string): LiveDirect | undefined => liveSpaces.flatMap((t) => t.directs).find((d) => d.id === chatId) ?? archivedThreads.get(chatId);
 // The chat that a write names: none on a Mac without chats.
@@ -1428,7 +1485,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (!bot.chat_of && !bot.archived && (bot.chats === true || (bot.chats === undefined && bot.project === true))) newChats.add(bot.id);
     // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
     // deleted go at once.
-    const queue = heldOf(queues, bot.id);
+    const queue = heldOf(queues, bot.id).filter((h) => !dropped.has(h.id));
     for (const h of queue) everHeld.set(h.id, h.task);
     const own = (byBot.get(bot.id) ?? []).filter((m) => !dropped.has(m.id));
     const messages = visible(own.sort(bySent), artifacts).map((m) => rowOfMessage(m, rel(m.created_at), artifacts, names, bot.coconut === true ? handoffOf : undefined));
@@ -1513,7 +1570,9 @@ const fromSnapshot = (snap: Snapshot): State => {
       waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
     }
   }
-  return { zero: server, chats, agents, waits, spaceName: liveSpaces[0]?.name ?? '', counter: 0, mainId };
+  const state: State = { zero: server, chats, agents, waits, spaceName: liveSpaces[0]?.name ?? '', counter: 0, mainId };
+  for (const [key, shown] of showing) if (!shown.apply(state) || (shown.left -= 1) <= 0) showing.delete(key);
+  return state;
 };
 
 // MARK: The pairing
@@ -1563,6 +1622,11 @@ const forget = (store: Store, storage: Storage): void => {
   outgoing.clear();
   unsent.clear();
   pageList = [];
+  listedList = [];
+  pageEdits.clear();
+  listedAt = -1;
+  showing.clear();
+  toSend.clear();
   pageListOpens = -1;
   liveSpaces = [];
   spacesRead = false;
@@ -1816,16 +1880,11 @@ const changeQueue = async (chatId: string, taskId: string, method: string, path:
   return true;
 };
 
-// A queued message leaves the chat with the rows of its files at once, so it does not show in the chat for a moment
-// (AppStore.removeQueued), and comes back if the Mac keeps it.
-const dropQueued = async (chatId: string, held: Held): Promise<boolean> => {
+// A queued message and the rows of its files, which leave the chat together (AppStore.removeQueued).
+const rowsOfHeld = (held: Held): string[] => {
   const files = new Set(held.files);
-  const gone = [held.id, ...(latest?.messages ?? []).filter((m) => m.task_id === held.task && m.role === 'user' && m.kind === 'artifact'
+  return [held.id, ...(latest?.messages ?? []).filter((m) => m.task_id === held.task && m.role === 'user' && m.kind === 'artifact'
     && m.artifact_id !== null && files.has(m.artifact_id)).map((m) => m.id)];
-  for (const id of gone) dropped.add(id);
-  const ok = await changeQueue(chatId, held.task, 'DELETE', held.id, {});
-  if (!ok) for (const id of gone) dropped.delete(id);
-  return ok;
 };
 
 // MARK: Attachments
@@ -2322,56 +2381,67 @@ const reacted = new Map<string, string[]>();
 // emoji replaces it, and the same emoji again takes it back (PUT <chat>/messages/<entry>/reaction, as
 // AppStore.reactToTeamMessage). A tap on the reaction of another person under the bubble changes nothing.
 const SPACE_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-const reactInDirect = async (chat: ChatState, m: Msg, emoji: string, on: boolean): Promise<{ ok: boolean; error: string }> => {
+// The reaction shows at once (the demo keeps it so), and the Mac's answer replaces it; a refusal puts the old one back.
+const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Change => {
   const before = m.chosen?.[0] ?? '';
   const after = on ? emoji : before === emoji ? '' : before;
-  if (!SPACE_REACTIONS.includes(emoji) || after === before) return { ok: true, error: '' };
-  if (!useLive) {
-    const all = [...m.reactions.filter((e) => e !== before), after];
-    Object.assign(m, { reactions: SPACE_REACTIONS.filter((e) => all.includes(e)), chosen: after === '' ? [] : [after] });
-    return { ok: true, error: '' };
-  }
-  const direct = directOf(chat.id);
+  if (!SPACE_REACTIONS.includes(emoji) || after === before) return done;
+  const direct = useLive ? directOf(chat.id) : undefined;
   const entry = encodeURIComponent(m.entry ?? '');
-  if (!direct || entry === '') return { ok: false, error: '' };
-  const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
-  try {
-    const answer = (await write('PUT', `${base}/messages/${entry}/reaction`, { emoji: after })) as { message?: { reactions?: LvReaction[] | null } };
-    const views = answer.message?.reactions ?? [];
-    Object.assign(m, reactionView(views));
-    // The next read of the state builds the chat again from what the Mac sent.
-    const source = direct.messages.find((x) => x.id === m.entry);
-    if (source) source.reactions = views;
-    return { ok: true, error: '' };
-  } catch (error) {
-    return { ok: false, error: (error as Error).message || 'The reaction was not confirmed. Try again.' };
+  if (useLive && (!direct || entry === '')) return refused('');
+  const all = [...m.reactions.filter((e) => e !== before), after];
+  Object.assign(m, { reactions: SPACE_REACTIONS.filter((e) => all.includes(e)), chosen: after === '' ? [] : [after] });
+  if (!direct) return done;
+  // The next build of the chat reads the reactions from the Mac's copy, so that copy changes too.
+  const source = direct.messages.find((x) => x.id === m.entry);
+  const prev = source?.reactions ?? null;
+  if (source) {
+    const others = (prev ?? []).filter((r) => !r.mine && r.emoji !== after);
+    const mine = after === '' ? [] : [{ emoji: after, mine: true } as LvReaction];
+    source.reactions = [...others, ...mine];
   }
+  const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
+  return later('chat', async () => {
+    try {
+      const answer = (await write('PUT', `${base}/messages/${entry}/reaction`, { emoji: after })) as { message?: { reactions?: LvReaction[] | null } };
+      if (source) source.reactions = answer.message?.reactions ?? [];
+      rebuild();
+      return '';
+    } catch (error) {
+      if (source) source.reactions = prev;
+      rebuild();
+      return `The reaction was not confirmed. ${failed(error)}`;
+    }
+  });
 };
 
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 // The model and the effort of every chat. A Mac that refuses says why in the chat: for example a Personal budget that
 // holds the model.
-const choose = async (catalog: Catalog, chatId: string, selection: Selection): Promise<{ ok: boolean }> => {
+// The new choice shows at once; a refusal puts the old one back.
+const choose = (catalog: Catalog, chatId: string, selection: Selection): Change => {
   const resolved: Selection = { ...selection, reasoning_effort: selection.reasoning_effort ?? entryOf(catalog, selection)?.default_reasoning_effort ?? null };
-  if (!useLive) {
-    catalog.default = resolved;
-    return { ok: true };
-  }
-  try {
-    const answer = (await write('PUT', '/v1/settings/model', selection)) as { model_catalog?: Catalog };
-    macCatalog = answer.model_catalog ?? { ...catalog, default: resolved };
-    return { ok: true };
-  } catch (error) {
-    const s = ensure();
-    const chat = s.chats.get(chatId);
-    if (chat) {
-      s.counter += 1;
-      const at = newest(chat);
-      chat.messages = [...chat.messages, message(`${chat.id}-f${s.counter}`, 'activity', false, Number.isFinite(at) ? at : 0, `The model did not change: ${failed(error)}`)];
+  const before = catalog.default;
+  catalog.default = resolved;
+  if (!useLive) return done;
+  return later('', async () => {
+    try {
+      const answer = (await write('PUT', '/v1/settings/model', selection)) as { model_catalog?: Catalog };
+      if (answer.model_catalog) macCatalog = answer.model_catalog;
+      return '';
+    } catch (error) {
+      catalog.default = before;
+      const s = ensure();
+      const chat = s.chats.get(chatId);
+      if (chat) {
+        s.counter += 1;
+        const at = newest(chat);
+        chat.messages = [...chat.messages, message(`${chat.id}-f${s.counter}`, 'activity', false, Number.isFinite(at) ? at : 0, `The model did not change: ${failed(error)}`)];
+      }
+      return 'failed';
     }
-    return { ok: false };
-  }
+  });
 };
 
 // MARK: The chat's blockers and photos
@@ -2677,6 +2747,7 @@ let demoPages: LvDocument[] = [
 // that says where its title is, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
 // that opens.
 const PAGES = `${UPLOADS}/pages`;
+const keptPage = (id: string, version: number): string => `${PAGES}/${id}-${version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
 // The files of chats with space agents that the phone opened (openFile).
 const FILES = `${UPLOADS}/files`;
 const PAGE_FILES = 20;
@@ -2684,6 +2755,19 @@ const PAGE_FILES = 20;
 // Each key of a search and Pages wait for the read of their opening, which they do not start again. The read answers
 // why it failed, or nothing.
 let pageList: LvDocument[] = [];
+// The list as the Mac last sent it. `pageList` is this list with the changes of the person that show at once
+// (`pageEdits`): Pin, a share and Delete. A change leaves `pageEdits` when a read that started after the Mac took it
+// ends, or at once when the Mac refuses it.
+let listedList: LvDocument[] = [];
+const pageEdits = new Map<string, { id: string; edit: (d: LvDocument) => LvDocument | null; read: number }>();
+let listReads = 0;
+// The count of the changes of pages that the last read of the list saw (`pagesChanged`).
+let listedAt = -1;
+const withEdits = (): void => {
+  let list = listedList;
+  for (const e of pageEdits.values()) list = list.flatMap((d) => (d.id !== e.id ? [d] : [e.edit(d)].filter((x): x is LvDocument => x !== null)));
+  pageList = list;
+};
 // The hash of the page kit of the Mac (`kit` of the list), part of the name of a kept page file. Empty: an older Mac.
 let kitOfMac = '';
 // The space agents of the list (`team_bots`): the agent of each space page, by its space bot ID.
@@ -2743,11 +2827,17 @@ let listRefused = false;
 const readPageList = async (): Promise<LvDocument[]> => {
   listRefused = false;
   const from = pairing;
+  listReads += 1;
+  const started = listReads;
+  const changedAt = pagesChanged;
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
   listRefused = olderMac.listed(reply.status === 503 ? codeOf(reply) : '', from);
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents; kit?: string };
-  pageList = listed.documents ?? [];
+  listedList = listed.documents ?? [];
+  listedAt = changedAt;
+  for (const [key, e] of pageEdits) if (e.read < started) pageEdits.delete(key);
+  withEdits();
   kitOfMac = listed.kit ?? '';
   pageAgents = listed.team_bots ?? [];
   const spacesReply = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
@@ -2846,10 +2936,20 @@ const demoDecision = (sentence: string, blocker: string, options: string, go: st
   if (option) return { action: 'answer', option: option[0] };
   // A question is work for the agent, even when it names a place ("How many orders did we get this week?").
   if (said.trim().endsWith('?') || /^(how|what|why|when|who|which|where|is|are|do|did|does|can|could|should|will)\b/.test(said.trim())) return { action: 'ask' };
-  const words = said.split(/\W+/).filter((w) => w.length > 3);
-  const place = fieldsOf(go).find(([, , name]) => name && words.some((w) => name.toLowerCase().includes(w)));
+  const place = placeOf(sentence, go);
   if (place) return { action: 'open', target: place[1], targetKind: place[0] };
   return { action: 'ask' };
+};
+// The place (`kind`, `id`, `name`) whose name holds a word of four letters or more of the sentence.
+const placeOf = (sentence: string, go: string): string[] | undefined => {
+  const words = sentence.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+  return fieldsOf(go).find(([, , name]) => name && words.some((w) => name.toLowerCase().includes(w)));
+};
+// Words that are surely for the agent, with no blocker in sight: no word of the layout and no name of a place. Off a
+// blocker only `open` and `layout` can change what the app does with them, so they go to the agent with no Decisions call.
+const surelyAsk = (sentence: string, go: string): boolean => {
+  const own = matchLocally(sentence, 'live');
+  return !own.isLayout && own.probabilities.element === 0 && own.probabilities.operation === 0 && !placeOf(sentence, go);
 };
 
 // The file that the last change wrote, until the next read of the Mac's file.
@@ -3071,6 +3171,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     // Files go up first, one upload each, and only to a Mac that takes them (`direct_files`).
     if (files.length > 0 && direct.files !== true) return { id: '' };
     let again: StartAgain | null = null;
+    let first: LvDirectMessage | undefined;
     try {
       const spaceBase = `/v1/team/rooms/${encodeURIComponent(direct.space)}`;
       // A retry of the same send, after an answer that was lost, keeps its key and its uploaded files, so the Mac
@@ -3081,28 +3182,28 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       const ids = again.ids;
       const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(directAgent)}/messages`, {
         text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}), ...(ids.length > 0 ? { files: ids } : {}),
-      }, again.key)) as { thread?: string };
+      }, again.key)) as { thread?: string; message?: LvDirectMessage };
       if (!made.thread) return { id: '' };
       thread = made.thread;
+      first = made.message;
       startAgain.delete(sig);
     } catch (error) {
       lastError = failed(error);
       if (again) startRefused(again, error);
       return { id: '' };
     }
-    // The Mac has the message: a read that fails now is no failure of the send. The chat is routable from this answer,
-    // with the file capability of its agent, until the Mac lists it.
-    await readSpaces(tunnel as Tunnel).catch(() => undefined);
-    if (latest) liveState = fromSnapshot(latest);
+    // The Mac has the message and answers it as the chat shows it, so the chat opens with no read of the spaces: the
+    // chat is routable from this answer, with the file capability of its agent, until the next read of the spaces lists it.
     if (!directOf(threadChatId(directAgent, thread))) {
-      liveSpaces.find((t) => t.space === direct.space)?.directs.push({ ...direct, id: threadChatId(directAgent, thread), thread, title: heading, messages: [], unread: 0, typing: false, blockerChat: false });
+      liveSpaces.find((t) => t.space === direct.space)?.directs.push({ ...direct, id: threadChatId(directAgent, thread), thread, title: heading, messages: first ? [first] : [], unread: 0, typing: false, blockerChat: false });
     }
+    if (latest) liveState = fromSnapshot(latest);
     version += 1;
   }
   const id = threadChatId(directAgent, thread);
   const state = ensure();
   // Until the Mac lists it (and always in the demo), the chat is its first message.
-  if (!state.chats.has(id)) {
+  if (!state.chats.get(id)?.messages.length) {
     const quote = held && askedEntry ? { quote: held.title, quoteAuthor: main.agentName } : {};
     const sentAt = localAt(state, at);
     state.chats.set(id, named({
@@ -3118,26 +3219,32 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   return { id };
 };
 
-// Delete of a chat with a space agent (PUT <chat>/threads/<id>), its Undo and its Restore. The list of the Mac
-// leaves an archived chat out, so the phone keeps it under Deleted chats until the list shows it again.
-const archiveThread = async (s: State, chat: ChatState, on: boolean): Promise<{ ok: boolean; error: string }> => {
+// Delete of a chat with a space agent (PUT <chat>/threads/<id>), and its Restore. The list of the Mac leaves an archived
+// chat out, so the phone keeps it under Deleted chats until the list shows it again. A restored chat reads its own
+// newest page (one request), not every space. It answers '' when the Mac took it, else why not.
+const archiveThread = async (chat: ChatState, on: boolean): Promise<string> => {
   if (useLive) {
     const direct = directOf(chat.id);
-    if (!direct) return { ok: false, error: '' };
+    if (!direct) return 'Your Mac did not take it.';
+    const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
     try {
-      await write('PUT', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/threads/${encodeURIComponent(direct.thread)}`, { archived: on });
+      await write('PUT', `${base}/threads/${encodeURIComponent(direct.thread)}`, { archived: on });
     } catch (error) {
-      return { ok: false, error: failed(error) };
+      return failed(error);
     }
     if (on) archivedThreads.set(chat.id, direct);
-    else archivedThreads.delete(chat.id);
-    await readSpaces(tunnel as Tunnel).catch(() => undefined);
-    if (latest) liveState = fromSnapshot(latest);
+    else {
+      archivedThreads.delete(chat.id);
+      const messages = tunnel ? await threadMessages(askingAtMost(tunnel, 1), base, direct.thread, chat.id).catch((): LvDirectMessage[] => []) : [];
+      const space = liveSpaces.find((t) => t.space === direct.space);
+      if (space) space.directs = [...space.directs.filter((d) => d.id !== chat.id), { ...direct, messages, unread: 0, typing: false }];
+    }
+    rebuild();
   } else {
     chat.archived = on;
   }
   version += 1;
-  return { ok: true, error: '' };
+  return '';
 };
 
 // MARK: Notifications
@@ -3279,14 +3386,17 @@ const sources: Sources = {
     if (live) {
       if (round !== notifyRead && spaceHas().work_hours) {
         notifyRead = round;
-        if (macNotify === undefined) {
-          const read = await readOr<{ notifications?: NotifySettings | null } | null>('/v1/state/settings', null);
-          if (read) macNotify = read.notifications ?? null;
-        }
-        const status = await readOr<{ schedule?: Schedule } | null>('/v1/device/push', null);
+        // The four reads go side by side.
+        const [read, status, github, google] = await Promise.all([
+          macNotify === undefined ? readOr<{ notifications?: NotifySettings | null } | null>('/v1/state/settings', null) : null,
+          readOr<{ schedule?: Schedule } | null>('/v1/device/push', null),
+          readOr<{ connected?: boolean } | null>('/v1/settings/github', null),
+          readOr<{ connected?: boolean } | null>('/v1/settings/google', null),
+        ]);
+        if (read && macNotify === undefined) macNotify = read.notifications ?? null;
         if (status?.schedule) macSchedule = status.schedule;
-        githubConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/github', null))?.connected;
-        googleConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/google', null))?.connected;
+        githubConnected = github?.connected;
+        googleConnected = google?.connected;
       }
       // A space without `work_hours` keeps no settings and no work hours: each message of a space agent notifies
       // (team_phone_push.py). Only iOS's permission is the person's there.
@@ -3319,47 +3429,64 @@ const sources: Sources = {
     };
   },
 
-  // A choice of the Notifications screen, at once. What notifies and the pause go to the Mac's settings
-  // (PUT /v1/settings/notifications), which answers all of them. The work hours go with a new registration of this
-  // iPhone (PUT /v1/device/push), in the phone's zone, and are read back. The demo changes its copies.
-  setNotify: async ([key, value, now, offset, zone, live]): Promise<{ ok: boolean; error: string }> => {
-    try {
-      if (key === 'people' || key === 'agents' || key === 'github' || key === 'mail' || key === 'pause' || key === 'resume') {
-        const body = key === 'pause' ? { paused_until: new Date(pauseEndOf(value, now, offset)).toISOString() }
-          : key === 'resume' ? { paused_until: null } : { [key]: value };
-        if (live) macNotify = (await write('PUT', '/v1/settings/notifications', body)) as NotifySettings;
-        else Object.assign(demoNotify, body);
-        version += 1;
-        return { ok: true, error: '' };
-      }
-      const base: Schedule = live ? (macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' }) : demoSchedule;
-      const next: Schedule = { ...base, weekdays: [...base.weekdays], timezone: zone };
-      if (key === 'outside') {
-        next.enabled = value !== 'same';
-        next.outside = value === 'nothing' ? 'nothing' : 'urgent';
-      } else if (key === 'start') next.start = value;
-      else if (key === 'end') next.end = value;
-      else if (key === 'day') {
-        const day = Math.abs(Number(value));
-        next.weekdays = value.startsWith('-') ? next.weekdays.filter((d) => d !== day) : [...new Set([...next.weekdays, day])].sort();
-      }
-      if (next.start >= next.end) return { ok: false, error: 'Start must be before end.' };
-      if (next.weekdays.length === 0) return { ok: false, error: 'Choose at least one work day.' };
+  // A choice of the Notifications screen shows at once, and the request goes after. What notifies and the pause go to
+  // the Mac's settings (PUT /v1/settings/notifications), which answers all of them. The work hours go with a new
+  // registration of this iPhone (PUT /v1/device/push), in the phone's zone; that answer has no schedule, so a read
+  // after it confirms the hours. A refusal puts the old choice back and says why. The demo changes its copies.
+  setNotify: ([key, value, now, offset, zone, live]) => {
+    if (key === 'people' || key === 'agents' || key === 'github' || key === 'mail' || key === 'pause' || key === 'resume') {
+      const body = key === 'pause' ? { paused_until: new Date(pauseEndOf(value, now, offset)).toISOString() }
+        : key === 'resume' ? { paused_until: null } : { [key]: value };
       if (!live) {
-        Object.assign(demoSchedule, next);
-        version += 1;
-        return { ok: true, error: '' };
+        Object.assign(demoNotify, body);
+        return done;
       }
-      if (!lastPush) return { ok: false, error: 'Turn on notifications to choose when this iPhone notifies.' };
-      const { outside, ...hours } = next;
-      await registerPush(write, lastPush.subscription, lastPush.config, lastPush.environment, lastPush.route, { schedule: hours, outside_work_hours: outside });
-      const status = await readOr<{ schedule?: Schedule } | null>('/v1/device/push', null);
-      macSchedule = status?.schedule ?? next;
-      version += 1;
-      return { ok: true, error: '' };
-    } catch (error) {
-      return { ok: false, error: failed(error) };
+      const before = macNotify;
+      if (!before) return refused('notify', lastError || 'Your Mac is not connected.');
+      macNotify = { ...before, ...body } as NotifySettings;
+      return later('notify', async () => {
+        try {
+          macNotify = (await write('PUT', '/v1/settings/notifications', body)) as NotifySettings;
+          return '';
+        } catch (error) {
+          macNotify = before;
+          return failed(error);
+        }
+      });
     }
+    const base: Schedule = live ? (macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' }) : demoSchedule;
+    const next: Schedule = { ...base, weekdays: [...base.weekdays], timezone: zone };
+    if (key === 'outside') {
+      next.enabled = value !== 'same';
+      next.outside = value === 'nothing' ? 'nothing' : 'urgent';
+    } else if (key === 'start') next.start = value;
+    else if (key === 'end') next.end = value;
+    else if (key === 'day') {
+      const day = Math.abs(Number(value));
+      next.weekdays = value.startsWith('-') ? next.weekdays.filter((d) => d !== day) : [...new Set([...next.weekdays, day])].sort();
+    }
+    if (next.start >= next.end) return refused('notify', 'Start must be before end.');
+    if (next.weekdays.length === 0) return refused('notify', 'Choose at least one work day.');
+    if (!live) {
+      Object.assign(demoSchedule, next);
+      return done;
+    }
+    const push = lastPush;
+    if (!push) return refused('notify', 'Turn on notifications to choose when this iPhone notifies.');
+    const before = macSchedule;
+    macSchedule = next;
+    return later('notify', async () => {
+      try {
+        const { outside, ...hours } = next;
+        await registerPush(write, push.subscription, push.config, push.environment, push.route, { schedule: hours, outside_work_hours: outside });
+        const status = await readOr<{ schedule?: Schedule } | null>('/v1/device/push', null);
+        macSchedule = status?.schedule ?? next;
+        return '';
+      } catch (error) {
+        macSchedule = before;
+        return failed(error);
+      }
+    });
   },
 
   // A new pairing code and its box on the relay, which keeps it for 10 minutes.
@@ -3677,9 +3804,11 @@ const sources: Sources = {
             return { ok: true, error: '' };
           }
           const about = page && page.bot_id === agent.id ? { about_document_id: page.id } : {};
-          await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.space)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about });
-          // The one-to-one chat shows the words at once.
-          await readSpaces(tunnel as Tunnel).catch(() => undefined);
+          const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.space)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about })) as { message?: LvDirectMessage };
+          // The one-to-one chat shows the words at once: the Mac answers the message as the chat shows it, so no read of
+          // the spaces waits here.
+          const into = directOf(direct);
+          if (into && made.message?.id && !into.messages.some((m) => m.id === made.message?.id)) into.messages = [...into.messages, made.message];
           if (latest) liveState = fromSnapshot(latest);
           version += 1;
           return { ok: true, error: '' };
@@ -3747,6 +3876,13 @@ const sources: Sources = {
       const page = demoPages.find((d) => d.id === id);
       return page ? { id, key: '', title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
     }
+    // A page that the phone keeps for the version that the last list named opens at once, while no page changed since
+    // that read: no read of the list and no connection wait before it.
+    const known = pageOf(id);
+    if (known && listedAt === pagesChanged) {
+      const path = keptPage(id, known.version);
+      if (await storage.fs.stat(path).then(() => true, () => false)) return { id, key: known.key ?? '', title: known.title, path, error: '', old: false };
+    }
     if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
     if (pageGate.id === id) await pageGate.open;
     pageGate = { id, open: new Promise<void>((resolve) => setTimeout(resolve, PAGE_EVERY)) };
@@ -3761,7 +3897,7 @@ const sources: Sources = {
       }
       if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
       title = page.title;
-      const path = `${PAGES}/${id}-${page.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
+      const path = keptPage(id, page.version);
       const kept = await storage.fs.stat(path).then(() => true, () => false);
       if (!kept) {
         const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));
@@ -3784,34 +3920,47 @@ const sources: Sources = {
   // The actions of a page (LibraryDocumentView's menu): Pin and Unpin (PATCH /v1/documents/<id> with `pinned`: on a
   // full Mac a pin of that Mac, for a member of a space a key in `pins` of the member's layout file), Delete (DELETE
   // /v1/documents/<id>, which also takes its kept files off the phone), and the share with a space (PUT or DELETE
-  // /v1/team/rooms/<room>/pages/<id>). Each answers why the Mac refused, in its words.
-  changePage: async ([op, id, space, on], _store, storage): Promise<{ ok: boolean; error: string }> => {
-    if (!useLive) {
-      if (op === 'pin') demoPages = demoPages.map((d) => (d.id !== id ? d : { ...d, pinned: on }));
-      else if (op === 'delete') demoPages = demoPages.filter((d) => d.id !== id);
-      else if (op === 'share') {
-        demoPages = demoPages.map((d) => (d.id !== id ? d : {
-          ...d, teams: on ? [...(d.teams ?? []).filter((t) => t.room !== space), { room: space, name: demoSpace.name }] : (d.teams ?? []).filter((t) => t.room !== space),
-        }));
+  // /v1/team/rooms/<room>/pages/<id>). Each change shows at once in every list of pages; a refusal puts the page back
+  // and says why, in the Mac's words, on the page.
+  changePage: ([op, id, space, on], _store, storage) => {
+    const edit = op === 'pin' ? (d: LvDocument): LvDocument | null => ({ ...d, pinned: on })
+      : op === 'delete' ? (): LvDocument | null => null
+      : op === 'share' ? (d: LvDocument): LvDocument | null => {
+        const name = spacesNow().find((r) => r.room === space)?.name ?? space;
+        const others = (d.teams ?? []).filter((t) => t.room !== space);
+        return { ...d, teams: on ? [...others, { room: space, name }] : others };
       }
-      return { ok: true, error: '' };
+      : null;
+    if (!edit) return refused('');
+    if (!useLive) {
+      demoPages = demoPages.flatMap((d) => (d.id !== id ? [d] : [edit(d)].filter((x): x is LvDocument => x !== null)));
+      return done;
     }
-    try {
-      if (op === 'pin') await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
-      else if (op === 'delete') {
-        await write('DELETE', `/v1/documents/${encodeURIComponent(id)}`, {});
-        // The Mac deleted it, so a kept file that does not go stays unread (tidyPages takes it later).
-        try {
-          const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
-          for (const name of names) if (name.startsWith(`${id}-`)) await storage.fs.rm(`${PAGES}/${name}`).catch(() => undefined);
-        } catch { /* no folder of pages */ }
-      } else if (op === 'share') await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(space)}/pages/${encodeURIComponent(id)}`, {});
-      else return { ok: false, error: '' };
-      pageListOpens = -1;
-      return { ok: true, error: '' };
-    } catch (error) {
-      return { ok: false, error: (error as Error).message || 'Your Mac did not change the page.' };
-    }
+    const key = `${op}:${id}:${space}`;
+    const entry = { id, edit, read: Infinity };
+    pageEdits.set(key, entry);
+    withEdits();
+    return later('page', async () => {
+      try {
+        if (op === 'pin') await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
+        else if (op === 'delete') {
+          await write('DELETE', `/v1/documents/${encodeURIComponent(id)}`, {});
+          // The Mac deleted it, so a kept file that does not go stays unread (tidyPages takes it later).
+          try {
+            const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
+            for (const name of names) if (name.startsWith(`${id}-`)) await storage.fs.rm(`${PAGES}/${name}`).catch(() => undefined);
+          } catch { /* no folder of pages */ }
+        } else await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(space)}/pages/${encodeURIComponent(id)}`, {});
+        // The next read of the list that starts now has the change, and takes the edit off.
+        entry.read = listReads;
+        pageListOpens = -1;
+        return '';
+      } catch (error) {
+        if (pageEdits.get(key) === entry) pageEdits.delete(key);
+        withEdits();
+        return (error as Error).message || 'Your Mac did not change the page.';
+      }
+    });
   },
 
   // The words of a page for the system share sheet (GET /v1/documents/<id>).
@@ -3834,27 +3983,31 @@ const sources: Sources = {
 
   // A reaction on a message, or its removal (POST /v1/messages/<id>/reactions with `emoji` and `active`, as
   // AppStore.react). A Thumbs up or down that the person adds goes to the agent as feedback, on the Mac's side.
-  reactMessage: async ([chatId, id, emoji, on]): Promise<{ ok: boolean; error: string }> => {
+  // The reaction shows at once; a refusal takes it back and says why over the composer.
+  reactMessage: ([chatId, id, emoji, on]) => {
     const chat = ensure().chats.get(chatId);
     const m = chat?.messages.find((x) => x.id === id);
     if (chat && m && chat.kind !== 'agent') return reactInDirect(chat, m, emoji, on);
-    if (!REACTIONS.includes(emoji)) return { ok: false, error: '' };
+    if (!REACTIONS.includes(emoji)) return done;
     const before = m ? reactionsOf(m) : [];
     const after = on ? [...before.filter((e) => e !== emoji), emoji] : before.filter((e) => e !== emoji);
+    const had = reacted.get(id);
     reacted.set(id, after);
-    if (!useLive) {
-      if (m) m.reactions = after;
-      return { ok: true, error: '' };
-    }
-    try {
-      const answer = (await write('POST', `/v1/messages/${encodeURIComponent(id)}/reactions`, { emoji, active: on })) as { reactions?: string[] };
-      reacted.set(id, answer.reactions ?? after);
-      if (m) m.reactions = answer.reactions ?? after;
-      return { ok: true, error: '' };
-    } catch (error) {
-      reacted.delete(id);
-      return { ok: false, error: (error as Error).message || 'The reaction was not confirmed. Try again.' };
-    }
+    if (m) m.reactions = after;
+    if (!useLive) return done;
+    return later('chat', async () => {
+      try {
+        const answer = (await write('POST', `/v1/messages/${encodeURIComponent(id)}/reactions`, { emoji, active: on })) as { reactions?: string[] };
+        reacted.set(id, answer.reactions ?? after);
+        rebuild();
+        return '';
+      } catch (error) {
+        if (had) reacted.set(id, had);
+        else reacted.delete(id);
+        rebuild();
+        return `The reaction was not confirmed. ${failed(error)}`;
+      }
+    });
   },
 
   loadChat: ([zero, id, live, _version, offset, opened, _media]): Chat => {
@@ -4038,27 +4191,37 @@ const sources: Sources = {
   // Delete of a chat or an agent, and its Undo or Restore: the archive of the Mac (PATCH /v1/bots/<id>), which keeps
   // everything and stops its routines. The Mac keeps an agent ("Your Mac keeps Personal.") and the Coconut agent. A
   // chat with a space agent goes by the archive of its chat, on this Mac only.
-  archiveChat: async ([id, on]): Promise<{ ok: boolean; error: string }> => {
+  // The row leaves Recent (or Deleted chats) at once, and comes back with the reason when the Mac refuses.
+  archiveChat: ([id, on]) => {
     const s = ensure();
     const chat = s.chats.get(id);
-    if (chat && hasThreads(chat)) return archiveThread(s, chat, on);
-    if (!chat || chat.kind !== 'agent' || chat.coconut) return { ok: false, error: '' };
-    if (useLive) {
+    const thread = !!chat && hasThreads(chat);
+    if (!chat || (!thread && (chat.kind !== 'agent' || chat.coconut))) return refused('bar');
+    const key = `archive:${id}`;
+    showNow(key, (st) => {
+      const c = st.chats.get(id);
+      if (!c || c.archived === on) return false;
+      c.archived = on;
+      // An agent that goes leaves the pencil's menu until the next state of the Mac; one that comes back returns to it.
+      if (c.id === c.agentId) st.agents = [...st.agents.filter((p) => p.id !== id), ...(on ? [] : [{ id, name: c.label }])];
+      return true;
+    });
+    if (!useLive) return done;
+    const archiveBot = async (): Promise<string> => {
       try {
         await write('PATCH', `/v1/bots/${id}`, { archived: on });
+        return '';
       } catch (error) {
         const status = (error as { status?: number }).status ?? 0;
-        return { ok: false, error: status >= 400 && status < 500 ? `Your Mac keeps ${chat.label}.` : failed(error) };
+        return status >= 400 && status < 500 ? `Your Mac keeps ${chat.label}.` : failed(error);
       }
-    }
-    chat.archived = on;
-    // An agent that goes leaves the pencil's menu until the next state of the Mac; one that comes back returns to it.
-    if (chat.id === chat.agentId) {
-      s.agents = s.agents.filter((p) => p.id !== id);
-      if (!on) s.agents.push({ id, name: chat.label });
-    }
-    version += 1;
-    return { ok: true, error: '' };
+    };
+    return later('bar', async () => {
+      const error = thread ? await archiveThread(chat, on) : await archiveBot();
+      if (error === '') took(key);
+      else putBack(key);
+      return error;
+    });
   },
 
   // A blocker chat closes itself (the owner, 2026-12-01): when the person leaves it and it waits for nothing
@@ -4071,7 +4234,11 @@ const sources: Sources = {
     // A chat of the cache, or one while the spaces are read, has no typing sign that the phone can trust: it stays.
     if (!chat || chat.archived || blockerTitleOf(chat) === '' || !settled(s, chat) || (useLive && !spacesRead)) return { ok: false, error: '' };
     const direct = useLive ? directOf(id) : undefined;
-    if (!direct) return archiveThread(s, chat, true);
+    const archive = async (on: boolean): Promise<{ ok: boolean; error: string }> => {
+      const error = await archiveThread(chat, on);
+      return { ok: error === '', error };
+    };
+    if (!direct) return archive(true);
     const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
     // The `first` of the newest message of the chat, also an ask or an answer of a blocker.
     const newestNow = async (): Promise<number> => (((await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/messages?limit=1&thread=${encodeURIComponent(direct.thread)}`, headers('GET')))) as { messages?: LvDirectMessage[] }).messages ?? [])
@@ -4086,10 +4253,10 @@ const sources: Sources = {
     } catch {
       return { ok: false, error: '' };
     }
-    const done = await archiveThread(s, chat, true);
+    const closed = await archive(true);
     // A message that came between the check and the archive: the archive would hide it, so the chat shows again.
-    if (done.ok && (await newestNow().catch(() => -1)) !== checked) return archiveThread(s, chat, false);
-    return done;
+    if (closed.ok && (await newestNow().catch(() => -1)) !== checked) return archive(false);
+    return closed;
   },
 
   // Rename of an agent or of a further chat of one ("..." of its chat): the new name shows at once everywhere
@@ -4121,28 +4288,37 @@ const sources: Sources = {
     }
   },
 
-  markRead: async ([id, opened]) => {
+  // The unread mark of the chat goes at once from Home and Recent; one that the Mac did not take comes back.
+  markRead: ([id, opened]) => {
     const s = ensure();
     const chat = s.chats.get(id);
-    if (!chat) return { ok: false };
+    if (!chat) return done;
     markOf(chat, opened);
     // A photo that did not load gets another try.
     unloadable.clear();
-    chat.unread = 0;
-    if (!useLive) return { ok: true };
-    try {
-      const direct = directOf(id);
-      if (direct) {
-        const newest = direct.messages.reduce((most, m) => Math.max(most, m.first), 0);
-        if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) });
-        direct.unread = 0;
-        return { ok: true };
+    const key = `read:${id}`;
+    showNow(key, (st) => {
+      const c = st.chats.get(id);
+      if (!c || c.unread === 0) return false;
+      c.unread = 0;
+      return true;
+    });
+    if (!useLive) return done;
+    return later('', async () => {
+      try {
+        const direct = directOf(id);
+        if (direct) {
+          const newest = direct.messages.reduce((most, m) => Math.max(most, m.first), 0);
+          if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) });
+          direct.unread = 0;
+        } else await write('POST', `/v1/bots/${id}/read`, {});
+        took(key);
+        return '';
+      } catch (error) {
+        putBack(key);
+        return failed(error);
       }
-      await write('POST', `/v1/bots/${id}/read`, {});
-      return { ok: true };
-    } catch {
-      return { ok: false };
-    }
+    });
   },
 
   // A message of the bar starts a new chat with the agent, titled by the first line of its words (a Photo, or the name of
@@ -4313,17 +4489,18 @@ const sources: Sources = {
         const ids = await upload(storage, send.words, send.files, send.photos, spaceFile(spaceBase));
         const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(direct.other)}/messages`, {
           text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
-        })) as { message?: { id?: string } };
+        })) as { message?: LvDirectMessage };
         // The accepted message keeps its rows (`went`, with the Mac's ID) until a read of the chat holds that ID.
         if (send.send && made.message?.id) outgoing.set(chatId, [...accepted(chatId), { ...send.send, id: made.message.id, went: true }]);
+        // The Mac answers the message as the chat shows it: the chat holds it now, with no read of the spaces, and the
+        // next read of the spaces brings the rest.
+        if (made.message?.id && !direct.messages.some((m) => m.id === made.message?.id)) direct.messages = [...direct.messages, made.message];
       } catch (error) {
         lastError = failed(error);
         if (send.send) outgoing.set(chatId, [...accepted(chatId), send.send]);
         notSent(chatId, send.send, send.at, error);
         return { ok: false };
       }
-      // The Mac has the message: a read that fails now is no failure of the send, and the next read shows it.
-      await readSpaces(tunnel as Tunnel).catch(() => undefined);
       if (latest) liveState = fromSnapshot(latest);
       version += 1;
       return { ok: true };
@@ -4359,46 +4536,72 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  stopTurn: async ([chatId]) => {
+  // The working line goes at once; a Stop that the Mac refuses brings it back with the reason over the composer.
+  stopTurn: ([chatId]) => {
     const chat = ensure().chats.get(chatId);
-    if (!chat) return { ok: false };
-    if (useLive) {
-      const task = running.get(chatId);
-      if (!task) return { ok: false };
+    const task = running.get(chatId);
+    if (!chat || (useLive && !task)) return refused('');
+    const key = `stop:${chatId}`;
+    showNow(key, (st) => {
+      const c = st.chats.get(chatId);
+      if (!c?.run || (useLive && running.get(chatId) !== task)) return false;
+      c.run = null;
+      return true;
+    });
+    if (!useLive) return done;
+    return later('chat', async () => {
       try {
         await write('POST', `/v1/tasks/${task}/cancel`, {});
-      } catch {
-        return { ok: false };
+        took(key);
+        return '';
+      } catch (error) {
+        putBack(key);
+        return `Not stopped. ${failed(error)}`;
       }
-    }
-    chat.run = null;
-    return { ok: true };
+    });
   },
 
   // Edit and Delete of a message that a task holds for its next turn (the long press on its bubble), with the routes of
-  // the queue of the Mac (message_queue.py). The demo makes each one here.
-  editQueued: async ([chatId, id, text]) => {
+  // the queue of the Mac (message_queue.py). Each shows at once; the demo makes each one here.
+  editQueued: ([chatId, id, text]) => {
     const words = text.trim();
     const { chat, held } = queuedIn(chatId, id);
-    if (!chat || !held || words === '' || !changes(held)) return { ok: false };
-    if (words === held.text) return { ok: true };
-    if (!useLive) {
-      chat.queue = chat.queue.map((h) => (h.id === id ? { ...h, text: words } : h));
-      chat.messages = chat.messages.map((m) => (m.id === id ? { ...m, body: words } : m));
-      return { ok: true };
-    }
-    return { ok: await changeQueue(chatId, held.task, 'PATCH', id, { text: words }) };
+    if (!chat || !held || words === '' || !changes(held) || words === held.text) return done;
+    const key = `held:${id}`;
+    showNow(key, (st) => {
+      const c = st.chats.get(chatId);
+      const m = c?.messages.find((x) => x.id === id);
+      if (!c || !m || m.body === words) return false;
+      c.queue = c.queue.map((h) => (h.id === id ? { ...h, text: words } : h));
+      c.messages = c.messages.map((x) => (x.id === id ? { ...x, body: words } : x));
+      return true;
+    });
+    if (!useLive) return done;
+    return later('chat', async () => {
+      if (await changeQueue(chatId, held.task, 'PATCH', id, { text: words })) {
+        took(key);
+        return '';
+      }
+      putBack(key);
+      return 'Not changed. Your Mac did not take the edit.';
+    });
   },
 
-  removeQueued: async ([chatId, id]) => {
+  // The message and the rows of its files leave the chat at once, and come back if the Mac keeps them.
+  removeQueued: ([chatId, id]) => {
     const { chat, held } = queuedIn(chatId, id);
-    if (!chat || !held || !changes(held)) return { ok: false };
-    if (!useLive) {
-      chat.queue = chat.queue.filter((h) => h.id !== id);
-      chat.messages = chat.messages.filter((m) => m.id !== id);
-      return { ok: true };
-    }
-    return { ok: await dropQueued(chatId, held) };
+    if (!chat || !held || !changes(held)) return done;
+    const gone = useLive ? rowsOfHeld(held) : [id];
+    chat.queue = chat.queue.filter((h) => h.id !== id);
+    chat.messages = chat.messages.filter((m) => !gone.includes(m.id));
+    if (!useLive) return done;
+    for (const row of gone) dropped.add(row);
+    return later('chat', async () => {
+      if (await changeQueue(chatId, held.task, 'DELETE', held.id, {})) return '';
+      for (const row of gone) dropped.delete(row);
+      rebuild();
+      return 'Not deleted. Your Mac did not take it.';
+    });
   },
 
   // A choice on a blocker shows at once, with Undo, and `answerBlocker` sends it after the wait (AnswerUndoRow): the person
@@ -4493,30 +4696,35 @@ const sources: Sources = {
   // A dismissal is no answer: the blocker closes, and the agent goes on without one (the X of DecisionCard). It names the
   // revision of the blocker as it showed (`seen`), as AppStore.updateInbox does, so the Mac refuses it for a blocker that the
   // agent changed since. The demo refuses in the same way.
-  dismissBlocker: async ([chatId, ref, seen]) => {
+  // The blocker closes at once. A refusal brings it back with the reason on its row.
+  dismissBlocker: ([chatId, ref, seen]) => {
     const s = ensure();
     const found = blockerIn(s, ref);
-    if (!found || found.chat.id !== chatId || answers.has(ref)) return { ok: false };
+    if (!found || found.chat.id !== chatId || answers.has(ref)) return refused('');
     failures.delete(ref);
     if (useLive) {
-      const blockerRow = blockerRows.get(ref);
-      if (!blockerRow) return { ok: false };
-      try {
-        await write('POST', `/v1/decisions/${ref}/inbox`, { action: 'dismiss', revision: seen });
-      } catch {
-        failures.set(ref, 'Dismissal not confirmed. Try again.');
-        return { ok: false };
-      }
+      if (!blockerRows.get(ref)) return refused('');
       dismissed.add(ref);
-      return { ok: true };
+      rebuild();
+      return later('', async () => {
+        try {
+          await write('POST', `/v1/decisions/${ref}/inbox`, { action: 'dismiss', revision: seen });
+          return '';
+        } catch {
+          dismissed.delete(ref);
+          failures.set(ref, 'Dismissal not confirmed. Try again.');
+          rebuild();
+          return 'failed';
+        }
+      });
     }
     if (found.blocker.revision !== seen) {
       failures.set(ref, 'Dismissal not confirmed. Try again.');
-      return { ok: false };
+      return refused('');
     }
     found.blocker.status = 'dismissed';
     s.waits = s.waits.filter((w) => w.ref !== ref);
-    return { ok: true };
+    return done;
   },
 
   // Inbox: the blockers that wait, one at a time (DecisionInboxView). The oldest first, and the ones that the person kept
@@ -4575,11 +4783,13 @@ const sources: Sources = {
   // route (404), one without its settings file (503), any other failure and an answer that takes over DECIDE_WAIT give
   // `agent`: the words go to the agent as they are. The demo decides with its keyword matcher.
   decideWords: async ([sentence, live, screen, blocker, options, go, json]) => {
-    const agent = { sentence, action: 'agent', reason: '', option: '', target: '', targetKind: '', json: '' };
+    const agent = { sentence, action: 'agent', reason: '', option: '', target: '', targetKind: '', json: '', size: '' };
     let d: Record<string, unknown> | null = null;
     if (!live) d = demoDecision(sentence, blocker, options, go);
-    // The route takes 1 to 1,000 characters and a context of at most 32 KiB: longer words go to the agent at once.
+    // The route takes 1 to 1,000 characters and a context of at most 32 KiB: longer words go to the agent at once. So do
+    // words that are surely for the agent off a blocker (`surelyAsk`): no call waits before their chat starts.
     else if (sentence.length > 1000 || new TextEncoder().encode(screen + blocker + options + go).length > 32 * 1024) return agent;
+    else if (blocker === '' && surelyAsk(sentence, go)) return agent;
     else {
       try {
         d = (await Promise.race([
@@ -4603,19 +4813,35 @@ const sources: Sources = {
     if (action === 'choose' && d.reason === 'care') return { ...agent, action: 'care' };
     if (action === 'open' && str(d.target) !== '') return { ...agent, action, target: str(d.target), targetKind: str(d.targetKind) };
     if (action !== 'layout') return agent;
-    const changed = await withField(live, lastArranged ?? json, (a) => layoutChange(a, str(d.element), str(d.operation)));
-    if (typeof changed === 'string') return { ...agent, action, reason: changed };
+    // The step counts from the layout that the phone shows, so the new size shows at once; `saveLayout` then writes it.
+    const now = layoutChange(parsedOf(lastArranged ?? json), str(d.element), str(d.operation));
+    if (typeof now === 'string') return { ...agent, action, reason: now };
+    lastArranged = JSON.stringify(now);
+    return { ...agent, action, json: lastArranged, size: layoutOf(now).textSize };
+  },
+
+  // The text size that a sentence chose, as a value, into the Mac's file as it is now (or the phone's own file), so an
+  // agent's other edits stay. It answers the file that the phone keeps, or why the Mac refused, and the app then puts
+  // the size back.
+  saveLayout: async ([json, live]) => {
+    const want = parsedOf(json);
+    const changed = await withField(live, json, () => want);
+    const refusedWith = (why: string) => {
+      lastArranged = null;
+      return { json: '', error: why };
+    };
+    if (typeof changed === 'string') return refusedWith(changed);
     if (live && spaceHas().layout) {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: changed.file });
       } catch (error) {
-        if (!keptHere(error)) return { ...agent, action, reason: `The layout did not change: ${failed(error)}` };
+        if (!keptHere(error)) return refusedWith(`The layout did not change: ${failed(error)}`);
       }
     }
     undoField = { before: changed.before, after: fieldOf(changed.now) };
     rawFile = changed.file;
     lastArranged = JSON.stringify(changed.now);
-    return { ...agent, action, json: lastArranged };
+    return { json: lastArranged, error: '' };
   },
 
   // The demo's space agent answers as a Mac's does: a short message after 2 seconds while its sign stays (demoReply),
@@ -4734,17 +4960,31 @@ const sources: Sources = {
 
   // Model and Effort change the model and the effort of every chat: on the
   // Mac with PUT /v1/settings/model, in the demo in the fixture's catalog. A new model takes its own default effort.
-  setModel: async ([chatId, key]) => {
+  setModel: ([chatId, key]) => {
     const catalog = catalogNow();
     const model = catalog?.models.find((m) => keyOf(m) === key);
-    if (!catalog || !model) return { ok: false };
+    if (!catalog || !model) return refused('');
     return choose(catalog, chatId, { model: model.id, provider: model.provider, reasoning_effort: null });
   },
 
-  setEffort: async ([chatId, effort]) => {
+  setEffort: ([chatId, effort]) => {
     const catalog = catalogNow();
-    if (!catalog || !(entryOf(catalog, catalog.default)?.reasoning_efforts ?? []).includes(effort)) return { ok: false };
+    if (!catalog || !(entryOf(catalog, catalog.default)?.reasoning_efforts ?? []).includes(effort)) return refused('');
     return choose(catalog, chatId, { model: catalog.default.model, provider: catalog.default.provider, reasoning_effort: effort });
+  },
+
+  // The request of a change that already shows (`later`). It answers why the Mac refused it, after it put the screen back.
+  commitChange: async ([id]) => {
+    const change = toSend.get(id);
+    toSend.delete(id);
+    if (!change) return { id, ok: true, error: '', where: '' };
+    let error: string;
+    try {
+      error = await change.send();
+    } catch (e) {
+      error = failed(e) || 'Your Mac did not take it.';
+    }
+    return { id, ok: error === '', error, where: change.where };
   },
 };
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

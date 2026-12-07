@@ -116,8 +116,6 @@ component Coconut
   derive nowMs = time.epochAtZero + since
   derive notifyPaused = notify.pauseEnd > nowMs
   derive notifyDetail = notifyPaused ? notify.pauseText : notify.detail
-  derive notifyOk = match notifyChanged { case some(a) => a.ok, case none => false }
-  derive notifyFailure = match notifyChanged { case some(a) => a.error, case none => "" }
   // The person's layout as the phone keeps it (JSON of layout.json): the app reads its text size.
   state arrangementJson = "" persist
   // The bar: whether its field is in use; the agent's chat that it shows and the time
@@ -140,6 +138,10 @@ component Coconut
   state askKey = ""
   state layoutBefore = ""
   state textSet = "medium"
+  // The text size that a sentence or its Undo shows at once, until the layout holds it (`sizeSettling`), and the size
+  // before that sentence.
+  state sizeHeld = ""
+  state sizeBefore = ""
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
   state photos: string[] = []
@@ -223,10 +225,9 @@ component Coconut
   state holdW = 0
   // One more at each long press: the overlay mounts again, so its lift and fades play from the start (`holdLiftMine`).
   state holdRound = 0
-  // The page that Delete asks about, the page of a sent Delete (only that change goes back), whether a space has it (the
-  // question says so), and the one line that a page shows after a change of a page: why the Mac refused it.
+  // The page that Delete asks about, whether a space has it (the question says so), and the one line that a page shows
+  // after a change of a page: why the Mac refused it.
   state deleteAsk = ""
-  state deletingPage = ""
   state deletingShared = false
   state pageNote = ""
   resource time = exactTime() as shape Time
@@ -277,9 +278,6 @@ component Coconut
   mutation demoReplied as shape DemoReply queue refreshes chat, home then afterDemoReply
   mutation demoFollowed as shape Ack queue refreshes chat, home
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (settingsShown or notifyShown) and mode != "pair" as shape Notify else empty()
-  mutation notifyChanged as shape Edited queue refreshes notify then afterNotify
-  mutation pageChanged as shape Edited queue refreshes library then afterPageChange
-  mutation reaction as shape Edited queue refreshes chat
   mutation pageText as shape PageWords then sharePageText
   // A photo that did not load, tapped: the open chat or the page of a blocker asks the Mac for it again.
   mutation photoRetried as shape Ack refreshes chat, inbox
@@ -301,17 +299,16 @@ component Coconut
   mutation started as shape Made queue refreshes home, inbox then afterStart
   // A write to the Mac is a queue: a newer send of a mutation that takes the newest reply lets the answer in flight go,
   // and an answer let go stops wherever it is on the connection that every answer shares (app.ts, `write`).
-  mutation read as shape Ack queue refreshes home
-  mutation archived as shape Edited queue refreshes home, chat then afterArchive
+  // A change of the person shows at once (`shown`), and its request goes next (`committed`); a refusal puts the screen
+  // back and says why (docs/exact.md, "At once"). Both are queues, so the requests go in the order of the taps.
+  mutation shown as shape Change queue refreshes chat, home, inbox, library, notify, options then afterShown
+  mutation committed as shape Change queue refreshes chat, home, inbox, library, notify, options then afterCommit
   mutation closed as shape Edited queue refreshes home
   mutation named as shape Edited queue refreshes chat, home, inbox then afterNamed
   mutation renamed as shape Edited queue refreshes chat, home, inbox then afterRename
   // A write needs no read of its own after it: the Mac's change ends the read that waits for one (see `following`).
   mutation queued as shape Made refreshes chat, home then afterQueued
   mutation sent as shape Ack queue refreshes chat, home then afterSent
-  mutation stopped as shape Ack queue refreshes chat, home
-  // Edit and Delete of a message that a task holds for its next turn.
-  mutation queueChanged as shape Ack queue refreshes chat, home
   // A choice on a blocker shows at once with Undo (`chosen`), and `answered` sends it once the Undo has passed. Both are
   // queues, so a choice on a second blocker waits for the first instead of letting it go.
   mutation chosen as shape Made queue refreshes chat, home, inbox then afterChoose
@@ -319,13 +316,9 @@ component Coconut
   mutation undone as shape Ack refreshes chat, home, inbox
   mutation hurried as shape Ack
   mutation woken as shape Ack then afterWake
-  mutation dismissed as shape Ack queue refreshes chat, home, inbox
   mutation repliedBlocker as shape Edited queue refreshes inbox, home, chat then afterReplied
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
   mutation draftSaved as shape Edited refreshes chat, home, inbox then afterDraftSave
-  // The menu asks again once the Mac took a model or an effort, so its mark moves.
-  mutation modelSet as shape Ack queue refreshes chat, options
-  mutation effortSet as shape Ack queue refreshes chat, options
   mutation pastedNow as shape Pasted queue then tookPaste
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
@@ -399,6 +392,8 @@ component Coconut
   derive decidedKind = match decided { case some(d) => d.targetKind, case none => "" }
   derive decidedReason = match decided { case some(d) => d.reason, case none => "" }
   derive decidedJson = match decided { case some(d) => d.json, case none => "" }
+  derive decidedSize = match decided { case some(d) => d.size, case none => "" }
+  derive sizeNow = sizeHeld != "" ? sizeHeld : layout.textSize
   // The answer of the Undo of a layout change: the file after it, and why it did not happen.
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
@@ -452,13 +447,16 @@ component Coconut
   derive holdBottom = holdY + holdH + holdMenuH
   derive holdLow = viewport.height > 0 ? viewport.height - 40 : 100000
   derive holdShift = holdTop < 60 ? 60 - holdTop : (holdBottom > holdLow ? holdLow - holdBottom : 0)
-  derive pageChangeOk = match pageChanged { case some(a) => a.ok, case none => false }
-  derive archivedOk = match archived { case some(a) => a.ok, case none => false }
-  derive archivedError = match archived { case some(a) => a.error, case none => "" }
+  derive shownId = match shown { case some(c) => c.id, case none => "" }
+  derive shownOk = match shown { case some(c) => c.ok, case none => true }
+  derive shownError = match shown { case some(c) => c.error, case none => "" }
+  derive shownWhere = match shown { case some(c) => c.where, case none => "" }
+  derive committedOk = match committed { case some(c) => c.ok, case none => true }
+  derive committedError = match committed { case some(c) => c.error, case none => "" }
+  derive committedWhere = match committed { case some(c) => c.where, case none => "" }
   derive namedOk = match named { case some(a) => a.ok, case none => false }
   derive renamedOk = match renamed { case some(a) => a.ok, case none => false }
   derive renamedError = match renamed { case some(a) => a.error, case none => "" }
-  derive pageChangeError = match pageChanged { case some(a) => a.error, case none => "" }
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
   derive wordsError = match pageText { case some(w) => w.error, case none => "" }
@@ -584,7 +582,7 @@ component Coconut
     nav = back(nav)
   action openChat(id: string)
     nav = push(nav, path("chat", id))
-    send read = markRead(id, opened + 1)
+    send shown = markRead(id, opened + 1)
     opened = opened + 1
     focusRow = ""
     replyMsg = ""
@@ -641,7 +639,7 @@ component Coconut
   task tapRead when tapAt != "" and tapLoaded == tapAt key=tapAt
     change(readTapped)
   action readTapped
-    send read = markRead(openId, opened + 1)
+    send shown = markRead(openId, opened + 1)
     opened = opened + 1
   // An older Mac (before badb3497) still sends the Team chat (`team-<room>`) or a chat of two people (`dm-<room>-<member>`)
   // in a notification. Neither has a screen here, so the chat goes back to where the person was. A timer, not a change:
@@ -669,9 +667,9 @@ component Coconut
   // The actions of a page (the "..." of an open page), the pin, the share with each space, the system
   // share, and Delete.
   action pinPage(id: string, on: bool)
-    send pageChanged = changePage("pin", id, "", on)
+    send shown = changePage("pin", id, "", on)
   action sharePageWith(id: string, space: string, on: bool)
-    send pageChanged = changePage("share", id, space, on)
+    send shown = changePage("share", id, space, on)
   action sharePage(id: string)
     send pageText = pageWords(id)
   action sharePageText
@@ -683,19 +681,13 @@ component Coconut
     deleteAsk = id
     deletingShared = shared
     showModal("delete-page")
+  // Delete, once the dialog asked: the open page goes back and its row goes at once. A refusal brings the row back
+  // and shows the Mac's sentence (noteChange).
   action deletePage
     if deleteAsk != ""
-      deletingPage = deleteAsk
-      send pageChanged = changePage("delete", deleteAsk, "", false)
-  // After a delete the open page goes back, and the list reads again. A refusal shows the Mac's sentence.
-  action afterPageChange
-    if not pageChangeOk
-      pageNote = pageChangeError != "" ? pageChangeError : "Your Mac did not change the page."
-    else
-      if deletingPage != "" and stack(nav).filter(e => e.name == "page" and e.params.id == deletingPage).length > 0
+      send shown = changePage("delete", deleteAsk, "", false)
+      if stack(nav).filter(e => e.name == "page" and e.params.id == deleteAsk).length > 0
         nav = back(nav)
-      libraryOpens = libraryOpens + 1
-    deletingPage = ""
   task notingPage when pageNote != "" key=pageNote
     after(6000, endPageNote)
   action endPageNote
@@ -778,16 +770,34 @@ component Coconut
   action endPageAct
     actLine = ""
   // Delete in the "..." of an agent's chat: no question, and the chat goes back. Restore in Settings brings it back.
+  // Both show at once; a refusal of the Mac puts the chat back and says why in the line of the bar (Settings shows it too).
   action deleteChat(id: string)
-    send archived = archiveChat(id, true)
+    send shown = archiveChat(id, true)
     if openId == id
       nav = back(nav)
   action restoreChat(id: string)
-    send archived = archiveChat(id, false)
-  // A refusal of the Mac says why in the line of the bar.
-  action afterArchive
-    if not archivedOk
-      barNote = archivedError != "" ? archivedError : "Your Mac did not take it."
+    send shown = archiveChat(id, false)
+  // The request of a change that shows goes next. A change that the phone refused at once says why.
+  action afterShown
+    if shownId != ""
+      send committed = commitChange(shownId)
+    else if not shownOk
+      noteChange(shownWhere, shownError)
+  action afterCommit
+    if not committedOk
+      noteChange(committedWhere, committedError)
+  // Why a change did not happen, where the person sees it: over the composer of the chat, on the page or All pages, on
+  // Notifications, else in the line of the bar. A change with its own place (a blocker's row, a line of the chat) has
+  // no `where`.
+  action noteChange(where: string, why: string)
+    if where == "chat" and openId != ""
+      renameLine = why != "" ? why : "Your Mac did not take it."
+    else if where == "page" and (top(nav).name == "page" or top(nav).name == "library")
+      pageNote = why != "" ? why : "Your Mac did not change the page."
+    else if where == "notify"
+      notifyError = why != "" ? why : "Your Mac did not change this."
+    else if where != ""
+      barNote = why != "" ? why : "Your Mac did not take it."
   // A bar button of the release binary drops its `press` (Exact's BarPress sends it through the element hatches, and a
   // binary with no native module has none), but it follows a link. So each bar button links to "/do/<what>", and this
   // handler does it. Each other location, also the platform's Back, goes as the router's own `go`: Back from
@@ -826,10 +836,11 @@ component Coconut
   // Try again (no route to this phone): asks the relay once more.
   action retryNotify
     send phonePushed = registerPhonePush(pushToken, attestState, true)
-  // A choice of the Notifications screen goes at once: what notifies, the pause, and the work hours of this iPhone.
+  // A choice of the Notifications screen shows at once: what notifies, the pause, and the work hours of this iPhone.
+  // A refusal puts the old choice back, and the footer says why.
   action chooseNotify(key: string, value: string)
     notifyError = ""
-    send notifyChanged = setNotify(key, value, nowMs, time.utcOffset, time.timeZone, mode == "live")
+    send shown = setNotify(key, value, nowMs, time.utcOffset, time.timeZone, mode == "live")
   action pauseNotify(choice: string)
     chooseNotify("pause", choice)
   action resumeNotify
@@ -839,8 +850,6 @@ component Coconut
   // Notifications that the person refused at iOS's prompt come back only in Settings, on the page of this app.
   action openPhoneSettings
     openURL("app-settings:")
-  action afterNotify
-    notifyError = notifyOk ? "" : (notifyFailure != "" ? notifyFailure : "Your Mac did not change this.")
   action pickMain(id: string)
     mainPick = id
   // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide).
@@ -996,10 +1005,13 @@ component Coconut
       photos = withFiles ? [] : photos
   // What the app does with each decision (docs/exact.md, "POST /v1/decide").
   action afterDecide
+    // The new text size shows at once, and the Mac's file takes it next (`saveLayout`). A refusal puts the size back.
     if decision == "layout" and decidedJson != ""
       layoutBefore = arrangementJson != "" ? arrangementJson : layout.json
-      arrangementJson = decidedJson
+      sizeBefore = sizeNow
+      sizeHeld = decidedSize
       barNote = "Changed your layout"
+      send arrangedNow = saveLayout(decidedJson, mode == "live")
     else if decision == "layout"
       barNote = decidedReason
     else if decision == "answer"
@@ -1052,6 +1064,7 @@ component Coconut
   action undoLayout
     if layoutBefore != ""
       undoing = true
+      sizeHeld = sizeBefore
       send arrangedNow = restoreLayout(arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
     else
       barNote = ""
@@ -1062,11 +1075,16 @@ component Coconut
     layoutBefore = ""
   // The text size of the layout (`text`), which a sentence changes: a share of the size of the system, so Dynamic Type
   // still counts. The root keeps the system's size until the layout names another.
-  task sizingText when layout.textSize != textSet key=layout.textSize
+  task sizingText when sizeNow != textSet key=sizeNow
     after(1, applyTextSize)
   action applyTextSize
-    setRootFontSize(layout.textSize)
-    textSet = layout.textSize
+    setRootFontSize(sizeNow)
+    textSet = sizeNow
+  // The layout holds the size that showed at once: the layout's own size shows again.
+  task sizeSettling when sizeHeld != "" and not pending(arrangedNow) and not pending(layout) and layout.json == arrangementJson key=arrangementJson
+    after(1, settleSize)
+  action settleSize
+    sizeHeld = ""
   // A blocker answered by its pill: `inboxPick`, which holds the answer for 10 seconds, so Undo takes
   // it back. The line of the answer stays for 10 seconds.
   action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
@@ -1129,14 +1147,21 @@ component Coconut
   action openPin(id: string)
     blur("bar-field")
     openPage(id)
+  // The answer of a sentence's change (`saveLayout`) or of its Undo (`restoreLayout`). A refusal puts the size that the
+  // layout holds back and says why; the Undo of a refusal stays, so the person can try again.
   action afterArrange
     if arrangedJson != ""
       arrangementJson = arrangedJson
+    if arrangedError != ""
+      sizeHeld = ""
     if undoing
       undoing = false
       barNote = arrangedError
       if arrangedError == ""
         layoutBefore = ""
+    else if arrangedError != ""
+      barNote = arrangedError
+      layoutBefore = ""
   task followingLayout when layout.json != "" and layout.json != arrangementJson and not pending(layout) and not pending(arrangedNow) key=layout.json
     after(1, keepLayout)
   action keepLayout
@@ -1204,13 +1229,13 @@ component Coconut
   action dropMsgReply
     replyMsg = ""
   action stopChat
-    send stopped = stopTurn(chat.id)
+    send shown = stopTurn(chat.id)
   // A message that a task holds for its next turn: Edit opens its words in a sheet, Delete takes it back (the long
   // press on its bubble).
   // A reaction on a message (MessageReactions): the menu of its bubble adds or removes one, and a tap on one on the
   // bubble removes it.
   action react(id: string, emoji: string, on: bool)
-    send reaction = reactMessage(chat.id, id, emoji, on)
+    send shown = reactMessage(chat.id, id, emoji, on)
   action copyMessage(text: string)
     copyText(text)
     close("hold-sheet")
@@ -1251,7 +1276,7 @@ component Coconut
     heldDraft = v
   action saveHeld
     if heldDraft.trim() != "" and editingHeld != ""
-      send queueChanged = editQueued(chat.id, editingHeld, heldDraft)
+      send shown = editQueued(chat.id, editingHeld, heldDraft)
     close("held-edit")
   // Rename in the "..." of an agent's chat or a further chat: one field with the name selected, Cancel and
   // Save. The new name shows at once; a refusal of the Mac brings the old one back and says why.
@@ -1276,7 +1301,7 @@ component Coconut
   action endRenameLine
     renameLine = ""
   action deleteHeld(id: string)
-    send queueChanged = removeQueued(chat.id, id)
+    send shown = removeQueued(chat.id, id)
   // A blocker: a choice, its Undo, and the X that dismisses the blocker without an answer. The choice and the X name the
   // revision of the blocker as it shows, so the Mac refuses them for a blocker that the agent changed meanwhile.
   action pickOption(chatId: string, ref: string, option: string, revision: number)
@@ -1291,7 +1316,7 @@ component Coconut
   action takeBack(ref: string)
     send undone = undoAnswer(ref)
   action closeBlocker(ref: string, revision: number)
-    send dismissed = dismissBlocker(chat.id, ref, revision)
+    send shown = dismissBlocker(chat.id, ref, revision)
   // Edit of a draft blocker (MessageDraftEditor): its message in a sheet, where Save keeps the change on the Mac. The blocker
   // keeps Send and Discard, and the message goes only with Send.
   action openDraftOf(chatId: string, ref: string, d: Draft, revision: number)
@@ -1346,9 +1371,9 @@ component Coconut
     send photoRetried = retryPhoto(key)
   // Model and Effort of the + menu: the model or the effort of every chat.
   action chooseModel(value: string)
-    send modelSet = setModel(chat.id, value)
+    send shown = setModel(chat.id, value)
   action chooseEffort(value: string)
-    send effortSet = setEffort(chat.id, value)
+    send shown = setEffort(chat.id, value)
   action pickFile
     showPicker("attach-file")
   action pickPhoto
@@ -1611,7 +1636,7 @@ component Coconut
                         PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
                       PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent", still=still)
                       view width=8 height=1 flex-shrink=0 aria-hidden=true
-                AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+                AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                   FileChips(count=attached.length)
                     for n in attached key=n.path
                       FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -1713,7 +1738,7 @@ component Coconut
                 else
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             column class=BarLayer
-              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -1905,7 +1930,7 @@ component Coconut
                 BarNote(canUndo=(actUrl != ""), undo=undoPageAct, still=still)
                   button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                     text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
-              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=pageSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -1947,6 +1972,10 @@ component Coconut
                           text d.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                       Control(first=false, small=true, still=still, disabled=false, pick=restoreChat(d.id), slop="4px 0px", label="Restore", test=`settings-restore-${d.id}`)
                         text "Restore" font="-exact-subheadline" font-weight=600 color=ink()
+                  // A Restore that the Mac refused brings its row back, and says why here.
+                  if barNote != ""
+                    footer
+                      text barNote testId="settings-deleted-note"
               // Which binary and which content this phone runs, so the person can say it when something is wrong.
               section
                 footer
@@ -2098,7 +2127,7 @@ component Coconut
                     for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
                       ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
             column class=BarLayer
-              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)

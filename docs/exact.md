@@ -43,7 +43,7 @@ Recent shows the pages that the person opened on this phone, newest first, as a 
 under "Pages", and then the chats under "Chats" (One bar). With no page opened, the band and both
 titles are absent. A swipe to the left on a chat row shows the word Delete in white on red (`SwipeDelete`, the long form of the swipe, because
 the native `delete=` draws a round icon button and the grey cell chrome of a native list); a swipe past half the row, or a press on
-the word, deletes at once, and the row slides out to the right in 0.3 s while the rows below close the gap. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
+the word, deletes at once (the Mac takes it after; a refusal brings the row back and says why, "At once"), and the row slides out to the right in 0.3 s while the rows below close the gap. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
 of an open page loads, the frame takes a picture of the first screen of the page (`captureScreenshot` to
 `app:/data/pictures/<id>-<theme>.png`, `pagesPictured`), and the tile draws it small. A tile is its picture with a hairline outline of 0.5 point on the margin: no fill, no shadow. A tile draws only the picture
 of the theme that the screen shows; a page with no such picture shows its title in its tile. A picture keeps the text
@@ -415,7 +415,32 @@ goes while a read of updates waits on the Mac. Both keys number their messages, 
 reads: the reader opens the next message and hands its frame to the request of its stream. Each request waits for
 each frame for its own time, 20 seconds, or 45 for a read of updates; one that runs out sends CANCEL and fails alone,
 and an ended socket fails them all. A write no longer asks for a read after it: the change it makes ends the read that
-waits.
+waits. A read of the spaces (`readSpaces`) asks for its spaces, agents and chats side by side, at most six requests at
+once, and keeps the order of the Mac's lists. A send in a chat with a space agent, a new chat, and the words of a page
+link wait for no read of the spaces: the Mac answers the message as the chat shows it. A Restore reads only the newest
+page of its own chat. Notifications reads its four routes side by side.
+
+At once. A change of the person shows on the screen before the Mac has it, and its request goes after; a refusal puts
+the screen back and says why where the person looks. Each such source answers a `Change` (`shapes.contract`) with the
+id of its request; `commitChange` sends it, in the order of the taps (`shown`, then `committed`, both queues). A
+change that the Mac's state does not show yet stays over each new read of the state (`showing` in `app.ts`) until the
+state shows it, or three reads after the Mac took it. What shows at once, and where a refusal says why:
+
+| Change | Where the reason shows |
+|---|---|
+| Delete of a chat (swipe or menu), Restore in Settings | The line of the bar; the Deleted chats section of Settings |
+| Stop, a reaction, Edit and Delete of a held message | Over the composer of the chat |
+| Mark read | Nowhere: the unread mark comes back |
+| Dismiss of a blocker | The row of the blocker ("Dismissal not confirmed. Try again.") |
+| Model and Effort | A row of the chat, as before |
+| Notifications: what notifies, Pause and Resume, work hours | The footer of Notifications |
+| Pin and Unpin, a share with a space, Delete of a page (after its question) | The page or All pages; else the line of the bar |
+| Text size by a sentence, and its Undo | The line of the bar |
+
+The work hours have no schedule in the answer of `PUT /v1/device/push`, so one read follows it, behind the screen. A
+page that the phone keeps for the version that the last list named opens with no read and no wait, while no page
+changed since that list. Not at once: a new chat with an id of the phone, several unsent messages in a row, the answer
+of a blocker (it has its own 10 seconds of Undo) and Save of Edit draft.
 
 Answers that Exact stops. Every answer shares the one session, and Exact can stop an answer on its way: a newer send
 of a mutation that keeps the newest reply, or a resource asked again, lets the answer in flight go, whose pauses then
@@ -701,7 +726,8 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
 - A send from the bar that ends at the agent (`toAgent`) starts a new chat, with or without files, and opens it at once
   (`startChat`, `afterStart`); there is no screen of the bar's own. On a Mac of a space agent the words go as
   `POST /v1/team/rooms/<room>/directs/<agent>/messages` with `thread: "new"`, after one upload for each file, which the
-  message names in `files`. The title of the chat is the first line of the words; for files alone it is `Photo` when all
+  message names in `files`. The Mac answers the new chat and the message as the chat shows it, so the chat opens
+  with no read of the spaces after that one request. The title of the chat is the first line of the words; for files alone it is `Photo` when all
   are pictures, else the name of the first file. A page names itself by one plain line after the words (`aboutLine`). A
   Mac that lists no chats (`direct.thread === ''`) takes the words in its one chat with the agent. An agent of this Mac
   that is no space agent starts its chat with `POST /v1/bots/<id>/chats`, then sends the words and the files
@@ -749,7 +775,11 @@ of increased contrast (#409cff), so they keep 5:1 or more on the raised level. T
 
 The words go to `POST /v1/decide` of the paired Mac through the tunnel, as every other route (`decideWords` in
 `app.ts`). The section "The Decisions call" gives the request and the answer. The app sends `peek` false. Words over
-1,000 characters, or a context over 32 KiB, go to the agent with no call.
+1,000 characters, or a context over 32 KiB, go to the agent with no call. So do words that are surely for the agent
+(`surelyAsk`): with no blocker in sight, the keyword matcher of `layout-map.ts` finds no element and no operation in
+them, and no name of a place holds a word of four letters or more of them. Off a blocker only `open` and `layout`
+change what the app does, so "hey" starts its chat with no call, and "bigger text" and "open the revenue page" still
+go to the call. While the call or the start of a chat runs, the bar shows Thinking and Send waits.
 
 What the app does with each answer:
 
@@ -758,7 +788,7 @@ What the app does with each answer:
 | `answer` with an option | Answers the blocker that it sent, as a tap on its option does (Undo for 10 seconds). The blocker is the blocker of the page on top (`card`); Home, a page, Recent and All pages send none. An option with a task, a draft blocker, or a blocker whose revision changed during the call is not answered: the page stays and the person chooses there. |
 | `choose` `care` | Keeps the page of the blocker and says "This moves money or sends a message. Choose it on the card." The words do not go. |
 | `open` | Opens the page (`pin`, `page`) or the chat (`chat`) |
-| `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement` and changes only its own field of the file as the Mac has it just before (a size step counts from that file), so the other fields of `layout.json` stay. When the Mac does not answer that read, or answers that it cannot read its file (`error`), nothing changes, and the bar says so. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A space without the ability `layout` keeps no layout on its Mac: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
+| `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). The new size shows at once: the step counts from the layout that the phone shows (`decideWords`). Then `saveLayout` writes that size as a value with `PUT /v1/arrangement`, and changes only its own field of the file as the Mac has it just before, so the other fields of `layout.json` stay. When the Mac does not answer that read, answers that it cannot read its file (`error`), or refuses the write, the size goes back, and the bar says why. Undo also shows the old size at once. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A space without the ability `layout` keeps no layout on its Mac: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
 | `ask`, `edit`, `choose` `unsure` | The words go to the agent, as in the chat |
 | `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
 | 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |

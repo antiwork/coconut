@@ -360,6 +360,16 @@ shape Decided
   target: string
   targetKind: string
   json: string
+  // The text size that a change of the layout shows at once, or empty.
+  size: string
+
+// A change of the person that the screen shows before the Mac has it (docs/exact.md, "At once"): `id` names its request,
+// which goes next; a refusal says why (`error`) and where the screen says it (`where`: bar, chat, page or notify).
+shape Change
+  id: string
+  ok: bool
+  error: string
+  where: string
 
 // Whether the app is in front: a message that comes while it is in the background plays no tap (`hearing`).
 shape Page

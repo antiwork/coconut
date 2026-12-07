@@ -233,6 +233,32 @@ test "Reply in the menu of a held message quotes it"
   expect state replyMsg == "demo-main-2"
   expect tree has "chat-reply"
 
+// A sentence of the bar that is work for the agent opens its new chat (docs/exact.md, "At once").
+test "hey from the bar opens a new chat"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  type "bar-field" "hey"
+  tap "bar-send"
+  clock data
+  clock settle
+  expect tree has "chat-input"
+
+// A sentence that changes the text size shows the new size.
+test "bigger text from the bar changes the text size"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  type "bar-field" "bigger text"
+  tap "bar-send"
+  clock data
+  clock settle
+  expect state textSet == "115%"
+
 // Back from Notifications comes to Settings and removes Notifications. The platform's Back reaches `goTo("/settings")`;
 // it must pop, not open a second Settings over Notifications.
 test "Back from Notifications leaves Settings, and a second Back leaves Settings"
