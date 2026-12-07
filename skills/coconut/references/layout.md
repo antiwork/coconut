@@ -2,6 +2,8 @@
 
 The person's layout is one file: `layout.json` in the folder of the Coconut agent. The person owns it. Say "layout" to the person. The file was `arrangement.json` before: when `layout.json` is missing, read `arrangement.json` instead, and write `layout.json`. Never delete, move or change `arrangement.json`: an older Coconut still reads it. When the person asks to change the layout, the Coconut agent edits this file. In another chat, hand the request to Coconut with `coconut_message_bot`.
 
+In a chat with a member of a space, the layout of the member is `layout.json` in the private folder of the member that the turn names. Edit that file yourself with the steps below. That folder has no `arrangement.json`.
+
 The app has one bar and no tabs. It reads one field of the file:
 
 - `text`: the size of all text, `smaller`, `normal`, `bigger` or `biggest`. A missing field is `normal`.
