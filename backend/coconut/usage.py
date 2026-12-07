@@ -25,7 +25,7 @@ import unicodedata
 from urllib.parse import unquote
 
 from .profiles import ProfileError, read_regular
-from .service_base import NAME, OWN, WORK_CHAT
+from .service_base import OWN, WORK_CHAT
 from .decide import MODEL_CALLS
 from .team_usage import USAGE_DAYS, person_days
 
@@ -564,6 +564,7 @@ class UsageRecord:
         """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
         canonical form of the text do not matter). Several agents can have one name, for example a deleted one and a
         new one: the tool does not guess, it asks for the ID. An archived agent counts."""
+        from .coconut_chat import NAME
         from .service_base import ServiceError
 
         def named(bot):

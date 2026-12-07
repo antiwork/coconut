@@ -17,8 +17,6 @@ import sqlite3
 from typing import Any, IO
 from uuid import uuid4
 
-# The name of the Coconut agent (coconut_chat.view).
-NAME = 'Coconut'
 # The harness value of a service whose provider runs the turns itself (the fixtures and the Agent SDK). The stores of
 # earlier versions hold this word, so it stays. No person can choose it (runtimes.CHOICES).
 OWN = 'hermes'

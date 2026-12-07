@@ -15,8 +15,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from .service_base import NAME
-
+NAME = 'Coconut'
 MODES = ('local', 'cloud')
 CLOUD_SOON = ('Cloud, the hosted upstream Coconut, is coming soon. This Coconut runs locally on this Mac, and its '
               'agents, pages and history stay here.')
