@@ -118,6 +118,10 @@ class TeamPhonePush:
             with self.transaction():
                 for table in ('push_devices', 'push_routes', 'push_schedules'):
                     self.db.execute(f'DELETE FROM {table} WHERE device_id=?', (place.device,))
+            # Its waiting notifications go too (PushDelivery.unregister_jobs), so a later registration gets none of them.
+            with self._push_wake:
+                self._push_due = [item for item in self._push_due if item[6] != place.device]
+                heapq.heapify(self._push_due)
             return {'registered': False, 'configured': self._push_configured()}
         if (method, path) == ('GET', '/v1/state/settings'):
             # The answer of the full service has the models too: a member chooses none (`main_agent` is false).
@@ -223,7 +227,7 @@ class TeamPhonePush:
         if schedule is not None:
             # The messages that wait for the work hours of this phone are decided again now, with the new work hours.
             with self._push_wake:
-                self._push_due = [(time.monotonic(), *item[1:]) if item[6] == device and len(item) == 8 else item
+                self._push_due = [(time.time(), *item[1:]) if item[6] == device and len(item) == 8 else item
                                   for item in self._push_due]
                 heapq.heapify(self._push_due)
                 self._push_wake.notify()
@@ -249,13 +253,15 @@ class TeamPhonePush:
     def _push_later(self, delay, *item) -> None:
         with self._push_wake:
             self._push_number += 1
-            heapq.heappush(self._push_due, (time.monotonic() + delay, self._push_number, *item))
+            heapq.heappush(self._push_due, (time.time() + delay, self._push_number, *item))
             self._push_wake.notify()
 
     def _push_run(self) -> None:
+        # The due times are of the wall clock, as the openings of the work hours, and a wait is at most 1 second: after
+        # a sleep of the Mac, an item that became due goes within that second.
         while not self.stopping.is_set():
             with self._push_wake:
-                wait = self._push_due[0][0] - time.monotonic() if self._push_due else 1
+                wait = self._push_due[0][0] - time.time() if self._push_due else 1
                 if wait > 0:
                     self._push_wake.wait(min(wait, 1))
                     continue
