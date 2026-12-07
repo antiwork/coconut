@@ -23,7 +23,8 @@ that Apple or the relay no longer knows loses its registration.
 The member has the notification settings of notification_settings.py, the same on each of its phones (_push_settings):
 the pause and `agents` (`all`: replies and blockers, `cards`: blockers, `urgent`: none, as no question of a member is
 urgent). Each phone has its work hours (push_schedule.py, `push_schedules`): outside them a message waits in memory for
-their next opening and is decided again then, so a restart loses it. GET /v1/state/settings, PUT
+their next opening and is decided again then, or at once when the phone changes its work hours, so a restart loses it.
+Each try reads the settings again. GET /v1/state/settings, PUT
 /v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open and not
 answered (BEFORE) changes the card without a notification: a blocker file that the agent rewrites notifies once. A
 notice that waits for a question that the agent asked again goes for the newest question of the key.
@@ -103,7 +104,8 @@ class TeamPhonePush:
         if (method, path) == ('GET', '/v1/push/config'):
             return {**self._push_relay.configuration(), **self._push_path(place.device)}
         if (method, path) == ('PUT', '/v1/device/push'):
-            return self._push_register(place.device, data)
+            return self._phone_replay(place[1], repeat, method, path, data,
+                                      lambda: self._push_register(place.device, data))
         if (method, path) == ('GET', '/v1/device/push'):
             # What the Notifications screen reads: the work hours of this phone (PushDelivery.status).
             with self.lock:
@@ -218,6 +220,13 @@ class TeamPhonePush:
                 (?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET token=excluded.token,environment=excluded.environment,
                 enabled=excluded.enabled,updated=excluded.updated''', (device, token, environment, int(enabled),
                                                                         time.time()))
+        if schedule is not None:
+            # The messages that wait for the work hours of this phone are decided again now, with the new work hours.
+            with self._push_wake:
+                self._push_due = [(time.monotonic(), *item[1:]) if item[6] == device and len(item) == 8 else item
+                                  for item in self._push_due]
+                heapq.heapify(self._push_due)
+                self._push_wake.notify()
         if route is None:
             logging.getLogger(__name__).warning('Coconut has no path to the phone %s (%s). Its notifications stop here.',
                                                 device[:8], environment)
@@ -286,8 +295,8 @@ class TeamPhonePush:
                     or card_kind(rows[0]) == 'ask' and entry not in {
                         blocker['id'] for blocker in self._phone_cards(space, member)}
                     # The settings of the member (_push_settings), as notification_settings.notifies reads them for a
-                    # reply and a blocker of an agent. A question of a member is never urgent. A retry was let through.
-                    or not tries and not notifies(self._push_settings(member),
+                    # reply and a blocker of an agent, at each try. A question of a member is never urgent.
+                    or not notifies(self._push_settings(member),
                                                   'decision' if card_kind(rows[0]) == 'ask' else 'message')):
                 return
             badge = sum(1 for chat in self._phone_space(found, member)['bot_directs'] if chat['unread'])
@@ -299,10 +308,12 @@ class TeamPhonePush:
         chat, current = (member, share), time.time()
         for device_id, token, environment, updated, route in devices:
             schedule = schedules[device_id]
-            if not tries and schedule['enabled'] and not in_window(schedule, current):
-                # Outside the work hours of this phone, the item waits for their next opening and is decided again
-                # then. A question of a member is never urgent, so both choices of Outside work hours hold it.
-                self._push_later(next_opening(schedule, current) - current, space, member, share, entry, device_id, 0)
+            if kept is None and schedule['enabled'] and not in_window(schedule, current):
+                # Outside the work hours of this phone, an item that did not reach the relay waits for their next
+                # opening and is decided again then. A question of a member is never urgent, so both choices of
+                # Outside work hours hold it.
+                self._push_later(next_opening(schedule, current) - current, space, member, share, entry, device_id,
+                                 tries)
                 continue
             notification = str(uuid5(NAMESPACE_URL, f'{device_id}:item:direct:{space}:{entry}'))
             collapse = hashlib.sha256(entry.encode()).hexdigest()
