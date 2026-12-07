@@ -1059,27 +1059,35 @@ const askingAtMost = (mac: Tunnel, most: number): Ask => {
 // Reads of the spaces apply in the order that they started: an older read that ends after a newer one changes nothing.
 let spaceReads = 0;
 let spacesApplied = 0;
-// One read of the spaces runs at a time, and at most one waits behind it: each event, send or page link that asks for a
-// read while one runs joins the one that waits, which starts after the running read and sees all of their changes.
+// One read of the spaces runs at a time, and at most one follows it: each event, send or page link that asks for a read
+// while one runs waits for it, and the first of them to go on starts the next read, which the others join. Each caller
+// awaits and starts in its own answer, where Exact lets the tunnel send. A read that a write made void (readSpacesNow
+// answers false) is read again once, in the same run.
 let spacesRunning: Promise<void> | null = null;
-let spacesWaiting: Promise<void> | null = null;
-let spacesMac: Tunnel | null = null;
-const readSpaces = (mac: Tunnel): Promise<void> => {
-  // The read that waits uses the tunnel of the newest caller.
-  spacesMac = mac;
-  if (!spacesRunning) {
-    spacesRunning = readSpacesNow(mac).finally(() => {
-      spacesRunning = null;
-    });
-    return spacesRunning;
+const readSpaces = async (mac: Tunnel): Promise<void> => {
+  const asked = spacesRunning;
+  if (asked) {
+    await asked.catch(() => undefined);
+    // Another caller started a read after this one asked: it sees this caller's changes too.
+    if (spacesRunning) return spacesRunning;
   }
-  spacesWaiting ??= spacesRunning.catch(() => undefined).then(() => {
-    spacesWaiting = null;
-    return readSpaces(spacesMac ?? mac);
+  spacesRunning = (async () => {
+    if (!(await readSpacesNow(mac))) await readSpacesNow(mac);
+  })().finally(() => {
+    spacesRunning = null;
   });
-  return spacesWaiting;
+  return spacesRunning;
 };
-const readSpacesNow = async (mac: Tunnel): Promise<void> => {
+// All the requests of a batch end before the batch answers, also when one fails, so no request of a read runs on
+// after the read ends; then the first failure, if any, is the answer.
+const allEnded = async <T>(work: Array<Promise<T>>): Promise<T[]> => {
+  const ended = await Promise.allSettled(work);
+  const failure = ended.find((e): e is PromiseRejectedResult => e.status === 'rejected');
+  if (failure) throw failure.reason;
+  return ended.map((e) => (e as PromiseFulfilledResult<T>).value);
+};
+// False when a write that the Mac took after the read started made it void.
+const readSpacesNow = async (mac: Tunnel): Promise<boolean> => {
   spacesRead = false;
   const from = pairing;
   const started = ++spaceReads;
@@ -1089,20 +1097,21 @@ const readSpacesNow = async (mac: Tunnel): Promise<void> => {
   // also those of the cache, and the next read asks again.
   if (reply.status !== 200) {
     if (reply.status < 500 && started > spacesApplied) [liveSpaces, spacesRead, spacesApplied] = [[], true, started];
-    return;
+    return true;
   }
   const spaces = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
   const ask = askingAtMost(mac, SPACE_READS);
   // The deleted chats of this read, which apply with its spaces.
   const archived = new Map<string, LiveDirect | null>();
   // The spaces, their agents and their chats keep the order of the Mac's lists, whichever answer comes first.
-  const listed: LiveSpace[] = await Promise.all(spaces.map(async (r) => ({
+  const listed: LiveSpace[] = await allEnded(spaces.map(async (r) => ({
     space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
     directs: await directsOf(ask, r, archived),
   })));
-  // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing. The
-  // write's own event of the Mac brings the next read (and `spacesRead` stays false until a read applies).
-  if (started < spacesApplied || started <= spacesWritten) return;
+  // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing, and
+  // readSpaces reads once more (the update poll can have taken the write's event already).
+  if (started <= spacesWritten) return false;
+  if (started < spacesApplied) return true;
   spacesApplied = started;
   for (const [id, kept] of archived) {
     if (kept) archivedThreads.set(id, kept);
@@ -1116,6 +1125,7 @@ const readSpacesNow = async (mac: Tunnel): Promise<void> => {
     if (latest) latest.space_name = '';
   }
   spacesRead = true;
+  return true;
 };
 
 // The newest read of the spaces that started before the last write of a chat that the Mac took (a send, a new chat, a
@@ -1151,7 +1161,7 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
   for (const b of (r.bots ?? []).filter((b) => b.direct === true && !b.this_mac).sort((a, b) => a.name.localeCompare(b.name))) add(b.id, b.name, 0);
   for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, d.unread ?? 0, (d.typing ?? 0) > 0);
   const talked = new Set((r.bot_directs ?? []).map((d) => d.bot ?? ''));
-  const more = await Promise.all([...found.values()].filter((d) => talked.has(d.other)).map(async (d): Promise<LiveDirect[]> => {
+  const more = await allEnded([...found.values()].filter((d) => talked.has(d.other)).map(async (d): Promise<LiveDirect[]> => {
     const base = `/v1/team/rooms/${encodeURIComponent(r.room)}/directs/${encodeURIComponent(d.other)}`;
     // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac without
     // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again. A Mac that keeps
@@ -1164,7 +1174,7 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
     }
     d.thread = 'main';
     d.unread = 0;
-    const chats = await Promise.all((((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []).map(async (t): Promise<LiveDirect | null> => {
+    const chats = await allEnded((((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []).map(async (t): Promise<LiveDirect | null> => {
       // Deleted chats needs only the title of a deleted chat, so its messages load after Restore.
       if (t.archived === true) {
         archived.set(threadChatId(d.other, t.id), { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card, messages: [] });
@@ -2478,8 +2488,11 @@ const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Cha
     try {
       const answer = (await write('PUT', `${base}/messages/${entry}/reaction`, { emoji: after })) as { message?: { reactions?: LvReaction[] | null } };
       // The Mac's copy of the message takes the reactions that the Mac answered.
-      const source = directOf(chat.id)?.messages.find((x) => x.id === m.entry);
+      // The held copy now differs from the one that its `changed` names, so the next read gets its page.
+      const held = directOf(chat.id);
+      const source = held?.messages.find((x) => x.id === m.entry);
       if (source) source.reactions = answer.message?.reactions ?? [];
+      if (held) held.changed = undefined;
       took(key);
       rebuild();
       return '';

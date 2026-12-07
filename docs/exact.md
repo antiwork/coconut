@@ -420,9 +420,13 @@ once, and keeps the order of the Mac's lists. A send in a chat with a space agen
 the spaces: the Mac answers the message as the chat of its thread shows it (`tookMessage`). An answer that names no
 thread, as for the words of a page link, waits for a read of the spaces. A read of the spaces that started before a
 write of a chat that the Mac took (a send, a new chat, Delete or Restore: `wrote`) applies nothing, so it cannot undo
-that write on the screen; the event of that write brings the next read. One read of the spaces runs at a time, and at
-most one waits behind it: every event, send or page link that asks for a read meanwhile joins the one that waits. A
-read asks for the messages of a chat only when the Mac's list of its chats (`changed`, the unread count) differs from
+that write on the screen; it reads the spaces again once, because the phone can have seen the event of that write
+already. One read of the spaces runs at a time, and at most one waits behind it: every event, send or page link that
+asks for a read meanwhile joins the one that waits. A caller waits for the running read with `await` and starts the
+next read itself, so the next read runs in that caller's answer: a socket sends only in an answer. A read ends only when
+all its requests have ended, also when one of them fails, so two reads never share the six places. A
+reaction that the phone applies to its copy of a chat clears the `changed` of that chat, so the next read asks for its
+page. A read asks for the messages of a chat only when the Mac's list of its chats (`changed`, the unread count) differs from
 the copy that the phone holds, or when the phone holds none; every other chat keeps its messages. A Mac before
 `changed` gets every page, as before. So after a Delete in a space of 28 chats, the read asks for the rooms and the
 list of chats, and for no page; before, it asked for 28 pages. A read of the spaces and a list of pages apply only
