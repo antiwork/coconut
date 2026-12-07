@@ -64,6 +64,41 @@ test "Pin in the menu of a page adds its pin, and Unpin takes it away"
   clock settle
   expect tree missing "pin-preview-revenue"
 
+// Cancel of Delete keeps the page: a Pin after it leaves the page open. Only a Delete goes back.
+test "Pin after Cancel of Delete keeps the page open, and Delete goes back"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  tap "pin-all-pages"
+  clock settle
+  clock data
+  tap "all-page-preview-revenue"
+  clock settle
+  clock data
+  tap "page-actions"
+  clock settle
+  tap "page-delete-preview-revenue"
+  clock settle
+  tap "delete-page-cancel"
+  clock settle
+  tap "page-actions"
+  clock settle
+  tap "page-pin-preview-revenue"
+  clock data
+  clock settle
+  expect tree has "page-actions"
+  expect tree has "page-pin-preview-revenue"
+  tap "page-actions"
+  clock settle
+  tap "page-delete-preview-revenue"
+  clock settle
+  tap "delete-page-confirm"
+  clock data
+  clock settle
+  expect tree missing "page-actions"
+
 test "the pin Recent opens Recent, which holds only chats"
   tap "pair-demo"
   clock data

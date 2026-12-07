@@ -223,8 +223,9 @@ component Coconut
   state holdW = 0
   // One more at each long press: the overlay mounts again, so its lift and fades play from the start (`holdLiftMine`).
   state holdRound = 0
-  // The page that Delete asks about, whether a space has it (the question says so), and the one line that a page shows
-  // after a change of a page: why the Mac refused it.
+  // The page that Delete asks about, the page of a sent Delete (only that change goes back), whether a space has it (the
+  // question says so), and the one line that a page shows after a change of a page: why the Mac refused it.
+  state deleteAsk = ""
   state deletingPage = ""
   state deletingShared = false
   state pageNote = ""
@@ -679,12 +680,13 @@ component Coconut
     else if wordsText != ""
       share(title=wordsTitle, text=wordsText)
   action askDelete(id: string, shared: bool)
-    deletingPage = id
+    deleteAsk = id
     deletingShared = shared
     showModal("delete-page")
   action deletePage
-    if deletingPage != ""
-      send pageChanged = changePage("delete", deletingPage, "", false)
+    if deleteAsk != ""
+      deletingPage = deleteAsk
+      send pageChanged = changePage("delete", deleteAsk, "", false)
   // After a delete the open page goes back, and the list reads again. A refusal shows the Mac's sentence.
   action afterPageChange
     if not pageChangeOk
