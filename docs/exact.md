@@ -420,7 +420,8 @@ once, and keeps the order of the Mac's lists. A send in a chat with a space agen
 the spaces: the Mac answers the message as the chat of its thread shows it (`tookMessage`). An answer that names no
 thread, as for the words of a page link, waits for a read of the spaces. A read of the spaces that started before a
 write of a chat that the Mac took (a send, a new chat, Delete or Restore: `wrote`) applies nothing, so it cannot undo
-that write on the screen; the newest such read reads once more. A read of the spaces and a list of pages apply only
+that write on the screen; the event of that write brings the next read. One read of the spaces runs at a time, and at
+most one waits behind it: every event, send or page link that asks for a read meanwhile joins the one that waits. A read of the spaces and a list of pages apply only
 when their read started after the one on the screen. A message to a space agent keeps its rows in `outgoing` while it
 waits, so a rebuild keeps them. A Restore keeps a chat that a read of the spaces listed meanwhile, and keeps the old
 messages when its page fails. A Restore reads only the newest page of its own chat. Notifications reads its four routes side by side.

@@ -1056,7 +1056,27 @@ const askingAtMost = (mac: Tunnel, most: number): Ask => {
 // Reads of the spaces apply in the order that they started: an older read that ends after a newer one changes nothing.
 let spaceReads = 0;
 let spacesApplied = 0;
-const readSpaces = async (mac: Tunnel): Promise<void> => {
+// One read of the spaces runs at a time, and at most one waits behind it: each event, send or page link that asks for a
+// read while one runs joins the one that waits, which starts after the running read and sees all of their changes.
+let spacesRunning: Promise<void> | null = null;
+let spacesWaiting: Promise<void> | null = null;
+let spacesMac: Tunnel | null = null;
+const readSpaces = (mac: Tunnel): Promise<void> => {
+  // The read that waits uses the tunnel of the newest caller.
+  spacesMac = mac;
+  if (!spacesRunning) {
+    spacesRunning = readSpacesNow(mac).finally(() => {
+      spacesRunning = null;
+    });
+    return spacesRunning;
+  }
+  spacesWaiting ??= spacesRunning.catch(() => undefined).then(() => {
+    spacesWaiting = null;
+    return readSpaces(spacesMac ?? mac);
+  });
+  return spacesWaiting;
+};
+const readSpacesNow = async (mac: Tunnel): Promise<void> => {
   spacesRead = false;
   const from = pairing;
   const started = ++spaceReads;
@@ -1077,12 +1097,9 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
     space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
     directs: await directsOf(ask, r, archived),
   })));
-  // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing, and
-  // the newest such read reads once more.
-  if (started < spacesApplied || started <= spacesWritten) {
-    if (started === spaceReads && started <= spacesWritten) await readSpaces(mac);
-    return;
-  }
+  // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing. The
+  // write's own event of the Mac brings the next read (and `spacesRead` stays false until a read applies).
+  if (started < spacesApplied || started <= spacesWritten) return;
   spacesApplied = started;
   for (const [id, kept] of archived) {
     if (kept) archivedThreads.set(id, kept);
