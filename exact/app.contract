@@ -1007,12 +1007,13 @@ component Coconut
   action afterDecide
     // The new text size shows at once, and the Mac's file takes it next (`saveLayout`). A refusal puts the size back.
     if decision == "layout" and decidedJson != ""
-      layoutBefore = arrangementJson != "" ? arrangementJson : layout.json
+      let before = arrangementJson != "" ? arrangementJson : layout.json
+      layoutBefore = before
       sizeBefore = sizeNow
       sizeHeld = decidedSize
       barNote = "Changed your layout"
       arrangeSent = arrangeSent + 1
-      send arrangedNow = saveLayout(decidedJson, layoutBefore, mode == "live")
+      send arrangedNow = saveLayout(decidedJson, before, mode == "live")
     else if decision == "layout"
       barNote = decidedReason
     else if decision == "answer"
