@@ -23,6 +23,47 @@ test "the pin All pages opens every page"
   clock data
   expect text "pages-title" == "All pages"
 
+// Pin in the menu of a page adds its pin over the field, and Unpin in the menu of the page of that pin takes it away.
+test "Pin in the menu of a page adds its pin, and Unpin takes it away"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  expect tree missing "pin-preview-revenue"
+  tap "pin-all-pages"
+  clock settle
+  clock data
+  tap "all-page-preview-revenue"
+  clock settle
+  clock data
+  tap "page-actions"
+  clock settle
+  expect text "page-pin-preview-revenue" == "Pin"
+  tap "page-pin-preview-revenue"
+  clock data
+  clock settle
+  back
+  clock settle
+  back
+  clock settle
+  tap "bar-field"
+  clock settle
+  tap "pin-preview-revenue"
+  clock settle
+  clock data
+  tap "page-actions"
+  clock settle
+  expect text "page-pin-preview-revenue" == "Unpin"
+  tap "page-pin-preview-revenue"
+  clock data
+  clock settle
+  back
+  clock settle
+  tap "bar-field"
+  clock settle
+  expect tree missing "pin-preview-revenue"
+
 test "the pin Recent opens Recent, which holds only chats"
   tap "pair-demo"
   clock data

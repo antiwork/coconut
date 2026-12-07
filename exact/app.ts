@@ -3781,12 +3781,14 @@ const sources: Sources = {
     }
   },
 
-  // The actions of a page (LibraryDocumentView's menu): Delete (DELETE /v1/documents/<id>, which also takes its kept
-  // files off the phone), and the share with a space (PUT or DELETE
+  // The actions of a page (LibraryDocumentView's menu): Pin and Unpin (PATCH /v1/documents/<id> with `pinned`: on a
+  // full Mac a pin of that Mac, for a member of a space a key in `pins` of the member's layout file), Delete (DELETE
+  // /v1/documents/<id>, which also takes its kept files off the phone), and the share with a space (PUT or DELETE
   // /v1/team/rooms/<room>/pages/<id>). Each answers why the Mac refused, in its words.
   changePage: async ([op, id, space, on], _store, storage): Promise<{ ok: boolean; error: string }> => {
     if (!useLive) {
-      if (op === 'delete') demoPages = demoPages.filter((d) => d.id !== id);
+      if (op === 'pin') demoPages = demoPages.map((d) => (d.id !== id ? d : { ...d, pinned: on }));
+      else if (op === 'delete') demoPages = demoPages.filter((d) => d.id !== id);
       else if (op === 'share') {
         demoPages = demoPages.map((d) => (d.id !== id ? d : {
           ...d, teams: on ? [...(d.teams ?? []).filter((t) => t.room !== space), { room: space, name: demoSpace.name }] : (d.teams ?? []).filter((t) => t.room !== space),
@@ -3795,7 +3797,8 @@ const sources: Sources = {
       return { ok: true, error: '' };
     }
     try {
-      if (op === 'delete') {
+      if (op === 'pin') await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
+      else if (op === 'delete') {
         await write('DELETE', `/v1/documents/${encodeURIComponent(id)}`, {});
         // The Mac deleted it, so a kept file that does not go stays unread (tidyPages takes it later).
         try {

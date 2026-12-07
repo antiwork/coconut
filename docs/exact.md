@@ -58,7 +58,7 @@ of two people, no named chat and no notice board here.
 The layout. The person's options are one file of their own: `layout.json` in the folder of the Coconut agent
 (`backend/coconut/arrangement.py`; while it is missing Coconut reads the older `arrangement.json`, which it never moves
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
-name and answer, byte for byte, as older apps and Macs call them). The app reads only `text`, the text size, and keeps the other fields of the Mac's file as they are. An
+name and answer, byte for byte, as older apps and Macs call them). The app reads only `text`, the text size, and keeps the other fields of the Mac's file as they are. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
 older file with `tabs`, `opens`, `preset` or `oneBar` loads with no fault: those fields do nothing. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). The demo, a Mac without the route (404) and a space without the ability
 `layout` keep the layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
@@ -246,7 +246,10 @@ end again only when the person scrolls there.
 
 The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First
 Share with or Stop sharing with each active space of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read
-with `GET /v1/team/rooms`; none for a space page of another Mac, and none for a person in no space). Then Send a copy…,
+with `GET /v1/team/rooms`; none for a space page of another Mac, and none for a person in no space). Then Pin or
+Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: a full Mac keeps the pin for its person, and the Mac
+of a member of a space keeps it in `pins` of the member's `layout.json`, a list of at most 20 page keys
+(`team_phone_pages.py`). The pin shows over the field and first in All pages. Then Send a copy…,
 the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and Delete…
 in red, which asks "Delete this page?" with the Swift app's sentence, then sends `DELETE /v1/documents/<id>` and takes
 the page's kept files off the phone. A space page of another Mac has no Delete, as in Swift, and the Mac refuses it with

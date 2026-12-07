@@ -665,8 +665,10 @@ component Coconut
   // Pull to refresh and Try again of All pages: each reads the Library's list again.
   action reloadPages
     libraryOpens = libraryOpens + 1
-  // The actions of a page (the "..." of an open page), the share with each space, the system
+  // The actions of a page (the "..." of an open page), the pin, the share with each space, the system
   // share, and Delete.
+  action pinPage(id: string, on: bool)
+    send pageChanged = changePage("pin", id, "", on)
   action sharePageWith(id: string, space: string, on: bool)
     send pageChanged = changePage("share", id, space, on)
   action sharePage(id: string)
@@ -1431,6 +1433,9 @@ component Coconut
             button press=sharePageWith(p.id, t.space, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.space}`
               image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
               text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
+          button press=pinPage(p.id, not p.pinned) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-pin-${p.id}`
+            image (p.pinned ? "symbol:sf/pin.slash" : "symbol:sf/pin")
+            text (p.pinned ? "Unpin" : "Pin")
           button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-send-${p.id}`
             image "symbol:share"
             text "Send a copy…"
