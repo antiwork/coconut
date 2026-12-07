@@ -11,6 +11,22 @@ test "the demo opens on Home with the bar"
   expect tree missing "tabs"
   expect tree missing "tell"
 
+// A blocker of priority high or urgent shows "Urgent" before its kind, on Home and on its page. A medium one shows none.
+test "an urgent blocker shows Urgent before its kind, and another blocker shows none"
+  tap "pair-demo"
+  clock data
+  clock settle
+  expect text "home-urgent-demo-team-merge" == "Urgent"
+  expect tree missing "home-urgent-demo-team-ask"
+  tap "home-blocker-demo-team-merge"
+  clock settle
+  expect text "blocker-urgent" == "Urgent"
+  back
+  clock settle
+  tap "home-blocker-demo-team-ask"
+  clock settle
+  expect tree missing "blocker-urgent"
+
 // The pins over the field open All pages and Recent. Recent holds only chats.
 test "the pin All pages opens every page"
   tap "pair-demo"

@@ -173,6 +173,8 @@ shape Blocker
   body: Block[]
   // The list of the blocker (finance, support or product, first letter upper case), or empty.
   list: string
+  // True for a blocker of priority high or urgent: its label line starts with "Urgent".
+  urgent: bool
 
 // A part of the words of a blocker: Markdown paragraphs (`text`), the paragraphs of one Markdown link each in a row
 // in sequence (`links`), or the paragraphs of one Markdown image each in a row of photos (`photos`).

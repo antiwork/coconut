@@ -731,7 +731,8 @@ fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.2
 
 // A blocker that needs the person, as a row of Home: the blocker in body medium (up to three lines), with its age
 // in gray at the right of its first line. A row is as high as its words. The name of the agent that asks shows above
-// the blocker only when the blockers come from more than one agent (the caller's `agent`, else empty). Why the Mac
+// the blocker only when the blockers come from more than one agent (the caller's `agent`, else empty). An urgent blocker
+// starts that line with "Urgent" in the primary color and semibold, then " · " and the `agent`. Why the Mac
 // refused the last answer shows under the blocker. A tap opens the blocker as a page (BlockerPage).
 component HomeBlocker
   props
@@ -742,8 +743,12 @@ component HomeBlocker
   view
     button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" aria-label=item.blocker.title testId=`home-blocker-${item.ref}`
       column gap=4 padding="16px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair()
-        if agent != ""
-          text agent font="-exact-footnote" line-height=(16 / 13) color=quiet() line-clamp=1
+        if item.blocker.urgent or agent != ""
+          row align-items="baseline" gap=4 min-width=0
+            if item.blocker.urgent
+              text "Urgent" font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=primary() flex-shrink=0 testId=`home-urgent-${item.ref}`
+            if agent != ""
+              text `${item.blocker.urgent ? "· " : ""}${agent}` font="-exact-footnote" line-height=(16 / 13) color=quiet() line-clamp=1 min-width=0
         row align-items="baseline" gap=8
           text item.blocker.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
           text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
@@ -771,7 +776,12 @@ component BlockerPage
     column gap=24 padding="32px 24px 0px" testId=`blocker-page-${item.ref}`
       column gap=8
         text item.blocker.title role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="blocker-title"
-        text `${place != "" ? `${place} · ` : ""}${agent != "" ? `${agent} · ${age}` : age}` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-meta"
+        row align-items="baseline" gap=4 flex-wrap="wrap"
+          if place != ""
+            text `${place} ·` font="-exact-footnote" line-height=(16 / 13) color=quiet()
+          if item.blocker.urgent
+            text "Urgent" font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=primary() testId="blocker-urgent"
+          text `${item.blocker.urgent ? "· " : ""}${agent != "" ? `${agent} · ${age}` : age}` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-meta"
       if item.blocker.earlier != ""
         text item.blocker.earlier font="-exact-footnote" color=quiet() class=Breaks
       if item.blocker.sources.length > 0 or item.blocker.diff != ""

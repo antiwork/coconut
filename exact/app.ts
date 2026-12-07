@@ -148,6 +148,8 @@ interface BlockerData {
   kind?: string;
   // The list of the blocker (`RawDecision.kind`): finance, support or product.
   list?: string;
+  // True for a blocker of priority high or urgent (team_asks.URGENT): its label line starts with "Urgent".
+  urgent?: boolean;
 }
 // A row of a chat. `from` joins the photos that one agent sent one after another into one row (Message.photoSender).
 // `reads` marks words that the person wrote in the chat, which read it (`unread.mark_read`): not a file, a photo or the
@@ -266,6 +268,8 @@ interface RawDecision {
   previous_decision_id?: string | null; replaced_by_decision_id?: string | null; source_refreshing?: boolean | null;
   // The list of the blocker that its blocker file names (`Kind: finance|support|product`).
   kind?: string | null;
+  // The priority of the blocker (low, medium, high or urgent). An older service sends none, and the blocker shows no mark.
+  priority?: string | null;
 }
 
 // DecisionRisk.label.
@@ -348,6 +352,7 @@ const blockerOf = (d: RawDecision, all: Map<string, RawDecision>): BlockerData =
     decidedBy: d.decided_by ?? '', selected: d.selected_option_label ?? '', outcome: said(d.outcome),
     earlier: previous && previous.status !== 'replied' && previous.selected_option_label ? `Earlier choice: ${previous.selected_option_label}` : '',
     revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '', agentTask: d.agent_task_id ?? '', kind: d.action_type ?? '', list: said(d.kind),
+    urgent: ['high', 'urgent'].includes(said(d.priority).toLowerCase()),
   };
 };
 
@@ -659,7 +664,7 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   // line breaks and a link, then one line "- <option>: <what the agent then does>" for each option.
   add(payouts, message('demo-card-merge', 'blocker', false, rel('2026-09-08T11:30:00Z'), '', {
     blocker: blocker('demo-team-merge', {
-      list: 'finance', title: 'Merge the payout retry fix now, or wait until the Friday payout run has finished?', sources: [], diff: '',
+      list: 'finance', urgent: true, title: 'Merge the payout retry fix now, or wait until the Friday payout run has finished?', sources: [], diff: '',
       context: ['Gumclaw asks you in Antiwork.',
         'The retry fix is ready, and all 212 payout specs pass.\nIt keeps the idempotency key after a timeout, so a second try pays once.\n'
         + 'The Friday run starts at 14:00 UTC and pays about 1,200 sellers.\nA deploy during the run restarts the payout workers once.\n'
@@ -2667,7 +2672,7 @@ const blockerView = (c: BlockerData, space: boolean): Blocker => {
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding && !space, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',
-    revision: c.revision, list: (c.list ?? '').replace(/^./, (x) => x.toUpperCase()),
+    revision: c.revision, list: (c.list ?? '').replace(/^./, (x) => x.toUpperCase()), urgent: c.urgent === true,
   };
 };
 
