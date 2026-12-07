@@ -97,6 +97,10 @@ component Coconut
   // How far the transcript is dragged left, to show the times of its messages (dragTimes).
   state timePull = 0
   state timeDragging = false
+  // A pull past the top (-1) or the end (1) of the page of a blocker, 64 points or more while the finger is down:
+  // letting go there opens the blocker before or after (pullBlocker). 0 is no pull that far.
+  state pullArmed = 0
+  state pullDragging = false
   // The words of the bar's field.
   state tellDraft = ""
   // Each photo that the phone kept while the page of a blocker shows: the blockers read again (a state, not media.n,
@@ -407,6 +411,8 @@ component Coconut
   derive reassignPeers = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).map(i => i.peers).flat()
   derive reassignRef = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).map(i => i.ref).join("")
   derive blockerAt = onBlocker ? blockerRefs.indexOf(top(nav).params.id) : -1
+  // What an armed pull opens on release, in the gap it opened: the title of that blocker, or Home past an end.
+  derive pullHint = pullArmed == 0 ? "" : (match (blockerAt + pullArmed < 0 ? none : blockerItems.at(blockerAt + pullArmed)) { case some(i) => i.blocker.title, case none => "Home" })
   // The blocker that the one Decisions call names: the blocker of the page on top (`card`); none elsewhere. Home is a
   // list, so its words answer no blocker.
   derive decideItems = barBlocker ? blockerItems.filter(i => i.ref == top(nav).params.id) : []
@@ -1106,13 +1112,32 @@ component Coconut
     if onBlocker
       moveBlocker(1)
   // The blocker before or after the open one; past the last one, Home.
+  // Before the first one, Home too: `at` of a number below 0 counts from the end.
   action moveBlocker(step: number)
-    match blockerRefs.at(blockerAt + step)
+    match (blockerAt + step < 0 ? none : blockerRefs.at(blockerAt + step))
       case some(ref)
         blur("bar-field")
         nav = open(nav, path("card", ref))
       case none
         toHome()
+  // A pull on the page of a blocker, as iOS's pull to refresh at both ends: UIKit's bounce follows the finger with
+  // its resistance, and the offset past the top or the end arms the move at 64 points with one haptic. A pull back
+  // under 64 disarms it with no haptic; letting go armed moves, letting go unarmed leaves the page as it was.
+  action pullBegan
+    pullDragging = true
+    pullArmed = 0
+  action pullMoved(x: number, y: number, e: ScrollEvent)
+    if pullDragging
+      let past = e.scrollTop < -64 ? -1 : e.scrollTop - (e.scrollHeight - e.clientHeight) > 64 ? 1 : 0
+      if past != 0 and pullArmed == 0
+        haptic("selection")
+      pullArmed = past
+  action pullEnded
+    pullDragging = false
+    let step = pullArmed
+    pullArmed = 0
+    if step != 0
+      moveBlocker(step)
   // After an answer the page of the blocker goes, and Home shows the answer.
   action toHome
     nav = open(nav, "/")
@@ -1659,12 +1684,12 @@ component Coconut
         // about this blocker: its words answer it or reply to it (afterDecide). A blocker that closed while its
         // page is open says so, with Back, and the page has no action left.
         if e.name == "card"
-          column navigationKey=`${e.id}` navigationScroll="blocker-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() swipe=moveBlocker(1) swipe-flick="left" testId="blocker-screen"
+          column navigationKey=`${e.id}` navigationScroll="blocker-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="blocker-screen"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
             // As Mail moves between messages: the place of the blocker in the order of Home, and Up and Down at the
-            // right, each disabled at its end. A flick to the left shows the next blocker; a flick to the right is
-            // iOS's own Back. UIKit's flick follows no finger, and it never answers.
+            // right, each disabled at its end. A pull past the end shows the next blocker and a pull past the top the
+            // one before (pullMoved); a swipe to the right is iOS's own Back.
             header display="flex" align-items="center" padding="8px 16px"
               if blockerAt >= 0 and blockerRefs.length > 1
                 button press=moveBlocker(-1) disabled=(blockerAt == 0) aria-label="Previous question" testId="blocker-up"
@@ -1673,7 +1698,10 @@ component Coconut
                   image "symbol:sf/chevron.down"
             match blockerItems.filter(i => i.ref == e.params.id).at(0)
               case some(it)
-                scroll id="blocker-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="blocker-scroll"
+                // The gap of an armed pull names where the release goes, behind the page, which moves clear of it.
+                if pullHint != ""
+                  text pullHint position="absolute" left=32 right=32 top=(pullArmed < 0 ? "116px" : "auto") bottom=(pullArmed > 0 ? (barNote != "" or barAnswerRef != "" ? "8.5rem" : "6.2rem") : "auto") text-align="center" font="-exact-footnote" color=quiet() line-clamp=1 pointer-events="none" testId="blocker-pull-hint"
+                scroll id="blocker-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" scroll=pullMoved scrolldragstart=pullBegan scrolldragend=pullEnded testId="blocker-scroll"
                   column padding-bottom=(barNote != "" or barAnswerRef != "" ? "7.5rem" : "5.2rem")
                     BlockerPage(item=it, agent=(it.blocker.list != "" ? it.blocker.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, place=(blockerAt >= 0 and blockerRefs.length > 1 ? `${blockerAt + 1} of ${blockerRefs.length}` : ""), photo=openPhotos, retry=retryPhoto, link=openLink, offset=time.utcOffset)
                       // The pictures that an approval needs; one that failed offers Try again.

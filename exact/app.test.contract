@@ -294,3 +294,38 @@ test "Back from Notifications leaves Settings, and a second Back leaves Settings
   clock settle
   expect tree missing "settings-title"
   expect tree has "home"
+
+// The pull between blockers, as pull to refresh at both ends: UIKit bounces only on iOS, so the web skips these.
+test "a pull past the end of a blocker arms it, and the release opens the next" on ios
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "home-blocker-demo-team-ask"
+  clock settle
+  expect tree has "blocker-page-demo-team-ask"
+  tap "blocker-scroll" drag 0 -420 from 180 500 over 600 hold 400
+  clock settle
+  expect state pullArmed == 0
+  expect text "blocker-title" == "Merge the one-sentence fix of the fees page?"
+
+test "a pull past the top of a blocker opens the one before" on ios
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "home-blocker-demo-team-ask"
+  clock settle
+  tap "blocker-scroll" drag 0 420 from 180 300 over 600 hold 400
+  clock settle
+  expect state pullArmed == 0
+  expect text "blocker-title" == "Merge the payout retry fix now, or wait until the Friday payout run has finished?"
+
+test "a pull past the end that goes back under the mark leaves the blocker" on ios
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "home-blocker-demo-team-ask"
+  clock settle
+  tap "blocker-scroll" drag 0 -420 from 180 500 over 600 then 0 400 over 600 hold 300
+  clock settle
+  expect state pullArmed == 0
+  expect tree has "blocker-page-demo-team-ask"

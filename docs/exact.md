@@ -722,8 +722,13 @@ What each part does:
   label is an option's goes under that option. The options come last, stacked: each a full-width button of 44 points
   or more (`HomeOption`, also on the blocker in a chat, where `ChoiceButton` and the side-by-side Send and Discard went), the first one (the recommended one, which comes first) filled in the tint with white words, the others the system's gray filled button (a blue label on the tertiary fill)
 in both themes. The header says "<n> of <m>" in the order of Home, with Up
-  and Down (Mail's), each disabled at its end; a flick to the left shows the next blocker (UIKit's flick: nothing
-  follows the finger), and a flick to the right is iOS's Back. A flick never answers. The bar says "Answer or reply".
+  and Down (Mail's), each disabled at its end. A pull past the end of the page opens the next blocker, and a pull
+  past its top the one before, as iOS's pull to refresh: UIKit's bounce follows the finger with its resistance, also
+  on a page too short to scroll. At 64 points past the edge, with the finger still down, one selection haptic plays
+  and the gap names where the release goes (the title of that blocker, or Home past the last or before the first).
+  A pull back under 64 points disarms it with no haptic, and its release leaves the page. Only the release moves
+  (`pullMoved`, `pullEnded`). The web has no bounce, so there only Up and Down move. A swipe to the right is iOS's
+  Back. A pull never answers. The bar says "Answer or reply".
   Its words follow the Decisions call (below): an option that words may choose answers;
   another option says "Read the card, then tap your choice there."; other words go as the reply to this blocker
   (a space agent's blocker in another chat through `startChat` and `askedOf`; a blocker of a team-only Mac's own chat,
