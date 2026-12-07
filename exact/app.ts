@@ -2724,7 +2724,7 @@ const peersOf = (asker: string): string[] => {
   return liveSpaces.find((t) => t.space === directOf(asker)?.space)?.people ?? [];
 };
 
-// The blockers that wait, as Inbox shows them: the oldest first, then those kept for later. A blocker whose message the
+// The blockers that wait, as Inbox shows them: the urgent ones, then the oldest first, then those kept for later. A blocker whose message the
 // phone does not hold comes from the Mac's decision. A blocker that its agent refreshes, or that the person dismissed or
 // answered in words, does not show; a choice that waits for its Undo or goes to the Mac keeps its blocker.
 const inboxItems = (s: State, zero: number): InboxItem[] => {
@@ -2750,7 +2750,8 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
       at: w.at, later: w.later,
     });
   }
-  return rows.sort((a, b) => Number(a.later > 0) - Number(b.later > 0) || (a.later > 0 ? a.later - b.later : a.at - b.at)).map((r) => r.item);
+  // An urgent blocker comes first in its group (the owner, 2026-12-07). Home and the pager of a blocker read this one order.
+  return rows.sort((a, b) => Number(a.later > 0) - Number(b.later > 0) || Number(b.item.blocker.urgent) - Number(a.item.blocker.urgent) || (a.later > 0 ? a.later - b.later : a.at - b.at)).map((r) => r.item);
 };
 
 // The files of the Mac that the photos of a chat and the previews of its blockers show, the newest first.

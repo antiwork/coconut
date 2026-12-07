@@ -778,7 +778,7 @@ component BlockerPage
         text item.blocker.title role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="blocker-title"
         row align-items="baseline" gap=4 flex-wrap="wrap"
           if place != ""
-            text `${place} ·` font="-exact-footnote" line-height=(16 / 13) color=quiet()
+            text `${place} ·` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-place"
           if item.blocker.urgent
             text "Urgent" font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=primary() testId="blocker-urgent"
           text `${item.blocker.urgent ? "· " : ""}${agent != "" ? `${agent} · ${age}` : age}` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-meta"

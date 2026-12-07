@@ -11,16 +11,21 @@ test "the demo opens on Home with the bar"
   expect tree missing "tabs"
   expect tree missing "tell"
 
-// A blocker of priority high or urgent shows "Urgent" before its kind, on Home and on its page. A medium one shows none.
-test "an urgent blocker shows Urgent before its kind, and another blocker shows none"
+// A blocker of priority high or urgent shows "Urgent" before its kind, on Home and on its page, and comes first. A
+// medium one shows none.
+test "an urgent blocker shows Urgent before its kind and comes first, and another blocker shows none"
   tap "pair-demo"
   clock data
   clock settle
   expect text "home-urgent-demo-team-merge" == "Urgent"
   expect tree missing "home-urgent-demo-team-ask"
+  // It came after three other blockers, and it is first on Home and in the pager.
+  expect state blockerRefs.0 == "demo-team-merge"
   tap "home-blocker-demo-team-merge"
   clock settle
   expect text "blocker-urgent" == "Urgent"
+  expect text "blocker-place" == "1 of 8 ·"
+  expect disabled "blocker-up"
   back
   clock settle
   tap "home-blocker-demo-team-ask"
@@ -438,7 +443,7 @@ test "a pull past the top of a blocker opens the one before" on ios
   tap "blocker-scroll" drag 0 420 from 180 300 over 600 hold 400
   clock settle
   expect state pullArmed == 0
-  expect text "blocker-title" == "Merge the payout retry fix now, or wait until the Friday payout run has finished?"
+  expect text "blocker-title" == "Reply to the seller about the missing payout?"
 
 test "a pull past the end that goes back under the mark leaves the blocker" on ios
   tap "pair-demo"
