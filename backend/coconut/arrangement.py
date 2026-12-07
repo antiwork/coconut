@@ -37,7 +37,8 @@ def read(path: Path) -> dict:
     """GET /v1/arrangement for the file at `path`: the file as an object, or null when there is none or it is no JSON
     object. Only a regular file of at most LIMIT bytes counts: a link, a folder or a pipe at `path` is an error."""
     try:
-        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        # `open` owns the descriptor of the opener, so it closes it also when it refuses a folder.
+        with open(path, 'rb', opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise ValueError(path.name)
             content = stream.read(LIMIT + 1)
@@ -55,9 +56,13 @@ def checked(data: dict) -> tuple[dict, str]:
     """The object of a PUT /v1/arrangement and the text of its file, or 400."""
     from .service_base import ServiceError
     value = data.get('arrangement')
+    refused = ServiceError(400, f'Send the arrangement as one JSON object of at most {LIMIT // 1024} KB.')
+    # The compact text first: the indented text of a large or deep body is many times larger.
+    if not isinstance(value, dict) or len(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()) > LIMIT:
+        raise refused
     text = json.dumps(value, indent=2, ensure_ascii=False) + '\n'
-    if not isinstance(value, dict) or len(text.encode()) > LIMIT:
-        raise ServiceError(400, f'Send the arrangement as one JSON object of at most {LIMIT // 1024} KB.')
+    if len(text.encode()) > LIMIT:
+        raise refused
     return value, text
 
 

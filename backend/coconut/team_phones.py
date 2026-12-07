@@ -31,6 +31,8 @@ message of its chat (_phone_react). Photos and files are in team_phone_files.py,
 """
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
 import math
 import os
@@ -73,6 +75,15 @@ WAIT_SECONDS = 25
 # The calls of /v1/decide that one member can make in a minute: each call costs the Mac owner a model call.
 DECIDE_PER_MINUTE = 30
 MEMBER_ID = re.compile('[0-9a-f]{64}')
+
+
+def checked_key(repeat: str) -> None:
+    """Answer 400 for an Idempotency-Key that is given and is no UUID."""
+    if repeat:
+        try:
+            UUID(repeat)
+        except ValueError:
+            raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
 
 
 def copy_entry(room: str, member: str, card: str) -> str:
@@ -350,7 +361,8 @@ class TeamPhones:
         if method == 'PUT' and len(rest) == 2 and rest[0] == 'threads':
             return self._phone_archive(space, member, share, rest[1], data, repeat)
         if method == 'PUT' and len(rest) == 3 and rest[0] == 'messages' and rest[2] == 'reaction':
-            return self._phone_react(space, member, share, rest[1], data)
+            return self._phone_replay(member, repeat, method, path, data,
+                                      lambda: self._phone_react(space, member, share, rest[1], data))
         raise ServiceError(404, NO_ROUTE)
 
     # Steps
@@ -501,11 +513,7 @@ class TeamPhones:
         reply_to = data.get('reply_to')
         if reply_to is not None and not entry_id(reply_to):
             raise ServiceError(400, GONE_MESSAGE)
-        if repeat:
-            try:
-                UUID(repeat)
-            except ValueError:
-                raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
+        checked_key(repeat)
         about_card, page = data.get('about_card_id'), team_ids(data.get('about_document_id'))
         if (about_card is not None and not entry_id(about_card) or about_card is not None and page
                 or data.get('about_document_id') is not None and (page is None or page[0] != space)):
@@ -735,11 +743,38 @@ class TeamPhones:
                     self._team_prune_replies()
         return dict(answer)
 
+    def _phone_replay(self, member: str, repeat: str, method: str, path: str, data: dict, write):
+        """Run `write` once for each Idempotency-Key of the member, with the fingerprint of Team.team_request (the
+        method, the path and the body, keys sorted): a repeat of the same request gets the first answer and writes
+        nothing, and another request with the key answers 409. A key that is no UUID answers 400. The service lock
+        holds from the look-up of the key to its save, so two requests with one key cannot both write."""
+        from .team import clock
+        checked_key(repeat)
+        if not repeat:
+            return write()
+        fingerprint = hashlib.sha256(json.dumps([method, path, data], sort_keys=True).encode()).hexdigest()
+        slot = (f'phone:{member}', repeat)
+        with self.lock:
+            with self._team_replies_lock:
+                kept = self._team_replies.get(slot)
+            if kept is not None:
+                if kept['fingerprint'] != fingerprint:
+                    raise ServiceError(409, 'This idempotency key belongs to a different request.')
+                return copy.deepcopy(kept['answer'])
+            answer = write()
+            with self._team_replies_lock:
+                self._team_replies[slot] = {'fingerprint': fingerprint, 'answer': copy.deepcopy(answer), 'at': clock(),
+                                            'stored': True}
+                self._team_prune_replies()
+        return answer
+
     def _phone_react(self, space: str, member: str, share: str, entry: str, data: dict) -> dict:
         """PUT .../messages/<entry>/reaction with `{emoji}`: the one reaction of the member on a message of its chat, or
         an empty emoji to take it back (team_reactions.py). The row is in `team_reactions` of this Mac, with `peer` the
         member and `bot` the agent, as the views read it (TeamDirects._team_direct_views). No entry of the log has it, so
-        no other Mac sees it. The same emoji again writes nothing. A reaction starts no turn and notifies nothing."""
+        no other Mac sees it, and its ID starts with `phone-`, which no entry ID has (entry_id), so no write of the log
+        replaces or deletes it (TeamStore._show_reaction). The same emoji again writes nothing. A reaction starts no turn
+        and notifies nothing."""
         from .team_reactions import reaction_emoji
         emoji = reaction_emoji(data.get('emoji'))
         with self.transaction():
@@ -752,7 +787,8 @@ class TeamPhones:
             if self.team_store.own_reaction(space, entry, member, member, share) != emoji:
                 self.db.execute('''INSERT INTO team_reactions (room, entry, message, member, emoji, seq, peer, bot)
                     VALUES (?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT (room, entry) DO UPDATE SET emoji=excluded.emoji''',
-                                (space, digest(f'{space}:phone-reaction:{member}:{entry}')[:32], entry, member, emoji,
+                                (space, 'phone-' + digest(f'{space}:phone-reaction:{member}:{entry}')[:32], entry,
+                                 member, emoji,
                                  member, share))
                 self._phones_tell(member)
             message = self._phone_view(space, member, share, rows)[0]

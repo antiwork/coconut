@@ -54,8 +54,8 @@ Each table has the space ID in its key, because a Mac can be in more than one sp
   from its newest write. An empty emoji (taken back) keeps its row. `peer` and `bot` name the direct chat of the box,
   as `member` and `bot` of `team_directs` do. A view takes the row with the highest `seq` for each message, member and
   chat. The rows of `reaction` entries of the Team chat stay, and nothing reads them. On a team-only Mac, a reaction of
-  a phone member is a row with no entry of the log behind it (TeamPhones._phone_react): `seq` 0, and `peer` and
-  `member` the phone member.
+  a phone member is a row with no entry of the log behind it (TeamPhones._phone_react): an ID that starts with
+  `phone-`, `seq` 0, and `peer` and `member` the phone member.
 - `team_message_files`: the files that the messages of the Team chat named, until 2026-12-04. Nothing reads it.
 
 A space has no Team chat and no named chats since 2026-12-04. These tables stay in the database, and no code reads or
