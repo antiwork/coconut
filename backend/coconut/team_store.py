@@ -337,7 +337,6 @@ WRITTEN_AGAIN = ('member', 'bot', 'page', 'chat', 'member_chat', 'notice', 'seen
 # notices of a space, and the most notices that one `seen` entry names.
 NOTICE_TYPES = ('announcement', 'status', 'rule', 'deadline')
 MAX_NOTICE_TEXT = 500
-MAX_NOTICES = 50
 MAX_SEEN = 200
 # A time of a notice: UTC text such as 2026-11-20T17:00:00Z, at most this long.
 MAX_NOTICE_TIME = 40
@@ -648,7 +647,7 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     an own message. `preview` is the link preview of preview_fields, or None. `ask` is the question of an agent for
     the person of the chat (team_asks.py), only in a box with `bot`, or None. `thread` is the conversation of a message
     with `bot` (an entry ID), and `answer` the option of a blocker that a message of the person answers, or None. `by` is
-    "coconut" in a box with `bot` that the Coconut agent of the writer's Mac wrote for its person (team_seat), or None.
+    "coconut" in a box with `bot` that the Coconut agent of the writer's Mac wrote for its person (an older Mac), or None.
     """
     fields = box_fields(plaintext, to)
     if fields is None:
@@ -1287,7 +1286,6 @@ class TeamStore:
                 return
         self.db.execute('DELETE FROM team_members WHERE room=? AND member=?', (space, member))
 
-
     def notices(self, room: str) -> list[dict]:
         """The notices of the space that fit, the newest first: `entry`, `member` (the author), `first`, the time of the
         newest write in `updated_at`, and the fields of notice_fields."""
@@ -1310,19 +1308,6 @@ class TeamStore:
                 seen[member] = set(fields['notices'])
         return seen
 
-    def usages(self, room: str) -> dict[str, dict]:
-        """The usage that each member shares (docs/team-log.md, "Usage"), by member: the days and `cost_known` of its
-        newest `usage` entry that fits, and the time of that write in `updated_at`. The Usage page reads it at each
-        read, so an entry changes no event and no table of its own."""
-        usages: dict[str, dict] = {}
-        for member, at, payload in self.db.execute(
-                "SELECT member, at, payload FROM team_entries WHERE room=? AND kind='usage' ORDER BY seq", (room,)):
-            fields = stored_fields('usage', payload)
-            if fields is not None:
-                usages[member] = dict(fields, updated_at=relay_time(at))
-        return usages
-
-
     def pinned_directs(self, room: str) -> set[str]:
         """The direct chats of the space that the person of this Mac pinned: the member ID of a chat with a person, or
         the space agent ID of a chat with an agent."""
@@ -1335,7 +1320,6 @@ class TeamStore:
             return self.db.execute('INSERT OR IGNORE INTO team_direct_pins (room, chat) VALUES (?, ?)',
                                    (room, chat)).rowcount > 0
         return self.db.execute('DELETE FROM team_direct_pins WHERE room=? AND chat=?', (room, chat)).rowcount > 0
-
 
     def _show_removal(self, space: dict, entry: dict, removal: dict | None) -> None:
         """Apply a `remove` entry of the admin, or a write over one (docs/team-log.md, "Member removal").
@@ -1369,7 +1353,6 @@ class TeamStore:
             # The Library shows an agent only while its member is in the list.
             if self.db.execute('SELECT 1 FROM team_bots WHERE room=? AND member=? LIMIT 1', (room_id, member)).fetchone():
                 self.touched.add(room_id)
-
 
     def removed(self, room: str, member: str) -> bool:
         """True when a `remove` entry of the admin took the member out of the space."""
@@ -1496,13 +1479,6 @@ class TeamStore:
         chat = self.db.execute('SELECT member, bot FROM team_directs WHERE room=? AND entry=?',
                                (space, existing['id'])).fetchone()
         self._direct_changed(space, {tuple(chat)})
-
-
-    def pending_of(self, room: str, member: str) -> bool:
-        """True when the space has a body of `member` that this Mac keeps and cannot open yet (team_pending)."""
-        return self.db.execute('SELECT 1 FROM team_pending WHERE room=? AND member=? LIMIT 1',
-                               (room, member)).fetchone() is not None
-
 
     def _show_direct(self, space: str, entry: dict, rev: int, direct: dict | None) -> set[tuple[str, str | None]]:
         """Set the row of a `direct` entry, or remove it. `direct` is what the box gave this Mac: the other member of
@@ -1637,7 +1613,6 @@ class TeamStore:
             updated_at=excluded.updated_at, created_at=COALESCE(team_pages.created_at, excluded.created_at)''',
                         (space, entry['id'], entry['member'], int(valid), agent, version, page['key'], page['title'],
                          page['format'], page['summary'], page['size'], fields['rev'], page['expires_at'], at, at))
-
 
     def _note_direct_fresh(self, space: dict, entry: dict) -> None:
         """Note a direct message of another member that can notify the phone of the person (docs/team-log.md,
@@ -2120,11 +2095,6 @@ class TeamStore:
         """A space page that this Mac shows, also one past its end. Else None."""
         rows = self._pages('p.room=? AND p.entry=?', (room, entry))
         return rows[0] if rows else None
-
-    def keyed_page(self, key: str, current: str) -> dict | None:
-        """The newest valid space page with this key, also one that the Library hides, and never one past its end."""
-        rows = self._pages('p.key=? AND (p.expires_at IS NULL OR p.expires_at > ?)', (key, current))
-        return max(rows, key=lambda row: (row['updated_at'] or '', row['entry'])) if rows else None
 
     def content(self, room: str, entry: str) -> str:
         """The content of a valid space page, from the payload of its entry."""

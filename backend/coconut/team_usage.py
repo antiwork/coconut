@@ -11,7 +11,6 @@ lock of a space.
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
 import hashlib
 import hmac
 import logging
@@ -59,12 +58,6 @@ def person_days(report: dict) -> tuple[list[dict], bool]:
         if len(kept) > 1:
             result.append(kept)
     return result[-MAX_USAGE_DAYS:], known
-
-
-def full_day(day: dict) -> dict:
-    """A day with each number, as a day of an agent in GET /v1/usage."""
-    return {'day': day['day'], **{field: int(day.get(field) or 0) for field in USAGE_COUNTS},
-            'cost_usd': round(float(day.get('cost_usd') or 0), 4)}
 
 
 class TeamUsage:
@@ -121,33 +114,3 @@ class TeamUsage:
                     raise
                 log.warning('coconut.team_log room %s: the relay refused the usage of this Mac with status %d.',
                             room_id[:8], error.status)
-
-    def team_usage_view(self, own: list[dict], known: bool, days: int, today: str) -> list[dict]:
-        """`teams` of GET /v1/usage: each active space with its people in the order of the Space screen. The person of
-        this Mac has `own`, the days of now, and each other person the days of its newest `usage` entry, or null
-        before its Mac shares any (an older Coconut). The days start `days` days before `today`. A Mac for a team only
-        is not a person, so it is not in the list."""
-        start = (date.fromisoformat(today) - timedelta(days=days - 1)).isoformat()
-
-        def window(rows: list[dict]) -> list[dict]:
-            return [full_day(row) for row in rows if start <= row['day'] <= today]
-
-        teams = []
-        with self.lock:
-            for space in self.team_store.rooms():
-                if space['state'] != ACTIVE:
-                    continue
-                shared = self.team_store.usages(space['room'])
-                people = []
-                for member in self.team_store.members(space['room']):
-                    if member['bot_only']:
-                        continue
-                    mine = member['member'] == space['member']
-                    entry = None if mine else shared.get(member['member'])
-                    people.append(dict(
-                        member=member['member'], name=member['name'], avatar=member['avatar'], color=member['color'],
-                        this_mac=mine, days=window(own) if mine else window(entry['days']) if entry else None,
-                        cost_known=known if mine else bool(entry and entry['cost_known']),
-                        updated_at=None if mine or entry is None else entry['updated_at']))
-                teams.append(dict(room=space['room'], name=space['name'], people=people))
-        return teams

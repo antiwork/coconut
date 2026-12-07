@@ -107,45 +107,6 @@ def page_audience(teams: list[dict]) -> dict:
     return {'audience': 'team' if teams else 'private', 'teams': teams}
 
 
-def team_document(row: dict) -> dict:
-    """A space page as the Library of the phone gets it: the fields of a local page, an ID for its space and
-    entry, and its space. `version` is the `rev` of the entry, and the times come from the relay."""
-    return {'id': team_id(row['room'], row['entry']), 'bot_id': team_id(row['room'], row['bot']), 'key': row['key'],
-            'title': row['title'], 'format': row['format'], 'summary': row['summary'], 'version': row['rev'],
-            'created_at': row['created_at'], 'updated_at': row['updated_at'], 'expires_at': row['expires_at'],
-            'size': row['size'], 'pinned': bool(row['pinned']), 'team': {'room': row['room'], 'name': row['team']}}
-
-
-def team_bot(row: dict) -> dict:
-    """A space agent as the Library of the phone gets it, with its space and the member of the Mac that runs it."""
-    return {'id': team_id(row['room'], row['entry']), 'name': row['name'], 'avatar': row['avatar'],
-            'color': row['color'], 'team': {'room': row['room'], 'name': row['team']},
-            'member': {'id': row['member'], 'name': row['member_name']}}
-
-
-def team_library(db, current: str) -> tuple[list[dict], list[dict]]:
-    """The space pages and the space agents for GET /v1/documents."""
-    pages, agents = TeamStore(db).library(current)
-    return [team_document(row) for row in pages], [team_bot(row) for row in agents]
-
-
-def team_page(db, page_id: str, current: str, *, content: bool = False) -> dict:
-    """One space page that the Library shows, or the reason for the phone. A page past its end answers as an ended
-    local page does. `current` is the time of the store."""
-    from .documents import expired
-    from .service_base import ServiceError
-    store = TeamStore(db)
-    row = store.page(*team_ids(page_id))
-    if row is None:
-        raise ServiceError(404, 'Page was not found.')
-    if expired(row, current):
-        raise ServiceError(404, 'This page ended.')
-    page = team_document(row)
-    if content:
-        page['content'] = store.content(row['room'], row['entry'])
-    return page
-
-
 class TeamPages:
     """The agents that this Mac shares, and the sync step that writes their entries. Team mixes this class in."""
 
@@ -278,30 +239,6 @@ class TeamPages:
                 space, page['id'], page['bot_id'], lambda: self._team_page_ids(page['bot_id'])))
         if spaces:
             self.team_wake()
-
-    def _team_migrate_page_shares(self) -> None:
-        """The one step from the agents that a person shared to the pages that a person shares, on a person's Mac.
-
-        Before, an agent that the person added to a space sent each page with the audience "team" to that space. Each such
-        page stays shared with each of these spaces, with the same entry IDs, so the log needs no new write. Then the
-        audience leaves the page, because only a share makes a page a space page now. An agent without a shared page
-        loses its share row, and the next pass replaces its `bot` entry with a `delete` entry. After its first run the
-        step finds nothing to do. Pages as files came after this step (page_files.py), so they skip it. The caller
-        holds the transaction.
-        """
-        from .page_files import enabled
-        if enabled(self.db):
-            return
-        for (data,) in self.db.execute("SELECT data FROM documents WHERE json_extract(data, '$.audience') IS NOT NULL"
-                                       ).fetchall():
-            page = json.loads(data)
-            if page.pop('audience') == 'team':
-                for space in self.team_store.rooms_of(page['bot_id']):
-                    self.db.execute('INSERT OR IGNORE INTO team_page_shares (room, document) VALUES (?, ?)',
-                                    (space, page['id']))
-            self._put('documents', page)
-        for space, agent in self.db.execute('SELECT room, bot FROM team_shares').fetchall():
-            self.team_store.drop_idle_bot(space, agent, self._team_page_ids(agent))
 
     def _team_page_ids(self, bot_id: str) -> set[str] | None:
         """The IDs of the pages of an agent, for TeamStore.drop_idle_bot. None when one cannot be read now, so the share

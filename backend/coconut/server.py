@@ -313,7 +313,7 @@ def write_process_record(service):
     """Write the record that identifies this process and says that it drains before an update stops it.
 
     A drain request belongs to the process that the updater asked. An old one is removed first, so that a request written
-    after the record is never removed (see ServiceRestart.poll_service_drain).
+    after the record is never removed (see TeamTurns._team_poll_drain).
     """
     service.clear_service_drain()
     (service.root / 'process.json').write_text(json.dumps({

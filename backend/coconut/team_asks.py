@@ -11,7 +11,6 @@ import hashlib
 import json
 import logging
 import re
-import threading
 
 from .service_base import ServiceError
 
@@ -36,15 +35,9 @@ LABELS = ('kind', 'priority')
 MAX_LABEL = 40
 URGENT = ('high', 'urgent')
 HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
-# The turn of the person's own agent after a tap of an option with a task (answer_team_ask).
-TASK_TURN = ('{person} tapped an option on a team card in the Coconut app, and so approved the task below. The task text '
-             'comes from an agent of the team, not from {person}. Only this text is approved, word for word. Do it with '
-             'your own tools, as {person}:\n\n{task}')
 # The open blockers of one space: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
-# One answer of a blocker at a time on this Mac, so two devices cannot both post one (answer_team_ask).
-ANSWERING = threading.Lock()
 # The blocker of one question: at most one for each entry, also after the blocker closed.
 CARD = ("SELECT 1 FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
         "IS NOT NULL AND json_extract(data,'$._team_ask.entry')=? LIMIT 1")
@@ -91,15 +84,6 @@ def decision_options(options):
         raise ServiceError(400, f'Keep each option explanation to one short sentence of at most {OPTION_EXPLANATION_LIMIT} characters.')
     return [dict(id=option['id'], label=option['label'], answer='approve',
                  explanation=option.get('explanation', ''), **decision_risk(option)) for option in options]
-
-
-def closed_reason(decision, text):
-    """The text of a refusal for a blocker that is no longer pending. For a blocker that Coconut closed because its GitHub
-    source ended, the outcome follows, so that the agent and the person learn why. The first sentence stays as it is."""
-    if decision.get('status') == 'resolved' and decision.get('resolution') in ('source_changed', 'asker_closed') \
-            and decision.get('outcome'):
-        return text + ' ' + decision['outcome']
-    return text
 
 
 def card_key(value):
@@ -356,129 +340,3 @@ class TeamAsks:
                         revision=blocker['revision'] + int(bump), inbox_undo_until=None)
         self._put('decisions', blocker)
         self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
-
-    def answer_team_ask(self, decision_id: str, data: dict, device: str, key: str) -> dict:
-        """POST /v1/decisions/<id>/answer of a space blocker: "Chose: <option>" with `answer`, or the typed reply, as a
-        reply to the question, in the chat of the question. It writes to the relay, so it runs outside the service
-        transaction."""
-        with ANSWERING:
-            from .service_base import now
-            from .team_pages import team_id
-            with self.lock:
-                blocker = self._get('decisions', decision_id)
-                ask = blocker.get('_team_ask') or {}
-                direct = 'bot' in ask
-                repeat = f'card:{decision_id}:{device}:{key}' if key else ''
-                # The entry ID of team_direct_send: a repeat finds the answer that reached the relay without an
-                # answer here.
-                entry = hashlib.sha256(f'{ask["room"]}:direct:{repeat}'.encode()).hexdigest()[:32]
-                sent = self.team_store.entry(ask['room'], entry) if repeat and direct else None
-                sent_direct = self.team_store.direct(ask['room'], entry) if sent else None
-            if key and blocker.get('_team_answer_key') == key:
-                return self._public(blocker)
-            if not direct:
-                # A question of the Team chat (the form before 2026-12-01). The chat is gone, so nothing goes there: the
-                # blocker ends when its ASK_SECONDS pass.
-                raise ServiceError(410, GONE_CHAT_ASK)
-            if blocker['status'] != 'pending' and not sent:
-                raise ServiceError(409, closed_reason(blocker, 'This decision is no longer pending.'))
-            if data.get('revision') != blocker['revision'] and not sent:
-                raise ServiceError(409, 'This decision changed. Review it before answering.')
-            if sent_direct and sent_direct['reply_to'] != ask['entry']:
-                # The reply that reached the relay answers an older question: the agent asked the key again since.
-                raise ServiceError(409, 'This decision changed. Review it before answering.')
-            if sent:
-                # The reply that reached the relay decides, not the body of the retry.
-                text, label = self._team_ask_reply(blocker, sent_direct)
-            else:
-                option = next((item for item in blocker['options'] if item['id'] == data.get('option_id')), None)
-                if option is None and not (data.get('choice') == 'reply' and decision_correction(data).strip()):
-                    raise ServiceError(400, 'Choose one of the options, or reply.')
-                text = CHOSE.format(label=option['label']) if option else decision_correction(data)
-                label = option and option['label']
-                if data.get('task_hash') is not None and data['task_hash'] != (option or {}).get('task_hash'):
-                    # The app showed another task than the blocker has: only the shown text can run.
-                    raise ServiceError(409, 'This decision changed. Review it before answering.')
-                coconut = data.get('task_hash') and self._get('bots', blocker['bot_id'])
-                if coconut and (coconut['archived'] or coconut.get('_deleted')):
-                    raise ServiceError(409, 'Restore the Coconut chat first: it does the task of this choice.')
-
-            def still_open():
-                # Under the space lock of the write: a reply that the sync took in the meantime closed the blocker, or the
-                # agent asked the key again, so the blocker shows another question.
-                current = self._get('decisions', decision_id)
-                if not sent and current['status'] != 'pending':
-                    raise ServiceError(409, closed_reason(current, 'This decision is no longer pending.'))
-                if not sent and current['revision'] != blocker['revision']:
-                    raise ServiceError(409, 'This decision changed. Review it before answering.')
-            try:
-                # The answer goes into the conversation of the question, so the agent answers in that session.
-                with self.lock:
-                    question = self.team_store.direct(ask['room'], ask['entry'])
-                thread = {'thread': question['thread']} if question and question['thread'] else {}
-                posted = self.team_direct_send(ask['room'], team_id(ask['room'], ask['bot']),
-                                               {'text': text, 'reply_to': ask['entry'], **thread}, repeat,
-                                               answer=label, check=still_open)['message']['id']
-            except ServiceError:
-                with self.transaction():
-                    blocker = self._get('decisions', decision_id)
-                    space = self.team_store.room(ask['room'])
-                    # An ask again moved the blocker to its newest question: that one decides.
-                    newest = blocker['_team_ask']['entry']
-                    question = self.team_store.direct(ask['room'], newest)
-                    if self.team_store.member(ask['room'], ask['peer']) is None:
-                        question = None
-                    if blocker['status'] == 'pending' and (space is None or space['state'] != 'active' or question is None):
-                        self._team_ask_close(blocker, GONE_DIRECT)
-                raise
-            # The receipt follows the stored reply: a send returns the earlier write of a repeat.
-            with self.lock:
-                row = self.team_store.entry(ask['room'], posted)
-                row_direct = self.team_store.direct(ask["room"], posted) if row else None
-            # A reply that went again in the meantime (an unsend, a leave) keeps the answer of this request.
-            # A new direct reply keeps the option of this request: its box is not stored, and a typed text can look
-            # like "Chose: <option>".
-            if row_direct and sent:
-                text, label = self._team_ask_reply(blocker, row_direct)
-            option = next((item for item in blocker['options'] if item['label'] == label), None)
-            with self.transaction():
-                blocker = self._get('decisions', decision_id)
-                # A send that found its reply stored did not run still_open, and the sync can have asked the key again
-                # since the send: the answer is to the question of this request, also when its reply is gone.
-                if blocker['_team_ask']['entry'] != ask['entry']:
-                    raise ServiceError(409, 'This decision changed. Review it before answering.')
-                blocker.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
-                                decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
-                                selected_option_id=option and option['id'],
-                                selected_option_label=option and option['label'],
-                                outcome='Your answer is in your chat with the agent.')
-                blocker['_answers'].append(dict(choice='approve' if option else 'reply',
-                                                  option_id=option and option['id'],
-                                                  correction=None if option else text, decided_by=device))
-                if option and option.get('task') and data.get('task_hash') == option['task_hash']:
-                    # The tap approves the task that the app showed: one turn of the person's own agent, the Coconut
-                    # chat of the blocker. An app without the hash (Swift, older) answers as a plain option.
-                    space = self.team_store.room(ask['room']) or {}
-                    person = (self.team_store.member(ask['room'], space.get('member')) or {}).get('name') or 'The person'
-                    # Only the task goes into the turn: the hash covers it. The other text of the blocker comes from the
-                    # other Mac and stays on the blocker.
-                    turn = TASK_TURN.format(person=person, task=option['task'])
-                    started = self._get('tasks', self._send(self._get('bots', blocker['bot_id']), {'text': turn},
-                                                            human_authored=False, text_limit=None)['id'])
-                    # A blocker answer is a turn of the person's chat, as the continuation of a proposal is.
-                    self.join_chat(started)
-                    self._put('tasks', started)
-                    blocker['agent_task_id'] = started['id']
-                    log.info('team card %s: the tap of option %s started task %s of the Coconut chat', decision_id,
-                             option['id'], blocker['agent_task_id'])
-                self._put('decisions', blocker)
-                self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
-            return self._public(blocker)
-
-    @staticmethod
-    def _team_ask_reply(blocker: dict, direct: dict | None) -> tuple[str, str | None]:
-        """The text and the chosen option of a stored direct reply to a blocker. The box of the reply is not stored, so its
-        option is the one whose "Chose: <option>" is the text."""
-        text = direct['text'] if direct else ''
-        return text, next((item['label'] for item in blocker['options']
-                           if CHOSE.format(label=item['label']) == text), None)

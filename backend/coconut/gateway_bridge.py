@@ -67,90 +67,6 @@ MAX_TEXT = 200_000
 # (turn_activity.py), and `tool` also sets the phase of the turn.
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
-# The chat of a turn (gateway_chat.run_gateway_chat). A turn of the agent's chat runs in the agent's chat
-# (plain_chat_turn). A task with its own work session runs in the chat of that session (gateway_work_turn). A turn of the
-# agent's chat that owns a native outcome, which an older build made on its board, runs in the agent's chat
-# (chat_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
-# reactions, pending blockers, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
-# the agent exchange, GitHub source activity, a PR review, the receipts of earlier turns and the agent changes of a chat go
-# to the gateway as text of the turn (gateway_chat.gateway_turn_text, work_notes), and so do the worktrees of a work
-# session (gateway_chat.worktree_note).
-#
-# The inputs of a work session: the dispatcher gives it the work session, and an older build gave it the Kanban claim of
-# its blocker. A question about a Work item carries that item (`_work_context_id`, `_work_context`). An audit of a work
-# source carries its text and the steps for an answer to its source (`_source_audit_prompt`, `_source_answer_steps`). A
-# native outcome (`_native_outcome_id`) is the board work of an older build.
-WORK_SESSION_INPUTS = ('_execution_session_id', '_kanban_claim', '_work_context_id', '_work_context',
-                       '_source_audit_prompt', '_source_answer_steps', '_native_outcome_id')
-# A task with one of these takes no chat turn: a routine run that an earlier version of Coconut claimed (`_native_job`),
-# which no gateway runs (gateway_chat.gateway_unsupported), and a status question (run_gateway_status).
-OTHER_PATHS = ('_native_job', '_work_status_only')
-# The work of a work session that stays on the harness (harness_work_turn). A message of another Mac's agent (`_agent_mail`)
-# comes from outside this Mac, and so do the mail that it led to and its return (`_outside_origin`,
-# Service._store_bot_message): only the harness holds a flagged command for approval, and the other harnesses run every
-# command. A native outcome of an older build (`_native_outcome_id`) has the rules and the tools of the board of the harness.
-# An audit of a work source (`_source_audit_prompt`) and a technical lane (`_technical_lane`) have the holds of the
-# hooks of the harness (hooks.guard_tool). A cron run of the harness (`_gateway_cron`) continues a session of the harness
-# (gateway_chat.run_gateway_resume).
-UNSERVED_WORK = ('_agent_mail', '_outside_origin', '_native_outcome_id', '_source_audit_prompt', '_technical_lane',
-               '_gateway_cron')
-
-# A message with one of these fields carries a Work item. It goes with a turn that has that item. A quote, a reaction
-# and an agent mention go into the text of the gateway message (native_conversation.message_content).
-WORK_MESSAGE_FIELDS = ('work_context',)
-
-
-def gateway_work_turn(task: dict) -> bool:
-    """Whether a task with its own work session runs in the gateway, in a separate chat (gateway_chat.work_chat).
-
-    Such a task is not a turn of the agent's chat (`_chat_session`), for example a scheduled message, a question
-    about a Work item or the audit of a work source. A native outcome of an older build runs here too, and so does its
-    technical lane, with the holds of the lane (gateway_chat.LANE_EVENTS).
-    """
-    return (bool(task.get('_execution_session_id')) and not task.get('_chat_session')
-            and not any(task.get(key) for key in OTHER_PATHS))
-
-
-def chat_outcome_turn(task: dict) -> bool:
-    """Whether a turn of the agent's chat (`_chat_session`) that owns a native outcome runs in the gateway.
-
-    An older build made such outcomes on its board. Such a turn has no work session, so it runs in the agent's chat, and
-    it has no worktree (gateway_chat.gateway_workspace).
-    """
-    return (bool(task.get('_chat_session')) and bool(task.get('_native_outcome_id'))
-            and not any(task.get(key) for key in OTHER_PATHS))
-
-
-def gateway_claim_turn(task: dict) -> bool:
-    """Whether the gateway runs a task in the chat of its work: a task of a work session (gateway_work_turn) or a
-    turn of the agent's chat that owns a native outcome (chat_outcome_turn). In an older build, the
-    Kanban claim of a card started both."""
-    return gateway_work_turn(task) or chat_outcome_turn(task)
-
-
-def harness_work_turn(task: dict) -> bool:
-    """Whether a turn of a work session runs on the harness of the setting, such as mote, when the setting names one
-    (runtimes.py), as the turns of the chats do: mail between the person's agents (a request, a result or a return,
-    `source_task_id`), a question about a Work item, a PR review, a scheduled message, a routine of the service, the
-    follow-up of a failed task. It runs in the chat of its work session on that harness (gateway_chat.work_chat), and
-    its text names the worktrees of that session (gateway_chat.worktree_note), which coconut_workspace gives on the harness.
-    Mail starts as a plain turn (work_capacity.mail_turn), the others when the dispatcher starts them.
-
-    The work of UNSERVED_WORK stays on the harness.
-    """
-    return gateway_work_turn(task) and not any(task.get(key) for key in UNSERVED_WORK)
-
-
-def plain_chat_turn(task: dict) -> bool:
-    """Whether a turn runs in the agent's chat: a turn of the agent's chat (`_chat_session`) without the inputs of a
-    work session.
-
-    A message of another agent, the return of a delegated task and the continuation of an accepted proposal are turns of
-    the agent's chat too (gateway_chat.join_chat).
-    """
-    return bool(task.get('_chat_session')) and not any(task.get(key) for key in OTHER_PATHS + WORK_SESSION_INPUTS)
-
-
 
 class GatewayUnavailable(RuntimeError):
     """No adapter took the turn. Nothing ran, so the turn can wait for another adapter."""
@@ -244,10 +160,6 @@ class GatewayBridge:
         with self.lock:
             last = self.adapters.get(os.path.realpath(home))
         return last is not None and time.monotonic() - last < ADAPTER_SECONDS
-
-    def connected_homes(self) -> list[str]:
-        with self.lock:
-            return sorted(home for home, last in self.adapters.items() if time.monotonic() - last < ADAPTER_SECONDS)
 
     def lacking_of(self, home) -> str | None:
         """What the harness of a connected adapter of `home` lacks for the team chat, or None."""
@@ -352,34 +264,11 @@ class GatewayBridge:
                 logging.getLogger(__name__).exception('The usage of a gateway turn was not kept.')
         return {'ok': True}
 
-    def task_of(self, turn_id) -> str | None:
-        """The task of a running turn, for a tool of that turn."""
-        with self.lock:
-            turn = self.turns.get(turn_id)
-            return turn.task_id if turn is not None and turn.state == 'active' else None
-
-    def waits_of(self, turn_id) -> dict | None:
-        """The wait record of a running turn (gateway_chat.gateway_wait), or None."""
-        with self.lock:
-            turn = self.turns.get(turn_id)
-            return turn.waits if turn is not None and turn.state == 'active' else None
-
     def context_of(self, turn_id) -> str | None:
         """The context that a running turn answers, or None for a turn of its task."""
         with self.lock:
             turn = self.turns.get(turn_id)
             return turn.context_id if turn is not None and turn.state == 'active' else None
-
-    def home_of(self, turn_id) -> str | None:
-        """The home of the adapter of a running turn, or None."""
-        with self.lock:
-            turn = self.turns.get(turn_id)
-            return turn.home if turn is not None and turn.state == 'active' else None
-
-    def run_turn(self, task_id: str, home, chat_id: str, text: str, emit, **options) -> None:
-        """Give the turn to the adapter of `home` and translate its events with `emit` until the turn ends. See
-        submit_turn for the options."""
-        self.follow(self.submit_turn(task_id, home, chat_id, text, **options), emit)
 
     def submit_turn(self, task_id: str, home, chat_id: str, text: str, *, chat_name: str = 'Coconut',
                  session_root: str | None = None, silent: bool = False, commentary: bool = True,

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from .team_relay import MAX_NUMBER
-from .team_store import ACTIVE, BOT_DIRECTS_EVENT, MAX_TEXT, preview_fields, unicode_text
+from .team_store import ACTIVE, MAX_TEXT, preview_fields, unicode_text
 
 log = logging.getLogger(__name__)
 
@@ -58,16 +57,6 @@ def query_number(data: dict, name: str, default: int | None, low: int, high: int
 
 class TeamMessages:
     """The read of all direct chats, and the space of a write. Team mixes this class in."""
-
-    def team_read_all(self) -> None:
-        """Read each direct chat with an agent of each space through its newest message (Service._read_all). Each move
-        tells the apps, as the read route of one chat does. The caller holds the service transaction."""
-        store = self.team_store
-        for space in store.rooms():
-            for row in store.bot_direct_chats(space['room']):
-                if store.mark_direct_read(space['room'], row['member'], MAX_NUMBER, row['bot']) is not None:
-                    self._event(BOT_DIRECTS_EVENT,
-                                {'team': space['room'], **self._team_direct_key(space['room'], row['member'], row['bot'])})
 
     # Steps
 

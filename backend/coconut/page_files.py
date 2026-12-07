@@ -43,9 +43,7 @@ not defended against, because the agent already reads and writes these files as 
 
 The old path: RowPages on a team-only Mac, and the pages under `bot['home']` there. After every Mac has moved, delete:
 RowPages and the choice in Documents._pages (documents.py), the switch, `--move` and `--back` (this module), the
-tables `documents` and `document_versions` with documents.SCHEMA, and the one-time step that reads only rows,
-TeamPages._team_migrate_page_shares. library_replies.remove_unasked_reports reads through Documents._pages, so it
-works with both stores.
+tables `documents` and `document_versions` with documents.SCHEMA.
 """
 from __future__ import annotations
 

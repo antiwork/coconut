@@ -706,7 +706,7 @@ class TeamTurns:
             return SAY_FAILED
 
     def _team_poll_drain(self) -> None:
-        """Start no new turn while an update asks for it, and say when no turn runs (ServiceRestart.poll_service_drain).
+        """Start no new turn while an update asks for it, and say when no turn runs.
 
         The request ends by itself, so a failed update cannot leave the service paused. The triggers that wait stay
         in the queue and run after the update.

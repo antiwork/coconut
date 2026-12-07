@@ -2,19 +2,7 @@
 import io
 import os
 from pathlib import Path
-import pwd
 import re
-
-
-# The login folders that a profile's .env can set. Without them, tools use the Mac account's folders.
-LOGIN_FOLDERS = ('CODEX_HOME', 'GH_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME')
-
-
-def profile_environment(profile):
-    account = pwd.getpwuid(os.getuid())
-    # Claude Code uses USER to select the macOS Keychain account. Codex, gh and XDG tools use their normal folders.
-    # A profile that needs its own folders sets CODEX_HOME, GH_CONFIG_DIR or XDG_* in its .env file.
-    return dict(HOME=account.pw_dir, USER=account.pw_name)
 
 
 _REFERENCE = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}')
@@ -115,9 +103,3 @@ def _env_values(path, text=None):
         newline = text.find('\n', start)
         index = len(text) if newline < 0 else newline + 1
     return values
-
-
-def login_folders(profile):
-    """Read the login folders that the profile's .env sets, as the worker reads them."""
-    values = _env_values(Path(profile) / '.env')
-    return {key: value for key in LOGIN_FOLDERS if isinstance(value := values.get(key), str) and value.startswith('/')}

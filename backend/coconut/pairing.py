@@ -1,7 +1,7 @@
 """The paired devices of a service and their pairing codes, with the standard library only.
 
-The full service (service.py) and the operator command `--pair` (server.py) use these functions. They need only the
-database, so a module that must not load the full runtime can use them too.
+The phones of the members (team_phones.py) and the operator command `--pair` (server.py) use these functions. They
+need only the database.
 
 - `devices`: one row for each paired device, with the hash of its token. `peer_key` is the static Noise key of a phone
   that paired through the tunnel sidecar.
@@ -22,8 +22,6 @@ CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, tok
 CREATE TABLE IF NOT EXISTS pairing (hash TEXT PRIMARY KEY, expires REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS pair_attempts (created REAL NOT NULL);
 '''
-# A version 2 link is valid for ten minutes, because the person may get it from the harness in a chat.
-TUNNEL_PAIRING_LIFETIME = 600
 
 
 def migrate_device_peers(db):

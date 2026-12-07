@@ -20,7 +20,6 @@ replies, as before, and the apps show the settings that match the newest iPhone.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-import json
 import time
 
 KEY = 'notifications'
@@ -87,46 +86,6 @@ def notifies(settings: dict, kind: str, urgent=False, current: float | None = No
     if kind == 'decision':
         return settings['agents'] != 'urgent'
     return settings['agents'] == 'all'
-
-
-def migrated(level: str | None, messages: bool | None) -> dict:
-    """The settings that keep what the newest iPhone chose before these settings: its level and its switch for
-    replies. Only urgent let no space message notify."""
-    if level == 'urgent_only':
-        return dict(DEFAULTS, people='nothing', agents='urgent')
-    if level is None:
-        return dict(DEFAULTS)
-    return dict(DEFAULTS, agents='all' if messages else 'cards')
-
-
-class NotificationSettings:
-    def notification_settings(self) -> dict:
-        """The settings that the apps show and follow. Before the first change they come from the newest iPhone."""
-        stored = self.stored_notification_settings()
-        if stored is not None:
-            return stored
-        try:
-            row = self._read_one('''SELECT p.data FROM push_devices d JOIN push_preferences p ON p.device_id=d.device_id
-                WHERE d.enabled=1 ORDER BY d.updated DESC LIMIT 1''', ())
-        except Exception:
-            row = None
-        chosen = json.loads(row[0]) if row else {}
-        return migrated(chosen.get('level'), chosen.get('messages'))
-
-    def stored_notification_settings(self) -> dict | None:
-        """The settings after their first change, or None. Until then each iPhone follows its own level and its switch
-        for replies, as before these settings (push.PushDelivery.allows)."""
-        stored = self._setting(KEY)
-        return normalized(stored) if stored is not None else None
-
-    def set_notification_settings(self, data) -> dict:
-        """PUT /v1/settings/notifications: change the keys in the body, answer the whole settings. The apps re-read
-        the settings on the event, so each device shows the change."""
-        settings = changed(self.notification_settings(), data)
-        self.db.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-                        (KEY, json.dumps(settings)))
-        self._event('settings.updated', {KEY: settings})
-        return settings
 
 
 def changed(settings: dict, data, keys=tuple(DEFAULTS)) -> dict:

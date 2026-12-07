@@ -1,8 +1,6 @@
 """What each service object of this package needs, with the standard library only.
 
-Service (service.py) and the team-only service (team_only.py)
-share these helpers. The space modules and documents.py import them from here, so a team-only service never imports
-service.py and the modules of the full runtime.
+The service (team_only.py), the space modules and documents.py share these helpers.
 """
 from __future__ import annotations
 

@@ -26,16 +26,6 @@ _FAILURES = {
 }
 
 
-NATIVE_ERROR_CODES = frozenset({'native_' + reason for reason in _FAILURES} | {
-    'native_interrupted', 'native_turn_failed', 'worker_preparation_failed'})
-
-
-# A failure of the model provider that the provider ends on its own: a rate limit, a billing limit, an overload, a timeout.
-# The harness must retry the task later without counting a failure, so its respawn guard does not park the task for good.
-TRANSIENT_ERROR_CODES = frozenset('native_' + reason for reason in (
-    'rate_limit', 'usage_limit', 'billing', 'billing_unverified', 'overloaded', 'timeout', 'server_error'))
-
-
 # The words of a harness or a provider for a usage limit of the plan (usage_limit) and for a rate limit (rate_limit).
 # Only whole phrases: "quota" or "429" alone also appear in an error that is no limit.
 PLAN_WORDS = re.compile(r'usage limit|hit your limit|limit reached|limit will reset', re.I)

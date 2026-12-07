@@ -21,16 +21,7 @@ import stat
 from pathlib import Path
 
 NAME = 'layout.json'
-OLD_NAME = 'arrangement.json'
 LIMIT = 16 * 1024
-
-
-def _home(agents: list[dict], profiles) -> Path:
-    from .service_base import ServiceError
-    coconut = next((b for b in agents if b.get('coconut_chat') and not b.get('chat_of') and not b.get('_deleted')), None)
-    if coconut is None:
-        raise ServiceError(409, 'This Mac has no Coconut agent to keep the arrangement.')
-    return profiles.existing_home(coconut)
 
 
 def read(path: Path) -> dict:
@@ -69,20 +60,3 @@ def checked(data: dict) -> tuple[dict, str]:
     if len(text.encode()) > LIMIT:
         raise refused
     return value, text
-
-
-def read_coconut(service) -> dict:
-    """GET /v1/arrangement of the full service: `layout.json` of the Coconut agent, else the older `arrangement.json`.
-    A link or another odd thing named `layout.json` counts as there."""
-    with service._read_view() as view:
-        home = _home(view._all('bots'), service.profiles)
-    path = home / NAME
-    return read(path if os.path.lexists(path) else home / OLD_NAME)
-
-
-def write_coconut(service, data: dict) -> dict:
-    """PUT /v1/arrangement of the full service: the whole file, written so that a reader never sees half of it."""
-    from .page_files import write_file
-    value, text = checked(data)
-    write_file(_home(service._all('bots'), service.profiles) / NAME, text)
-    return {'arrangement': value}

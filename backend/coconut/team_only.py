@@ -1,7 +1,6 @@
 """The one service of Coconut on a Mac: the spaces of the Mac and the harness agents that they share (docs/team-log.md, "Mac").
 
-`python3 -m coconut` runs this service object in server.py. Service (service.py) starts only with `--full`, for a
-developer. This service does four things:
+`python3 -m coconut` runs this service object in server.py. This service does four things:
 
 1. It keeps the spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
    helper of team.py, as on a full Mac.
@@ -12,7 +11,7 @@ developer. This service does four things:
    and writes the replies into the chat (team_turns.py). The adapter of the `coconut` plugin in the mode `team` takes
    the turns with the routes poll, events and messages of the bridge (gateway_bridge.py).
 
-It imports no harness module and none of the full runtime (service.py and what it loads). It reads and changes no file
+It imports no harness module. It reads and changes no file
 under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
