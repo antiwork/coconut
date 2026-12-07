@@ -1103,10 +1103,12 @@ const readSpacesNow = async (mac: Tunnel): Promise<boolean> => {
   const ask = askingAtMost(mac, SPACE_READS);
   // The deleted chats of this read, which apply with its spaces.
   const archived = new Map<string, LiveDirect | null>();
+  // A list of chats that failed in this read: the read applies, but counts as no read, so the next sync reads again.
+  const failed = { list: false };
   // The spaces, their agents and their chats keep the order of the Mac's lists, whichever answer comes first.
   const listed: LiveSpace[] = await allEnded(spaces.map(async (r) => ({
     space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
-    directs: await directsOf(ask, r, archived),
+    directs: await directsOf(ask, r, archived, failed),
   })));
   // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing, and
   // readSpaces reads once more (the update poll can have taken the write's event already).
@@ -1124,7 +1126,7 @@ const readSpacesNow = async (mac: Tunnel): Promise<boolean> => {
     // The snapshot that the phone saves holds the name too.
     if (latest) latest.space_name = '';
   }
-  spacesRead = true;
+  spacesRead = !failed.list;
   return true;
 };
 
@@ -1151,7 +1153,7 @@ const tookMessage = async (direct: LiveDirect, made: { thread?: string; message?
 
 // The direct chats of a space: each space agent that answers direct messages, and each chat with one that has messages,
 // with the newest page of those messages. An older Mac can still list a chat of two people (`directs`): it shows nowhere.
-const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect | null>): Promise<LiveDirect[]> => {
+const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect | null>, failed: { list: boolean }): Promise<LiveDirect[]> => {
   const found = new Map<string, LiveDirect>();
   const add = (other: string, name: string, unread: number, typing = false): void => {
     const known = found.get(other);
@@ -1164,10 +1166,11 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
   const more = await allEnded([...found.values()].filter((d) => talked.has(d.other)).map(async (d): Promise<LiveDirect[]> => {
     const base = `/v1/team/rooms/${encodeURIComponent(r.room)}/directs/${encodeURIComponent(d.other)}`;
     // A space agent: each chat that the list of the Mac has. A list that fails keeps the chats of this agent that the
-    // phone holds, and the next read asks again. The deleted chats come too, marked `archived`, and the phone keeps
-    // each one for Restore.
+    // phone holds, and the next sync reads the spaces again (`failed`). The deleted chats come too, marked `archived`,
+    // and the phone keeps each one for Restore.
     const listed = await ask('GET', `${base}/threads?archived=include`);
     if (listed.status !== 200) {
+      failed.list = true;
       const held = liveSpaces.find((l) => l.space === r.room)?.directs.filter((h) => h.other === d.other) ?? [];
       Object.assign(d, held.find((h) => h.id === d.id) ?? {});
       return held.filter((h) => h.id !== d.id);
