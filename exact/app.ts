@@ -4648,6 +4648,8 @@ const sources: Sources = {
       lastArranged = null;
       const file = body.arrangement ?? null;
       rawFile = filed(file) ? (file as Record<string, unknown>) : null;
+      // A Mac with no file yet keeps the phone's copy, so the text size stays; the next change writes the file.
+      if (file === null && parsedOf(local).text) return kept();
       return layoutOf(arrangementOf(file));
     } catch {
       return kept();
