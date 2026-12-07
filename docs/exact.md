@@ -421,7 +421,11 @@ the spaces: the Mac answers the message as the chat of its thread shows it (`too
 thread, as for the words of a page link, waits for a read of the spaces. A read of the spaces that started before a
 write of a chat that the Mac took (a send, a new chat, Delete or Restore: `wrote`) applies nothing, so it cannot undo
 that write on the screen; the event of that write brings the next read. One read of the spaces runs at a time, and at
-most one waits behind it: every event, send or page link that asks for a read meanwhile joins the one that waits. A read of the spaces and a list of pages apply only
+most one waits behind it: every event, send or page link that asks for a read meanwhile joins the one that waits. A
+read asks for the messages of a chat only when the Mac's list of its chats (`changed`, the unread count) differs from
+the copy that the phone holds, or when the phone holds none; every other chat keeps its messages. A Mac before
+`changed` gets every page, as before. So after a Delete in a space of 28 chats, the read asks for the rooms and the
+list of chats, and for no page; before, it asked for 28 pages. A read of the spaces and a list of pages apply only
 when their read started after the one on the screen. A message to a space agent keeps its rows in `outgoing` while it
 waits, so a rebuild keeps them. A Restore keeps a chat that a read of the spaces listed meanwhile, and keeps the old
 messages when its page fails. A Restore reads only the newest page of its own chat. Notifications reads its four routes side by side.

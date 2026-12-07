@@ -981,12 +981,15 @@ interface LvDirectMessage {
 // A chat with a space agent of `GET <chat>/threads`, newest first.
 // `typing`: the seconds left of the agent's sign in this chat; `card`: true for a blocker chat, false for
 // a chat about a page, absent from an older Mac.
-interface LvThread { id: string; title: string | null; unread: number; typing?: number | null; card?: boolean; archived?: boolean }
+// `changed` (a Mac from 2026-12-07 on) differs whenever a message of the chat or a reaction on one does.
+interface LvThread { id: string; title: string | null; unread: number; typing?: number | null; card?: boolean; archived?: boolean; changed?: string }
 // One chat with a space agent. A Mac with chats names each of them
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
   id: string; space: string; other: string; name: string; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
   typing: boolean; files?: boolean; blockerChat?: boolean;
+  // The `changed` of the Mac's list when the phone read these messages.
+  changed?: string;
 }
 let liveSpaces: LiveSpace[] = [];
 const SPACE_PAGE = 50;
@@ -1172,7 +1175,13 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
       into.typing = t.typing !== undefined ? (t.typing ?? 0) > 0 : d.typing;
       into.unread = t.unread ?? 0;
       into.blockerChat = t.card;
-      into.messages = await threadMessages(ask, base, t.id, into.id);
+      // The messages that the phone holds stay while the Mac's `changed` and unread count are those of its copy: only a
+      // chat that changed asks for its page. A Mac without `changed` gets every page, as before.
+      const had = liveSpaces.find((l) => l.space === r.room)?.directs.find((h) => h.id === into.id);
+      const same = t.changed !== undefined && !!had && had.messages.length > 0 && had.changed === t.changed && had.unread === into.unread;
+      into.messages = same && had ? had.messages : await threadMessages(ask, base, t.id, into.id);
+      // A page that failed keeps the old messages (threadMessages) and no `changed`, so the next read asks again.
+      into.changed = same || !had || into.messages !== had.messages ? t.changed : undefined;
       archived.set(into.id, null);
       return into === d ? null : into;
     }));
