@@ -741,7 +741,7 @@ class TeamTurns:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             with self.gateway_bridge.lock:
-                if not any(turn.team and turn.state == 'stopping' for turn in self.gateway_bridge.turns.values()):
+                if not any(turn.state == 'stopping' for turn in self.gateway_bridge.turns.values()):
                     return
             time.sleep(0.1)
         log.warning('coconut.team_turns: an adapter did not collect the stop of a turn. It stops the turn when it '

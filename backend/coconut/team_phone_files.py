@@ -252,7 +252,7 @@ class TeamPhoneFiles:
         if turn_id is not None:
             with self.gateway_bridge.lock:
                 turn = self.gateway_bridge.turns.get(turn_id) if isinstance(turn_id, str) else None
-                if (turn is None or not turn.team or turn.state != 'active'
+                if (turn is None or turn.state != 'active'
                         or (turn.home, turn.chat_id, turn.task_id) != (agent['home'], target, f'team:{space}:{bot_id}')):
                     raise ServiceError(409, 'This file no longer belongs to an active turn of this chat.')
                 current = self._turns_replies.get(turn_id)

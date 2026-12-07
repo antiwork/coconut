@@ -619,7 +619,7 @@ class TeamPhones:
                     'unread': self._phone_unread(space, member, share, asked)}
 
     def _phone_thread(self, space: str, member: str, share: str, value, new: str | None = None) -> str | None:
-        """The conversation that a route names, as TeamDirects._team_direct_thread: None without it, an empty text for
+        """The conversation that a route names: None without it, an empty text for
         `main`, `new` for the new message of a send, or a conversation of the chat. The caller holds the service lock."""
         if value is None or value == 'new' and new:
             return value and new
@@ -684,7 +684,7 @@ class TeamPhones:
         return thread
 
     def _phone_threads(self, space: str, member: str, share: str, archived_too: bool = False) -> dict:
-        """GET .../threads: the conversations of the chat as TeamDirects.team_direct_threads gives them, newest first,
+        """GET .../threads: the conversations of the chat, newest first,
         each with `typing` (_phone_typing) and `card` (true for the conversation of a blocker, false for one about a page,
         _phone_about). The title is the one in team_direct_threads: the first line of the first message, the model
         title (_phone_model_title) or the title of the blocker. The original conversation has none. With
