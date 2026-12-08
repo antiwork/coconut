@@ -742,8 +742,9 @@ fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.2
 // A blocker that needs the person, as a row of Home: the blocker in body medium (up to three lines), with its age
 // in gray at the right of its first line. A row is as high as its words. The name of the agent that asks shows above
 // the blocker only when the blockers come from more than one agent (the caller's `agent`, else empty). An urgent blocker
-// starts that line with "Urgent" in the primary color and semibold, then " · " and the `agent`. Why the Mac
-// refused the last answer shows under the blocker. A tap opens the blocker as a page (BlockerPage).
+// starts that line with "Urgent" in the primary color and semibold, then " · " and the `agent`. The earlier line of the
+// blocker page (an earlier choice, or the person's reply in words) shows under the blocker in two lines at most, and why
+// the Mac refused the last answer under it. A tap opens the blocker as a page (BlockerPage).
 component HomeBlocker
   props
     item: InboxItem
@@ -762,6 +763,8 @@ component HomeBlocker
         row align-items="baseline" gap=8
           text item.blocker.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
           text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
+        if item.blocker.earlier != ""
+          text item.blocker.earlier font="-exact-footnote" color=quiet() line-clamp=2 class=Breaks testId=`home-earlier-${item.ref}`
         if item.blocker.error != ""
           text item.blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
 
@@ -793,7 +796,7 @@ component BlockerPage
             text "Urgent" font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=primary() testId="blocker-urgent"
           text `${item.blocker.urgent ? "· " : ""}${agent != "" ? `${agent} · ${age}` : age}` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-meta"
       if item.blocker.earlier != ""
-        text item.blocker.earlier font="-exact-footnote" color=quiet() class=Breaks
+        text item.blocker.earlier font="-exact-footnote" color=quiet() class=Breaks testId="blocker-earlier"
       if item.blocker.sources.length > 0 or item.blocker.diff != ""
         column gap=4 testId=`blocker-sources-${item.ref}`
           for s in item.blocker.sources key=s

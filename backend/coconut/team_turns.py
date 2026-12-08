@@ -78,11 +78,11 @@ ASK_REFUSED = ('Coconut did not send your question: {reason} Call coconut_ask ag
 # The result of coconut_close_card of a space turn.
 CLOSED = 'Coconut closed your card. The person sees "Handled: <reason>." in your direct chat. Continue your turn.'
 # The newest line of a key of an agent (its `bot` entry) of this Mac: the member of its chat, its conversation, its `ask`,
-# its entry, and whether the member answered it (a reply to it).
+# its entry, and whether the member answered it with a choice (a reply with `answer`; words alone leave it open).
 KEY_LINE = ("SELECT d.member, d.thread, d.ask, d.entry, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
-            "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry) FROM team_directs d JOIN team_rooms r ON "
-            "r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? "
-            "AND d.member=? ORDER BY d.first DESC LIMIT 1")
+            "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry AND a.answer IS NOT NULL) FROM team_directs d "
+            "JOIN team_rooms r ON r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member "
+            "AND json_extract(d.ask,'$.key')=? AND d.member=? ORDER BY d.first DESC LIMIT 1")
 # The oldest close of a key for a member after a question (its `first`): the answer to that question is stale.
 KEY_CLOSE = ("SELECT json_extract(d.ask,'$.closed') FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE "
              "d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? AND d.member=? AND d.first>? "

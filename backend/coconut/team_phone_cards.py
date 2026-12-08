@@ -5,8 +5,9 @@ file of the agent sends it) is a direct message of the agent with `ask` in the c
 a Mac (team_turns.question). This Mac keeps no blocker: the blockers of a phone are the open questions of its chats, read at
 each state.
 
-- An open question has a title and options, no reply of the member, no newer line of its key, and is less than
-  team_asks.ASK_SECONDS old. A close of its key ("Handled: <reason>.") is a newer line, so it ends the blocker.
+- An open question has a title and options, no choice of the member (a reply with `answer`), no newer line of its key,
+  and is less than team_asks.ASK_SECONDS old. A reply in words alone leaves it open, so the member can reply again or
+  choose later. A close of its key ("Handled: <reason>.") is a newer line, so it ends the blocker.
 - The blocker names the direct chat of the phone with the agent (`dm-<team agent ID>`), so it waits in the Inbox of the app
   (exact/app.ts). Its ID is the entry of the question, and its revision is 1: an ask again with the key is a new blocker.
 - POST /v1/decisions/<card>/answer writes "Chose: <option>" or the typed reply as a reply of the member to the question
@@ -14,8 +15,8 @@ each state.
   the next turn of the agent in that conversation.
 - A phone member linked to a member of the log (`of`, team_phones.phone_pairing) also has the open keyed questions of
   that member, with their own entry: one record for each blocker. Its answer goes into the chat of the phone first,
-  with its trigger, and the quote of its turn names the key of the blocker. The phone then no longer shows the blocker. Then
-  the answer closes the blocker for that member through the log ("Handled: Answered on the phone."), under the lock of the
+  with its trigger, and the quote of its turn names the key of the blocker. After a choice the phone no longer shows the
+  blocker, and the choice closes the blocker for that member through the log ("Handled: Answered on the phone."), under the lock of the
   space and only while the question is still open there (_phone_blocker_close). So the blocker of the member's Mac resolves.
   A close that does not reach the relay answers 503, and a repeat of the answer sends it again. An answer of the
   member's Mac that was on its way gets the rule STALE_CLOSED in its turn (team_turns.py).
@@ -33,24 +34,24 @@ from .team_turns import KEY_LINE, REASSIGNED, SAID
 
 log = logging.getLogger(__name__)
 
-# The questions of the agents of this Mac in the chats of one member, oldest first, without a reply of the member and
-# without a newer line of the same key. The last argument is the second of the cutoff (ASK_SECONDS) as text: a time of
-# that second or later sorts after it.
+# The questions of the agents of this Mac in the chats of one member, oldest first, without a choice of the member and
+# without a newer line of the same key. A reply in words alone (no `answer`) leaves the question open. The last
+# argument is the second of the cutoff (ASK_SECONDS) as text: a time of that second or later sorts after it.
 OPEN = ("SELECT d.entry, d.bot, d.text, d.ask, d.created_at FROM team_directs d JOIN team_rooms r ON r.room=d.room "
         "WHERE d.room=? AND d.member=? AND d.writer=r.member AND d.ask IS NOT NULL AND d.created_at>=? "
         "AND NOT EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND a.member=d.member AND a.bot=d.bot "
-        "AND a.writer=d.member AND a.reply_to=d.entry) "
+        "AND a.writer=d.member AND a.reply_to=d.entry AND a.answer IS NOT NULL) "
         "AND NOT EXISTS (SELECT 1 FROM team_directs n WHERE n.room=d.room AND n.member=d.member AND n.bot=d.bot "
         "AND n.writer=d.writer AND n.first>d.first AND json_extract(d.ask,'$.key') IS NOT NULL "
         "AND json_extract(n.ask,'$.key')=json_extract(d.ask,'$.key')) ORDER BY d.first")
 # The first answer of a repeat: the reply of the member to the blocker with the entry of the Idempotency-Key.
 FIRST = 'SELECT answer FROM team_directs WHERE room=? AND entry=? AND writer=? AND reply_to=?'
-# The answer of this phone to a blocker of its member of the log (`of`): a send again with a new key closes that blocker.
+# The choice of this phone for a blocker of its member of the log (`of`): a send again with a new key closes that blocker.
 MINE = ('SELECT a.answer FROM team_directs a JOIN team_directs q ON q.room=a.room AND q.entry=a.reply_to '
-        'WHERE a.room=? AND a.writer=? AND a.reply_to=? AND q.member=?')
-# An answer of any phone linked to a member of the log to a blocker of that member: the space, the member and the blocker.
+        'WHERE a.room=? AND a.writer=? AND a.reply_to=? AND q.member=? AND a.answer IS NOT NULL')
+# A choice of any phone linked to a member of the log for a blocker of that member: the space, the member and the blocker.
 ANSWERED = ('SELECT 1 FROM team_directs d JOIN team_phones p ON p.room=d.room AND p.member=d.writer '
-            'WHERE d.room=? AND p.of=? AND d.reply_to=?')
+            'WHERE d.room=? AND p.of=? AND d.reply_to=? AND d.answer IS NOT NULL')
 CLOSED = 'This decision is no longer pending.'
 CHANGED = 'This decision changed. Review it before answering.'
 ON_PHONE = 'Answered on the phone'
@@ -115,9 +116,11 @@ class TeamPhoneCards:
                                                       ).fetchone()
         done = dict(id=blocker, outcome='Your answer is in your chat with the agent.')
         first = first or mine
+        # Only a choice ends the blocker: after a reply in words it stays `pending`, and a later choice is taken.
         if first is not None:
-            self._phone_blocker_close(space, member, blocker)
-            return dict(done, status='approved' if first[0] else 'replied', selected_option_label=first[0])
+            if first[0]:
+                self._phone_blocker_close(space, member, blocker)
+            return dict(done, status='approved' if first[0] else 'pending', selected_option_label=first[0])
         if found is None:
             raise ServiceError(409, CLOSED)
         option = next((item for item in found['options'] if item['id'] == data.get('option_id')), None)
@@ -128,23 +131,21 @@ class TeamPhoneCards:
         check = self._phone_blocker_check(space, member, blocker, data.get('revision'))
         self._phone_send(space, member, share, {'text': text, 'reply_to': blocker}, repeat,
                          answer=option and option['label'], check=check)
-        self._phone_blocker_close(space, member, blocker)
-        return dict(found, **done, status='approved' if option else 'replied',
+        if option:
+            self._phone_blocker_close(space, member, blocker)
+        return dict(found, **done, status='approved' if option else 'pending',
                     selected_option_id=option and option['id'], selected_option_label=option and option['label'])
 
     def _phone_reply(self, space: str, member: str, share: str, data: dict, repeat: str) -> dict:
-        """POST .../messages. A quote of an open blocker ("Reply in chat" of the app) answers that blocker as _phone_answer
-        does: the write checks that the blocker is still open (_phone_blocker_check), so a second device gets 409. Then a
-        blocker of the member of the log of a linked phone closes there (_phone_blocker_close), also for a repeat."""
+        """POST .../messages. A quote of an open blocker ("Reply in chat" of the app) is a reply in words to that blocker,
+        as a reply of _phone_answer: the write checks that the blocker is still open (_phone_blocker_check), and the
+        blocker stays open, also on the Mac of the member of the log of a linked phone."""
         blocker = data.get('reply_to')
         with self.lock:
             answers = any(item['id'] == blocker and item['bot_id'] == f'dm-{team_id(space, share)}'
                           for item in self._phone_cards(space, member))
-        result = self._phone_send(space, member, share, data, repeat,
-                                  check=self._phone_blocker_check(space, member, blocker) if answers else None)
-        if blocker is not None:
-            self._phone_blocker_close(space, member, blocker)
-        return result
+        return self._phone_send(space, member, share, data, repeat,
+                                check=self._phone_blocker_check(space, member, blocker) if answers else None)
 
     def _phone_blocker_check(self, space: str, member: str, blocker: str, revision=1):
         """The check of an answer to an open blocker, which _phone_send runs in the transaction of the write: the blocker is

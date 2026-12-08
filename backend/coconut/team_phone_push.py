@@ -27,8 +27,8 @@ The member has the notification settings of notification_settings.py, the same o
 hours (push_schedule.py, `push_schedules`): outside them a message waits in memory for their next opening and is decided
 again then, or at once when the phone changes its work hours, so a restart loses it. An urgent blocker waits only when
 Outside work hours is `nothing` (push_schedule.holds_urgent). Each try reads the settings again. GET /v1/state/settings, PUT
-/v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open and not
-answered (BEFORE) changes the card without a notification: a blocker file that the agent rewrites notifies once. A
+/v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open, with no
+choice (BEFORE), changes the card without a notification: a blocker file that the agent rewrites notifies once. A
 notice that waits for a question that the agent asked again goes for the newest question of the key.
 
 A phone that shows a chat names it with each read of updates (`viewing`, the chat ID of `navigate`) and with each
@@ -86,12 +86,12 @@ HOLD = 5
 HELD = 'held'
 TRIES = 5
 LIFETIME = 86400
-# The line of a key before a new line (KEY_LINE without the entry of the new line): its ask, entry, time, and the reply
+# The line of a key before a new line (KEY_LINE without the entry of the new line): its ask, entry, time, and the choice
 # of the member.
 BEFORE = ("SELECT d.ask, d.entry, d.created_at, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
-          "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry) FROM team_directs d JOIN team_rooms r ON "
-          "r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? "
-          "AND d.member=? AND d.entry<>? ORDER BY d.first DESC LIMIT 1")
+          "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry AND a.answer IS NOT NULL) FROM team_directs d JOIN "
+          "team_rooms r ON r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member "
+          "AND json_extract(d.ask,'$.key')=? AND d.member=? AND d.entry<>? ORDER BY d.first DESC LIMIT 1")
 
 
 class Place(tuple):

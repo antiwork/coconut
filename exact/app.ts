@@ -1519,7 +1519,6 @@ const fromSnapshot = (snap: Snapshot): State => {
   // An answer that went, a dismissal and a failure end once the Mac no longer has the blocker pending.
   for (const [ref, holding] of answers) if (holding.sending && blockerRows.get(ref)?.status !== 'pending') answers.delete(ref);
   for (const ref of failures.keys()) if (blockerRows.get(ref)?.status !== 'pending') failures.delete(ref);
-  for (const ref of replied) if (blockerRows.get(ref)?.status !== 'pending') replied.delete(ref);
   const byBot = new Map<string, LvMessage[]>();
   for (const m of snap.messages) {
     const list = byBot.get(m.bot_id);
@@ -2603,8 +2602,13 @@ const askedOf = (s: State, ref: string, blocker: BlockerData | null): { chat: st
 
 // MARK: Inbox
 
-// The blockers that the person answered in words, which leave Inbox before the Mac's next state shows them answered.
-const replied = new Set<string>();
+// The words of the person's newest reply to a blocker without a choice: a reply in words leaves the blocker open, and its
+// card names the words in its `earlier` line. Live, the newest message of this phone that answers the blocker; in the
+// demo, the words that replyBlocker and a reply to an ask keep.
+const demoReplies = new Map<string, string>();
+const repliedWith = (ref: string): string => (useLive
+  ? liveSpaces.flatMap((t) => t.directs).flatMap((d) => d.messages).filter((m) => m.this_mac && m.reply_to === ref && m.card !== 'answer').sort((a, b) => b.first - a.first)[0]?.text ?? ''
+  : demoReplies.get(ref) ?? '');
 
 // The other members of the space of a blocker (the space of its asker chat, or of the direct chat that a Mac without
 // a person names as the chat of the blocker), for Reassign: none in a space whose Mac names no members, and none for a
@@ -2615,19 +2619,21 @@ const peersOf = (asker: string): string[] => {
 };
 
 // The blockers that wait, as Inbox shows them: the urgent ones, then the oldest first, then those kept for later. A blocker whose message the
-// phone does not hold comes from the Mac's decision. A blocker that its agent refreshes, or that the person dismissed or
-// answered in words, does not show; a choice that waits for its Undo or goes to the Mac keeps its blocker.
+// phone does not hold comes from the Mac's decision. A blocker that its agent refreshes, or that the person dismissed,
+// does not show; a choice that waits for its Undo or goes to the Mac keeps its blocker. A blocker that the person
+// answered in words stays, and its `earlier` line says so.
 const inboxItems = (s: State, zero: number): InboxItem[] => {
   const rows: Array<{ item: InboxItem; at: number; later: number }> = [];
   for (const w of s.waits) {
-    if (replied.has(w.ref)) continue;
     const where = blockerIn(s, w.ref);
     const mac = blockerRows.get(w.ref);
     const data = where?.blocker ?? (mac ? blockerOf(mac, blockerRows) : null);
     if (!data) continue;
     const chat = where?.chat ?? s.chats.get(w.chat);
-    const blocker = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct');
-    if (!blocker.pending && !blocker.waiting && !blocker.sending) continue;
+    const shown = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct');
+    if (!shown.pending && !shown.waiting && !shown.sending) continue;
+    const said = repliedWith(w.ref);
+    const blocker = said === '' ? shown : { ...shown, earlier: `You replied: ${said}` };
     const asker = s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : askedOf(s, w.ref, data)?.chat ?? '';
     rows.push({
       item: {
@@ -3256,8 +3262,8 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       archived: false, directAgent, thread,
     }));
   }
-  // The demo closes the blocker, as the Mac does once the answer is in the log.
-  if (!useLive && held && askedEntry) held.status = 'replied';
+  // The words leave the blocker open, as on the Mac (team_phone_cards.py): its card names them.
+  if (!useLive && held && askedEntry) demoReplies.set(ref, words);
   return { id };
 };
 
@@ -4649,7 +4655,7 @@ const sources: Sources = {
     return count;
   },
 
-  // Reply… of an Inbox blocker (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the blocker leaves Inbox. The demo puts the words in the
+  // Reply… of an Inbox blocker (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the blocker stays open for a choice. The demo puts the words in the
   // chat under a quote of the blocker. `chat` is the chat that shows the words: the Mac moves a reply into the chat of its
   // blocker (team_phones.py, _phone_blocker_thread), which the phone finds by the reply in a fresh read of the spaces.
   replyBlocker: async ([ref, words, seen]) => {
@@ -4661,7 +4667,7 @@ const sources: Sources = {
     if (!useLive) {
       const found = blockerIn(s, ref);
       if (!found || found.blocker.status !== 'pending' || found.blocker.revision !== seen) return { ok: false, error: 'This decision changed. Review it before answering.', chat: '' };
-      found.blocker.status = 'replied';
+      demoReplies.set(ref, text);
       s.counter += 1;
       const at = newest(found.chat);
       found.chat.messages = [...found.chat.messages, message(`${found.chat.id}-r${s.counter}`, 'text', true, Number.isFinite(at) ? at + SECOND : 0, text, {
@@ -4677,7 +4683,6 @@ const sources: Sources = {
       if (!cut(error)) failures.set(ref, why);
       return { ok: false, error: why, chat: '' };
     }
-    replied.add(ref);
     wrote();
     await readSpaces(tunnel as Tunnel).catch(() => undefined);
     if (latest) liveState = fromSnapshot(latest);

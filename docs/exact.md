@@ -345,8 +345,8 @@ receipt has an arrow, and the receipt of an answered blocker has the choice with
 (`DecisionSelection`): "Approved for sending" or "Discarded" for a draft, "Could not finish" with the reason for one
 that failed, Dismissed, or what the Mac closed it with. Why a choice or a dismissal did not go shows under the blocker.
 Only the demo has Dismiss: a blocker of a space has none (its chat is `direct`).
-The demo answers at once, as the preview of the Swift app does. A blocker that the person answered in words leaves the
-chat, and the answer quotes it.
+The demo answers at once, as the preview of the Swift app does. A blocker that the person answered in words stays open
+for a choice, and the answer quotes it. Its row on Home and its page show "You replied: <words>" (`repliedWith`).
 
 Edit opens the message of a draft blocker in a sheet (`MessageDraftEditor`): Via as it is, From and Reply to where the
 draft has them, To, Subject and the message. Save waits for a To and a message. Only a blocker of the demo has a draft,
