@@ -50,8 +50,9 @@ OPEN = ("SELECT d.entry, d.bot, d.text, d.ask, d.created_at FROM team_directs d 
 # the member to the blocker with the entry of the Idempotency-Key.
 SENT = 'SELECT answer, bot, thread FROM team_directs WHERE room=? AND entry=?'
 FIRST = f'{SENT} AND writer=? AND reply_to=?'
-# The choice of this phone for a blocker of its member of the log (`of`): a send again with a new key closes that blocker.
-MINE = ('SELECT a.answer, a.bot, a.thread FROM team_directs a JOIN team_directs q ON q.room=a.room AND '
+# The choice of this phone for a blocker of its member of the log (`of`), with the question: a send again of that choice
+# with a new key closes that blocker.
+MINE = ('SELECT a.answer, a.bot, a.thread, q.ask FROM team_directs a JOIN team_directs q ON q.room=a.room AND '
         f'q.entry=a.reply_to WHERE a.room=? AND a.writer=? AND a.reply_to=? AND q.member=? AND {CHOICE}')
 # A choice of any phone linked to a member of the log for a blocker of that member: the space, the member and the blocker.
 ANSWERED = ('SELECT 1 FROM team_directs a JOIN team_phones p ON p.room=a.room AND p.member=a.writer '
@@ -118,6 +119,9 @@ class TeamPhoneCards:
                                     ).fetchone() if repeat else None
             mine = None if found else self.db.execute(MINE, (space, member, blocker, self._team_phone_of(space, member))
                                                       ).fetchone()
+        # Only a send again of the same choice finds it: words or another option get 409.
+        if mine and {o['id']: o['label'] for o in ask_options(json.loads(mine[3]))}.get(data.get('option_id')) != mine[0]:
+            mine = None
         first, option = first or mine, None
         if first is None:
             if found is None:

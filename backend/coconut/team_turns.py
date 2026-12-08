@@ -815,17 +815,21 @@ class Reply:
         return {'status': 'asked', 'card': True, 'person': name, 'instruction': ASK_CARD.format(name=name)}
 
     def open_line(self, key: str) -> tuple:
-        """The `bot` entry of the agent, and the newest line of its open question of `key` (KEY_LINE) or None: in the chat
-        of the turn, else in the chat of the member of the log of a linked phone, whose questions it answers
-        (team_phone_cards.py)."""
-        space, direct = self.turn['room'], self.turn.get('direct')
+        """The `bot` entry of the agent, and the newest line of its open question of `key` (KEY_LINE) or None. A turn of a
+        linked phone that quotes a question of `key` of its member of the log acts in the chat of that member, on a
+        question that the phone shows (linked_card); any other turn acts in its own chat."""
+        from .team_phone_cards import linked_card
+        space, direct, db = self.turn['room'], self.turn.get('direct'), self.service.db
+        quoted = (self.turn.get('team') or {}).get('reply_to', {}).get('id')
         with self.service.lock:
             share = dict(self.service.team_store.answering(space)).get(self.turn['bot'])
-            for member in (direct, direct and self.service._team_phone_of(space, direct)):
-                line = share and member and self.service.db.execute(KEY_LINE, (space, share, key, member)).fetchone()
-                if line and 'closed' not in json.loads(line[2]) and not line[4]:
-                    return share, line
-        return share, None
+            of = direct and quoted and self.service._team_phone_of(space, direct)
+            row = of and db.execute('SELECT member, ask FROM team_directs WHERE room=? AND entry=?',
+                                    (space, quoted)).fetchone()
+            member = of if row and row[0] == of and json.loads(row[1] or '{}').get('key') == key else direct
+            line = share and member and db.execute(KEY_LINE, (space, share, key, member)).fetchone()
+        ask = json.loads(line[2]) if line else {}
+        return share, line if line and not line[4] and (linked_card(ask) if member == of else 'closed' not in ask) else None
 
     def close_card(self, arguments: dict) -> dict:
         """coconut_close_card in a turn: a new direct message of the agent, "Handled: <reason>.", with `ask` {key,

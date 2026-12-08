@@ -4663,7 +4663,7 @@ const sources: Sources = {
 
   // Reply… of an Inbox blocker (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the blocker stays open for a choice. The demo puts the words in the
   // chat under a quote of the blocker. `chat` is the chat that shows the words: the Mac moves a reply into the chat of its
-  // blocker (team_phones.py, _phone_blocker_thread) and names it in its answer; an older Mac names none.
+  // blocker (team_phones.py, _phone_blocker_thread) and names it in its answer (`thread`).
   replyBlocker: async ([ref, words, seen]) => {
     const text = words.trim();
     if (text === '') return { ok: false, error: '', chat: '' };
@@ -4702,7 +4702,10 @@ const sources: Sources = {
     await readSpaces(tunnel as Tunnel).catch(() => undefined);
     if (latest) liveState = fromSnapshot(latest);
     version += 1;
-    return { ok: true, error: '', chat: sent.bot_id ? threadChatId(sent.bot_id.slice(3), sent.thread ?? '') : '' };
+    // A Mac without `thread` in its answer is older: the read of the spaces finds the reply.
+    const chat = sent.bot_id && sent.thread !== undefined ? threadChatId(sent.bot_id.slice(3), sent.thread)
+      : liveSpaces.flatMap((t) => t.directs).find((d) => d.messages.some((m) => m.this_mac && m.reply_to === ref))?.id ?? '';
+    return { ok: true, error: '', chat };
   },
 
   // The one Decisions call of the one bar (docs/exact.md, "The Decisions call"; backend/coconut/decide.py): one route
