@@ -460,6 +460,44 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
   clock settle
   expect tree has "home"
 
+// A written answer on the page of a blocker opens the chat that shows the words under a quote of the blocker, with no
+// line on Home; Back goes to Home, not to the page of the blocker. Both paths: the blocker's own reply, and the ask of a
+// space agent.
+test "a written answer to a blocker opens its chat, and Back goes to Home"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "home-blocker-demo-webhooks"
+  clock settle
+  tap "bar-field"
+  clock settle
+  type "bar-field" "Not yet, ask me on Monday"
+  tap "bar-send"
+  clock data
+  clock settle
+  expect state openId == "00000000-0000-4000-8000-000000000004"
+  expect tree has "quote"
+  expect state barAnswerRef == ""
+  back
+  clock settle
+  expect tree has "home"
+  expect tree missing "blocker-answered"
+  expect state onBlocker == false
+  tap "home-blocker-demo-team-ask"
+  clock settle
+  tap "bar-field"
+  clock settle
+  type "bar-field" "Not yet, ask me on Monday"
+  tap "bar-send"
+  clock data
+  clock settle
+  expect state openId == "dm-t-gumroad-gumclaw-demo2"
+  expect text "message-dm-t-gumroad-gumclaw-demo2-1-0" == "GumclawRefund the two orders of Studio A?Not yet, ask me on Monday"
+  back
+  clock settle
+  expect tree has "home"
+  expect state onBlocker == false
+
 // A sentence that changes the text size shows the new size, and its Undo shows the old one.
 test "bigger text from the bar changes the text size, and Undo takes it back"
   tap "pair-demo"

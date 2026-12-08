@@ -424,6 +424,13 @@ shape Edited
   ok: bool
   error: string
 
+// The reply of a typed answer of a blocker (replyBlocker): whether the Mac took it, why not, and the chat that shows the
+// words ("" when the phone does not find it).
+shape Replied
+  ok: bool
+  error: string
+  chat: string
+
 // The reply of a write that makes a thing: the id of the chat or of the agent.
 shape Made
   id: string

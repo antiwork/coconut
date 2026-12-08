@@ -11,7 +11,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Found, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Replied, Found, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -329,7 +329,7 @@ component Coconut
   mutation undone as shape Ack refreshes chat, home, inbox
   mutation hurried as shape Ack
   mutation woken as shape Ack then afterWake
-  mutation repliedBlocker as shape Edited queue refreshes inbox, home, chat then afterReplied
+  mutation repliedBlocker as shape Replied queue refreshes inbox, home, chat then afterReplied
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
   mutation draftSaved as shape Edited refreshes chat, home, inbox then afterDraftSave
   mutation pastedNow as shape Pasted queue then tookPaste
@@ -628,6 +628,9 @@ component Coconut
     nav = back(nav)
   action openChat(id: string)
     nav = push(nav, path("chat", id))
+    showChat(id)
+  // A chat that opens is read, and it shows at its newest message with an empty reply.
+  action showChat(id: string)
     send shown = markRead(id, opened + 1, 0)
     opened = opened + 1
     transcriptAway = false
@@ -899,7 +902,7 @@ component Coconut
     openURL("app-settings:")
   action pickMain(id: string)
     mainPick = id
-  // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide).
+  // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide), and that chat opens (toChat).
   action afterStart
     if startedId == ""
       // The bar is one bar: the words and the files come back together to it where the person is now, in front of a newer draft.
@@ -911,9 +914,7 @@ component Coconut
         photos = filesHere ? barPhotos.concat(photos) : barPhotos
         attachedAt = attachPlace
     else if onBlocker and sendPlace == `card:${top(nav).params.id}`
-      barAnswer = barWords
-      barAnswerRef = decideRef
-      toHome()
+      toChat(startedId)
     // Words of the bar start a new chat, which opens; the demo's agent answers in it (demoReply, then demoFollow).
     else if not sendPlace.startsWith("card:")
       // A file that the person picked for the next message stays: that chat does not open over it.
@@ -1202,14 +1203,20 @@ component Coconut
   // After an answer the page of the blocker goes, and Home shows the answer.
   action toHome
     nav = open(nav, "/")
-  // A typed reply from the page of a blocker that the Mac took: Home shows it as an answer, with no Undo. One that
-  // did not go keeps the page, which shows why, and the words come back to an empty field.
+  // A written answer that the Mac took: the page of the blocker goes, and the chat that shows the words opens over Home
+  // at its newest message, so Back goes to Home. A choice by a tap keeps its line on Home and its Undo (barPick).
+  // One route change: a second assignment of `nav` in the same action reads the route before the first.
+  action toChat(id: string)
+    blur("bar-field")
+    nav = id != "" ? push(open(nav, "/"), path("chat", id)) : open(nav, "/")
+    if id != ""
+      showChat(id)
+  // A typed reply from the page of a blocker that the Mac took opens the chat that shows the words (app.ts,
+  // replyBlocker), else Home. One that did not go keeps the page, which shows why, and the words come back to an empty field.
   action afterReplied
     if onBlocker and sendPlace == `card:${top(nav).params.id}`
       if (match repliedBlocker { case some(e) => e.ok, case none => false })
-        barAnswer = barWords
-        barAnswerRef = decideRef
-        toHome()
+        toChat(match repliedBlocker { case some(e) => e.chat, case none => "" })
       else
         // The Mac's own reason when it gives one, else a plain one.
         let why = match repliedBlocker { case some(e) => e.error, case none => "" }

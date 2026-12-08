@@ -983,6 +983,8 @@ interface LiveSpace { space: string; name: string; people: string[]; directs: Li
 // `card` is `ask` for the ask of a blocker and `answer` for the option that the person tapped (only with `thread`).
 interface LvDirectMessage {
   id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null; reply?: { this_mac: boolean; text: string } | null;
+  // The message that this one answers: a reply to a blocker names its question, the ID of the blocker.
+  reply_to?: string | null;
   reactions?: LvReaction[] | null;
   // The photos and files of the message, from a Mac that takes them in this chat (`direct_files` of the space).
   files?: Array<{ id: string; name: string; type: string | null; size: number; width: number | null; height: number | null }> | null;
@@ -4648,23 +4650,24 @@ const sources: Sources = {
   },
 
   // Reply… of an Inbox blocker (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the blocker leaves Inbox. The demo puts the words in the
-  // chat under a quote of the blocker.
+  // chat under a quote of the blocker. `chat` is the chat that shows the words: the Mac moves a reply into the chat of its
+  // blocker (team_phones.py, _phone_blocker_thread), which the phone finds by the reply in a fresh read of the spaces.
   replyBlocker: async ([ref, words, seen]) => {
     const text = words.trim();
-    if (text === '') return { ok: false, error: '' };
+    if (text === '') return { ok: false, error: '', chat: '' };
     const s = ensure();
-    if (answers.has(ref)) return { ok: false, error: '' };
+    if (answers.has(ref)) return { ok: false, error: '', chat: '' };
     failures.delete(ref);
     if (!useLive) {
       const found = blockerIn(s, ref);
-      if (!found || found.blocker.status !== 'pending' || found.blocker.revision !== seen) return { ok: false, error: 'This decision changed. Review it before answering.' };
+      if (!found || found.blocker.status !== 'pending' || found.blocker.revision !== seen) return { ok: false, error: 'This decision changed. Review it before answering.', chat: '' };
       found.blocker.status = 'replied';
       s.counter += 1;
       const at = newest(found.chat);
       found.chat.messages = [...found.chat.messages, message(`${found.chat.id}-r${s.counter}`, 'text', true, Number.isFinite(at) ? at + SECOND : 0, text, {
         quote: found.blocker.title, quoteAuthor: found.chat.agentName, reads: true,
       })];
-      return { ok: true, error: '' };
+      return { ok: true, error: '', chat: found.chat.id };
     }
     try {
       await answerSent({ choice: 'reply', revision: seen, correction: text }, ref);
@@ -4672,10 +4675,15 @@ const sources: Sources = {
       // A cut leaves no line on the row: the words stay in the bar, and the note there says what to do.
       const why = cut(error) ? 'Your reply did not go. Your Mac was out of reach. Send it again.' : failed(error);
       if (!cut(error)) failures.set(ref, why);
-      return { ok: false, error: why };
+      return { ok: false, error: why, chat: '' };
     }
     replied.add(ref);
-    return { ok: true, error: '' };
+    wrote();
+    await readSpaces(tunnel as Tunnel).catch(() => undefined);
+    if (latest) liveState = fromSnapshot(latest);
+    version += 1;
+    const chat = liveSpaces.flatMap((t) => t.directs).find((d) => d.messages.some((m) => m.this_mac && m.reply_to === ref))?.id ?? '';
+    return { ok: true, error: '', chat };
   },
 
   // The one Decisions call of the one bar (docs/exact.md, "The Decisions call"; backend/coconut/decide.py): one route
