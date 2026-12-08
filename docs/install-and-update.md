@@ -92,6 +92,7 @@ You work in a terminal on that Mac, for example over SSH. In the steps, `coconut
 
 - Install the Python of Homebrew: `brew install python`.
 - For notifications on the phones of members, install the Command Line Tools: `xcode-select --install`.
+- For a Mac with no person at it, turn on **Prevent automatic sleeping when the display is off** in the Energy settings. A Mac that sleeps drops the relay connection.
 - Ask a member of the space for an invite link.
 
 ### Install
@@ -258,7 +259,8 @@ again only when the app was opened again. When the earlier install put in the sa
 
 ## Update the backend
 
-`coconut update` installs the backend (see [Update](#update)). The updater (`scripts/deploy.py`) validates file hashes before changing source files. It stops Coconut during replacement and preserves its previous service mode.
+`coconut update` installs the backend (see [Update](#update)). It can return while the install still runs: the update is done when the `Last update result:` line of `coconut status` says `installed`, and outside an agent turn `coconut update --wait` waits for that.
+The updater (`scripts/deploy.py`) validates file hashes before changing source files. It stops Coconut during replacement and preserves its previous service mode.
 Before it stops Coconut, the updater asks a running service to drain. The service starts no new turn, and the running turns finish.
 The updater waits up to ten minutes for that, and then it stops the service. A turn that a stop interrupts loses the results of its
 tool calls, and Coconut fails its task at the next start, so that it never repeats an action that may have run. The request ends by
