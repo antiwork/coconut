@@ -336,6 +336,7 @@ component Composer
 // has no dictation, so no microphone shows.
 component AskBar
   props
+    small: bool
     value: string
     edit: action
     paste: action
@@ -362,20 +363,21 @@ component AskBar
           text note font="-exact-subheadline" line-clamp=2 class=Breaks
       row align-items="flex-end" gap=8 pointer-events="auto"
         ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true)
-          image "symbol:add" font="-exact-title3" font-weight=600 color=ink()
+          image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
         BarBox(keys=keys)
           children
           // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
           // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages. The inner space
           // stays still outside the words that scroll, and the field shows five whole lines (`fiveLines`), so no half
-          // line shows against its edge.
+          // line shows against its edge. While the bar searches (`small`), its words stop growing at 22 points, so the results
+          // keep the room at the largest text size. The plus and Send stop growing inside their circles.
           row align-items="flex-end" min-height=(keys ? 40 : 48)
             column flex=1 min-width=0 min-height=(keys ? 40 : 48) box-sizing="border-box" justify-content="center" padding-top=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)") padding-bottom=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")
-              textarea id="bar-field" value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText padding-top=0 padding-bottom=0 testId="bar-field"
+              textarea id="bar-field" value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText font-size=(small ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 testId="bar-field"
             if canSend
               row margin=(keys ? "-2px 6px -2px 0px" : "2px 6px 2px 0px") flex-shrink=0
                 ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=send, label="Send", test="bar-send")
-                  image "symbol:send" font="-exact-subheadline" font-weight=600 color=onInk()
+                  image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 color=onInk()
 
 // The one line over the field of the one bar: what changed or why words did not go (the caller's slot), on the glass of
 // the bar tinted with the raised surface, so the words behind it never mix with its words. Undo is a small glass control.
@@ -1048,17 +1050,17 @@ component BarFound
     toPage: action
   view
     scroll id="found-scroll" position="absolute" top=0 left=0 right=0 bottom=0 margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=2 background-color=ground() keyboardDismissMode="on-drag" testId="found"
-      column gap=24 padding-top=top padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 150px)"
+      column gap=8 padding-top=top padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 150px)"
         if chats.length > 0
           column testId="found-chats"
             FoundTitle(title="Chats")
-            for c, i in chats key=c.id
-              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), first=(i == 0), open=toChat(c.id, ""), test=`found-chat-${c.id}`)
+            for c in chats key=c.id
+              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), first=false, open=toChat(c.id, ""), test=`found-chat-${c.id}`)
         if hits.length > 0
           column testId="found-messages"
             FoundTitle(title="Messages")
-            for h, i in hits key=h.id
-              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, first=(i == 0), open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
+            for h in hits key=h.id
+              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, first=false, open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
                 text font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=1
                   for r in h.runs key=r.key
                     text r.text font-weight=(r.strong ? 600 : 400) color=(r.strong ? primary() : quiet())
@@ -1070,34 +1072,31 @@ component BarFound
         if pages.length > 0
           column testId="found-pages"
             FoundTitle(title="Pages")
-            for p, i in pages key=p.id
-              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, first=(i == 0), open=toPage(p.id), test=`found-page-${p.id}`)
+            for p in pages key=p.id
+              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, first=false, open=toPage(p.id), test=`found-page-${p.id}`)
         if searched and chats.length == 0 and hits.length == 0 and blockers.length == 0 and pages.length == 0
           text `No chat, message, blocker or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
 
-// A section title of BarFound, as the title of HomeSection.
+// A section title of BarFound: the title 3 style, smaller than a screen title, so more results fit over the keys.
 component FoundTitle
   props
     title: string
   view
-    text title role="heading" aria-level=2 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px 8px"
+    text title role="heading" aria-level=2 font="-exact-title3" font-weight=600 padding="0px 24px 6px"
 
-// The offer of the bar while it has words away from a chat, at the top of its field as AboutLine: Ask, the agent and
-// the words on one line. A tap sends them as Send does; the x clears the field. The name of the agent always shows, and
-// long words end in an ellipsis.
+// The offer of the bar while it has words away from a chat, at the top of its field as AboutLine: Ask and the agent,
+// as the field under it shows the words. A tap sends them as Send does; the x clears the field. The line stops growing
+// at 22 points and the x at 17, as the field beside the plus and Send is narrow.
 component AskOffer
   props
     agent: string
-    words: string
     send: action
     clear: action
     still: bool
-  // The line stops growing at 22 points and the x at 17, as the field beside the plus and Send is narrow.
   view
     row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=36 flex-shrink=0 min-width=0 testId="bar-ask"
-      button press=send appearance="none" display="flex" flex-direction="row" align-items="center" gap=4 flex=1 min-width=0 min-height=36 padding="0px" text-align="start" aria-label=`Ask ${agent}: ${words}` testId="bar-ask-send"
-        text `Ask ${agent}` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=primary() line-clamp=1 flex-shrink=0 max-width="60%"
-        text `"${words}"` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" color=quiet() line-clamp=1 flex=1 min-width=0
+      button press=send appearance="none" display="flex" flex-direction="row" align-items="center" flex=1 min-width=0 min-height=36 padding="0px" text-align="start" testId="bar-ask-send"
+        text `Ask ${agent}` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=primary() line-clamp=1 min-width=0
       ControlRound(first=false, d=28, still=still, keep=true, disabled=false, pick=clear, label="Clear", test="bar-clear")
         image "symbol:close" font="-exact-caption1" font-size="min(-exact-caption1, 17px)" font-weight=600 color=ink()
 
