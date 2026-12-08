@@ -94,7 +94,7 @@ public enum Rendezvous {
 }
 
 /// True when the service used the secret of a version 2 setup: the iPhone that got this setup paired. The service marks
-/// the secret in its `pairing` table (backend/coconut/service.py, `pair_device`), so another iPhone that pairs at the same
+/// the secret in its `pairing` table (backend/coconut/pairing.py, `pair_device`), so another iPhone that pairs at the same
 /// time with another setup cannot look like this one. Nil when the database cannot be read.
 public func pairingSecretUsed(install: Install, secret: String) -> Bool? {
     var db: OpaquePointer?

@@ -20,7 +20,7 @@ Each launch registers a login item that is missing. A login item that waits for 
 ## Install and update
 
 The app carries the Coconut source: `Contents/Resources/coconut-source.tar.gz`, its package ID, and `scripts/deploy.py`.
-`coconut install-source` installs that source with `deploy.py receive`, the same installer that `remote.py` and the Mac mini updater use.
+`coconut install-source` installs that source with `deploy.py receive`.
 
 - `Coconut.app --set-up` registers the two login items, then installs the source. The service tool waits until the source exists, and the install starts it.
 - At each start, the app runs `coconut install-source --if-needed`. After an update of the app, the new source goes in at once.

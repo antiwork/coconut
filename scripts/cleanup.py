@@ -27,7 +27,8 @@ def main() -> None:
     parser.add_argument("--yes", action="store_true", help="Delete the local runtime after stopping its service.")
     parser.add_argument("--builds", action="store_true", help="Also delete local Xcode build output.")
     parser.add_argument("--keep-deployment", action="store_true",
-                        help="Keep Mac mini SSH access and iPhone update settings while removing local execution and data.")
+                        help="Keep the old deployment files (ssh, remote.json, iphone.json, iphone.lock) "
+                             "while removing local execution and data.")
     args = parser.parse_args()
     if RUNTIME.is_symlink():
         raise SystemExit("The runtime is a symbolic link. Cleanup did not follow it.")
@@ -57,7 +58,7 @@ def main() -> None:
                 target.unlink()
     print("Removed the local Coconut data. The source files and the folders of your agents remain.")
     if args.keep_deployment:
-        print("Kept Mac mini SSH access and iPhone update settings.")
+        print("Kept the old deployment files.")
 
 
 if __name__ == "__main__":

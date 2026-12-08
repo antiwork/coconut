@@ -36,11 +36,6 @@ Inbox threads group decisions. They do not restrict an agent's recall of its own
 The gateway resumes native history and compression continuations. The phone never displays those internal boundaries.
 Model and access defaults resolve from the active native default profile.
 Each agent stores its MCP servers, approval settings and fallback models in its own native configuration, as in the harness. An agent without its own model uses the default model.
-No agent has a limit of parallel work, and there is no total limit: every chat starts its turn at once
-(`Service._dispatch_pending_locked`). A chat runs one turn at a time (`work_capacity.execution_key`). Blocker
-follow-ups, mail from other agents and the checks of blockers start as plain turns (`plain_turns._start_contexts`), and
-one blocker check runs at a time: the person does not see a check and cannot stop it. The person stops any running turn
-from its chat (`POST /v1/tasks/<id>/cancel`). The state and its updates have no `agent_limit` and no `queues`.
 On the older harness, helpers per task (`PUT /v1/settings/parallel-work`) is `delegation.max_concurrent_children`; Automatic is the harness default. A mote service has no such setting and refuses it (`NO_SETTING`).
 The fallback chain of the default profile is `fallback_providers`, then the legacy `fallback_model`. Only the model and the provider of each entry leave the Mac. The Coconut chat changes the chain (`coconut_settings` `fallback_models`), from the same list as the default model. `PUT /v1/settings/fallback` replaces the whole chain: an entry that the chain has keeps its other keys, and a new entry gets only its provider and model.
 
@@ -117,7 +112,6 @@ A project is a name and its chats (`backend/coconut/bot_profiles.py`, `PROJECTS`
 - A bot view carries `project`: true for a project, false for an agent of an earlier release. An agent of an earlier release keeps its profile, its chats and its routines. Removing it is the person's choice.
 - A bot view of an agent (no `chat_of`) carries `chats`: true when `POST /v1/bots/<id>/chats` makes a new chat of it now, that is when it is not archived and its `profiles` row is active. Every such agent takes new chats, a project or not. A Mac without `chats` takes new chats only in a project.
 - The Coconut project is the Coconut chat: it carries the mark `coconut_chat`, and its chats have `coconut_settings`.
-- The Coconut agent is only in the full service (`--full`), not in the one service. Without the profile `coconut`, the service makes it on the agent folder, as Personal, and the mark keeps its ID after that. Its name is always Coconut: every bot view, push title and agent lookup reads "Coconut" whatever name is stored (a project of an earlier release can keep the placeholder "New chat"), and `PATCH /v1/bots/<id>` with another `name` answers 409. Nobody archives or deletes it.
 - `PATCH /v1/bots/<id>` refuses `model_override`, `instructions`, `approval_override` and `worker_limit` with 409, and ignores `avatar` and `color`. The API still sends both, empty, so older apps decode a bot.
 - Coconut keeps its own files of an agent in `<data-dir>/bots/<uuid>`: workspace, browser and temporary files.
 - New chat: the Exact app lists every agent. `POST /v1/bots/<id>/chats` makes a bot with `chat_of` (the agent's ID), a new session, and a `profiles` row with the folder of the agent's profile. Its first message is its title (`chat_title`). A chat can be archived or removed by itself.
@@ -209,10 +203,6 @@ files of the agent in its profile folder and everything between turns.
   message, not the title that Coconut cuts at 72 characters, and its record does not repeat it. A blocker of such a turn
   is answered and followed up on the harness that made it while that harness is the setting
   (`gateway_chat.card_route`). The return of the result and the fuse do not change.
-- Agents of different Macs no longer write to each other (2026-12-04). A task of such a message from before stays on the
-  harness: it came from outside the Mac, and only the harness holds a flagged command for approval. So does the mail
-  that such a turn sends to another agent, and its return: the new task gets `_outside_origin` from its source
-  (`Service._store_bot_message`).
 - A stop of the service ends each running turn of a harness, with its whole process group, before the Kanban claims
   end (`Runner.close`). So the recovery after the next start never queues a turn whose old command still runs, except
   a command that left the process tree of the harness.
@@ -360,8 +350,7 @@ files of the agent in its profile folder and everything between turns.
 A Library page has two stores, and one settings row chooses the store for the whole Mac. Without the row
 `pages_in_files`, Coconut keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
 row, each page is a folder `pages/<key>/` in the folder of its agent: `page.json` holds the fields, and `page.md` or
-`page.html` holds the current content (page_files.FilePages). The agent folder is the profile folder in the full
-service, and the declared home of the agent in the one service. Documents._pages is the one place that chooses the store, and
+`page.html` holds the current content (page_files.FilePages). The agent folder is the declared home of the agent. Documents._pages is the one place that chooses the store, and
 each caller (the Library routes, the agent tools, the team sync, the direct messages about a page) goes through it. An
 agent can edit its content file directly: the edit becomes a new version when Coconut next reads the page.
 
@@ -380,10 +369,9 @@ the one-time step TeamPages._team_migrate_page_shares (page_files.py lists them)
 ## The one service
 
 Coconut has one service (`backend/coconut/service.py`). `python3 -m coconut` starts it. It keeps the spaces and the
-pages of the agents that the Mac declares. It imports nothing of the harness and nothing of the full service, and
-changes no harness file. It pairs the phones of the members only while the phones of the Mac are on. The full service
-of this document starts only with `--full`, for a developer. The two services never start on the data folder of the
-other. See [the one service](team-log.md#the-one-service).
+pages of the agents that the Mac declares. It imports nothing of the harness and changes no harness file. It pairs the
+phones of the members only while the phones of the Mac are on. It does not start on the data folder of an old full
+install (`service_base.check_data_folder`). See [the one service](team-log.md#the-one-service).
 
 ## Transport and future providers
 
@@ -403,12 +391,10 @@ The host continues while the phone is disconnected or suspended.
 
 Provider operations cover task start, continuation, context, structured events, cancellation, and artifact retrieval through the host API.
 The host owns scheduling and pending decisions. Cloud workers can implement the same operations later.
-The mini encrypts notification previews and sends them through Coconut's shared Cloudflare Worker.
+The Mac encrypts notification previews and sends them through Coconut's shared Cloudflare Worker.
 What notifies follows one set of notification settings of the person, for each phone and for the banners of the Mac (`notification_settings.py`, `PUT /v1/settings/notifications`): a pause, a level for people, agents, GitHub and Gmail, and keywords. `notification_sources.py` reads the GitHub inbox and Gmail each minute and notifies each new item that the settings allow, as a push. See [Notification settings](team-log.md#notification-settings).
 The iPhone decrypts previews locally. The relay owns the app's Apple credentials and requires verified app registration.
 Agent execution and chat storage stay on the user's Mac. Secure cloud artifacts remain a future service.
-A host without the harness can run each turn with Claude's Agent SDK instead (`--provider agent-sdk`). Nothing starts it by
-default. See [Coconut in the cloud](cloud.md).
 
 ## The service
 

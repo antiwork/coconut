@@ -1,59 +1,12 @@
 # Install Coconut and update it
 
-The iPhone runs the Exact app (`exact/`). The Mac mini runs Coconut and the database.
+The iPhone runs the Exact app (`exact/`). A Mac runs Coconut and the database.
 The app reaches the Mac through Coconut's relay, end-to-end encrypted. The relay sees route IDs, timing, and sizes, never content. See [the relay transport](relay-transport.md).
 The Mac needs no VPN and no open port: Coconut listens only on `127.0.0.1`, and a sidecar keeps an outgoing connection to the relay.
-This Mac uses SSH to install and update the mini.
 
-Source files stay in this local folder. These commands do not publish a GitHub repository.
-
-## Prepare the Mac mini once
-
-1. Sign into the Mac mini's macOS account.
-2. Enable **Remote Login** in **System Settings → General → Sharing**.
-3. Allow only the macOS account that will run Coconut.
-4. Install Xcode Command Line Tools with `xcode-select --install` if they are absent.
-5. Enable **Prevent automatic sleeping when the display is off** in Energy settings.
-
-SSH needs working key access from this development Mac, through any host name that reaches the mini.
-After saving the mini configuration, open **Connect Mac mini.command** if SSH key access is not ready.
-Enter the mini's password directly in Terminal. The command adds one Coconut-specific public key to the mini's `~/.ssh/authorized_keys`.
-The private key stays in this project's `.runtime/ssh` folder. The command does not store the password.
-The installer records the SSH host key inside this project's `.runtime/ssh` folder.
-It refuses a changed host key. It does not change the global SSH configuration.
-
-Apple documents [Remote Login](https://support.apple.com/guide/mac-help/allow-a-remote-computer-to-access-your-mac-mchlp1066/mac).
-
-## Install from this Mac
-
-Run these commands from the Coconut folder. Replace the example login with the mini's values.
-
-```sh
-python3 scripts/remote.py configure --ssh username@mini.local
-python3 scripts/remote.py authorize
-python3 scripts/remote.py doctor
-python3 scripts/remote.py install --copy-model-access
-```
-
-The default destination is `~/Coconut` on the mini. Configuration accepts a different folder below the remote account's home.
-The installer refuses an unrelated folder. 
-
-`--copy-model-access` transfers this Mac's model keys through SSH: the keys that Coconut saved, else the keys in the `.env` of the default agent folder. The receiver stores them with permissions `0600`, and its service moves them into the harness at the restart.
-Omit this flag to configure separate model access on the mini.
-
-Model keys live in the harness, as the harness keeps them: each profile reads its provider keys from its own `.env`. At each start, update and setup, Coconut moves keys that it saved in `<data>/credentials.json` into the default profile's `.env`, then removes that file. It first claims the file with an atomic rename, so a file that arrives during the move waits for the next start. It also gives each named profile the provider keys of the default profile that the profile lacks, as `hermes_cli.profiles.backfill_profile_envs` does for a profile without a `.env`. A key that a profile already has stays. Coconut never prints a key. See `backend/coconut/model_keys.py`.
+To install Coconut, see [Set up a Mac for a space](#set-up-a-mac-for-a-space).
 The source package never includes keys, agent data, logs, or builds.
-
-The first installation starts a user LaunchAgent. It restarts Coconut after a process failure and starts after macOS account login.
-It also installs the relay sidecar, the LaunchAgent `com.gumroad.coconut.tunnel`.
-FileVault or a restart can require login before this service becomes available.
-
-This command starts with a new database. It does not copy the development Mac's chats or profiles.
-
-Coconut automatically gives every agent the same Homebrew configuration path, including agents created after setup.
-No shell changes or onboarding step are required. agent folders and other tool settings remain separate.
-New installations start with Homebrew’s default trust. Your approved package list is not bundled or copied to another person’s installation.
-Existing trust lists require an explicit import; Coconut never merges private profile settings automatically.
+FileVault or a restart can require login before the service becomes available.
 
 ## The coconut skill
 
@@ -266,8 +219,6 @@ So a run cannot read another member's data directly, but a hostile run can prepa
 
 After each macOS update, and after each change of `confine.py`, run the check: `python3 ~/Coconut/scripts/confine_check.py --tool /Applications/Coconut.app/Contents/Helpers/coconut`. It runs each route to the data of another member in a new temporary folder, and prints `PASS` or `FAIL` for each. It also runs the same routes without confinement, which must reach the data, so that the check itself can fail. With `--tool`, the check runs the Swift launcher of that tool with the backend of the checkout that holds the check (it copies `backend/coconut` into its temporary install), not with the backend of the install. So run the check from the same version as the installed tool.
 
-Coconut does not confine its own runs (`runner.py`): a Mac with one person has one member, so it gains nothing there.
-
 ### Update
 
 Coconut.app updates itself, as on every Mac. To update now, run `coconut update`.
@@ -283,7 +234,7 @@ Coconut.app updates itself, as on every Mac. To update now, run `coconut update`
 
 ### For developers
 
-The app reads `--set-up` and `--remove` only when it starts, so a command for an app that runs does nothing. It accepts `--team-only` from an older script, and the flag changes nothing. The app registers two login items: the app and the service. It has no Dock icon and no window. Coconut has one service (see [the one service](team-log.md#the-one-service)). `python -m coconut --full` starts the full service for a developer.
+The app reads `--set-up` and `--remove` only when it starts, so a command for an app that runs does nothing. It accepts `--team-only` from an older script, and the flag changes nothing. The app registers two login items: the app and the service. It has no Dock icon and no window. Coconut has one service (see [the one service](team-log.md#the-one-service)).
 
 - For one release, `coconut service` sets `COCONUT_MODE=team`, so a backend before 2026-12-07 also starts the one service.
 - An update runs no harness check and no skill or plugin step. It builds the notification helper only while the phones are on, and checks health on the main listener.
@@ -306,13 +257,7 @@ again only when the app was opened again. When the earlier install put in the sa
 
 ## Update the backend
 
-After code changes, open **Update Mac mini.command**. The terminal command is:
-
-```sh
-python3 scripts/remote.py update
-```
-
-The updater validates file hashes before changing source files. It stops Coconut during replacement and preserves its previous service mode.
+`coconut update` installs the backend (see [Update](#update)). The updater (`scripts/deploy.py`) validates file hashes before changing source files. It stops Coconut during replacement and preserves its previous service mode.
 Before it stops Coconut, the updater asks a running service to drain. The service starts no new turn, and the running turns finish.
 The updater waits up to ten minutes for that, and then it stops the service. A turn that a stop interrupts loses the results of its
 tool calls, and Coconut fails its task at the next start, so that it never repeats an action that may have run. The request ends by
@@ -322,16 +267,10 @@ a process that waited for its result gets a turn that names it, so the agent run
 It retains agent profiles, decisions, events, receipts, artifacts, and credentials.
 Normal updates do not require another iPhone pairing.
 
-The updater checks the service's health on loopback. It rebuilds the relay sidecar, and installs it on a Mac that does not have it yet.
-This development Mac then checks the health and the sidecar's state over SSH.
+The updater checks the service's health on loopback.
 An intentionally stopped service remains stopped.
 If startup fails, the updater attempts to restore the previous source files. It never restores an older database automatically.
 An update journal retains the source backup and previous service mode if the update stops midway.
-A connection failure can hide a completed update. Before retrying, inspect the result:
-
-```sh
-python3 scripts/remote.py status
-```
 
 An iPhone interface change ships with the Exact app. Backend changes do not install a new iPhone binary.
 
@@ -343,15 +282,11 @@ An iPhone interface change ships with the Exact app. Backend changes do not inst
 4. Reopen the app and inspect the result.
 5. Check that a pending decision survives a backend restart.
 
-The mini sends encrypted notifications through Coconut's shared relay and APNs.
+The Mac sends encrypted notifications through Coconut's shared relay and APNs.
 
 ## Remove Coconut
 
-On the mini, open `~/Coconut/Uninstall Coconut.command`.
+On the Mac, open `~/Coconut/Uninstall Coconut.command`.
 The uninstaller stops the owned service and removes the runtime, keys, agents, and stored work.
 Delete `~/Coconut` to remove its source files afterward.
-
-On this development Mac, the same launcher removes its separate runtime.
-Before deleting its runtime, run `python3 scripts/remote.py revoke-access` to remove this installation's SSH authorization from the mini.
-This command removes only the exact public key added by **Connect Mac mini.command**. Other SSH keys remain unchanged.
 Delete the iPhone app to remove the client. Coconut does not uninstall Command Line Tools.

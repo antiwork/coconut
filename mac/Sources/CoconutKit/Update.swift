@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Coconut source that this app bundle carries: `Contents/Resources/coconut-source.tar.gz` from scripts/remote.py,
+/// The Coconut source that this app bundle carries: `Contents/Resources/coconut-source.tar.gz` from scripts/mac_app.py,
 /// its package ID, and the scripts/deploy.py that installs it. scripts/mac_app.py writes all three.
 public struct BundledSource: Equatable {
     public let package: URL

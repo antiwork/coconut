@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, json.dumps(value, separators=(',', ':')).encode(), 'application/json; charset=utf-8', close)
 
     def _send(self, status, content, content_type, close=False):
-        # A state response from the Mac mini data is about 3 MB and compresses about 5 times. URLSession asks for gzip.
+        # A large state response compresses about 5 times. URLSession asks for gzip.
         compressed = len(content) > 1024 and accepts_gzip(self.headers.get('Accept-Encoding', ''))
         if compressed:
             content = gzip.compress(content, compresslevel=5)

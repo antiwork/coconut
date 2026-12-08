@@ -69,8 +69,8 @@ What the space has (2026-12-05). The app holds no mode. The Mac says what its sp
 `GET /v1/state`, five booleans, and the name that the space button shows in `space_name` (empty: the name of the paired
 Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
 in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
-without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
-service of an older release says all true. A phone of a member of a Mac without a person says all true but `main_agent` (`Service.has`): its layout file is `<data>/members/<member>/layout.json` on that Mac, and its
+without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The Mac
+says all true but `main_agent` (`Service.has`): the layout file of a member is `<data>/members/<member>/layout.json` on that Mac, and the
 notifications have only the pause and Agents (`people`, `github` and `mail` are null; team_phone_push.py). The app takes the value from the first whole state, also from the cache. A Mac that sends no
 `has` has every ability (`spaceHas`), and the app learns nothing from a refusal. A route that such a Mac refuses
 shows its own error: the layout stays the phone's copy, a text size change says "your Mac did not answer. Try
@@ -248,8 +248,7 @@ end again only when the person scrolls there.
 The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First
 Share with or Stop sharing with each active space of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read
 with `GET /v1/team/rooms`; none for a space page of another Mac, and none for a person in no space). Then Pin or
-Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: a full Mac keeps the pin for its person, and the Mac
-of a member of a space keeps it in `pins` of the member's `layout.json`, a list of at most 20 page keys
+Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: the Mac keeps it in `pins` of the member's `layout.json`, a list of at most 20 page keys
 (`team_phone_pages.py`). The pin shows over the field and first in All pages. Then Send a copy…,
 the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and Delete…
 in red, which asks "Delete this page?" with the Swift app's sentence, then sends `DELETE /v1/documents/<id>` and takes
@@ -559,10 +558,7 @@ let-go answers and overruns on a phone), the quick round of `retryingSoon`, and 
 
 `/model` and `/effort` under bun against the fixture: a slash alone offers both, `/m` completes to `/model `, the models
 and the efforts of the model list with a mark on the one in use, a name filters them, a model brings its own default
-effort, an effort the model lacks is refused, and the working line names the new model. Checked by reading: the body
-of `PUT /v1/settings/model` against `Service._model_override` and the Swift `ModelOverride`, and the catalog against
-`ModelCatalog`. Not checked: the route on a Mac, because the service in fixture mode has no catalog and the person's
-Mac would have changed the model of every chat.
+effort, an effort the model lacks is refused, and the working line names the new model.
 
 Attachments under bun against the service of main in fixture mode, with a stand-in of the tunnel that sends each
 request to it and a storage in memory: the body is JSON whose base64 is the file at every length around a part, words
@@ -630,7 +626,7 @@ checked there: the menu after a pick, and whether the app still drops frames.
 
 `POST /v1/decide` says what one sentence of the bar wants: answer the open blocker, open a place, change the layout, edit
 the open page, or ask the agent (`backend/coconut/decide.py`, a port of `exact/proto/route.mjs` of the branch
-`proto-live-layout`). The full service serves it to a paired device, and the one service to the phone of a member
+`proto-live-layout`). The service serves it to the phone of a member
 (`team_phones.py`). One model call with no tools answers it; it is no agent turn, because the app needs it in under a
 second. The route reads only the request and the settings file, so a phone member sends only their own context.
 
@@ -1030,9 +1026,8 @@ What follows the id, and what does not:
   the Mac with no relay route (`relayOrDirect` in `exact/push.ts`).
 - A Mac sends nothing to a token without a route. Since 2026-12-05 a Mac has no path to Apple of its own (no APNs key,
   no `apns-provider`). A cable build has a development token and no route, so no notification reaches it. The Mac
-  keeps the token. A Mac with no person logs one line when the phone registers, and its `GET /v1/push/config` adds `route`
-  and `direct` (both false), so the Notifications screen says that notifications do not reach the phone. A full Mac
-  adds neither the line nor the fields, so the screen there says that notifications may not reach the phone. Use a
+  keeps the token. The Mac logs one line when the phone registers, and its `GET /v1/push/config` adds `route`
+  and `direct` (both false), so the Notifications screen says that notifications do not reach the phone. Use a
   build that the relay admits.
 
 The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs mac` builds the same app for a Mac
