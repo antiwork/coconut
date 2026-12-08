@@ -370,6 +370,8 @@ let choices = 0;
 // The answers that go without the rest of their wait, because the app left the screen.
 const hurried = new Set<string>();
 const failures = new Map<string, string>();
+// The Idempotency-Key of a reply in words to a blocker, by blocker and words, until the Mac answers it (replyBlocker).
+const replyKeys = new Map<string, string>();
 // How long an answer waits for its Undo before it goes (AppStore.answerUndoSeconds).
 const UNDO_WAIT = 10000;
 
@@ -1034,8 +1036,10 @@ const named = (c: ChatState): ChatState => {
 // A blocker chat waits for nothing when its newest message is the agent's, nothing of it is unread, the agent
 // does not work, and no blocker in it waits in Inbox. Then leaving it closes it (`closeBlockerChat`).
 // An agent that asks again with the key of its blocker changes that blocker, so of the asks with the title of pending
-// blockers only the newest ones, one for each blocker, wait; an older form of the ask waits for nothing.
+// blockers only the newest ones, one for each blocker, wait; an older form of the ask waits for nothing. A blocker of a Mac
+// without a person waits by its entry: its ask in the chat, or a reply of this phone to it.
 const settled = (s: State, c: ChatState): boolean => {
+  const refs = new Set(s.waits.map((w) => w.ref));
   const last = [...c.messages].reverse().find((m) => !m.quiet && m.kind !== 'notice');
   const titles = s.waits.map((w) => blockerIn(s, w.ref)?.blocker).filter((d) => d?.status === 'pending').map((d) => d?.title.trim() ?? '');
   const asked = [...s.chats.values()].filter((d) => d.kind === 'direct' && d.id.startsWith('dm-t-'))
@@ -1043,7 +1047,8 @@ const settled = (s: State, c: ChatState): boolean => {
   const waiting = new Set(asked.filter((m, i) => titles.filter((t) => t === m.title.trim()).length
     > asked.slice(0, i).filter((n) => n.title.trim() === m.title.trim()).length));
   return !!last && !last.mine && c.unread === 0 && !c.run && !(useLive && directOf(c.id)?.typing)
-    && !c.messages.some((m) => waiting.has(m));
+    && !c.messages.some((m) => waiting.has(m) || refs.has(m.entry ?? ''))
+    && !(useLive && directOf(c.id)?.messages.some((m) => m.this_mac && refs.has(m.reply_to ?? '')));
 };
 
 // False while no read of the spaces ended. A read ends only after all its requests, so a read that failed, or that a new
@@ -1912,14 +1917,15 @@ const write = async (method: string, path: string, body: unknown, key?: string):
 const cut = (error: unknown): boolean => error instanceof Error && !('status' in error);
 // An answer of a blocker that a cut ended, and the one try that follows. Both tries carry the same `Idempotency-Key`, so a
 // Mac that took the first answer returns its saved reply and answers nothing twice (service.py `mutate`; the same key
-// of a space or phone blocker: team_asks.py, team_phone_cards.py). `write` waits for the connection by itself.
-const answerSent = async (body: Record<string, unknown>, ref: string): Promise<void> => {
-  const key = crypto.randomUUID();
+// of a space or phone blocker: team_asks.py, team_phone_cards.py). `write` waits for the connection by itself. The answer
+// of the Mac comes back: a phone blocker names the conversation of the reply (`bot_id` and `thread`).
+type Answered = { bot_id?: string; thread?: string };
+const answerSent = async (body: Record<string, unknown>, ref: string, key: string = crypto.randomUUID()): Promise<Answered> => {
   try {
-    await write('POST', `/v1/decisions/${ref}/answer`, body, key);
+    return (await write('POST', `/v1/decisions/${ref}/answer`, body, key)) as Answered;
   } catch (error) {
     if (!cut(error)) throw error;
-    await write('POST', `/v1/decisions/${ref}/answer`, body, key);
+    return (await write('POST', `/v1/decisions/${ref}/answer`, body, key)) as Answered;
   }
 };
 
@@ -4657,7 +4663,7 @@ const sources: Sources = {
 
   // Reply… of an Inbox blocker (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the blocker stays open for a choice. The demo puts the words in the
   // chat under a quote of the blocker. `chat` is the chat that shows the words: the Mac moves a reply into the chat of its
-  // blocker (team_phones.py, _phone_blocker_thread), which the phone finds by the reply in a fresh read of the spaces.
+  // blocker (team_phones.py, _phone_blocker_thread) and names it in its answer; an older Mac names none.
   replyBlocker: async ([ref, words, seen]) => {
     const text = words.trim();
     if (text === '') return { ok: false, error: '', chat: '' };
@@ -4675,20 +4681,28 @@ const sources: Sources = {
       })];
       return { ok: true, error: '', chat: found.chat.id };
     }
+    // A send again of the same words after a cut keeps the key, so a Mac that took them takes them once.
+    const said = `${ref}\n${text}`;
+    const key = replyKeys.get(said) ?? crypto.randomUUID();
+    replyKeys.set(said, key);
+    let sent: Answered;
     try {
-      await answerSent({ choice: 'reply', revision: seen, correction: text }, ref);
+      sent = await answerSent({ choice: 'reply', revision: seen, correction: text }, ref, key);
     } catch (error) {
       // A cut leaves no line on the row: the words stay in the bar, and the note there says what to do.
       const why = cut(error) ? 'Your reply did not go. Your Mac was out of reach. Send it again.' : failed(error);
-      if (!cut(error)) failures.set(ref, why);
+      if (!cut(error)) {
+        failures.set(ref, why);
+        replyKeys.delete(said);
+      }
       return { ok: false, error: why, chat: '' };
     }
+    replyKeys.delete(said);
     wrote();
     await readSpaces(tunnel as Tunnel).catch(() => undefined);
     if (latest) liveState = fromSnapshot(latest);
     version += 1;
-    const chat = liveSpaces.flatMap((t) => t.directs).find((d) => d.messages.some((m) => m.this_mac && m.reply_to === ref))?.id ?? '';
-    return { ok: true, error: '', chat };
+    return { ok: true, error: '', chat: sent.bot_id ? threadChatId(sent.bot_id.slice(3), sent.thread ?? '') : '' };
   },
 
   // The one Decisions call of the one bar (docs/exact.md, "The Decisions call"; backend/coconut/decide.py): one route

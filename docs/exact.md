@@ -710,8 +710,8 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   one of the route at Send (`sendPlace`), never a shared state. Words with files go to the blocker's chat as
   a reply to the blocker, as in that chat, and the blocker stays. After a choice, the next blocker comes in;
   after the last one, Home. "✓ <answer>" with Undo shows over the bar, and Undo opens the blocker again. A reply in
-  words that the Mac took opens the chat that shows the words under a quote of the blocker, at its newest message,
-  over Home: Back goes to Home (`toChat`).
+  words that the Mac took opens the chat that its answer names, at its newest message, over Home: Back goes to Home
+  (`toChat`). A send again of the same words after a cut keeps the `Idempotency-Key`.
   A reply that the Mac refused keeps the page and the words in the field, with the Mac's own reason. A ground under
   the bar keeps the pill, the notice and the field readable over the page. A blocker that closes while its page is
   open (another device, the agent) leaves one line, "This question closed.", and Back. A tap on a
