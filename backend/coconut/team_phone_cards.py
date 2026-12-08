@@ -29,29 +29,33 @@ import time
 
 from .service_base import ServiceError, digest, instant
 from .team_asks import ASK_SECONDS, CHOSE, HIDDEN, ask_context, ask_fields, ask_labels, ask_options, decision_correction
+from .team_directs import MAIN
 from .team_pages import team_id, team_ids
+from .team_store import CHOICE
 from .team_turns import KEY_LINE, REASSIGNED, SAID
 
 log = logging.getLogger(__name__)
 
 # The questions of the agents of this Mac in the chats of one member, oldest first, without a choice of the member and
-# without a newer line of the same key. A reply in words alone (no `answer`) leaves the question open. The last
+# without a newer line of the same key. A reply in words alone leaves the question open (CHOICE). The last
 # argument is the second of the cutoff (ASK_SECONDS) as text: a time of that second or later sorts after it.
 OPEN = ("SELECT d.entry, d.bot, d.text, d.ask, d.created_at FROM team_directs d JOIN team_rooms r ON r.room=d.room "
         "WHERE d.room=? AND d.member=? AND d.writer=r.member AND d.ask IS NOT NULL AND d.created_at>=? "
         "AND NOT EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND a.member=d.member AND a.bot=d.bot "
-        "AND a.writer=d.member AND a.reply_to=d.entry AND a.answer IS NOT NULL) "
+        f"AND a.writer=d.member AND a.reply_to=d.entry AND {CHOICE}) "
         "AND NOT EXISTS (SELECT 1 FROM team_directs n WHERE n.room=d.room AND n.member=d.member AND n.bot=d.bot "
         "AND n.writer=d.writer AND n.first>d.first AND json_extract(d.ask,'$.key') IS NOT NULL "
         "AND json_extract(n.ask,'$.key')=json_extract(d.ask,'$.key')) ORDER BY d.first")
-# The first answer of a repeat: the reply of the member to the blocker with the entry of the Idempotency-Key.
-FIRST = 'SELECT answer FROM team_directs WHERE room=? AND entry=? AND writer=? AND reply_to=?'
+# An answer to a blocker: its option, its agent and its conversation. FIRST is the first answer of a repeat: the reply of
+# the member to the blocker with the entry of the Idempotency-Key.
+SENT = 'SELECT answer, bot, thread FROM team_directs WHERE room=? AND entry=?'
+FIRST = f'{SENT} AND writer=? AND reply_to=?'
 # The choice of this phone for a blocker of its member of the log (`of`): a send again with a new key closes that blocker.
-MINE = ('SELECT a.answer FROM team_directs a JOIN team_directs q ON q.room=a.room AND q.entry=a.reply_to '
-        'WHERE a.room=? AND a.writer=? AND a.reply_to=? AND q.member=? AND a.answer IS NOT NULL')
+MINE = ('SELECT a.answer, a.bot, a.thread FROM team_directs a JOIN team_directs q ON q.room=a.room AND '
+        f'q.entry=a.reply_to WHERE a.room=? AND a.writer=? AND a.reply_to=? AND q.member=? AND {CHOICE}')
 # A choice of any phone linked to a member of the log for a blocker of that member: the space, the member and the blocker.
-ANSWERED = ('SELECT 1 FROM team_directs d JOIN team_phones p ON p.room=d.room AND p.member=d.writer '
-            'WHERE d.room=? AND p.of=? AND d.reply_to=? AND d.answer IS NOT NULL')
+ANSWERED = ('SELECT 1 FROM team_directs a JOIN team_phones p ON p.room=a.room AND p.member=a.writer '
+            f'WHERE a.room=? AND p.of=? AND a.reply_to=? AND {CHOICE}')
 CLOSED = 'This decision is no longer pending.'
 CHANGED = 'This decision changed. Review it before answering.'
 ON_PHONE = 'Answered on the phone'
@@ -114,27 +118,27 @@ class TeamPhoneCards:
                                     ).fetchone() if repeat else None
             mine = None if found else self.db.execute(MINE, (space, member, blocker, self._team_phone_of(space, member))
                                                       ).fetchone()
-        done = dict(id=blocker, outcome='Your answer is in your chat with the agent.')
-        first = first or mine
-        # Only a choice ends the blocker: after a reply in words it stays `pending`, and a later choice is taken.
-        if first is not None:
-            if first[0]:
-                self._phone_blocker_close(space, member, blocker)
-            return dict(done, status='approved' if first[0] else 'pending', selected_option_label=first[0])
-        if found is None:
-            raise ServiceError(409, CLOSED)
-        option = next((item for item in found['options'] if item['id'] == data.get('option_id')), None)
-        text = CHOSE.format(label=option['label']) if option else decision_correction(data).strip()
-        if not text:
-            raise ServiceError(400, 'Choose one of the options, or reply.')
-        share = team_ids(found['bot_id'].removeprefix('dm-'))[1]
-        check = self._phone_blocker_check(space, member, blocker, data.get('revision'))
-        self._phone_send(space, member, share, {'text': text, 'reply_to': blocker}, repeat,
-                         answer=option and option['label'], check=check)
-        if option:
+        first, option = first or mine, None
+        if first is None:
+            if found is None:
+                raise ServiceError(409, CLOSED)
+            option = next((item for item in found['options'] if item['id'] == data.get('option_id')), None)
+            text = CHOSE.format(label=option['label']) if option else decision_correction(data).strip()
+            if not text:
+                raise ServiceError(400, 'Choose one of the options, or reply.')
+            share = team_ids(found['bot_id'].removeprefix('dm-'))[1]
+            check = self._phone_blocker_check(space, member, blocker, data.get('revision'))
+            sent = self._phone_send(space, member, share, {'text': text, 'reply_to': blocker}, repeat,
+                                    answer=option and option['label'], check=check)
+            with self.lock:
+                first = self.db.execute(SENT, (space, sent['message']['id'])).fetchone()
+        # Only a choice ends the blocker: after a reply in words it stays `pending`, and a later choice is taken. The
+        # answer names the conversation that holds the reply (`bot_id` and `thread`), so the app opens it.
+        if first[0]:
             self._phone_blocker_close(space, member, blocker)
-        return dict(found, **done, status='approved' if option else 'pending',
-                    selected_option_id=option and option['id'], selected_option_label=option and option['label'])
+        return dict(found or {}, id=blocker, outcome='Your answer is in your chat with the agent.',
+                    status='approved' if first[0] else 'pending', selected_option_id=option and option['id'],
+                    selected_option_label=first[0], bot_id=f'dm-{team_id(space, first[1])}', thread=first[2] or MAIN)
 
     def _phone_reply(self, space: str, member: str, share: str, data: dict, repeat: str) -> dict:
         """POST .../messages. A quote of an open blocker ("Reply in chat" of the app) is a reply in words to that blocker,

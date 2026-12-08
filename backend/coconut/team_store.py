@@ -249,6 +249,12 @@ CORRECTED_MARK = 'corrected:'
 # The prefix of a mark in `team_marks` for a direct message that Coconut wrote in its person's seat, while its trigger
 # waits or runs.
 SEAT_MARK = 'seat:'
+# The mark in `team_marks` of the first start of the version in which a reply in words leaves a question open, with its
+# time. Before it, any reply of the member ended the question, so CHOICE still counts such an old reply.
+WORDS_MARK = 'words-open:'
+# The reply `a` of a member that ends a question of an agent: a choice (`answer`), or a reply in words before WORDS_MARK.
+CHOICE = ("(a.answer IS NOT NULL OR a.created_at < COALESCE((SELECT substr(mark, 12) FROM team_marks "
+          "WHERE substr(mark, 1, 11)='words-open:'), ''))")
 # The repair of the marks at a start (TeamStore._read_marks_again) reads a kept `member` or `bot` payload only up to this
 # size. An honest one has at most some kilobytes: four short text fields of at most 80 code points and a key.
 MAX_MARK_PAYLOAD = 1 << 20
@@ -845,7 +851,9 @@ class TeamStore:
         for table in ('team_messages', 'team_directs'):
             if 'preview' not in {row[1] for row in self.db.execute(f'PRAGMA table_info({table})')}:
                 self.db.execute(f'ALTER TABLE {table} ADD COLUMN preview TEXT')
-        columns = {row[1] for row in self.db.execute('PRAGMA table_info(team_messages)')}
+        self.db.execute("INSERT INTO team_marks (mark) SELECT ? || strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE NOT EXISTS "
+                        '(SELECT 1 FROM team_marks WHERE substr(mark, 1, 11)=?)', (WORDS_MARK, WORDS_MARK))
+        columns ={row[1] for row in self.db.execute('PRAGMA table_info(team_messages)')}
         for column, kind in (('alert_type', 'TEXT'), ('alert_level', 'TEXT'), ('alert_key', 'TEXT'),
                              ('alert_resolved', 'INTEGER')):
             if column not in columns:

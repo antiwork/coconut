@@ -40,7 +40,7 @@ import time
 
 from .gateway_bridge import GatewayBusy, GatewayUnavailable
 from .team_directs import member_id
-from .team_store import ACTIVE, MAX_TEXT, TRIGGER_SECONDS, shown_text
+from .team_store import ACTIVE, CHOICE, MAX_TEXT, TRIGGER_SECONDS, shown_text
 from .team_sync import ROOM_ERRORS
 from .team_typing import BotTyping
 
@@ -78,9 +78,9 @@ ASK_REFUSED = ('Coconut did not send your question: {reason} Call coconut_ask ag
 # The result of coconut_close_card of a space turn.
 CLOSED = 'Coconut closed your card. The person sees "Handled: <reason>." in your direct chat. Continue your turn.'
 # The newest line of a key of an agent (its `bot` entry) of this Mac: the member of its chat, its conversation, its `ask`,
-# its entry, and whether the member answered it with a choice (a reply with `answer`; words alone leave it open).
+# its entry, and whether the member answered it with a choice (CHOICE; words alone leave it open).
 KEY_LINE = ("SELECT d.member, d.thread, d.ask, d.entry, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
-            "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry AND a.answer IS NOT NULL) FROM team_directs d "
+            f"a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry AND {CHOICE}) FROM team_directs d "
             "JOIN team_rooms r ON r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member "
             "AND json_extract(d.ask,'$.key')=? AND d.member=? ORDER BY d.first DESC LIMIT 1")
 # The oldest close of a key for a member after a question (its `first`): the answer to that question is stale.
@@ -791,8 +791,14 @@ class Reply:
                 and len(o.get('explanation', '')) <= 200 for o in options):
             raise ServiceError(400, 'Give the choices as a list, each with a label and an explanation of at most 200 '
                                     'characters.')
+        direct = self.turn.get('direct')
+        if arguments.get('key') is not None and not arguments.get('person'):
+            from .team_asks import card_key
+            # An ask again of an open question goes to its member: a linked phone answers its member of the log.
+            line = self.open_line(card_key(arguments['key']))[1]
+            direct = line[0] if line else direct
         # question decides whether the choices fit a blocker, as for a send of a job.
-        text, ask, member, name, reason = question(self.service, self.turn['room'], self.turn.get('direct'),
+        text, ask, member, name, reason = question(self.service, self.turn['room'], direct,
                                                    arguments.get('title'), arguments.get('context'), options,
                                                    arguments.get('person'), arguments.get('key'), arguments)
         if reason:
@@ -808,11 +814,24 @@ class Reply:
             raise ServiceError(503, 'Coconut could not send your question. Ask in your reply.')
         return {'status': 'asked', 'card': True, 'person': name, 'instruction': ASK_CARD.format(name=name)}
 
+    def open_line(self, key: str) -> tuple:
+        """The `bot` entry of the agent, and the newest line of its open question of `key` (KEY_LINE) or None: in the chat
+        of the turn, else in the chat of the member of the log of a linked phone, whose questions it answers
+        (team_phone_cards.py)."""
+        space, direct = self.turn['room'], self.turn.get('direct')
+        with self.service.lock:
+            share = dict(self.service.team_store.answering(space)).get(self.turn['bot'])
+            for member in (direct, direct and self.service._team_phone_of(space, direct)):
+                line = share and member and self.service.db.execute(KEY_LINE, (space, share, key, member)).fetchone()
+                if line and 'closed' not in json.loads(line[2]) and not line[4]:
+                    return share, line
+        return share, None
+
     def close_card(self, arguments: dict) -> dict:
         """coconut_close_card in a turn: a new direct message of the agent, "Handled: <reason>.", with `ask` {key,
         closed} in the chat of the newest question of the key. The person's Mac resolves its blocker of the key
         (team_phone_cards.py); an older Mac shows the text. Only an open question of this agent to the person of
-        the chat can close."""
+        the chat, or to the member of the log of a linked phone (open_line), can close."""
         from .team_asks import card_key
         from .service_base import ServiceError
         key, reason = card_key(arguments.get('key')), arguments.get('reason')
@@ -820,10 +839,8 @@ class Reply:
         if not 1 <= len(reason) <= 70 or '\n' in reason:
             raise ServiceError(400, 'Give one line of reason, at most 70 characters.')
         space, db = self.turn['room'], self.service.db
-        with self.service.lock:
-            share = dict(self.service.team_store.answering(space)).get(self.turn['bot'])
-            last = db.execute(KEY_LINE, (space, share, key, self.turn['direct'])).fetchone() if share else None
-        if not last or 'closed' in json.loads(last[2]) or last[4]:
+        share, last = self.open_line(key)
+        if not last:
             raise ServiceError(404, 'You have no open blocker with this key. Only the agent that asked can close it.')
 
         def same(refresh=False):

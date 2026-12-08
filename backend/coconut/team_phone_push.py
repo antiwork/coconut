@@ -58,7 +58,7 @@ from .service_base import ServiceError
 from .team_asks import ask_urgent
 from .team_directs import MAIN, card_kind
 from .team_phone_cards import ANSWERED, ask_cutoff, linked_card
-from .team_store import ACTIVE
+from .team_store import ACTIVE, CHOICE
 from .team_turns import KEY_LINE, SAID, reply_entry
 
 # The same tables as PushDelivery (push.py): a Mac keeps one form of each.
@@ -89,7 +89,7 @@ LIFETIME = 86400
 # The line of a key before a new line (KEY_LINE without the entry of the new line): its ask, entry, time, and the choice
 # of the member.
 BEFORE = ("SELECT d.ask, d.entry, d.created_at, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
-          "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry AND a.answer IS NOT NULL) FROM team_directs d JOIN "
+          f"a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry AND {CHOICE}) FROM team_directs d JOIN "
           "team_rooms r ON r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member "
           "AND json_extract(d.ask,'$.key')=? AND d.member=? AND d.entry<>? ORDER BY d.first DESC LIMIT 1")
 
