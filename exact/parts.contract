@@ -1037,7 +1037,8 @@ component ChatLine
 // The result list of the bar while it has words, as the search of Messages: the chats, the messages, the blockers and
 // the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
 // kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's
-// layer does, and the screen hides its own list meanwhile. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. The answer that Home shows with its Undo (`answered`) stays at the top. A message row shows
+// layer does, and its ground covers the screen's own list, which the screen hides from VoiceOver (`aria-hidden`). A
+// computed `display` would count as a grid layout, which the installed binaries do not link. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. The answer that Home shows with its Undo (`answered`) stays at the top. A message row shows
 // its chat, its time and one line around the match, with the words of the search in the strong weight. `toChat` opens
 // a chat at a row, `toBlocker` a blocker and `toPage` a page.
 component BarFound

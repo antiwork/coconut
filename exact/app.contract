@@ -1698,7 +1698,7 @@ component Coconut
                 button popovertarget="space-menu" appearance="none" -exact-press-haptic="impact-soft" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 16px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" testId="space-button"
                   text spaceName font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 min-width=0
                   image "symbol:sf/chevron.down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
-            scroll id="home-scroll" display=(searching ? "none" : "flex") flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
+            scroll id="home-scroll" display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
               column position="relative" padding-bottom=(barOpen ? 140 : 88)
                 // The gap of the toolbar, so the first heading starts under it.
                 if mode != "pair"
@@ -1828,7 +1828,7 @@ component Coconut
           column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "recent-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-            scroll id="recent-scroll" display=(searching ? "none" : "flex") flex-direction="column" flex=1 min-height=0
+            scroll id="recent-scroll" display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0
               column gap=24 padding="8px 0px 88px"
                 text "Recent" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
                 if openedPages.length > 0
@@ -2216,7 +2216,7 @@ component Coconut
                   text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
             else
               // The empty state sits in the list, so a pull reads the list again there too.
-              scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display=(searching ? "none" : "flex") flex-direction="column" flex=1 min-height=0 testId="pages-list"
+              scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 testId="pages-list"
                 if library.pages.length == 0
                   EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
                 else
