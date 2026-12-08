@@ -2,7 +2,7 @@
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Blocker, Choice, Draft, InboxItem, LinkRow, Message, Photo, Turn, Group, Para from "./shapes.contract"
+use Blocker, ChatRow, Choice, Draft, FoundMessage, FoundPage, InboxItem, LinkRow, Message, Photo, Turn, Group, Para from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -1012,6 +1012,7 @@ component ChatLine
     first: bool
     open: action
     test: string
+  slot
   view
     button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId=test
       column flex=1 min-width=0 align-self="stretch" gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
@@ -1022,6 +1023,83 @@ component ChatLine
           text time font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         if preview != ""
           text preview font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks
+        children
+
+// The result list of the bar while it has words, as the search of Messages: the chats, the messages, the blockers and
+// the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
+// kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's
+// layer does, and the screen hides its own list meanwhile. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space under it. A message row shows
+// its chat, its time and one line around the match, with the words of the search in the strong weight. `toChat` opens
+// a chat at a row, `toBlocker` a blocker and `toPage` a page.
+component BarFound
+  props
+    chats: ChatRow[]
+    hits: FoundMessage[]
+    blockers: InboxItem[]
+    pages: FoundPage[]
+    words: string
+    searched: bool
+    top: string
+    now: number
+    offset: number
+    still: bool
+    toChat: action
+    toBlocker: action
+    toPage: action
+  view
+    scroll id="found-scroll" position="absolute" top=0 left=0 right=0 bottom=0 margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=2 background-color=ground() keyboardDismissMode="on-drag" testId="found"
+      column gap=24 padding-top=top padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 150px)"
+        if chats.length > 0
+          column testId="found-chats"
+            FoundTitle(title="Chats")
+            for c, i in chats key=c.id
+              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), first=(i == 0), open=toChat(c.id, ""), test=`found-chat-${c.id}`)
+        if hits.length > 0
+          column testId="found-messages"
+            FoundTitle(title="Messages")
+            for h, i in hits key=h.id
+              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, first=(i == 0), open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
+                text font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=1
+                  for r in h.runs key=r.key
+                    text r.text font-weight=(r.strong ? 600 : 400) color=(r.strong ? primary() : quiet())
+        if blockers.length > 0
+          column testId="found-blockers"
+            FoundTitle(title="Blockers")
+            for it in blockers key=it.ref
+              HomeBlocker(item=it, agent=it.blocker.list, age=compactAge(it.at, now, offset), open=toBlocker(it.ref))
+        if pages.length > 0
+          column testId="found-pages"
+            FoundTitle(title="Pages")
+            for p, i in pages key=p.id
+              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, first=(i == 0), open=toPage(p.id), test=`found-page-${p.id}`)
+        if searched and chats.length == 0 and hits.length == 0 and blockers.length == 0 and pages.length == 0
+          text `No chat, message, blocker or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
+
+// A section title of BarFound, as the title of HomeSection.
+component FoundTitle
+  props
+    title: string
+  view
+    text title role="heading" aria-level=2 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px 8px"
+
+// The offer of the bar while it has words away from a chat, at the top of its field as AboutLine: Ask, the agent and
+// the words on one line. A tap sends them as Send does; the x clears the field. The name of the agent always shows, and
+// long words end in an ellipsis.
+component AskOffer
+  props
+    agent: string
+    words: string
+    send: action
+    clear: action
+    still: bool
+  // The line stops growing at 22 points and the x at 17, as the field beside the plus and Send is narrow.
+  view
+    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=36 flex-shrink=0 min-width=0 testId="bar-ask"
+      button press=send appearance="none" display="flex" flex-direction="row" align-items="center" gap=4 flex=1 min-width=0 min-height=36 padding="0px" text-align="start" aria-label=`Ask ${agent}: ${words}` testId="bar-ask-send"
+        text `Ask ${agent}` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=primary() line-clamp=1 flex-shrink=0 max-width="60%"
+        text `"${words}"` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" color=quiet() line-clamp=1 flex=1 min-width=0
+      ControlRound(first=false, d=28, still=still, keep=true, disabled=false, pick=clear, label="Clear", test="bar-clear")
+        image "symbol:close" font="-exact-caption1" font-size="min(-exact-caption1, 17px)" font-weight=600 color=ink()
 
 // A page in the band of Recent: the picture of its first screen that the phone took while it was open, drawn small from
 // the top; a page with no picture yet shows its title. The edge of hairline width keeps a white page apart from the

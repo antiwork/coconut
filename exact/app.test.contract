@@ -375,6 +375,70 @@ test "hey from the bar opens a new chat"
   clock settle
   expect tree has "home"
 
+// Words in the bar on Home show the chats, messages, blockers and pages that have them, and the Ask offer at the field.
+// Clear brings Home back.
+test "words in the bar find chats, messages, blockers and pages"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  type "bar-field" "weekly zebra"
+  clock data
+  clock settle
+  expect tree has "found-none"
+  expect tree has "bar-ask"
+  tap "bar-clear"
+  clock settle
+  expect state tellDraft == ""
+  expect tree missing "found"
+  expect tree missing "bar-ask"
+  expect tree has "home-blockers"
+  type "bar-field" "Weekly"
+  clock data
+  clock settle
+  expect tree has "found-chats"
+  expect tree has "found-messages"
+  expect tree has "found-blockers"
+  expect tree has "found-pages"
+  expect tree has "bar-ask"
+  expect tree missing "found-none"
+
+// A message that the search found opens its chat at its row, and the bar is empty again. The Ask offer sends the
+// words as Send does, and a chat shows no search.
+test "a found message opens its chat, and the Ask offer opens a new chat with the words"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  type "bar-field" "refund"
+  clock data
+  clock settle
+  tap "found-message-dm-t-gumroad-gumclaw-2"
+  clock data
+  clock settle
+  expect state openId == "dm-t-gumroad-gumclaw"
+  expect state focusRow == "dm-t-gumroad-gumclaw-2"
+  expect state tellDraft == ""
+  expect tree missing "bar-ask"
+  back
+  clock settle
+  expect tree missing "found"
+  tap "bar-field"
+  clock settle
+  type "bar-field" "hey"
+  clock data
+  clock settle
+  tap "bar-ask-send"
+  clock data
+  clock settle
+  expect tree has "chat-input"
+  expect tree missing "found"
+  back
+  clock settle
+  expect tree has "home"
+
 // A sentence that changes the text size shows the new size, and its Undo shows the old one.
 test "bigger text from the bar changes the text size, and Undo takes it back"
   tap "pair-demo"

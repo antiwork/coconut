@@ -509,6 +509,19 @@ shape PageList
   loaded: bool
   pairs: number
 
+// The text messages that have the words of the bar (`q`), newest first: the chat and its name, the time, and one line of
+// the words around the match, where each word of the search is strong.
+shape Found
+  q: string
+  messages: FoundMessage[]
+
+shape FoundMessage
+  id: string
+  chat: string
+  name: string
+  at: number
+  runs: Run[]
+
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
 shape PageFile

@@ -11,8 +11,8 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Found, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -39,6 +39,7 @@ routes nav
 // The picture of the first screen of a page in a theme (`light` or `dark`), which the frame of the open page writes
 // (`pictured`). A tile draws only the picture of the theme that the screen shows.
 fn picturePath(shot: string): string = `app:/data/pictures/${shot}.png`
+fn hasWords(name: string, words: string[]): bool = not words.map(w => name.toLowerCase().includes(w)).includes(false)
 fn field(s: string): string = s.replaceAll("\t", " ").replaceAll("\u{d}", " ").replaceAll("\n", " ")
 
 // The long press of a message (hold-sheet): the copy of the bubble grows from the press scale, centred as the press
@@ -277,6 +278,7 @@ component Coconut
   derive chatSeen = page.visibilityState == "visible" and top(nav).name == "chat" and holdId == "" and editingHeld == "" and renameDraft == ""
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
+  resource found = findMessages(tellDraft.trim(), mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
   // The layout: the Mac's layout.json (arrangement.json before), read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
@@ -383,6 +385,14 @@ component Coconut
   derive theme = viewport.prefersColorScheme == "dark" ? "dark" : "light"
   derive openedPages = sortBy(library.pages.filter(p => pagesOpened.includes(p.id)), p => pagesOpened.indexOf(p.id), "asc")
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
+  // The search of the bar (BarFound): while the bar has words on Home, Recent or All pages, the chats, blockers and pages
+  // whose names have every word, without case, at most 5 of each, and the messages that app.ts finds.
+  derive searching = tellDraft.trim() != "" and ["home", "recent", "library"].includes(top(nav).name)
+  derive findWords = tellDraft.toLowerCase().replaceAll("\n", " ").split(" ").filter(w => w != "")
+  derive foundChats = home.chats.filter(c => hasWords(c.title, findWords)).slice(0, 5)
+  derive foundBlockers = blockerItems.filter(i => hasWords(i.blocker.title, findWords)).slice(0, 5)
+  derive foundPages = library.pages.filter(p => hasWords(p.title, findWords)).slice(0, 5)
+  derive foundHits = found.q == tellDraft.trim() ? found.messages : []
   // The one bar names who writes only in a chat where more than one other party writes (a space chat).
   derive oneVoice = chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
   // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the blocker that the person sees
@@ -959,6 +969,18 @@ component Coconut
   action editBar(v: string)
     tellDraft = v
     barNote = ""
+  action clearBar
+    editBar("")
+  // A result of the search opens as its row does, and the bar is empty again: the words were for the search.
+  action foundChat(id: string, row: string)
+    clearBar()
+    openAt(id, row)
+  action foundBlocker(ref: string)
+    clearBar()
+    openBlocker(ref)
+  action foundPage(id: string)
+    clearBar()
+    openPage(id)
   // Send: the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`, then
   // `sendMessage`), and the chat of the bar shows them and the answer. A page names itself to the agent.
   action barSend
@@ -1636,7 +1658,7 @@ component Coconut
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
       for e in stack(nav) key=e.id
         if e.name == "home"
-          column navigationKey=`${e.id}` navigationScroll="home-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="home-screen"
+          column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "home-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="home-screen"
             if home.banner != ""
               text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 24px 6px" testId="inbox-banner"
             // Home, as Health's Summary: the large title of the bar, which goes into the bar on a scroll,
@@ -1651,7 +1673,7 @@ component Coconut
                 button popovertarget="space-menu" appearance="none" -exact-press-haptic="impact-soft" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 16px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" testId="space-button"
                   text spaceName font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 min-width=0
                   image "symbol:sf/chevron.down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
-            scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
+            scroll id="home-scroll" display=(searching ? "none" : "flex") flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
               column position="relative" padding-bottom=(barOpen ? 140 : 88)
                 // The gap of the toolbar, so the first heading starts under it.
                 if mode != "pair"
@@ -1681,6 +1703,8 @@ component Coconut
                     column align-items="center" gap=4 padding="152px 16px 0px" testId="home-empty"
                       text "Nothing needs you" font="-exact-body" font-weight=600 text-align="center"
                       text `${agentName} asks here when it needs you.` font="-exact-subheadline" color=quiet() text-align="center"
+            if searching
+              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), top="62px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
             // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
             // sit 10 points over the field and never move it; the row scrolls sideways to its last pin, and only
             // sideways, so a drag never moves it up or down. Its foot holds the shadow of the pills, and that foot
@@ -1696,6 +1720,8 @@ component Coconut
                       PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent", still=still)
                       view width=8 height=1 flex-shrink=0 aria-hidden=true
                 AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
+                  if searching
+                    AskOffer(agent=agentName, words=tellDraft.trim(), send=barSend, clear=clearBar, still=still)
                   FileChips(count=attached.length)
                     for n in attached key=n.path
                       FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -1774,10 +1800,10 @@ component Coconut
         // first page); then the recent chats, newest first, as an inset grouped list under a large title; a dot
         // marks an unread one.
         if e.name == "recent"
-          column navigationKey=`${e.id}` navigationScroll="recent-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
+          column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "recent-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-            scroll id="recent-scroll" flex=1 min-height=0
+            scroll id="recent-scroll" display=(searching ? "none" : "flex") flex-direction="column" flex=1 min-height=0
               column gap=24 padding="8px 0px 88px"
                 text "Recent" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
                 if openedPages.length > 0
@@ -1799,8 +1825,12 @@ component Coconut
                           ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                 else
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
+            if searching
+              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
             column class=BarLayer
               AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
+                if searching
+                  AskOffer(agent=agentName, words=tellDraft.trim(), send=barSend, clear=clearBar, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -2147,7 +2177,7 @@ component Coconut
         // All pages (LibraryView, canvas v5): every page of the Library, the pinned ones first, then the newest. A row
         // opens its page.
         if e.name == "library"
-          column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pages"
+          column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "pages-list") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pages"
             text "All pages" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="8px 24px 16px" testId="pages-title"
             if pageNote != ""
               text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="pages-note"
@@ -2161,7 +2191,7 @@ component Coconut
                   text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
             else
               // The empty state sits in the list, so a pull reads the list again there too.
-              scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display="flex" flex-direction="column" flex=1 min-height=0 testId="pages-list"
+              scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display=(searching ? "none" : "flex") flex-direction="column" flex=1 min-height=0 testId="pages-list"
                 if library.pages.length == 0
                   EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
                 else
@@ -2169,8 +2199,12 @@ component Coconut
                     text (library.pages.length == 1 ? "1 page" : `${library.pages.length} pages`) font="-exact-subheadline" color=quiet() padding="0px 24px 16px"
                     for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
                       ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
+            if searching
+              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
             column class=BarLayer
               AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
+                if searching
+                  AskOffer(agent=agentName, words=tellDraft.trim(), send=barSend, clear=clearBar, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)

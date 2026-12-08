@@ -73,6 +73,8 @@ type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
 type Layout = Result<'loadArrangement'>;
 type InboxItem = Inbox['items'][number];
+type Found = Result<'findMessages'>;
+type Snippet = Found['messages'][number]['runs'];
 
 // The parts of the fixture that are read here.
 // `task`: the task that a tap of the option gives the person's own agent, and `task_hash` its hash (a space blocker, team_asks.py).
@@ -2727,6 +2729,68 @@ const tidyPhotos = async (storage: Storage, chat: ChatState): Promise<void> => {
   }
 };
 
+// MARK: The search of the bar
+
+// The bar finds the names of chats, blockers and pages in the view. Here it finds the text messages that the phone holds
+// and that have every word of the bar, without case (OmniSearch.localMessages): the newest 3 of each chat, the newest
+// 12 in all. A long search reads in turns of SEARCH_TURN characters, because the harness refuses a turn over 100 ms (#599).
+const SEARCH_TURN = 200000;
+const HITS_PER_CHAT = 3;
+const HITS = 12;
+const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).filter((w) => w !== '');
+
+// The words of a message on one line, around the first match (OmniSearch.snippet): 30 characters before it, cut at a
+// space, with "…" where the text goes on before it. The row cuts the end. Each word of the search is strong.
+const snippetOf = (body: string, words: string[]): Snippet => {
+  // Markdown leaves only its words (OmniSearch.plain), and a table the words of its cells, so a match in any row shows.
+  let text = body.replace(/^[\s|:-]*-[\s|:-]*$/gm, '').replace(/^\s*(#{1,6}|[-*+>]|\d+\.)\s+/gm, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replaceAll('|', ' ')
+    .split(/\s+/).filter((w) => w !== '').join(' ');
+  const at = text.toLowerCase().indexOf(words[0]);
+  if (at > 30) {
+    const space = text.indexOf(' ', at - 30);
+    text = `…${text.slice(space >= 0 && space < at ? space + 1 : at)}`;
+  }
+  text = Array.from(text).slice(0, 200).join('');
+  const lower = text.toLowerCase();
+  // A letter whose lower case has another length (İ) leaves the line without strong words.
+  const hit = text.split('').map(() => false);
+  if (lower.length === text.length) {
+    for (const w of words) for (let i = lower.indexOf(w); i >= 0; i = lower.indexOf(w, i + w.length)) hit.fill(true, i, i + w.length);
+  }
+  const runs: Snippet = [];
+  hit.forEach((strong, i) => {
+    const last = runs[runs.length - 1];
+    if (last && last.strong === strong) last.text += text[i];
+    else runs.push({ key: `${runs.length}`, text: text[i], strong });
+  });
+  return runs;
+};
+
+const findMessages = async (s: State, zero: number, query: string): Promise<Found> => {
+  const words = wordsOf(query);
+  const found: Array<{ chat: ChatState; m: Msg }> = [];
+  let read = 0;
+  for (const chat of words.length === 0 ? [] : s.chats.values()) {
+    if (chat.archived) continue;
+    let kept = 0;
+    for (let i = chat.messages.length - 1; i >= 0 && kept < HITS_PER_CHAT; i--) {
+      const m = chat.messages[i];
+      read += m.body.length;
+      if (m.kind === 'text' && !m.quiet && words.every((w) => m.body.toLowerCase().includes(w))) {
+        found.push({ chat, m });
+        kept += 1;
+      }
+      if (read < SEARCH_TURN) continue;
+      read = 0;
+      await pause();
+    }
+  }
+  const messages = found.sort((a, b) => b.m.at - a.m.at).slice(0, HITS)
+    .map(({ chat, m }) => ({ id: m.id, chat: chat.id, name: chat.label, at: zero + m.at, runs: snippetOf(m.body, words) }));
+  return { q: query, messages };
+};
+
 // MARK: The pages of the Library
 
 // A page of the Library list (GET /v1/documents, BotDocument), without its content.
@@ -3727,6 +3791,14 @@ const sources: Sources = {
       live,
       banner,
     };
+  },
+
+  // The messages that have the words of the bar (findMessages).
+  findMessages: ([query, live, _version, zero]): Promise<Found> => {
+    useLive = live;
+    launchAt = zero;
+    const s = ensure();
+    return findMessages(s, zeroOf(s, zero), query);
   },
 
   // Every page of the Library for All pages (LibraryView), in the order of the Library: pinned first, then the newest.

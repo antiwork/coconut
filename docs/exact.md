@@ -1176,8 +1176,10 @@ a `push --watch` update.
   an agent and a suggestion of its own (`NewChatPlace`, `NewChatSuggestion`). This one lists the agents and ends
   with New agent, as asked; the app has no tabs or space chats yet. A message from Home always starts a new chat with
   the agent.
-- The app has no search since 2026-12-04 (the tab layout went with it). The Swift app's search (`OmniSearch`) and its
-  ⌘K on the Mac are not ported.
+- The search tab went on 2026-12-04 with the tab layout. Since 2026-12-08 the bar searches: on Home, Recent and All
+  pages, its words find chats, blockers and pages by name, and the messages that the phone holds (on a member's phone, the
+  newest 50 of each chat and the ones that came after). The sections are capped and have no See All. The search does not fold accents and does not ask the Mac
+  (`/v1/search`), as `OmniSearch` did. The Ask line at the field sends the words as Send does.
 - The coconut of the working line stays 5 points at every text size, where Swift's grows with the text
   (`@ScaledMetric`). It stands 6 points from the phase, as the phase does from the rest of the line; Swift's row spaces
   its parts by 8. While the agent writes, the line is about 2.8 points taller, as in Swift: the coconut is 22.8 points
