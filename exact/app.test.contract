@@ -434,6 +434,8 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
   clock data
   clock settle
   expect tree has "chat-input"
+  expect state openId == "dm-t-gumroad-gumclaw-demo1"
+  expect text "message-dm-t-gumroad-gumclaw-demo1-1-0" == "hey"
   expect tree missing "found"
   back
   clock settle

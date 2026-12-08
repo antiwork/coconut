@@ -2739,13 +2739,18 @@ const HITS_PER_CHAT = 3;
 const HITS = 12;
 const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).filter((w) => w !== '');
 
-// The words of a message on one line, around the first match (OmniSearch.snippet): 30 characters before it, cut at a
-// space, with "…" where the text goes on before it. The row cuts the end. Each word of the search is strong.
-const snippetOf = (body: string, words: string[]): Snippet => {
-  // Markdown leaves only its words (OmniSearch.plain), and a table the words of its cells, so a match in any row shows.
-  let text = body.replace(/^[\s|:-]*-[\s|:-]*$/gm, '').replace(/^\s*(#{1,6}|[-*+>]|\d+\.)\s+/gm, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replaceAll('|', ' ')
-    .split(/\s+/).filter((w) => w !== '').join(' ');
+// The words of a message as one line (OmniSearch.plain): Markdown leaves only its words, a link only its text, and a
+// table the words of its cells. The search matches this text, so a word only in a link's address finds nothing. Each
+// step reads each line once: a long line of marks (----x) takes no backtracking, which cost a second at 50,000 characters.
+const plainOf = (body: string): string => body.split('\n')
+  .map((line) => (line.includes('-') && /^[\s|:-]*$/.test(line) ? '' : line.replace(/^\s*(?:#{1,6}|[-*+>]|\d+\.)\s+/, '')))
+  .join(' ').replace(/!?\[([^[\]]*)\]\([^()]*\)/g, '$1').replace(/\*\*|__|`/g, '').replaceAll('|', ' ')
+  .split(/\s+/).filter((w) => w !== '').join(' ');
+
+// The line of a found message, from its plain text (plainOf), around the first match (OmniSearch.snippet): 30 characters
+// before it, cut at a space, with "…" where the text goes on before it. The row cuts the end. Each word of the search is strong.
+const snippetOf = (plain: string, words: string[]): Snippet => {
+  let text = plain;
   const at = text.toLowerCase().indexOf(words[0]);
   if (at > 30) {
     const space = text.indexOf(' ', at - 30);
@@ -2769,7 +2774,7 @@ const snippetOf = (body: string, words: string[]): Snippet => {
 
 const findMessages = async (s: State, zero: number, query: string): Promise<Found> => {
   const words = wordsOf(query);
-  const found: Array<{ chat: ChatState; m: Msg }> = [];
+  const found: Array<{ chat: ChatState; m: Msg; plain: string }> = [];
   let read = 0;
   for (const chat of words.length === 0 ? [] : s.chats.values()) {
     if (chat.archived) continue;
@@ -2777,9 +2782,13 @@ const findMessages = async (s: State, zero: number, query: string): Promise<Foun
     for (let i = chat.messages.length - 1; i >= 0 && kept < HITS_PER_CHAT; i--) {
       const m = chat.messages[i];
       read += m.body.length;
+      // The raw words first, as they are cheap; then the plain text, which the line shows.
       if (m.kind === 'text' && !m.quiet && words.every((w) => m.body.toLowerCase().includes(w))) {
-        found.push({ chat, m });
-        kept += 1;
+        const plain = plainOf(m.body);
+        if (words.every((w) => plain.toLowerCase().includes(w))) {
+          found.push({ chat, m, plain });
+          kept += 1;
+        }
       }
       if (read < SEARCH_TURN) continue;
       read = 0;
@@ -2787,7 +2796,7 @@ const findMessages = async (s: State, zero: number, query: string): Promise<Foun
     }
   }
   const messages = found.sort((a, b) => b.m.at - a.m.at).slice(0, HITS)
-    .map(({ chat, m }) => ({ id: m.id, chat: chat.id, name: chat.label, at: zero + m.at, runs: snippetOf(m.body, words) }));
+    .map(({ chat, m, plain }) => ({ id: m.id, chat: chat.id, name: chat.label, at: zero + m.at, runs: snippetOf(plain, words) }));
   return { q: query, messages };
 };
 

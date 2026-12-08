@@ -104,6 +104,8 @@ component Coconut
   state pullDragging = false
   // The words of the bar's field.
   state tellDraft = ""
+  // The visit of Home, Recent or All pages where the person typed the words of the bar, so they search there (leftSearch).
+  state searchAt = -1
   // Each photo that the phone kept while the page of a blocker shows: the blockers read again (a state, not media.n,
   // which would make a cycle through the photos that the page asks for).
   state inboxPhotos = 0
@@ -278,8 +280,9 @@ component Coconut
   derive chatSeen = page.visibilityState == "visible" and top(nav).name == "chat" and holdId == "" and editingHeld == "" and renameDraft == ""
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
-  resource found = findMessages(tellDraft.trim(), mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
+  // The messages that have the words of the bar while it searches (app.ts, findMessages).
+  resource found = findMessages(tellDraft.trim(), mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
   // The layout: the Mac's layout.json (arrangement.json before), read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
@@ -389,10 +392,16 @@ component Coconut
   // whose names have every word, without case, at most 5 of each, and the messages that app.ts finds.
   derive searching = tellDraft.trim() != "" and ["home", "recent", "library"].includes(top(nav).name)
   derive findWords = tellDraft.toLowerCase().replaceAll("\n", " ").split(" ").filter(w => w != "")
+  // The space under the result list that the bar covers: its one-line height (150 points), a line of the field for each
+  // line of the words (20 letters to a line at the default size, fewer when larger, so 16; up to the five lines of the
+  // field), and a row for each file chip. The kit gives no rendered height, so it counts; too much only leaves more
+  // room at the end.
+  derive foundReserve = `calc(var(--exact-safe-area-inset-bottom) + 150px + min(${tellDraft.split("\n").length - 1 + floor(tellDraft.length / 16)} * min(1.194rem, 26.3px), 4.78rem) + ${attached.length} * 44px)`
   derive foundChats = home.chats.filter(c => hasWords(c.title, findWords)).slice(0, 5)
   derive foundBlockers = blockerItems.filter(i => hasWords(i.blocker.title, findWords)).slice(0, 5)
-  derive foundPages = library.pages.filter(p => hasWords(p.title, findWords)).slice(0, 5)
-  derive foundHits = found.q == tellDraft.trim() ? found.messages : []
+  derive foundPages = library.pairs == pairsRead ? library.pages.filter(p => hasWords(p.title, findWords)).slice(0, 5) : []
+  // A chat that left the list (archived) while the search reads again shows no row.
+  derive foundHits = found.q == tellDraft.trim() ? found.messages.filter(h => home.chats.filter(c => c.id == h.chat).length > 0) : []
   // The one bar names who writes only in a chat where more than one other party writes (a space chat).
   derive oneVoice = chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
   // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the blocker that the person sees
@@ -969,6 +978,16 @@ component Coconut
   action editBar(v: string)
     tellDraft = v
     barNote = ""
+    searchAt = v.trim() != "" and ["home", "recent", "library"].includes(top(nav).name) ? top(nav).id : -1
+  // Words typed on Home, Recent or All pages search there. Any way off that screen (a notification, a result, Back,
+  // Settings) clears them, so they never wait in the field of a blocker or a page as an answer the person did not write
+  // for it. A timer, not a change: the action moves `searchAt`, the gate of the task (analyze-change-cycle).
+  task leftSearch when searchAt != -1 and searchAt != top(nav).id key=top(nav).id
+    after(1, dropSearch)
+  action dropSearch
+    if searchAt != -1 and searchAt != top(nav).id
+      tellDraft = ""
+      searchAt = -1
   action clearBar
     editBar("")
   // A result of the search opens as its row does, and the bar is empty again: the words were for the search.
@@ -1704,7 +1723,7 @@ component Coconut
                       text "Nothing needs you" font="-exact-body" font-weight=600 text-align="center"
                       text `${agentName} asks here when it needs you.` font="-exact-subheadline" color=quiet() text-align="center"
             if searching
-              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), top="62px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
+              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="62px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
             // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
             // sit 10 points over the field and never move it; the row scrolls sideways to its last pin, and only
             // sideways, so a drag never moves it up or down. Its foot holds the shadow of the pills, and that foot
@@ -1826,7 +1845,7 @@ component Coconut
                 else
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             if searching
-              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
+              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
             column class=BarLayer background-color=(searching ? ground() : "transparent")
               AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
                 if searching
@@ -2200,7 +2219,7 @@ component Coconut
                     for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
                       ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
             if searching
-              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
+              BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
             column class=BarLayer background-color=(searching ? ground() : "transparent")
               AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
                 if searching
