@@ -795,8 +795,7 @@ class Reply:
         if arguments.get('key') is not None and not arguments.get('person'):
             from .team_asks import card_key
             # An ask again of an open question goes to its member: a linked phone answers its member of the log.
-            line = self.open_line(card_key(arguments['key']))[1]
-            direct = line[0] if line else direct
+            direct = self.open_line(card_key(arguments['key']))[2]
         # question decides whether the choices fit a blocker, as for a send of a job.
         text, ask, member, name, reason = question(self.service, self.turn['room'], direct,
                                                    arguments.get('title'), arguments.get('context'), options,
@@ -815,9 +814,10 @@ class Reply:
         return {'status': 'asked', 'card': True, 'person': name, 'instruction': ASK_CARD.format(name=name)}
 
     def open_line(self, key: str) -> tuple:
-        """The `bot` entry of the agent, and the newest line of its open question of `key` (KEY_LINE) or None. A turn of a
-        linked phone that quotes a question of `key` of its member of the log acts in the chat of that member, on a
-        question that the phone shows (linked_card); any other turn acts in its own chat."""
+        """The `bot` entry of the agent, the newest line of its open question of `key` (KEY_LINE) or None, and the member
+        of its chat. A turn of a linked phone that quotes a question of `key` of its member of the log acts in the chat of
+        that member, only on that question while the phone shows it (linked_card): a newer question of the key is one
+        that the turn did not see. Any other turn acts in its own chat."""
         from .team_phone_cards import linked_card
         space, direct, db = self.turn['room'], self.turn.get('direct'), self.service.db
         quoted = (self.turn.get('team') or {}).get('reply_to', {}).get('id')
@@ -826,10 +826,11 @@ class Reply:
             of = direct and quoted and self.service._team_phone_of(space, direct)
             row = of and db.execute('SELECT member, ask FROM team_directs WHERE room=? AND entry=?',
                                     (space, quoted)).fetchone()
-            member = of if row and row[0] == of and json.loads(row[1] or '{}').get('key') == key else direct
+            ask = row and json.loads(row[1] or '{}')
+            member = of if row and row[0] == of and linked_card(ask) and ask['key'] == key else direct
             line = share and member and db.execute(KEY_LINE, (space, share, key, member)).fetchone()
-        ask = json.loads(line[2]) if line else {}
-        return share, line if line and not line[4] and (linked_card(ask) if member == of else 'closed' not in ask) else None
+        mine = line and not line[4] and 'closed' not in json.loads(line[2]) and (member != of or line[3] == quoted)
+        return share, line if mine else None, member
 
     def close_card(self, arguments: dict) -> dict:
         """coconut_close_card in a turn: a new direct message of the agent, "Handled: <reason>.", with `ask` {key,
@@ -843,7 +844,7 @@ class Reply:
         if not 1 <= len(reason) <= 70 or '\n' in reason:
             raise ServiceError(400, 'Give one line of reason, at most 70 characters.')
         space, db = self.turn['room'], self.service.db
-        share, last = self.open_line(key)
+        share, last, _ = self.open_line(key)
         if not last:
             raise ServiceError(404, 'You have no open blocker with this key. Only the agent that asked can close it.')
 
