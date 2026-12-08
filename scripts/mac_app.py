@@ -8,7 +8,7 @@ The bundle:
   Contents/Helpers/team-helper                the helper of the team log (scripts/team-helper.swift)
   Contents/Frameworks/Sparkle.framework       the updater, which reads FEED_URL
   Contents/Library/LaunchAgents/*.plist       the login items (mac/LaunchAgents)
-  Contents/Resources/coconut-source.tar.gz    the source package of scripts/remote.py, which `coconut update` installs
+  Contents/Resources/coconut-source.tar.gz    the source package (package()), which `coconut update` installs
   Contents/Resources/package.json             its package ID
   Contents/Resources/deploy.py                the scripts/deploy.py that installs it
   Contents/Resources/Coconut.icns             the app icon, made from mac/icon.png (scripts/mac-icon.swift)
@@ -28,13 +28,15 @@ from __future__ import annotations
 
 from pathlib import Path
 import argparse
+import hashlib
+import io
 import json
 import plistlib
 import shutil
 import subprocess
+import tarfile
 import tempfile
 
-import remote
 from team import SOURCES as TEAM_HELPER_SOURCES
 from tunnel import SOURCES as SIDECAR_SOURCES
 
@@ -169,9 +171,56 @@ def add_sparkle(framework: Path, destination: Path) -> None:
     (destination / 'XPCServices').unlink(missing_ok=True)
 
 
+def source_files() -> dict[str, bytes]:
+    """The files of the source package, by their path in the repository. scripts/deploy.py allowed_path() takes each."""
+    candidates = [ROOT / name for name in ('README.md', 'Start Coconut.command', 'Uninstall Coconut.command')]
+    candidates += list((ROOT / 'backend/coconut').rglob('*.py'))
+    candidates.append(ROOT / 'backend/coconut/prices.json')
+    candidates += list((ROOT / 'scripts').glob('*.py'))
+    candidates += list((ROOT / 'scripts').glob('*.swift'))
+    # The tunnel sidecar compiles the shared Noise and frame code with scripts/tunnel-sidecar.swift.
+    candidates += list((ROOT / 'tunnel').glob('*.swift'))
+    # The kit of a page and its licenses, for the index.html of a page folder. See backend/coconut/page_index.py.
+    kit = ROOT / 'kit'
+    candidates += [path for path in kit.iterdir() if path.suffix in ('.js', '.css', '.txt')]
+    candidates += list((ROOT / 'docs').rglob('*.md'))
+    # The skills that the agents read from the install folder.
+    # The guides are .md files. A guide can name one .html template that the agent reads (a dashboard page). Nothing serves it.
+    candidates += [path for path in (ROOT / 'skills').rglob('*') if path.suffix in ('.md', '.html')]
+    files = {}
+    for path in sorted(candidates):
+        relative = path.relative_to(ROOT)
+        if any(part.startswith('.') or part == '__pycache__' for part in relative.parts):
+            continue
+        if any(parent.is_symlink() for parent in [path, *path.parents] if parent != ROOT and ROOT in parent.parents):
+            raise SystemExit('The source package cannot contain symbolic links.')
+        if not path.is_file():
+            raise SystemExit('A required source file is missing.')
+        files[relative.as_posix()] = path.read_bytes()
+    return files
+
+
+def package(destination: Path) -> dict:
+    """Write the source package that scripts/deploy.py receive installs. Return its package ID and size."""
+    files = source_files()
+    hashes = {name: hashlib.sha256(content).hexdigest() for name, content in files.items()}
+    package_id = hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    manifest = json.dumps(dict(version=1, files=hashes), sort_keys=True).encode()
+    if destination.is_symlink():
+        raise SystemExit('The package file must not be a symbolic link.')
+    with tarfile.open(destination, 'w:gz', format=tarfile.USTAR_FORMAT) as archive:
+        for name, data in [('deployment.json', manifest), *files.items()]:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mode = 0o700 if name.endswith('.command') else 0o600
+            archive.addfile(info, io.BytesIO(data))
+    destination.chmod(0o600)
+    return dict(package_id=package_id, file_count=len(files), bytes=destination.stat().st_size)
+
+
 def bundle_source(resources: Path) -> str:
     """Add the source package, its ID and its installer. Return the package ID."""
-    metadata = remote.package(resources / 'coconut-source.tar.gz')
+    metadata = package(resources / 'coconut-source.tar.gz')
     (resources / 'package.json').write_text(json.dumps({'package_id': metadata['package_id']}) + '\n')
     shutil.copy2(ROOT / 'scripts/deploy.py', resources / 'deploy.py')
     return metadata['package_id']
