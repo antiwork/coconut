@@ -336,7 +336,8 @@ component Composer
 // has no dictation, so no microphone shows.
 component AskBar
   props
-    small: bool
+    searching: bool
+    clear: action
     value: string
     edit: action
     paste: action
@@ -369,11 +370,17 @@ component AskBar
           // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
           // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages. The inner space
           // stays still outside the words that scroll, and the field shows five whole lines (`fiveLines`), so no half
-          // line shows against its edge. While the bar searches (`small`), its words stop growing at 22 points, so the results
-          // keep the room at the largest text size. The plus and Send stop growing inside their circles.
+          // line shows against its edge. While the bar searches (`searching`), the caller's Ask button sits over the words, as the
+          // About line of a chat does, so the words start close under it; the words stop growing at 22 points (so a fixed space under them is enough), so the results
+          // keep the room at the largest text size; and a small round x left of Send clears the field, as in Messages. The
+          // plus and Send stop growing inside their circles.
           row align-items="flex-end" min-height=(keys ? 40 : 48)
-            column flex=1 min-width=0 min-height=(keys ? 40 : 48) box-sizing="border-box" justify-content="center" padding-top=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)") padding-bottom=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")
-              textarea id="bar-field" value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText font-size=(small ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 testId="bar-field"
+            column flex=1 min-width=0 min-height=(searching ? 0 : (keys ? 40 : 48)) box-sizing="border-box" justify-content="center" padding-top=(searching ? 3 : (keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")) padding-bottom=(searching ? (keys ? 10 : 14) : (keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)"))
+              textarea id="bar-field" value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText font-size=(searching ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 testId="bar-field"
+            if searching
+              row margin=(keys ? "-2px 0px" : "2px 0px") flex-shrink=0
+                ControlRound(first=false, d=24, still=still, keep=true, disabled=false, pick=clear, label="Clear", test="bar-clear")
+                  image "symbol:close" font="-exact-caption2" font-size="min(-exact-caption2, 13px)" font-weight=600 color=ink()
             if canSend
               row margin=(keys ? "-2px 6px -2px 0px" : "2px 6px 2px 0px") flex-shrink=0
                 ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=send, label="Send", test="bar-send")
@@ -1084,21 +1091,18 @@ component FoundTitle
   view
     text title role="heading" aria-level=2 font="-exact-title3" font-weight=600 padding="0px 24px 6px"
 
-// The offer of the bar while it has words away from a chat, at the top of its field as AboutLine: Ask and the agent,
-// as the field under it shows the words. A tap sends them as Send does; the x clears the field. The line stops growing
-// at 22 points and the x at 17, as the field beside the plus and Send is narrow.
+// The offer of the bar while it has words away from a chat: a small button "Ask" and the agent at the top left of the
+// field, over the words, as the Undo of BarNote. A tap sends the words as Send does. It is 36 points high in a touch
+// area of 44, and its words stop growing at 22 points, as the field beside the plus and Send is narrow.
 component AskOffer
   props
     agent: string
     send: action
-    clear: action
     still: bool
   view
-    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=36 flex-shrink=0 min-width=0 testId="bar-ask"
-      button press=send appearance="none" display="flex" flex-direction="row" align-items="center" flex=1 min-width=0 min-height=36 padding="0px" text-align="start" testId="bar-ask-send"
-        text `Ask ${agent}` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=primary() line-clamp=1 min-width=0
-      ControlRound(first=false, d=28, still=still, keep=true, disabled=false, pick=clear, label="Clear", test="bar-clear")
-        image "symbol:close" font="-exact-caption1" font-size="min(-exact-caption1, 17px)" font-weight=600 color=ink()
+    row padding="6px 0px 0px 8px" flex-shrink=0 min-width=0 testId="bar-ask"
+      Control(first=false, small=true, still=still, disabled=false, pick=send, slop="4px 0px", label=`Ask ${agent}`, test="bar-ask-send")
+        text `Ask ${agent}` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=ink() line-clamp=1
 
 // A page in the band of Recent: the picture of its first screen that the phone took while it was open, drawn small from
 // the top; a page with no picture yet shows its title. The edge of hairline width keeps a white page apart from the
