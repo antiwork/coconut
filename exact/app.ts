@@ -2733,11 +2733,12 @@ const tidyPhotos = async (storage: Storage, chat: ChatState): Promise<void> => {
 
 // The bar finds the names of chats, blockers and pages in the view. Here it finds the text messages that the phone holds
 // and that have every word of the bar, without case (OmniSearch.localMessages): the newest 3 of each chat, the newest
-// 12 in all. A long search reads in turns of SEARCH_TURN characters, because the harness refuses a turn over 100 ms (#599).
+// 12 in all. The words are the bar's own (findWords of app.contract), so every section matches the same words. A long
+// search reads in turns of SEARCH_TURN characters of work, because the harness refuses a turn over 100 ms (#599): each
+// message costs its length once to lower its case and once for each word, and its plain text costs that again.
 const SEARCH_TURN = 200000;
 const HITS_PER_CHAT = 3;
 const HITS = 12;
-const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).filter((w) => w !== '');
 
 // The words of a message as one line (OmniSearch.plain): Markdown leaves only its words, a link only its text, and a
 // table the words of its cells. The search matches this text, so a word only in a link's address finds nothing. Each
@@ -2772,8 +2773,7 @@ const snippetOf = (plain: string, words: string[]): Snippet => {
   return runs;
 };
 
-const findMessages = async (s: State, zero: number, query: string): Promise<Found> => {
-  const words = wordsOf(query);
+const findMessages = async (s: State, zero: number, query: string, words: string[]): Promise<Found> => {
   const found: Array<{ chat: ChatState; m: Msg; plain: string }> = [];
   let read = 0;
   for (const chat of words.length === 0 ? [] : s.chats.values()) {
@@ -2781,11 +2781,15 @@ const findMessages = async (s: State, zero: number, query: string): Promise<Foun
     let kept = 0;
     for (let i = chat.messages.length - 1; i >= 0 && kept < HITS_PER_CHAT; i--) {
       const m = chat.messages[i];
-      read += m.body.length;
+      if (m.kind !== 'text' || m.quiet) continue;
       // The raw words first, as they are cheap; then the plain text, which the line shows.
-      if (m.kind === 'text' && !m.quiet && words.every((w) => m.body.toLowerCase().includes(w))) {
+      const lower = m.body.toLowerCase();
+      read += m.body.length * (1 + words.length);
+      if (words.every((w) => lower.includes(w))) {
         const plain = plainOf(m.body);
-        if (words.every((w) => plain.toLowerCase().includes(w))) {
+        const plainLower = plain.toLowerCase();
+        read += m.body.length * (2 + words.length);
+        if (words.every((w) => plainLower.includes(w))) {
           found.push({ chat, m, plain });
           kept += 1;
         }
@@ -3803,11 +3807,11 @@ const sources: Sources = {
   },
 
   // The messages that have the words of the bar (findMessages).
-  findMessages: ([query, live, _version, zero]): Promise<Found> => {
+  findMessages: ([query, words, live, _version, zero]): Promise<Found> => {
     useLive = live;
     launchAt = zero;
     const s = ensure();
-    return findMessages(s, zeroOf(s, zero), query);
+    return findMessages(s, zeroOf(s, zero), query, words);
   },
 
   // Every page of the Library for All pages (LibraryView), in the order of the Library: pinned first, then the newest.

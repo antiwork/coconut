@@ -1037,7 +1037,7 @@ component ChatLine
 // The result list of the bar while it has words, as the search of Messages: the chats, the messages, the blockers and
 // the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
 // kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's
-// layer does, and the screen hides its own list meanwhile. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. A message row shows
+// layer does, and the screen hides its own list meanwhile. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. The answer that Home shows with its Undo (`answered`) stays at the top. A message row shows
 // its chat, its time and one line around the match, with the words of the search in the strong weight. `toChat` opens
 // a chat at a row, `toBlocker` a blocker and `toPage` a page.
 component BarFound
@@ -1048,6 +1048,10 @@ component BarFound
     pages: FoundPage[]
     words: string
     searched: bool
+    answer: string
+    answered: bool
+    canUndo: bool
+    undo: action
     reserve: string
     top: string
     now: number
@@ -1059,6 +1063,8 @@ component BarFound
   view
     scroll id="found-scroll" position="absolute" top=0 left=0 right=0 bottom=0 margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=2 background-color=ground() keyboardDismissMode="on-drag" testId="found"
       column gap=8 padding-top=top padding-bottom=reserve
+        if answered
+          HomeAnswered(label=answer, canUndo=canUndo, undo=undo, still=still)
         if chats.length > 0
           column testId="found-chats"
             FoundTitle(title="Chats")

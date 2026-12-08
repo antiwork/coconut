@@ -404,6 +404,25 @@ test "words in the bar find chats, messages, blockers and pages"
   expect tree has "bar-ask"
   expect tree missing "found-none"
 
+// Words written in a blocker and not sent stay a draft on Home: they search nothing there.
+test "a draft from a blocker is no search on Home"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "home-blocker-demo-team-merge"
+  clock settle
+  tap "bar-field"
+  clock settle
+  type "bar-field" "refund"
+  clock settle
+  back
+  clock data
+  clock settle
+  expect state tellDraft == "refund"
+  expect tree missing "found"
+  expect tree missing "bar-ask"
+  expect tree has "home-blockers"
+
 // A message that the search found opens its chat at its row, and the bar is empty again. The Ask offer sends the
 // words as Send does, and a chat shows no search.
 test "a found message opens its chat, and the Ask offer opens a new chat with the words"
