@@ -1692,8 +1692,7 @@ component Coconut
                     row gap=8 padding="8px 0px 18px 16px"
                       for p in pinPages key=p.id
                         PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`, still=still)
-                      if not library.noAllPages
-                        PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
+                      PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
                       PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent", still=still)
                       view width=8 height=1 flex-shrink=0 aria-hidden=true
                 AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
@@ -1997,8 +1996,8 @@ component Coconut
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)
-        // Settings: only what works for the Mac of this phone. The Mac with its connection, Notifications, then on a
-        // full Mac the main agent and the deleted chats (Restore has no other place). The build line at the foot.
+        // Settings: only what works for the Mac of this phone. The Mac with its connection, Notifications, the main
+        // agent in the demo, and the deleted chats (Restore has no other place). The build line at the foot.
         if e.name == "settings"
           column navigationKey=`${e.id}` navigationScroll="settings-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="settings-sheet"
             header display="flex" align-items="center" padding="8px 16px"
@@ -2023,7 +2022,7 @@ component Coconut
                       for a in home.agents key=a.id
                         option a.name value=a.id
               // The chats and agents that the person deleted: Restore brings one back, with its routines.
-              if home.deletedChats and home.deleted.length > 0
+              if home.deleted.length > 0
                 section
                   header
                     text "Deleted chats"
@@ -2083,23 +2082,6 @@ component Coconut
                 section
                   row
                     text (notify.error != "" ? notify.error : "Loading") color="-exact-secondary-label" testId="notify-loading"
-              else if notify.noWorkHours
-                // A space without work hours keeps no settings and no work hours (team_phone_push.py): the rows say what
-                // it does, and change nothing.
-                section
-                  header
-                    text "What notifies"
-                  row
-                    text "Agents" flex=1
-                    text "Every message" color="-exact-secondary-label" testId="notify-team"
-                section
-                  header
-                    text "When"
-                  row
-                    text "Work hours" flex=1
-                    text "Any time" color="-exact-secondary-label" testId="notify-team-when"
-                  footer
-                    text "This space keeps no work hours, so each message notifies at once."
               else if not notify.known
                 section
                   row
@@ -2135,34 +2117,33 @@ component Coconut
                         option "All new mail" value="all"
                         option "Important mail only" value="important"
                         option "Nothing" value="nothing"
-              if not notify.noWorkHours
-                section
-                  header
-                    text "When"
+              section
+                header
+                  text "When"
+                row
+                  text "Outside work hours" flex=1
+                  select value=notify.outside change=chooseNotify("outside") disabled=(not notify.registered) aria-label="Outside work hours" field-sizing="content" testId="notify-outside"
+                    option "Only urgent" value="urgent"
+                    option "Nothing" value="nothing"
+                    option "Same as work hours" value="same"
+                // Work hours (WorkHoursView), here in the same group. "Same as work hours" has none.
+                if notify.outside != "same"
                   row
-                    text "Outside work hours" flex=1
-                    select value=notify.outside change=chooseNotify("outside") disabled=(not notify.registered) aria-label="Outside work hours" field-sizing="content" testId="notify-outside"
-                      option "Only urgent" value="urgent"
-                      option "Nothing" value="nothing"
-                      option "Same as work hours" value="same"
-                  // Work hours (WorkHoursView), here in the same group. "Same as work hours" has none.
-                  if notify.outside != "same"
+                    text "Start" flex=1
+                    select value=notify.start change=chooseNotify("start") disabled=(not notify.registered) aria-label="Work hours start" field-sizing="content" testId="notify-start"
+                      for t in notify.times key=t.value
+                        option t.title value=t.value
+                  row
+                    text "End" flex=1
+                    select value=notify.end change=chooseNotify("end") disabled=(not notify.registered) aria-label="Work hours end" field-sizing="content" testId="notify-end"
+                      for t in notify.times key=t.value
+                        option t.title value=t.value
+                  for d in notify.days key=d.value
                     row
-                      text "Start" flex=1
-                      select value=notify.start change=chooseNotify("start") disabled=(not notify.registered) aria-label="Work hours start" field-sizing="content" testId="notify-start"
-                        for t in notify.times key=t.value
-                          option t.title value=t.value
-                    row
-                      text "End" flex=1
-                      select value=notify.end change=chooseNotify("end") disabled=(not notify.registered) aria-label="Work hours end" field-sizing="content" testId="notify-end"
-                        for t in notify.times key=t.value
-                          option t.title value=t.value
-                    for d in notify.days key=d.value
-                      row
-                        text d.title flex=1
-                        Switch(on=d.chosen, change=workDay(d.value), label=d.title, id=`notify-day-${d.value}`)
-                  footer
-                    text (notifyError != "" ? notifyError : not notify.registered ? "Turn on notifications to choose when this iPhone notifies." : notify.outside == "same" ? "This iPhone notifies at any time." : `Work hours ${notify.hours}`) testId="notify-when-footer"
+                      text d.title flex=1
+                      Switch(on=d.chosen, change=workDay(d.value), label=d.title, id=`notify-day-${d.value}`)
+                footer
+                  text (notifyError != "" ? notifyError : not notify.registered ? "Turn on notifications to choose when this iPhone notifies." : notify.outside == "same" ? "This iPhone notifies at any time." : `Work hours ${notify.hours}`) testId="notify-when-footer"
         // All pages (LibraryView, canvas v5): every page of the Library, the pinned ones first, then the newest. A row
         // opens its page.
         if e.name == "library"

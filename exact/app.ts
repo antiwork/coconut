@@ -358,8 +358,7 @@ const blockerOf = (d: RawDecision, all: Map<string, RawDecision>): BlockerData =
 
 // The answers that the phone holds for blockers, by blocker (OutgoingAnswer): the option, its label, the request as the
 // person made it at the tap (AnswerRequest: the answer, the option that it names, the revision and the hashes of the
-// blocker that showed), and whether it still waits for its Undo or goes to the Mac. `failures` say why the last answer to a blocker did not go, and `dismissed` are the blockers that the person
-// dismissed until the Mac says so.
+// blocker that showed), and whether it still waits for its Undo or goes to the Mac. `failures` say why the last answer to a blocker did not go.
 interface Answering {
   id: string; option: string; label: string; answer: string; optionId: string | null; revision: number; draftHash: string; previewsHash: string;
   taskHash: string; sending: boolean; undone: boolean;
@@ -369,7 +368,6 @@ let choices = 0;
 // The answers that go without the rest of their wait, because the app left the screen.
 const hurried = new Set<string>();
 const failures = new Map<string, string>();
-const dismissed = new Set<string>();
 // How long an answer waits for its Undo before it goes (AppStore.answerUndoSeconds).
 const UNDO_WAIT = 10000;
 
@@ -909,8 +907,6 @@ interface LvBot {
 // An agent is every live bot of this Mac that is no chat (no `chat_of`, not archived), each agent folder's own and the
 // The harness home's. The flagged bot is named Coconut, and the home's agent Personal (the Mac may name it "New chat").
 const agentNameOf = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.project_key === 'personal' ? 'Personal' : b.name);
-// The agents that take a new chat (POST /v1/bots/<id>/chats). A Mac without `chats` takes new chats only in an agent that the Mac calls a project (`project`).
-const newChats = new Set<string>();
 interface LvReference { message_id: string; text: string; author: string; role: string; document_id?: string | null }
 interface LvNotice { ok: boolean; command?: string | null; label?: string | null; place?: string | null; duration?: string | null; exit_code?: number | null; output?: string | null }
 interface LvMessage {
@@ -933,7 +929,7 @@ interface LvDecision extends RawDecision {
   inbox_swipe_id?: string | null;
 }
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string }
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -1322,15 +1318,11 @@ const applying = (page: Page, snap: Snapshot): Snapshot | null => {
   return next;
 };
 
-// The decisions and tasks of the Mac's state, for the writes: a blocker's options and revision, a chat's running task.
+// The decisions of the Mac's state, for the writes: a blocker's options and revision.
 const blockerRows = new Map<string, LvDecision>();
-const running = new Map<string, string>();
 // The messages of the Mac that the search leaves out (OmniSearch.localMessages): one that streams, and one of another
 // kind than text, which its row may still show as words.
 const unsearched = new Set<string>();
-// The queued messages that the person removed, with the rows of their files: they leave the chat at once, and the ids
-// go once the Mac's state no longer has the messages.
-const dropped = new Set<string>();
 
 const chatOf = (task: LvTask): string => (task.source_bot_id ? task.bot_id : task.conversation_bot_id ?? task.bot_id);
 // The messages that the tasks of a chat hold for the next turn, in the order of the tasks and then of their delivery.
@@ -1343,30 +1335,25 @@ const modelName = (id: string): string => id.split('-').reduce((name, part) => {
   return `${name}${name === '' ? '' : ' '}${/^\d/.test(part) ? part : part.slice(0, 1).toUpperCase() + part.slice(1)}`;
 }, '');
 
-// The models of the Mac (`model_catalog` of GET /v1/state/settings) and the model of each chat that has one of its own,
-// read with the state. The demo's are the fixture's, which `/model` and `/effort` change in memory.
-let macCatalog: Catalog | null = null;
-const macModels = new Map<string, Selection>();
+// The models of the demo: the fixture's, which `/model` and `/effort` change in memory. A space has no model to choose
+// (`main_agent` of `has` is false, and GET /v1/state/settings sends no `model_catalog`).
 // The time on the Mac of the last read of its settings: they are read again at most once a
-// minute, and at once when an update says that they changed. `settingsGot`: a read of this pairing answered, so a space
-// with no models (no `model_catalog`) is not read again in each round.
+// minute, and at once when an update says that they changed. `settingsGot`: a read of this pairing answered.
 let settingsAt = -Infinity;
 let settingsGot = false;
 let demoCatalog: Catalog | null = null;
-// The model and the effort that wait for the Mac, over the ones that it confirmed (`macCatalog`).
-const modelPending: Pending<Selection> = new Set();
 const catalogNow = (): Catalog | null => {
-  if (useLive) return macCatalog && modelPending.size > 0 ? { ...macCatalog, default: withPending(macCatalog.default, modelPending) } : macCatalog;
+  if (useLive) return null;
   if (!demoCatalog) demoCatalog = { default: { ...fx.model_catalog.default }, models: fx.model_catalog.models };
   return demoCatalog;
 };
 const entryOf = (catalog: Catalog, s: Selection): CatalogModel | undefined => catalog.models.find((m) => m.id === s.model && m.provider === s.provider);
 // A model in the Model menu: its provider and its id, as ModelCatalogEntry.selectionKey.
 const keyOf = (m: { provider: string; id: string }): string => `${m.provider}\u001f${m.id}`;
-// The name of the model of a chat, as the working line shows it: its own model on the Mac, else the default.
-const modelOfChat = (id: string): string => {
+// The name of the model of a chat, as the working line shows it: the demo's default.
+const modelOfChat = (): string => {
   const catalog = catalogNow();
-  const selection = (useLive ? macModels.get(id) : undefined) ?? catalog?.default;
+  const selection = catalog?.default;
   if (!selection) return '';
   return (catalog ? entryOf(catalog, selection)?.name : undefined) ?? modelName(selection.model);
 };
@@ -1430,9 +1417,6 @@ const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvM
   });
 };
 
-// The names that the person gave and the Mac does not show yet, and the name before each rename that has yet to go.
-const renames = new Map<string, string>();
-const namedFrom = new Map<string, string>();
 // A new name of a chat in this phone's state: an agent's goes to each of its chats, its row and its place in the menus.
 const relabel = (s: State, chat: ChatState, to: string): void => {
   if (chat.id === chat.agentId) {
@@ -1519,19 +1503,10 @@ const fromSnapshot = (snap: Snapshot): State => {
   const server = parse(snap.server_time);
   const rel = (iso: string): number => parse(iso) - server;
   // An archived chat shows too: Idle has it among the others, since the person merged Idle and Archived. A message of the person brings it back on the Mac.
-  // A name that the person gave shows until the Mac has it (`nameChat`).
-  for (const [id, to] of renames) {
-    const b = snap.bots.find((x) => x.id === id);
-    if (!b || (b.chat_of ? b.chat_title : b.name) === to) renames.delete(id);
-  }
-  const bots = snap.bots.map((b) => {
-    const to = renames.get(b.id);
-    return to === undefined ? b : b.chat_of ? { ...b, chat_title: to } : { ...b, name: to };
-  });
+  const bots = snap.bots;
   // A chat belongs to the agent that `chat_of` names; a chat of an older Mac without it, to the agent of its profile.
   const agentById = new Map(bots.filter((b) => !b.chat_of).map((b) => [b.id, b]));
   const agentOfProfile = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
-  newChats.clear();
   const artifacts = new Map(snap.artifacts.map((a) => [a.id, a]));
   blockerRows.clear();
   for (const d of snap.decisions) blockerRows.set(d.id, d);
@@ -1539,7 +1514,6 @@ const fromSnapshot = (snap: Snapshot): State => {
   for (const m of snap.messages) if (m.kind !== 'text' || m.streaming) unsearched.add(m.id);
   // An answer that went, a dismissal and a failure end once the Mac no longer has the blocker pending.
   for (const [ref, holding] of answers) if (holding.sending && blockerRows.get(ref)?.status !== 'pending') answers.delete(ref);
-  for (const ref of dismissed) if (blockerRows.get(ref)?.status !== 'pending') dismissed.delete(ref);
   for (const ref of failures.keys()) if (blockerRows.get(ref)?.status !== 'pending') failures.delete(ref);
   for (const ref of replied) if (blockerRows.get(ref)?.status !== 'pending') replied.delete(ref);
   const byBot = new Map<string, LvMessage[]>();
@@ -1565,10 +1539,6 @@ const fromSnapshot = (snap: Snapshot): State => {
   const agents: Agent[] = [];
   const waits: Wait[] = [];
   const names = new Map(bots.map((b) => [b.id, b.name]));
-  if (dropped.size > 0) {
-    const kept = new Set(snap.messages.map((m) => m.id));
-    for (const id of dropped) if (!kept.has(id)) dropped.delete(id);
-  }
   const mainId = bots.find((b) => b.coconut === true)?.id ?? '';
   const queues = snap.tasks.filter((t) => (t.queued_messages ?? []).length > 0);
   // A held message that left its task's list while the task went on was taken by a turn; one that left it with a Stop
@@ -1583,12 +1553,11 @@ const fromSnapshot = (snap: Snapshot): State => {
     const root = !bot.chat_of ? bot : agentById.get(bot.chat_of) ?? agentOfProfile.get(bot.profile) ?? bot;
     const agent = agentNameOf(root);
     if (!bot.chat_of && !bot.archived) agents.push({ id: bot.id, name: agent });
-    if (!bot.chat_of && !bot.archived && (bot.chats === true || (bot.chats === undefined && bot.project === true))) newChats.add(bot.id);
     // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
     // deleted go at once.
-    const queue = heldOf(queues, bot.id).filter((h) => !dropped.has(h.id));
+    const queue = heldOf(queues, bot.id);
     for (const h of queue) everHeld.set(h.id, h.task);
-    const own = (byBot.get(bot.id) ?? []).filter((m) => !dropped.has(m.id));
+    const own = byBot.get(bot.id) ?? [];
     const messages = visible(own.sort(bySent), artifacts).map((m) => rowOfMessage(m, rel(m.created_at), artifacts, names, bot.coconut === true ? handoffOf : undefined));
     // What this phone sends to the chat and the Mac does not show yet.
     const sends = (outgoing.get(bot.id) ?? []).filter((send) => !shows(snap, bot.id, send) && !(send.went && ++send.states > 2));
@@ -1620,12 +1589,10 @@ const fromSnapshot = (snap: Snapshot): State => {
       renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
     });
   }
-  running.clear();
   for (const task of snap.tasks) {
     const chat = chats.get(task.bot_id);
     if (!chat) continue;
     if (task.status === 'working') {
-      running.set(chat.id, task.id);
       // The newest step that the Mac reported: what the agent does now, and since when (AppStore.runningPhase).
       chat.run = {
         startedAt: rel(task.phase_started_at ?? task.created_at), turnAt: rel(task.turn_started_at ?? task.phase_started_at ?? task.created_at),
@@ -1667,7 +1634,7 @@ const fromSnapshot = (snap: Snapshot): State => {
   // A blocker waits in the chat that it names. A phone of a space without agents on the Mac has none of that Mac: the blocker of a space
   // agent names the direct chat with it (team_phone_cards.py), so the blockers come after the direct chats.
   for (const d of snap.decisions) {
-    if (d.status === 'pending' && !dismissed.has(d.id) && chats.has(d.bot_id)) {
+    if (d.status === 'pending' && chats.has(d.bot_id)) {
       waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
     }
   }
@@ -1715,9 +1682,7 @@ const forget = (store: Store, storage: Storage): void => {
   notifyRead = -1;
   [latest, keptSnap] = [null, null];
   cached = false;
-  macCatalog = null;
   settingsGot = false;
-  macModels.clear();
   openedTitle.clear();
   archivedThreads.clear();
   outgoing.clear();
@@ -1729,7 +1694,6 @@ const forget = (store: Store, storage: Storage): void => {
   toSend.clear();
   notifyPending.clear();
   schedulePending.clear();
-  modelPending.clear();
   pageListOpens = -1;
   liveSpaces = [];
   spacesRead = false;
@@ -1737,7 +1701,6 @@ const forget = (store: Store, storage: Storage): void => {
   directPaths.clear();
   kept.clear();
   unloadable.clear();
-  macHas = null;
   macSpace = '';
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
@@ -1957,7 +1920,7 @@ const answerSent = async (body: Record<string, unknown>, ref: string): Promise<v
   }
 };
 
-// MARK: The queue on the Mac
+// MARK: The queue of the demo
 
 // A queued message of a chat, as the screens read it now.
 const queuedIn = (chatId: string, id: string): { chat: ChatState | undefined; held: Held | undefined } => {
@@ -1966,32 +1929,6 @@ const queuedIn = (chatId: string, id: string): { chat: ChatState | undefined; he
 };
 // A message that the person can edit or delete: one that no turn has yet.
 const changes = (h: Held): boolean => h.state === 'queued' && h.task !== '';
-// A change of the queue of a task on the Mac (message_queue.py), which answers with the task: the chat shows its queue
-// at once, before the next state of the Mac brings it. The Mac's state changes in place, as a new one would drop the
-// page of updates on its way (`sync`), and the chat's other rows stay as they are until that page. A change that the
-// Mac refuses answers false, and the queue shows as it was.
-const changeQueue = async (chatId: string, taskId: string, method: string, path: string, body: unknown): Promise<boolean> => {
-  let task: LvTask;
-  try {
-    task = (await write(method, `/v1/tasks/${taskId}/queue/${path}`, body)) as LvTask;
-  } catch {
-    return false;
-  }
-  const tasks = latest?.tasks ?? [];
-  const known = tasks.find((t) => t.id === taskId);
-  if (known) known.queued_messages = task.queued_messages ?? null;
-  const chat = liveState?.chats.get(chatId);
-  if (chat) chat.queue = known ? heldOf(tasks, chatId) : [...chat.queue.filter((h) => h.task !== taskId), ...heldOf([task], chatId)];
-  return true;
-};
-
-// A queued message and the rows of its files, which leave the chat together (AppStore.removeQueued).
-const rowsOfHeld = (held: Held): string[] => {
-  const files = new Set(held.files);
-  return [held.id, ...(latest?.messages ?? []).filter((m) => m.task_id === held.task && m.role === 'user' && m.kind === 'artifact'
-    && m.artifact_id !== null && files.has(m.artifact_id)).map((m) => m.id)];
-};
-
 // MARK: Attachments
 
 // The largest file that the Mac takes (`_attachment` in backend/coconut/service.py, FileRules.largest), and the longest
@@ -2064,8 +2001,7 @@ const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: num
 };
 
 const BASE64 = Uint8Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', (c) => c.charCodeAt(0));
-// What POST /v1/attachments takes (AttachmentRequest: the agent, the file name, and the bytes in base64 as
-// `content_base64`): `fields`, then the bytes under `key`. The base64 goes straight into the bytes of the body, a part of
+// What POST /v1/team/rooms/<space>/files takes: `fields`, then the bytes in base64 under `key`. The base64 goes straight into the bytes of the body, a part of
 // the file in each turn, so a file of 4 MB makes no string of 5.6 MB.
 const attachmentBody = async (fields: Record<string, unknown>, key: string, bytes: Uint8Array): Promise<Uint8Array> => {
   const head = utf8(`${JSON.stringify(fields).slice(0, -1)},"${key}":"`);
@@ -2112,18 +2048,6 @@ const fileRows = (id: string, at: number, files: PickedFile[]): Msg[] => {
 // leave of the answer's bytes before any goes, so a message whose files do not fit sends none. A copy that a photo
 // needed goes away after the uploads.
 type Post = (fit: { path: string; name: string; size: number }, bytes: Uint8Array, file: PickedFile) => Promise<string>;
-// The reason that `upload` would refuse these files for sure, or '': the same budget of the answer, with the least that each
-// file takes (a photo that is made smaller takes at least 16 KB). It runs before a chat is made for them.
-const budgetError = (words: string, files: PickedFile[], photos: string[]): string => {
-  let left = ANSWER_BYTES - SPARE_BYTES - REQUEST_BYTES - bodyBytes(utf8(words).length * 2 + 512);
-  for (const file of files) {
-    const squeezed = photos.includes(file.path) && file.type.toLowerCase().startsWith('image/') && file.type.toLowerCase() !== 'image/gif';
-    if (!squeezed && (file.size < 1 || file.size > LARGEST)) return SIZE_TEXT;
-    left -= uploadBytes(file.name, squeezed ? Math.min(file.size, 16 * 1024) : file.size);
-    if (left < 0) return TOO_MUCH;
-  }
-  return '';
-};
 // `ids` keeps the files that the Mac took, so a retry of the same send does not fit or upload them again, and they take
 // none of the bytes of its answer.
 const upload = async (storage: Storage, words: string, files: PickedFile[], photos: string[], post: Post, ids: string[] = []): Promise<string[]> => {
@@ -2156,18 +2080,11 @@ const upload = async (storage: Storage, words: string, files: PickedFile[], phot
 // The size of a file as the Mac writes it under the file (`preview` of an attachment).
 const bytesText = (size: number): string => `${String(size).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} bytes`;
 
-// One upload of a file to a space of a Mac (the draft that a message with `files` names), and one to the chat of an
-// agent of this Mac (POST /v1/attachments).
+// One upload of a file to a space of a Mac (the draft that a message with `files` names).
 const spaceFile = (spaceBase: string): Post => async (fit, bytes, file) => {
   const type = fit.path !== file.path ? 'image/jpeg' : file.type;
   const made = (await write('POST', `${spaceBase}/files`, await attachmentBody({ name: fit.name, ...(type ? { type } : {}) }, 'content', bytes))) as { file?: { id?: string } };
   return made.file?.id ?? '';
-};
-const botFile = (storage: Storage, chatId: string): Post => async (fit, bytes) => {
-  const made = (await write('POST', '/v1/attachments', await attachmentBody({ bot_id: chatId, filename: fit.name }, 'content_base64', bytes))) as { id?: string };
-  // A photo that goes keeps its copies for the Mac's file it becomes, so the chat does not load it back.
-  if (made.id && IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
-  return made.id ?? '';
 };
 
 const gunzip = async (bytes: Uint8Array): Promise<Uint8Array> => {
@@ -2205,19 +2122,16 @@ const jsonOf = async (reply: Reply): Promise<unknown> => {
   return value;
 };
 
-// The models of the Mac and the model of each chat that has its own (GET /v1/state/settings, as NativeSnapshot). A read
-// that fails keeps what the app had, and a later one tries again.
+// The notification settings of the Mac (GET /v1/state/settings). A read that fails keeps what the app had, and a later
+// one tries again.
 const readSettings = async (t: Tunnel, at: number): Promise<void> => {
   settingsAt = at;
   try {
     const reply = await t.request('GET', '/v1/state/settings', headers('GET', { 'Accept-Encoding': 'gzip' }));
     if (reply.status !== 200) return;
-    const settings = (await jsonOf(reply)) as { bots: Array<{ id: string; model_override: Selection | null; effective_model: Selection | null }>; model_catalog: Catalog | null; notifications?: NotifySettings | null };
-    if (settings.model_catalog) macCatalog = settings.model_catalog;
+    const settings = (await jsonOf(reply)) as { notifications?: NotifySettings | null };
     settingsGot = true;
     macNotify = settings.notifications ?? null;
-    macModels.clear();
-    for (const bot of settings.bots) if (bot.model_override) macModels.set(bot.id, bot.effective_model ?? bot.model_override);
     version += 1;
   } catch {
     // Kept as it was.
@@ -2309,7 +2223,7 @@ const openKept = async (store: Store, storage: Storage): Promise<void> => {
     // A `forget` during the read made the snapshot one of another pairing: it shows nothing.
     if (snap && pairing === paired && !liveState && !latest) {
       for (const [id, title] of Object.entries(snap.titles ?? {})) if (!openedTitle.has(id)) openedTitle.set(id, title);
-      takeHas(snap);
+      takeSpaceName(snap);
       // The chats with space agents as the phone kept them, with no typing sign of the past. A cache of an older build has none.
       // One Mac serves several members: only the pairing that saved them (`device`) gets them.
       liveSpaces = (snap.device === paired.deviceId ? snap.spaces ?? [] : []).map((t) => ({ ...t, directs: t.directs.map((d) => ({ ...d, typing: false })) }));
@@ -2516,39 +2430,11 @@ const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Cha
 
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-// The model and the effort of every chat. A Mac that refuses says why in the chat: for example a Personal budget that
-// holds the model. The new choice shows at once (`modelPending`); a refusal drops it. `pick` makes the choice from a
-// selection: the one on the screen, and for the request the one that the Mac confirmed.
-const choose = (catalog: Catalog, chatId: string, pick: (s: Selection) => Selection): Change => {
-  const edit = (s: Selection): Selection => {
-    const selection = pick(s);
-    return { ...selection, reasoning_effort: selection.reasoning_effort ?? entryOf(catalog, selection)?.default_reasoning_effort ?? null };
-  };
-  if (!useLive) {
-    catalog.default = edit(catalog.default);
-    return done;
-  }
-  modelPending.add(edit);
-  return later('', async () => {
-    const confirmed = macCatalog?.default ?? catalog.default;
-    const selection = pick(confirmed);
-    try {
-      const answer = (await write('PUT', '/v1/settings/model', selection)) as { model_catalog?: Catalog };
-      macCatalog = answer.model_catalog ?? (macCatalog && { ...macCatalog, default: edit(confirmed) });
-      return '';
-    } catch (error) {
-      const s = ensure();
-      const chat = s.chats.get(chatId);
-      if (chat) {
-        s.counter += 1;
-        const at = newest(chat);
-        chat.messages = [...chat.messages, message(`${chat.id}-f${s.counter}`, 'activity', false, Number.isFinite(at) ? at : 0, `The model did not change: ${failed(error)}`)];
-      }
-      return 'failed';
-    } finally {
-      modelPending.delete(edit);
-    }
-  });
+// The model and the effort of every chat of the demo. `pick` makes the choice from the selection on the screen.
+const choose = (catalog: Catalog, pick: (s: Selection) => Selection): Change => {
+  const selection = pick(catalog.default);
+  catalog.default = { ...selection, reasoning_effort: selection.reasoning_effort ?? entryOf(catalog, selection)?.default_reasoning_effort ?? null };
+  return done;
 };
 
 // MARK: The chat's blockers and photos
@@ -2659,7 +2545,7 @@ const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<
 const blockerView = (c: BlockerData, space: boolean): Blocker => {
   const holding = answers.get(c.ref);
   const body = blockerBody(c);
-  const gone = dismissed.has(c.ref) || c.status === 'dismissed';
+  const gone = c.status === 'dismissed';
   const open = c.status === 'pending' && !c.refreshing && !gone;
   const receipt = receiptOf(c, gone, holding?.sending ? holding.label : '');
   const previews = c.previews.map(photoOf);
@@ -2730,7 +2616,7 @@ const peersOf = (asker: string): string[] => {
 const inboxItems = (s: State, zero: number): InboxItem[] => {
   const rows: Array<{ item: InboxItem; at: number; later: number }> = [];
   for (const w of s.waits) {
-    if (dismissed.has(w.ref) || replied.has(w.ref)) continue;
+    if (replied.has(w.ref)) continue;
     const where = blockerIn(s, w.ref);
     const mac = blockerRows.get(w.ref);
     const data = where?.blocker ?? (mac ? blockerOf(mac, blockerRows) : null);
@@ -2787,7 +2673,7 @@ const keepPhoto = async (storage: Storage, file: string, source: string): Promis
   kept.set(file, { tile: tile.path, full: full.path });
 };
 
-// The bytes of a file of the Mac (GET /v1/artifacts/<id>/content), which come as they are, not as JSON.
+// The bytes of a file of the Mac (a file of a chat with a space agent), which come as they are, not as JSON.
 const download = async (path: string): Promise<Uint8Array> => {
   if (!connected()) throw new Error(lastError || 'Your Mac is not connected.');
   const reply = await (tunnel as Tunnel).request('GET', path, headers('GET'));
@@ -2798,9 +2684,15 @@ const download = async (path: string): Promise<Uint8Array> => {
 // One photo from the Mac into the phone's copies. A connection that ends leaves it missing, so a later answer tries
 // again; a file that the Mac refuses or that is no image the phone reads shows that it did not load.
 const fetchPhoto = async (storage: Storage, file: string): Promise<void> => {
+  // Only a chat with a space agent has files of the Mac (`directPaths`).
+  const path = directPaths.get(file);
+  if (!path) {
+    unloadable.add(file);
+    return;
+  }
   let bytes: Uint8Array;
   try {
-    bytes = await download(directPaths.get(file) ?? `/v1/artifacts/${file}/content`);
+    bytes = await download(path);
   } catch {
     if (connected()) unloadable.add(file);
     return;
@@ -2891,19 +2783,12 @@ let pageListOpens = -1;
 let spaceRows: { room: string; name: string; state: string }[] = [];
 let pageListRead: Promise<string> = Promise.resolve('');
 
-// What the space has: `has` of GET /v1/state, and `space_name`, the name that the space button shows (empty: the name of
-// the paired Mac). A row of Settings, Notifications and Home shows when the space has its thing. The service sets each
-// value (Service.has, TeamOnlyService.has). Null: the Mac sent none.
-interface Has { layout: boolean; main_agent: boolean; deleted_chats: boolean; work_hours: boolean; all_pages: boolean }
-let macHas: Has | null = null;
+// `space_name` of GET /v1/state: the name that the space button shows (empty: the name of the paired Mac). The app
+// reads no value of `has`: the service sends a fixed set (Service.has), so each screen shows what that set allows.
 let macSpace = '';
-const takeHas = (snap: Snapshot): void => {
-  macHas = snap.has ?? null;
+const takeSpaceName = (snap: Snapshot): void => {
   macSpace = snap.space_name ?? '';
 };
-// A Mac that sends no `has` has every ability: a route that it refuses shows its error line.
-const ALL: Has = { layout: true, main_agent: true, deleted_chats: true, work_hours: true, all_pages: true };
-const spaceHas = (): Has => macHas ?? ALL;
 const readPageList = async (): Promise<LvDocument[]> => {
   listReads += 1;
   const started = listReads;
@@ -3041,13 +2926,11 @@ let rawFile: Record<string, unknown> | null = null;
 let undoField: { before: string; after: string } | null = null;
 const fieldOf = (a: RawArrangement): string => a.text ?? 'normal';
 // The Mac's file as it is now, read just before a change of one field. False when the Mac did not answer: then the
-// change does not go, so it never writes over a file that the phone did not read. A space without `layout` asks
-// nothing: the phone changes its own file then.
+// change does not go, so it never writes over a file that the phone did not read.
 // The answer is why there is no fresh read, or '' after one. A Mac that cannot read its own file (`error`) gives no read.
 const readRaw = async (): Promise<string> => {
   const silent = 'your Mac did not answer. Try again.';
   if (!connected()) return silent;
-  if (!spaceHas().layout) return '';
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
     if (reply.status !== 200) return silent;
@@ -3470,7 +3353,7 @@ const sources: Sources = {
     let schedule: Schedule = { ...demoSchedule, timezone: demoSchedule.timezone || zone };
     let github = true, mail = false, registered = true, error = '', cut = false, why = '', sure = false;
     if (live) {
-      if (round !== notifyRead && spaceHas().work_hours) {
+      if (round !== notifyRead) {
         notifyRead = round;
         // The four reads go side by side.
         const [read, status, github, google] = await Promise.all([
@@ -3484,17 +3367,11 @@ const sources: Sources = {
         githubConnected = github?.connected;
         googleConnected = google?.connected;
       }
-      // A space without `work_hours` keeps no settings and no work hours: each message of a space agent notifies
-      // (team_phone_push.py). Only iOS's permission is the person's there.
       // No path that the app knows of: the phone has no route, the relay route failed (the reason), and the Mac does not
       // say that it sends direct. A Mac that says `route` and `direct` false is sure (noRouteSure); an older Mac says nothing.
       why = pushFault();
       cut = lastPush !== null && !lastPush.route && why !== '' && lastPush.config.route !== true && lastPush.config.direct !== true;
       sure = cut && lastPush?.config.direct === false;
-      if (!spaceHas().work_hours) {
-        return { noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: true, error: '', known: false, noWorkHours: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
-          registered: lastPush !== null, outside: 'same', start: '09:00', end: '18:00', hours: '', times: [], days: [], detail: '' };
-      }
       settings = macNotify ? withPending(macNotify, notifyPending) : macNotify;
       if (settings === undefined) error = lastError || 'Your Mac is not connected.';
       schedule = withPending(hoursOf(zone), schedulePending);
@@ -3506,7 +3383,7 @@ const sources: Sources = {
     const outside = schedule.enabled ? schedule.outside : 'same';
     const hours = hoursText(schedule, zone);
     return {
-      noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, noWorkHours: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
+      noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
       people: settings?.people === null ? '' : settings?.people ?? 'all', agents: settings?.agents ?? 'all',
       github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
       registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),
@@ -3770,7 +3647,7 @@ const sources: Sources = {
       // A `forget` during the read made the answer one of another pairing: it is dropped.
       if (pairing !== started) return status(key);
       latest = next;
-      if (!base && next) takeHas(next);
+      if (!base && next) takeSpaceName(next);
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
       const spacesChanged = !spacesRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
@@ -3779,7 +3656,7 @@ const sources: Sources = {
       // The models of the Mac come with the first state, again when they changed, and at most once a minute. The read
       // runs with the read of the spaces: neither one needs the other.
       const at = next ? parse(next.server_time) : settingsAt;
-      const settingsRead = next && (spaceHas().main_agent || spaceHas().work_hours) && (!settingsGot || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
+      const settingsRead = next && (!settingsGot || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
       if (next && spacesChanged) await readSpaces(mac).catch(() => undefined);
       if (next && (!page || page.reset || page.cursor !== page.after || spacesChanged)) {
         liveState = fromSnapshot(next);
@@ -3836,8 +3713,8 @@ const sources: Sources = {
       spaceFiles: spaceAgents.length > 0 ? fileLimit(spaceAgents[0].id, 'direct', live) : 0,
       spaceName: live ? macSpace : s.spaceName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
-      mainAgent: !live || spaceHas().main_agent,
-      deletedChats: !live || spaceHas().deleted_chats,
+      // A space has no main agent to choose (`main_agent` of `has` is false): only the demo shows the choice.
+      mainAgent: !live,
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut chat is always the first row; then the newest (the owner, 2026-11-30: Chats).
       // A direct chat shows once it holds talk: a blocker ask or its tap answer makes no row.
@@ -3858,15 +3735,13 @@ const sources: Sources = {
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, noAllPages: false };
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, noAllPages: false };
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
-    // A Mac that says `all_pages: false` is not asked.
-    if (!spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, noAllPages: true };
     const error = await pageListFor(opens);
-    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, noAllPages: false };
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
@@ -4004,12 +3879,11 @@ const sources: Sources = {
     }
   },
 
-  // The actions of a page (LibraryDocumentView's menu): Pin and Unpin (PATCH /v1/documents/<id> with `pinned`: on a
-  // full Mac a pin of that Mac, for a member of a space a key in `pins` of the member's layout file), Delete (DELETE
-  // /v1/documents/<id>, which also takes its kept files off the phone), and the share with a space (PUT or DELETE
-  // /v1/team/rooms/<room>/pages/<id>). Each change shows at once in every list of pages; a refusal puts the page back
-  // and says why, in the Mac's words, on the page.
-  changePage: ([op, id, space, on], _store, storage) => {
+  // The actions of a page (LibraryDocumentView's menu): Pin and Unpin (PATCH /v1/documents/<id> with `pinned`, a key in
+  // `pins` of the member's layout file). The demo also deletes a page and shares it with its space; a page of a space
+  // offers neither (`fromSpace`, no `shares`). Each change shows at once in every list of pages; a refusal puts the page
+  // back and says why, in the Mac's words, on the page.
+  changePage: ([op, id, space, on]) => {
     const edit = op === 'pin' ? (d: LvDocument): LvDocument | null => ({ ...d, pinned: on })
       : op === 'delete' ? (): LvDocument | null => null
       : op === 'share' ? (d: LvDocument): LvDocument | null => {
@@ -4023,6 +3897,7 @@ const sources: Sources = {
       demoPages = demoPages.flatMap((d) => (d.id !== id ? [d] : [edit(d)].filter((x): x is LvDocument => x !== null)));
       return done;
     }
+    if (op !== 'pin') return refused('');
     // Each request owns its edit, in the order of the taps: a refusal takes back only its own.
     pageEditCount += 1;
     const key = `page-${pageEditCount}`;
@@ -4031,15 +3906,7 @@ const sources: Sources = {
     withEdits();
     return later('page', async () => {
       try {
-        if (op === 'pin') await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
-        else if (op === 'delete') {
-          await write('DELETE', `/v1/documents/${encodeURIComponent(id)}`, {});
-          // The Mac deleted it, so a kept file that does not go stays unread (tidyPages takes it later).
-          try {
-            const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
-            for (const name of names) if (name.startsWith(`${id}-`)) await storage.fs.rm(`${PAGES}/${name}`).catch(() => undefined);
-          } catch { /* no folder of pages */ }
-        } else await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(space)}/pages/${encodeURIComponent(id)}`, {});
+        await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
         // The next read of the list that starts now has the change, and takes the edit off.
         entry.read = listReads;
         pageListOpens = -1;
@@ -4070,31 +3937,16 @@ const sources: Sources = {
     }
   },
 
-  // A reaction on a message, or its removal (POST /v1/messages/<id>/reactions with `emoji` and `active`, as
-  // AppStore.react). A Thumbs up or down that the person adds goes to the agent as feedback, on the Mac's side.
-  // The reaction shows at once; a refusal takes it back and says why over the composer.
+  // A reaction on a message, or its removal. A chat with a space agent sends it (reactInDirect); a chat of the demo's
+  // agents keeps it in memory. A space has no chat of an agent of this Mac (`bots` of GET /v1/state is empty).
   reactMessage: ([chatId, id, emoji, on]) => {
     const chat = ensure().chats.get(chatId);
     const m = chat?.messages.find((x) => x.id === id);
     if (chat && m && chat.kind !== 'agent') return reactInDirect(chat, m, emoji, on);
-    if (!REACTIONS.includes(emoji)) return done;
-    const key = showNow((st) => {
-      const x = st.chats.get(chatId)?.messages.find((y) => y.id === id);
-      if (!x || x.reactions.includes(emoji) === on) return false;
-      x.reactions = on ? [...x.reactions, emoji] : x.reactions.filter((e) => e !== emoji);
-      return true;
-    });
-    if (!useLive) return done;
-    return later('chat', async () => {
-      try {
-        await write('POST', `/v1/messages/${encodeURIComponent(id)}/reactions`, { emoji, active: on });
-        took(key);
-        return '';
-      } catch (error) {
-        putBack(key);
-        return `The reaction was not confirmed. ${failed(error)}`;
-      }
-    });
+    if (!REACTIONS.includes(emoji) || useLive) return done;
+    const x = ensure().chats.get(chatId)?.messages.find((y) => y.id === id);
+    if (x && x.reactions.includes(emoji) !== on) x.reactions = on ? [...x.reactions, emoji] : x.reactions.filter((e) => e !== emoji);
+    return done;
   },
 
   loadChat: ([zero, id, live, _version, offset, opened, _media]): Chat => {
@@ -4179,7 +4031,7 @@ const sources: Sources = {
     const turn: Turn = chat.run
       ? {
         running: true, startedAt: at + (chat.run.turnAt ?? chat.run.startedAt), stepAt: at + chat.run.startedAt, phase: chat.run.phase,
-        writing: chat.run.phase === PHASES.writing, detail: chat.run.detail, model: modelOfChat(chat.id),
+        writing: chat.run.phase === PHASES.writing, detail: chat.run.detail, model: modelOfChat(),
       }
       : idle;
     return {
@@ -4276,9 +4128,8 @@ const sources: Sources = {
 
   // Opening a chat reads it: its unread count goes, and the notices of a space are seen. The New line keeps the read mark
   // that the chat opened with.
-  // Delete of a chat or an agent, and its Undo or Restore: the archive of the Mac (PATCH /v1/bots/<id>), which keeps
-  // everything and stops its routines. The Mac keeps an agent ("Your Mac keeps Personal.") and the Coconut agent. A
-  // chat with a space agent goes by the archive of its chat, on this Mac only.
+  // Delete of a chat, and its Undo or Restore. A chat with a space agent goes by the archive of its chat, on this Mac
+  // only. The demo also deletes a chat or an agent of its own, in memory; it keeps the Coconut agent.
   // The row leaves Recent (or Deleted chats) at once, and comes back with the reason when the Mac refuses.
   archiveChat: ([id, on]) => {
     const s = ensure();
@@ -4293,18 +4144,10 @@ const sources: Sources = {
       if (c.id === c.agentId) st.agents = [...st.agents.filter((p) => p.id !== id), ...(on ? [] : [{ id, name: c.label }])];
       return true;
     });
-    if (!useLive) return done;
-    const archiveBot = async (): Promise<string> => {
-      try {
-        await write('PATCH', `/v1/bots/${id}`, { archived: on });
-        return '';
-      } catch (error) {
-        const status = (error as { status?: number }).status ?? 0;
-        return status >= 400 && status < 500 ? `Your Mac keeps ${chat.label}.` : failed(error);
-      }
-    };
+    // A space has no chat of an agent of this Mac (`bots` of GET /v1/state is empty): only a thread goes to the Mac.
+    if (!useLive || !thread) return done;
     return later('bar', async () => {
-      const error = thread ? await archiveThread(chat, on) : await archiveBot();
+      const error = await archiveThread(chat, on);
       if (error === '') took(key);
       else putBack(key);
       return error;
@@ -4346,34 +4189,17 @@ const sources: Sources = {
     return closed;
   },
 
-  // Rename of an agent or of a further chat of one ("..." of its chat): the new name shows at once everywhere
-  // (`nameChat`), then goes to the Mac (`renameChat`: PATCH /v1/bots/<id> with `name`, or `chat_title` for a chat). A
-  // refusal puts the old name back and says the Mac's sentence.
+  // Rename of an agent of the demo or of a further chat of one ("..." of its chat): the new name shows at once
+  // everywhere (`nameChat`). A space has no such chat, so `renameChat` sends nothing.
   nameChat: async ([id, name]): Promise<{ ok: boolean; error: string }> => {
     const s = ensure();
     const chat = s.chats.get(id);
     const to = name.trim().replace(/\s+/g, ' ');
     if (!chat || chat.kind !== 'agent' || chat.renamable !== true || to === '' || to === chat.label) return { ok: false, error: '' };
-    namedFrom.set(id, chat.label);
-    if (useLive) renames.set(id, to);
     relabel(s, chat, to);
     return { ok: true, error: '' };
   },
-  renameChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
-    const s = ensure();
-    const chat = s.chats.get(id);
-    const before = namedFrom.get(id);
-    namedFrom.delete(id);
-    if (!chat || before === undefined || !useLive) return { ok: true, error: '' };
-    try {
-      await write('PATCH', `/v1/bots/${id}`, chat.id === chat.agentId ? { name: chat.label } : { chat_title: chat.label });
-      return { ok: true, error: '' };
-    } catch (error) {
-      renames.delete(id);
-      relabel(s, chat, before);
-      return { ok: false, error: `Not renamed. ${failed(error)}` };
-    }
-  },
+  renameChat: async (): Promise<{ ok: boolean; error: string }> => ({ ok: true, error: '' }),
 
   // The unread mark of the chat goes at once from Home and Recent; one that the Mac did not take comes back.
   markRead: ([id, opened, upTo]) => {
@@ -4388,30 +4214,26 @@ const sources: Sources = {
     const direct = useLive ? directOf(id) : undefined;
     // An automatic read names the position that the chat showed (`upTo`); an opening reads up to the newest message.
     const newest = direct ? (upTo > 0 ? upTo : direct.messages.reduce((most, m) => Math.max(most, m.first), 0)) : 0;
-    // An agent's chat names its newest message (`message_id`, unread.named on the Mac).
-    const own = (): LvMessage[] => (latest?.messages ?? []).filter((m) => m.bot_id === id);
-    const seen = own().reduce<LvMessage | null>((most, m) => (!most || m.created_at > most.created_at ? m : most), null);
-    const newer = (): boolean => (direct ? !!directOf(id)?.messages.some((m) => m.first > newest)
-      : own().some((m) => !seen || m.created_at > seen.created_at));
+    const newer = (): boolean => !!directOf(id)?.messages.some((m) => m.first > newest);
+    // A space has only chats with its agents (`bots` of GET /v1/state is empty), so only such a chat reads on the Mac.
+    if (useLive && !direct) return done;
     const key = showNow((st) => {
       const c = st.chats.get(id);
       if (!c || c.unread === 0 || (useLive && newer())) return false;
       c.unread = 0;
       return true;
     });
-    if (!useLive) return done;
+    if (!direct) return done;
     return later('', async () => {
       try {
-        if (direct) {
-          const read = newest > 0 ? (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) })) as { unread?: number } : {};
-          // The Mac counts what stays unread after the position, and the mark shows that count.
-          const now = directOf(id);
-          if (now) now.unread = read.unread ?? 0;
-          if (read.unread) {
-            putBack(key);
-            return '';
-          }
-        } else await write('POST', `/v1/bots/${id}/read`, seen ? { message_id: seen.id } : {});
+        const read = newest > 0 ? (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) })) as { unread?: number } : {};
+        // The Mac counts what stays unread after the position, and the mark shows that count.
+        const now = directOf(id);
+        if (now) now.unread = read.unread ?? 0;
+        if (read.unread) {
+          putBack(key);
+          return '';
+        }
         took(key);
         return '';
       } catch (error) {
@@ -4432,55 +4254,12 @@ const sources: Sources = {
     const agentMain = s.chats.get(agentId);
     if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, blocker, store, storage, native, files, photos, heading);
     // Exactly the agent that the bar named at Send: one that is gone since then gets no words that were for another.
+    // A space has no agent of this Mac (`bots` of GET /v1/state is empty): only the demo starts such a chat.
     const agent = s.agents.find((p) => p.id === agentId);
-    if (!agent) return { id: '' };
+    if (!agent || useLive) return { id: '' };
     s.counter += 1;
-    let id = `chat-${s.counter}`;
-    if (useLive) {
-      // The limits of a message come before the chat exists, so a refused message leaves no empty chat.
-      if (files.length > MOST_FILES) {
-        lastError = `A message takes at most ${MOST_FILES} files.`;
-        return { id: '' };
-      }
-      const over = budgetError(words, files, photos);
-      if (over) {
-        lastError = over;
-        return { id: '' };
-      }
-      let made: { id?: string } = {};
-      // A retry goes into the chat that the first try made, with its keys and its uploaded files.
-      const again = startOf(`${agent.id}|${words}|${files.map((f) => f.path).join(',')}`);
-      try {
-        // A Mac that takes no new chat of this agent (an older service, for an agent that is no agent) answers 4xx.
-        made = again.chat ? { id: again.chat } : newChats.has(agent.id) ? (await write('POST', `/v1/bots/${agent.id}/chats`, { todo: false }, again.chatKey)) as { id?: string } : {};
-        if (made.id) again.chat = made.id;
-      } catch (error) {
-        const status = (error as { status?: number }).status ?? 0;
-        if (status < 400 || status >= 500) {
-          lastError = failed(error);
-          return { id: '' };
-        }
-      }
-      if (!made.id) {
-        // Then the words go to the agent's own chat, with no error shown.
-        startAgain.delete(again.sig);
-        if ((await sources.queueMessage([agent.id, words, files, photos, at, ''], store, storage, native)).id === '') return { id: '' };
-        return (await sources.sendMessage([agent.id], store, storage, native)).ok ? { id: agent.id } : { id: '' };
-      }
-      try {
-        id = made.id;
-        again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, botFile(storage, id), again.got);
-        await write('POST', `/v1/bots/${id}/messages`, { text: words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: again.ids, recipient_bot_ids: [] }, again.key);
-        startAgain.delete(again.sig);
-      } catch (error) {
-        lastError = failed(error);
-        startRefused(again, error);
-        return { id: '' };
-      }
-    }
-    // A sync during the uploads can replace the state: the chat goes into the state of now, unless a sync already
-    // brought it from the Mac with its messages.
-    const state = ensure();
+    const id = `chat-${s.counter}`;
+    const state = s;
     if (state.chats.has(id)) return { id };
     const firstAt = localAt(state, at);
     const shown = heading.length > 48 ? `${heading.slice(0, 47).trimEnd()}…` : heading;
@@ -4608,27 +4387,8 @@ const sources: Sources = {
       version += 1;
       return { ok: true };
     }
-    if (useLive) {
-      const mine = send.send;
-      try {
-        if (send.files.length > MOST_FILES) throw new Error(`A message takes at most ${MOST_FILES} files.`);
-        const ids = await upload(storage, send.words, send.files, send.photos, botFile(storage, chatId));
-        await write('POST', `/v1/bots/${chatId}/messages`, {
-          text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [],
-          ...(send.reply !== '' ? { reply_to_message_id: send.reply } : {}),
-        });
-      } catch (error) {
-        notSent(chatId, mine, send.at, error);
-        return { ok: false };
-      }
-      // The Mac has the message. A state that came while it went can show it already: then its rows go now, and
-      // otherwise with the next state that shows it.
-      if (mine) {
-        mine.went = true;
-        if (latest && shows(latest, chatId, mine)) outgoing.set(chatId, (outgoing.get(chatId) ?? []).filter((o) => o !== mine));
-        showOutgoing(chatId);
-      }
-    }
+    // A space has only chats with its agents (`bots` of GET /v1/state is empty): another chat is the demo's.
+    if (useLive) return { ok: false };
     const s = ensure();
     const chat = s.chats.get(chatId);
     if (chat && chat.kind === 'agent' && !chat.run) chat.run = { startedAt: localAt(s, send.at), phase: PHASES.thinking, detail: '' };
@@ -4639,70 +4399,35 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // The working line goes at once; a Stop that the Mac refuses brings it back with the reason over the composer.
+  // Stop of a turn of the demo: the working line goes. A space has no task of this Mac to stop (`tasks` of GET
+  // /v1/state is empty).
   stopTurn: ([chatId]) => {
     const chat = ensure().chats.get(chatId);
-    const task = running.get(chatId);
-    if (!chat || (useLive && !task)) return refused('');
-    const key = showNow((st) => {
-      const c = st.chats.get(chatId);
-      if (!c?.run || (useLive && running.get(chatId) !== task)) return false;
-      c.run = null;
-      return true;
-    });
-    if (!useLive) return done;
-    return later('chat', async () => {
-      try {
-        await write('POST', `/v1/tasks/${task}/cancel`, {});
-        took(key);
-        return '';
-      } catch (error) {
-        putBack(key);
-        return `Not stopped. ${failed(error)}`;
-      }
-    });
+    if (!chat || useLive) return refused('');
+    chat.run = null;
+    return done;
   },
 
-  // Edit and Delete of a message that a task holds for its next turn (the long press on its bubble), with the routes of
-  // the queue of the Mac (message_queue.py). Each shows at once; the demo makes each one here.
+  // Edit and Delete of a message that a task of the demo holds for its next turn (the long press on its bubble). A
+  // space has no such message (`tasks` of GET /v1/state is empty).
   editQueued: ([chatId, id, text]) => {
     const words = text.trim();
     const { chat, held } = queuedIn(chatId, id);
     if (!chat || !held || words === '' || !changes(held) || words === held.text) return done;
-    const key = showNow((st) => {
-      const c = st.chats.get(chatId);
-      const m = c?.messages.find((x) => x.id === id);
-      if (!c || !m || m.body === words) return false;
-      c.queue = c.queue.map((h) => (h.id === id ? { ...h, text: words } : h));
-      c.messages = c.messages.map((x) => (x.id === id ? { ...x, body: words } : x));
-      return true;
-    });
-    if (!useLive) return done;
-    return later('chat', async () => {
-      if (await changeQueue(chatId, held.task, 'PATCH', id, { text: words })) {
-        took(key);
-        return '';
-      }
-      putBack(key);
-      return 'Not changed. Your Mac did not take the edit.';
-    });
+    const m = chat.messages.find((x) => x.id === id);
+    if (!m || m.body === words) return done;
+    chat.queue = chat.queue.map((h) => (h.id === id ? { ...h, text: words } : h));
+    chat.messages = chat.messages.map((x) => (x.id === id ? { ...x, body: words } : x));
+    return done;
   },
 
-  // The message and the rows of its files leave the chat at once, and come back if the Mac keeps them.
+  // The message leaves the chat at once.
   removeQueued: ([chatId, id]) => {
     const { chat, held } = queuedIn(chatId, id);
     if (!chat || !held || !changes(held)) return done;
-    const gone = useLive ? rowsOfHeld(held) : [id];
     chat.queue = chat.queue.filter((h) => h.id !== id);
-    chat.messages = chat.messages.filter((m) => !gone.includes(m.id));
-    if (!useLive) return done;
-    for (const row of gone) dropped.add(row);
-    return later('chat', async () => {
-      if (await changeQueue(chatId, held.task, 'DELETE', held.id, {})) return '';
-      for (const row of gone) dropped.delete(row);
-      rebuild();
-      return 'Not deleted. Your Mac did not take it.';
-    });
+    chat.messages = chat.messages.filter((m) => m.id !== id);
+    return done;
   },
 
   // A choice on a blocker shows at once, with Undo, and `answerBlocker` sends it after the wait (AnswerUndoRow): the person
@@ -4794,31 +4519,15 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // A dismissal is no answer: the blocker closes, and the agent goes on without one (the X of DecisionCard). It names the
-  // revision of the blocker as it showed (`seen`), as AppStore.updateInbox does, so the Mac refuses it for a blocker that the
-  // agent changed since. The demo refuses in the same way.
-  // The blocker closes at once. A refusal brings it back with the reason on its row.
+  // A dismissal is no answer: the blocker closes, and the agent goes on without one (the X of DecisionCard). Only the
+  // demo has it: a blocker of a space has no Dismiss (`blockerView`). The demo refuses a blocker that changed since
+  // it showed (`seen`).
   dismissBlocker: ([chatId, ref, seen]) => {
     const s = ensure();
     const found = blockerIn(s, ref);
     if (!found || found.chat.id !== chatId || answers.has(ref)) return refused('');
     failures.delete(ref);
-    if (useLive) {
-      if (!blockerRows.get(ref)) return refused('');
-      dismissed.add(ref);
-      rebuild();
-      return later('', async () => {
-        try {
-          await write('POST', `/v1/decisions/${ref}/inbox`, { action: 'dismiss', revision: seen });
-          return '';
-        } catch {
-          dismissed.delete(ref);
-          failures.set(ref, 'Dismissal not confirmed. Try again.');
-          rebuild();
-          return 'failed';
-        }
-      });
-    }
+    if (useLive) return refused('');
     if (found.blocker.revision !== seen) {
       failures.set(ref, 'Dismissal not confirmed. Try again.');
       return refused('');
@@ -4942,7 +4651,7 @@ const sources: Sources = {
       return { json: '', error: why };
     };
     if (typeof changed === 'string') return refusedWith(changed);
-    if (live && spaceHas().layout) {
+    if (live) {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: changed.file });
       } catch (error) {
@@ -4979,7 +4688,7 @@ const sources: Sources = {
   },
 
   // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The demo, a
-  // read that fails, a space without `layout` and a file that the Mac cannot read keep the phone's copy.
+  // read that fails and a file that the Mac cannot read keep the phone's copy.
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
     const kept = (): Layout => layoutOf(parsedOf(local));
@@ -4988,7 +4697,6 @@ const sources: Sources = {
       if (waited >= CONNECT_WAIT) return kept();
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
-    if (!spaceHas().layout) return kept();
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
       if (reply.status !== 200) return kept();
@@ -5014,7 +4722,7 @@ const sources: Sources = {
     const undo = undoField;
     const one = await withField(live, base, (a) => (undo && fieldOf(a) === undo.after ? arrangementOf({ ...a, text: undo.before }) : 'Your layout changed since, so nothing was undone.'));
     if (typeof one === 'string') return { json: base, error: one };
-    if (live && spaceHas().layout) {
+    if (live) {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: one.file });
       } catch (error) {
@@ -5027,58 +4735,34 @@ const sources: Sources = {
     return { json: lastArranged, error: '' };
   },
 
-  // Save of Edit draft (MessageDraftEditor, AppStore.editDraft): the Mac keeps the new message of a blocker that waits,
-  // with a new revision and draft hash, which Send then names (`answerBlocker`). Save names the revision of the blocker when
-  // the sheet opened (`opened`), not the one of the newest state, so the Mac refuses a blocker that the agent changed
-  // since (409). A Save that the Mac takes changes the draft that the sheet showed, and Via stays as the sheet showed
-  // it. From and Reply to change only where the draft has them, and a Subject that the draft lacked goes only when the
-  // person wrote one. The demo changes the blocker in memory, as the preview does, and refuses a blocker that changed.
+  // Save of Edit draft (MessageDraftEditor): only a blocker of the demo has a draft, which changes in memory, as the
+  // preview does. From and Reply to change only where the draft has them. The demo refuses a blocker that changed since
+  // the sheet opened (`opened`). A blocker of a space has no draft (team_phone_cards.py).
   saveBlockerDraft: async ([chatId, ref, opened, from, to, replyTo, subject, body]) => {
     const changed = 'This draft changed. Open it again before editing.';
     const found = blockerIn(ensure(), ref);
     const draft = found?.blocker.draft;
     if (!found || !draft || found.chat.id !== chatId || found.blocker.status !== 'pending' || answers.has(ref)) return { ok: false, error: changed };
     if (to.trim() === '' || body.trim() === '') return { ok: false, error: '' };
-    if (!useLive) {
-      if (found.blocker.revision !== opened) return { ok: false, error: changed };
-      found.blocker.draft = { via: draft.via, from: draft.from !== '' ? from : draft.from, to, replyTo: draft.replyTo !== '' ? replyTo : draft.replyTo, subject, body };
-      found.blocker.revision += 1;
-      return { ok: true, error: '' };
-    }
-    const blockerRow = blockerRows.get(ref);
-    if (!blockerRow?.draft) return { ok: false, error: changed };
-    const next: RawDraft = { channel: blockerRow.draft.channel, recipient: to, body };
-    if (blockerRow.draft.sender != null) next.sender = from;
-    if (blockerRow.draft.reply_to != null) next.reply_to = replyTo;
-    if (blockerRow.draft.subject != null || subject !== '') next.subject = subject;
-    let saved: LvDecision;
-    try {
-      saved = (await write('POST', `/v1/decisions/${ref}/draft`, { revision: opened, draft: next })) as LvDecision;
-    } catch (error) {
-      return { ok: false, error: failed(error) };
-    }
-    // The blocker shows the new message at once, and Send names its revision and hash, until the Mac's next state.
-    Object.assign(blockerRow, saved);
-    const fresh = blockerOf(blockerRow, blockerRows);
-    found.blocker.draft = fresh.draft;
-    found.blocker.revision = fresh.revision;
-    found.blocker.draftHash = fresh.draftHash;
+    if (useLive || found.blocker.revision !== opened) return { ok: false, error: changed };
+    found.blocker.draft = { via: draft.via, from: draft.from !== '' ? from : draft.from, to, replyTo: draft.replyTo !== '' ? replyTo : draft.replyTo, subject, body };
+    found.blocker.revision += 1;
     return { ok: true, error: '' };
   },
 
-  // Model and Effort change the model and the effort of every chat: on the
-  // Mac with PUT /v1/settings/model, in the demo in the fixture's catalog. A new model takes its own default effort.
-  setModel: ([chatId, key]) => {
+  // Model and Effort change the model and the effort of every chat of the demo, in the fixture's catalog. A space has
+  // no catalog, so it changes nothing. A new model takes its own default effort.
+  setModel: ([_chatId, key]) => {
     const catalog = catalogNow();
     const model = catalog?.models.find((m) => keyOf(m) === key);
     if (!catalog || !model) return refused('');
-    return choose(catalog, chatId, () => ({ model: model.id, provider: model.provider, reasoning_effort: null }));
+    return choose(catalog, () => ({ model: model.id, provider: model.provider, reasoning_effort: null }));
   },
 
-  setEffort: ([chatId, effort]) => {
+  setEffort: ([_chatId, effort]) => {
     const catalog = catalogNow();
     if (!catalog || !(entryOf(catalog, catalog.default)?.reasoning_efforts ?? []).includes(effort)) return refused('');
-    return choose(catalog, chatId, (s) => ({ model: s.model, provider: s.provider, reasoning_effort: effort }));
+    return choose(catalog, (s) => ({ model: s.model, provider: s.provider, reasoning_effort: effort }));
   },
 
   // The request of a change that already shows (`later`). It answers why the Mac refused it, after it put the screen back.

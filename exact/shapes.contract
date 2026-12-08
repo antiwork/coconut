@@ -14,8 +14,6 @@ shape Notify
   ready: bool
   error: string
   known: bool
-  // The space has no work hours (`work_hours` false): only iOS's permission. False is the default, as an empty resource has it, so a full Mac shows its rows before the first answer.
-  noWorkHours: bool
   // True when this phone has a token, no route, a failed relay route (`noRouteReason`, the step that failed) and a Mac
   // that does not say it sends direct. `noRouteSure` is true when the Mac said that it has no route and no direct path;
   // false for an older Mac, which says nothing and may still deliver.
@@ -86,9 +84,8 @@ shape Home
   spaceFiles: number
   spaceName: string
   mac: string
-  // What the space has (`has`): the choice of the main agent, and the list of the chats that the person deleted.
+  // The choice of the main agent: the demo has it, and a space has none (`main_agent` of `has` is false).
   mainAgent: bool
-  deletedChats: bool
   connected: bool
   chats: ChatRow[]
   // The chats and agents that the person deleted (archived on the Mac), the newest first: Settings restores them.
@@ -511,8 +508,6 @@ shape PageList
   error: string
   loaded: bool
   pairs: number
-  // The space has no list of pages (`all_pages` false): no All pages pin, and no read of the Library. False is the default, as an empty resource has it, so the pin shows before the first answer.
-  noAllPages: bool
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.

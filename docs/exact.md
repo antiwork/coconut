@@ -65,17 +65,12 @@ older file with `tabs`, `opens`, `preset` or `oneBar` loads with no fault: those
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
 
-What the space has (2026-12-05). The app holds no mode. The Mac says what its space has in `has` of the answer of
-`GET /v1/state`, five booleans, and the name that the space button shows in `space_name` (empty: the name of the paired
-Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
-in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
-without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The Mac
-says all true but `main_agent` (`Service.has`): the layout file of a member is `<data>/members/<member>/layout.json` on that Mac, and the
-notifications have only the pause and Agents (`people`, `github` and `mail` are null; team_phone_push.py). The app takes the value from the first whole state, also from the cache. A Mac that sends no
-`has` has every ability (`spaceHas`), and the app learns nothing from a refusal. A route that such a Mac refuses
-shows its own error: the layout stays the phone's copy, a text size change says "your Mac did not answer. Try
-again." (a refused read) or "The layout did not change: …" (a refused write), All pages shows the error of its read,
-and Settings keeps what it had.
+What the space has (2026-12-05). The app holds no mode. The Mac sends `has` in the answer of `GET /v1/state`, and the
+name that the space button shows in `space_name` (empty: the name of the paired Mac). The app reads no value of `has`:
+the one service sends all true but `main_agent` (`Service.has`), so the app always uses the layout file, Deleted
+chats, the work hours and All pages, and shows the main agent only in the demo. The layout file of a member is
+`<data>/members/<member>/layout.json` on that Mac, and the notifications have only the pause and Agents (`people`,
+`github` and `mail` are null; team_phone_push.py).
 
 The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
 holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`): "Demo" in the
@@ -88,8 +83,7 @@ not a small change. The row is 54 points high under the 8-point lead of the list
 
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, Notifications (with no icon), and the build line on one line ("0.1.0 (1) · update 0": the update number names the
-content, so there is no content stamp). It also shows the main agent and Deleted chats, as they have no other place,
-when the space has the abilities `main_agent` and `deleted_chats`. A deleted chat with a space agent comes from the
+content, so there is no content stamp). It also shows Deleted chats, as they have no other place, and the main agent in the demo. A deleted chat with a space agent comes from the
 list of its chats (`GET .../threads?archived=include`, each with `archived: true`); a Mac that ignores the query lists
 none, and the phone keeps the chats that it deleted itself.
 The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
@@ -100,10 +94,7 @@ scrolled under the bar, the bar names the page, as Health does (2026-12-02). The
 UIKit title with no animation. A page whose Mac never says (an older Mac) names itself in the bar only when a link of
 another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
-screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A space without the ability
-`work_hours` keeps no notification settings and no work hours,
-so the screen shows two grouped rows that change nothing, "Agents: Every message" and "Work hours: Any time",
-with no error. What notifies and the pause are
+screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
 which answers all of them. "Notify me about" shows when `people` is not null. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
 `connected: false`; Gmail only when `GET /v1/settings/google` says `connected: true`. The work hours are this
@@ -221,9 +212,8 @@ Messages: the rows follow with a resistance that settles near 56 points, the tim
 travel, and the rows spring back when let go (150/24.5/1, Expo's chat-demo). Sending plays a light tap; a whole
 message from another side that comes into the open chat plays a soft one, not each streamed piece, not one this
 person sent from another device, not in the background nor for 3 seconds after the app comes back. A reaction shows as a small capsule on the top corner of the bubble that
-faces the middle, as a tapback of Messages, and a tap on it removes it. Each goes to `POST
-/v1/messages/<id>/reactions` with `emoji` and `active`, and an added Thumbs up or down reaches the agent as feedback.
-A chat with a space agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos and blockers are described below
+faces the middle, as a tapback of Messages, and a tap on it removes it. In a chat of the demo's agents it stays in
+memory. A chat with a space agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos and blockers are described below
 (Photos and blockers). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
 left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
 `InputText`, `InputSend`), the composer of Messages in iOS 26: the regular Liquid Glass with no tint and no edge,
@@ -237,7 +227,7 @@ light mode until the glass turns dark (then 4.0:1), and 4.5:1 in dark; typed wor
 (measured on 2026-11-30: the field ends at 523 points and the keyboard starts at 539.5 in both apps). Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
 opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
 the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
-model or the effort of every chat, as `/model` and `/effort` did, through the same `PUT /v1/settings/model` (#570).
+model or the effort of every chat of the demo, as `/model` and `/effort` did. A space has no model to choose.
 There is no slash menu: a draft that starts with "/" is a message like any other. The Exact app has no microphone
 (`Dictation` is not ported): the keyboard's own dictation key types into the field.
 
@@ -245,16 +235,14 @@ A notification with a row or a blocker opens its chat at that row (`Conversation
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
 end again only when the person scrolls there.
 
-The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First
-Share with or Stop sharing with each active space of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read
-with `GET /v1/team/rooms`; none for a space page of another Mac, and none for a person in no space). Then Pin or
+The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First, in
+the demo only, Share with or Stop sharing with its space; a page of a space has none. Then Pin or
 Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: the Mac keeps it in `pins` of the member's `layout.json`, a list of at most 20 page keys
 (`team_phone_pages.py`). The pin shows over the field and first in All pages. Then Send a copy…,
-the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and Delete…
-in red, which asks "Delete this page?" with the Swift app's sentence, then sends `DELETE /v1/documents/<id>` and takes
-the page's kept files off the phone. A space page of another Mac has no Delete, as in Swift, and the Mac refuses it with
-its own sentence. After a delete the open page goes back and All pages reads the list again. The Swift app has no swipe
-to delete, so neither has this one. The demo has the Gumroad space of its space preview, so Share with Gumroad shows there.
+the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and, in the
+demo only, Delete… in red, which asks "Delete this page?" with the Swift app's sentence. A page of a space has no
+Delete. After a delete the open page goes back. The demo has the Gumroad space of its space preview, so Share with
+Gumroad shows there.
 
 All pages (`/library`, as All pages of the Swift app) lists every page of the Library: the pinned ones first, then
 the newest, with a loader, an empty state, Try again and pull to refresh. It reads `GET /v1/documents` each time it
@@ -335,14 +323,13 @@ cropped, so a chart shows whole: one photo is at most 280 points wide and 300 hi
 one height of 180 points and scroll sideways to the edges of the screen, each with its caption under it and a hairline around it, so a white picture keeps its edge
 on the white page (the Swift tile has none). A tap opens the photos full screen on black, with Close, the
 caption, which one is in view and the next and the last one (`PhotoViewer`, without its zoom and swipe). The row of
-Home reads "Photo: caption". A file of the Mac comes through the tunnel (`GET /v1/artifacts/<id>/content`), one in
+Home reads "Photo: caption". A file of a chat with a space agent comes through the tunnel (its `files/<id>` route), one in
 each answer of `loadMedia`, the newest first, while the chat misses some and the socket is open. The phone keeps a
 tile of 840 pixels and a copy of 2400 for the viewer in `app:/tmp/upload/photos`, which the grants of build 19 name,
 and finds them there after a launch without a download; past 400 files the first look of a launch keeps only the open
 chat's. A photo shows the coconut that waits while it loads (`loader.contract`), undimmed as in Swift although the tile
 takes no tap yet, and "The photo did not load." when the Mac refuses the file or it is no image the phone reads; the
-next opening of the chat tries again. A photo that the phone sends keeps its copies for the file it becomes on the Mac,
-so it never loads back. In the demo the photos are the charts in `assets/demo`.
+next opening of the chat tries again. In the demo the photos are the charts in `assets/demo`.
 
 Blockers (`Cards.swift`). A blocker has the earlier choice of a follow-up, its title, its sources (kind and title, no link
 yet), the size of a pull request to merge, and an X that dismisses it without an answer. While it waits it shows its
@@ -357,17 +344,14 @@ with the blocker's revision and the hashes of the draft and the previews that th
 receipt has an arrow, and the receipt of an answered blocker has the choice with a check
 (`DecisionSelection`): "Approved for sending" or "Discarded" for a draft, "Could not finish" with the reason for one
 that failed, Dismissed, or what the Mac closed it with. Why a choice or a dismissal did not go shows under the blocker.
-A blocker of a space has no Dismiss (its chat is `direct`), because the Mac of a space refuses
-`POST /v1/decisions/<ref>/inbox`.
+Only the demo has Dismiss: a blocker of a space has none (its chat is `direct`).
 The demo answers at once, as the preview of the Swift app does. A blocker that the person answered in words leaves the
 chat, and the answer quotes it.
 
 Edit opens the message of a draft blocker in a sheet (`MessageDraftEditor`): Via as it is, From and Reply to where the
-draft has them, To, Subject and the message. Save waits for a To and a message, and keeps the change on the Mac
-(`POST /v1/decisions/<id>/draft`, `AppStore.editDraft`) with a new revision and draft hash, which Send then names; the
-blocker shows the new message at once. Save names the revision of the blocker when the sheet opened, so the Mac refuses an
-edit of a blocker that the agent changed meanwhile (409), and the sheet then shows its words. While a choice waits for its
-Undo, the blocker has no Edit. The demo changes the blocker in memory.
+draft has them, To, Subject and the message. Save waits for a To and a message. Only a blocker of the demo has a draft,
+and the demo changes it in memory; it refuses an edit of a blocker that changed since the sheet opened. A blocker of a
+space has no draft. While a choice waits for its Undo, the blocker has no Edit.
 
 ## Live data
 
@@ -483,21 +467,12 @@ after 3 seconds (`live.quick`), not 15. A page of updates no longer sorts every 
 groups the messages by chat in one pass: a page of 900 messages took 0.8 ms under bun, against 1.6 ms on main, which a
 phone without a JIT pays several times over on its main thread.
 
-What a chat of the Mac does here: its messages, blockers and files, the working line, Send with words and files, answers
-to blockers, Stop and read marks, and `/model` and `/effort`. Those two send `PUT /v1/settings/model` (model,
-provider and effort, as `ModelOverride`), which changes the model of every chat of the Mac, and take the catalog of its
-answer. The app reads the catalog and the chats that have a model of their own from `GET /v1/state/settings` with the
-first state, again when an update says the settings changed (or brings a whole state), and at most once a minute, as
-the Swift app does; the working line names the model of the chat. A Mac that refuses a model says why in the chat. It
-does not make agents (they are fixed), show space chats, or get push yet.
-
 Attachments. The plus of the composer offers Attach file and Photo library, Exact's pickers, which copy each file into
 `app:/tmp/picked`. Paste in the field of the bar or of a chat with a picture on the clipboard adds the picture as one
 more photo (`pastePhoto`, `pastePhotos`): Exact gives the paste's picture as a `doc:` file, and the app copies it into
 `app:/tmp/upload` under the grant `fs.read doc:/`, which needs a new binary. Text pastes as before. Send shows the message at once (`queueMessage`), with a row for each file, and then sends it
-(`sendMessage`): each file goes up with `POST /v1/attachments` (the agent, the name and the bytes in base64, with its own
-idempotency key, as `AppStore.uploadAttachment`), and the message names them in `attachment_ids`. Files alone go with
-the text `[attachment]`, which the chat does not show (`AttachmentOnly`). A file of the file picker goes as it is, from
+(`sendMessage`): each file goes up with `POST /v1/team/rooms/<room>/files` (the name, the type and the bytes in
+base64), and the message names them in `files`. A file of the file picker goes as it is, from
 1 byte to 4 MB. A photo goes as `FileFit` sends it in an agent chat: as it is when it fits 2400 pixels and 4 MB and is
 no HEIC or HEIF image, a GIF always, and any other photo as a JPEG of at most 2400 pixels and 4 MB at quality 0.8
 (`storage.fs.compressImage` into `app:/tmp/upload`, removed after its upload). Exact lets one answer send 1 MiB on a
@@ -757,9 +732,7 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   message names in `files`. The Mac answers the new chat and the message as the chat shows it, so the chat opens
   with no read of the spaces after that one request. The title of the chat is the first line of the words; for files alone it is `Photo` when all
   are pictures, else the name of the first file. A page names itself by one plain line after the words (`aboutLine`). A
-  Mac that lists no chats (`direct.thread === ''`) takes the words in its one chat with the agent. An agent of this Mac
-  that is no space agent starts its chat with `POST /v1/bots/<id>/chats`, then sends the words and the files
-  (`/v1/attachments`) into it. A failed start keeps the words and the files in the bar and says so. The demo's agent
+  Mac that lists no chats (`direct.thread === ''`) takes the words in its one chat with the agent. A failed start keeps the words and the files in the bar and says so. The demo's agent
   answers in the new chat after 2 seconds, then after 6 more (`demoReply`, `demoFollow`). Still in the one chat of the
   agent, as `main`: the words of a `coconut://ask` link of a page (`actOnPage`) and a typed reply in that chat.
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent with one
@@ -939,12 +912,6 @@ live Mac, and a refusal of the Mac.
 
 Not done:
 
-- Edit draft has not run on a phone or against a Mac: the route was read in `edit_message_draft` (`decision_inbox.py`)
-  and checked with a stand-in. On a phone the sheet is a modal with a native bar, where the web host draws Cancel and
-  Save at its foot, as it does for New agent. The Swift sheet cannot be swiped away while it saves
-  (`interactiveDismissDisabled`); here Cancel waits, and a swipe while Save goes is not checked.
-- Edit and Delete of a held message use the Mac's queue routes (`/v1/tasks/<id>/queue/…` in `message_queue.py`),
-  checked by reading only, and in the demo on the simulator.
 
 - No run on a phone by an agent. A photo from a file of the Mac and an answer to a blocker on the Mac are checked with
   stand-ins only, until a phone takes the update.
