@@ -79,8 +79,8 @@ def service_path(value: str) -> str:
 def service_args(args: argparse.Namespace) -> list[str]:
     moved = args.data_dir / "moved-to.json"
     if moved.exists() or moved.is_symlink():
-        raise SystemExit("Coconut does not start here, because moved-to.json in the data folder says that it moved to "
-                         "another Mac. To start Coconut on this Mac, remove that file.")
+        raise SystemExit("This data folder is marked as moved to another Mac, so Coconut does not start on it. Check "
+                         "where the data is now. For a new install, use a new data folder.")
     if not 1 <= args.port <= 65535:
         raise SystemExit("Use a port from 1 through 65535.")
     return [sys.executable, "-m", "coconut", "--data-dir", str(args.data_dir), "--port", str(args.port),

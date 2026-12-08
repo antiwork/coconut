@@ -91,6 +91,7 @@ You work in a terminal on that Mac, for example over SSH. In the steps, `coconut
 ### Before you start
 
 - Install the Python of Homebrew: `brew install python`.
+- For notifications on the phones of members, install the Command Line Tools: `xcode-select --install`.
 - Ask a member of the space for an invite link.
 
 ### Install
@@ -286,7 +287,5 @@ The Mac sends encrypted notifications through Coconut's shared relay and APNs.
 
 ## Remove Coconut
 
-On the Mac, open `~/Coconut/Uninstall Coconut.command`.
-The uninstaller stops the owned service and removes the runtime, keys, agents, and stored work.
-Delete `~/Coconut` to remove its source files afterward.
+On the Mac, follow the steps of [Remove](#remove).
 Delete the iPhone app to remove the client. Coconut does not uninstall Command Line Tools.

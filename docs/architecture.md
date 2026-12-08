@@ -350,7 +350,7 @@ files of the agent in its profile folder and everything between turns.
 A Library page has two stores, and one settings row chooses the store for the whole Mac. Without the row
 `pages_in_files`, Coconut keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
 row, each page is a folder `pages/<key>/` in the folder of its agent: `page.json` holds the fields, and `page.md` or
-`page.html` holds the current content (page_files.FilePages). The agent folder is the declared home of the agent. Documents._pages is the one place that chooses the store, and
+`page.html` holds the current content (page_files.FilePages). The agent folder is the space folder that a person set for the agent, else its declared home. Documents._pages is the one place that chooses the store, and
 each caller (the Library routes, the agent tools, the team sync, the direct messages about a page) goes through it. An
 agent can edit its content file directly: the edit becomes a new version when Coconut next reads the page.
 

@@ -36,7 +36,7 @@ Work directly on `main`. Check each change by hand, then push: the repository ha
 
 ## Removal
 
-On the Mac, open `~/Coconut/Uninstall Coconut.command`. See [Remove Coconut](docs/install-and-update.md#remove-coconut).
+See [Remove Coconut](docs/install-and-update.md#remove-coconut).
 
 ## License
 
