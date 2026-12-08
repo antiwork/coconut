@@ -248,8 +248,9 @@ component Switch
   view
     input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
 
-// The About line at the top of the field: what the words are about (a page, a blocker) as one plain quiet line, and one
-// small glass control with an x that sends the words without it (a touch area of 44).
+// The About line at the top of the field, inside its glass as ReplyLine: what the words are about (a page, a blocker)
+// as one plain quiet line, and one small glass control with an x that sends the words without it (a touch area of 44).
+// Nothing of the page shows through it.
 component AboutLine
   props
     title: string
@@ -257,8 +258,8 @@ component AboutLine
     still: bool
     test: string
   view
-    row align-self="center" align-items="center" gap=8 min-height=44 max-width="calc(100% - 32px)" box-sizing="border-box" padding-left=16 pointer-events="auto" testId=test
-      text `About: ${title}` font="-exact-subheadline" font-weight=400 color=quiet() line-clamp=1 min-width=0
+    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId=test
+      text `About: ${title}` font="-exact-subheadline" font-weight=400 color=quiet() line-clamp=1 flex=1 min-width=0
       ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=drop, label="Send without it", test=`${test}-drop`)
         image "symbol:close" font="-exact-caption1" font-weight=600 color=ink()
 
@@ -376,8 +377,8 @@ component AskBar
                 ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=send, label="Send", test="bar-send")
                   image "symbol:send" font="-exact-subheadline" font-weight=600 color=onInk()
 
-// The one line over the field of the one bar: what changed or why words did not go (the caller's slot), flat on a gray
-// fill, with Undo as a small glass control.
+// The one line over the field of the one bar: what changed or why words did not go (the caller's slot), on the glass of
+// the bar tinted with the raised surface, so the words behind it never mix with its words. Undo is a small glass control.
 component BarNote
   props
     canUndo: bool
@@ -385,7 +386,7 @@ component BarNote
     still: bool
   slot
   view
-    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 2px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 background-color=graySoft() pointer-events="auto" testId="bar-note"
+    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 2px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=raised() pointer-events="auto" testId="bar-note"
       children
       if canUndo
         Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label="Undo", test="bar-undo")
