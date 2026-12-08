@@ -1863,7 +1863,8 @@ component Coconut
         if e.name == "chat"
           column navigationKey=`${e.id}` navigationBar="none" navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chat-screen"
             // The chat has no title and no ground under its top: the Back control and the three dots float over the messages, which
-            // scroll under them to the top of the screen. The three dots open the actions of the agent or the chat.
+            // scroll under them to the top of the screen, where UIKit's soft edge blurs them under the clock, as on Home. The
+            // three dots open the actions of the agent or the chat.
             row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" justify-content="space-between" padding="0px 16px" pointer-events="none"
               row pointer-events="auto"
                 ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
@@ -1873,7 +1874,7 @@ component Coconut
                   ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false)
                     image "symbol:ellipsis" font="-exact-body" font-weight=600 color=ink()
             // pan-left leaves a drag to the right to UIKit, so the swipe back works; a drag to the left shows the times.
-            list id="transcript" appearance="none" -exact-scroll-edge-effect-hidden="top" virtualized=true scroll-start="end" scrollFollowEnd=true scroll=transcriptMoved keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
+            list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true scroll=transcriptMoved keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
               // The space at the top, so the first message reads below the controls when the list is at its start.
               view height=52 aria-hidden=true
               for m in chat.messages key=m.id
