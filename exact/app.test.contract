@@ -481,6 +481,8 @@ test "a written answer to a blocker opens its chat, and Back goes to Home"
   back
   clock settle
   expect tree has "home"
+  // The bar is not in use after Back: no pins over it.
+  expect tree missing "pins"
   expect tree missing "blocker-answered"
   expect state onBlocker == false
   expect text "home-earlier-demo-webhooks" == "You replied: Not yet, ask me on Monday"

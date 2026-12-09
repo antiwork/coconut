@@ -919,7 +919,7 @@ component Coconut
     else if not sendPlace.startsWith("card:")
       // A file that the person picked for the next message stays: that chat does not open over it.
       if top(nav).id == sendRoute and attached.length == 0
-        blur("bar-field")
+        leaveBar()
         openChat(startedId)
       if mode != "live"
         send demoReplied = demoReply(startedId)
@@ -982,6 +982,11 @@ component Coconut
   action endBarFocus
     barFocus = false
     barLeaving = false
+  // An action that leaves the screen of the bar ends its use here: the field's blur comes after the route changed,
+  // and it does not reach `ended` then, so Home showed the pins after Back.
+  action leaveBar
+    blur("bar-field")
+    endBarFocus()
   action editBar(v: string)
     tellDraft = v
     barNote = ""
@@ -1178,7 +1183,7 @@ component Coconut
   action moveBlocker(step: number)
     match (blockerAt + step < 0 ? none : blockerRefs.at(blockerAt + step))
       case some(ref)
-        blur("bar-field")
+        leaveBar()
         nav = open(nav, path("card", ref))
       case none
         toHome()
@@ -1207,7 +1212,7 @@ component Coconut
   // at its newest message, so Back goes to Home. A choice by a tap keeps its line on Home and its Undo (barPick).
   // One route change: a second assignment of `nav` in the same action reads the route before the first.
   action toChat(id: string)
-    blur("bar-field")
+    leaveBar()
     nav = id != "" ? push(open(nav, "/"), path("chat", id)) : open(nav, "/")
     if id != ""
       showChat(id)
@@ -1240,16 +1245,16 @@ component Coconut
       nav = open(nav, path("card", barAnswerRef))
     barAnswerRef = ""
   action openBlocker(ref: string)
-    blur("bar-field")
+    leaveBar()
     nav = push(nav, path("card", ref))
   action openRecent
-    blur("bar-field")
+    leaveBar()
     nav = push(nav, path("recent"))
   action openAllPages
-    blur("bar-field")
+    leaveBar()
     openLibrary()
   action openPin(id: string)
-    blur("bar-field")
+    leaveBar()
     openPage(id)
   // The answer of a sentence's change (`saveLayout`) or of its Undo (`restoreLayout`). A refusal puts the size that the
   // layout holds back and says why; the Undo of a refusal stays, so the person can try again.
