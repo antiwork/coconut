@@ -23,35 +23,22 @@ The service runs as a login item of Coconut.app.
 
 ## The relay
 
-The iPhone reaches the Mac only through the relay. The relay sidecar keeps an outgoing connection, so the Mac needs no VPN and no open port.
+The phone reaches the Mac only through the relay. The relay runs only while the phones of the members are on (`coconut settings team-phones on`). The relay sidecar keeps an outgoing connection, so the Mac needs no VPN and no open port.
 
 | State | Meaning |
 |---|---|
-| `connected` | The iPhone can reach the Mac. |
+| `connected` | The phone can reach the Mac. |
 | `connecting`, `starting` | The sidecar connects now. Wait a minute. |
 | `offline` | The sidecar cannot reach the relay. Check the internet connection of the Mac. |
 | `stopped` | The sidecar does not run. Make sure that Coconut.app runs and that Coconut is on in System Settings → General → Login Items. |
-| `not installed` | This Mac has no relay route. The setup is not complete. Run the setup again. |
+| `not installed` | This Mac has no relay route. `coconut settings team-phones on` registers one. |
 
-When the iPhone showed "Relay unreachable", find out why the connection ended:
+When the phone lost the Mac, find out why the connection ended:
 
 1. Run `coconut status`. The `Last relay disconnect` line shows the time and the cause of the last end of a connected relay socket, and the count of reconnects since the sidecar started.
 2. Read `.runtime/host/tunnel/events.log`, and `events.log.1` for older events. Each line is one JSON event with a UTC time. Find the `disconnected` lines near the time of the problem. `cause` is `relay_closed`, `network_error`, `ping_timeout`, `wake`, `network_changed`, or `invalid_url`. `channel_close` lines with `by: mac` show a failed phone session, and `backend_unreachable` lines show that the sidecar could not reach the service.
 
 Read `tunnel.log` and `tunnel-error.log` for more details.
-
-## Notification previews
-
-A notification shows "Open Coconut to read this update." when the iPhone cannot decrypt its preview. The iPhone app reports the last preview result when it connects. `coconut status` then shows one `Notification previews (<iPhone>)` line for each iPhone:
-
-| Line | Meaning |
-|---|---|
-| `working (last preview <time>)` | The notification extension decrypted a preview at that time. |
-| `failing since <time>: <reason>` | Each notification after that time showed the fallback text. |
-| `failing since <time>: the app: <reason>` | The app could not save the keys of the previews. |
-| `no report from the notification extension yet` | The app saved its keys, but the extension has not run for an encrypted notification. If the Mac sent notifications after that, iOS did not start the extension. |
-
-A reason such as `keychain read -34018` means that the build has the wrong keychain group. Install a new build. The service log has the same lines. An iPhone app or a Mac from before this report shows no line.
 
 ## An update failed
 
@@ -62,7 +49,7 @@ A reason such as `keychain read -34018` means that the build has the wrong keych
 
 ## Logs and data
 
-All Coconut data is in the install folder (default `~/Coconut`). Read the files with `read_file`.
+All Coconut data is in the install folder (default `~/Coconut`).
 
 | Path in the install folder | Content |
 |---|---|
@@ -72,8 +59,5 @@ All Coconut data is in the install folder (default `~/Coconut`). Read the files 
 | `.runtime/host/logs/tunnel.log`, `tunnel-error.log` | The relay sidecar. |
 | `.runtime/host/tunnel/events.log`, `events.log.1` | The connection events of the relay sidecar, as JSON lines. |
 | `.runtime/host/tunnel/status.json` | The state of the relay sidecar, with the last disconnect and its cause. |
-| `.runtime/host/coconut.sqlite3` | The Coconut database: agents, chats, and tasks. |
-| `.runtime/host/bots/<agent ID>` | Coconut's own files of one agent: its workspace, its browser and its temporary files. Its `SOUL.md`, `config.yaml` and memory are in the folder of its project (`~/.hermes/profiles/<name>`). |
+| `.runtime/host/coconut.sqlite3` | The Coconut database: the spaces, the agents, the chats and the usage. |
 | `skills/coconut` | This skill. |
-
-**Open Logs** in Settings opens the logs folder.

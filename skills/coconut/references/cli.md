@@ -1,6 +1,6 @@
 # The `coconut` command
 
-The tool is in the app bundle: `/Applications/Coconut.app/Contents/Helpers/coconut`, or the same path in `~/Applications`. Run it by its full path in a shell. On mote, Claude Code and Codex, a bare `coconut` is the command of the Coconut tools, not this one: it answers a command of this list with its full path. `coconut help` prints the list below. `coconut help <command>` or `coconut <command> --help` prints the forms of one command and one example.
+The tool is in the app bundle: `/Applications/Coconut.app/Contents/Helpers/coconut`, or the same path in `~/Applications`. Run it by its full path in a shell. `coconut help` prints the list below. `coconut help <command>` or `coconut <command> --help` prints the forms of one command and one example.
 
 A word that is not a command, an unknown flag, or a wrong number of arguments prints one line on standard error and exits with 64. Nothing changes.
 
@@ -13,18 +13,23 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconut update --json` | Prints only the result as JSON: `outcome` (`up_to_date`, `installing`, `installed`, `failed`, `no_answer` or `timeout`), `version`, `before`, and `message`. |
 | `coconut settings [--json]` | Prints the update settings. With `--json`: `automatic_updates`. |
 | `coconut settings automatic-updates on` or `off` | Turns automatic updates on or off. |
-| `coconut pair <code> <member> [<team>]` | Pairs the phone of a member that shows this code. It needs the phones on. See `references/pairing.md`. |
-| `coconut team` | Prints the spaces of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
+| `coconut settings team-phones on` or `off` | Lets the phones of the members pair with this Mac, or stops them. The service starts again. |
+| `coconut pair <code> <member> [<team>] [--of <member ID>]` | Pairs the phone of a member that shows this code. It needs the phones on. See `references/pairing.md`. |
+| `coconut phones [--json]` | Prints each phone member, with the member ID and the ID of each phone. |
+| `coconut phones remove <phone ID or member ID>` | Removes one phone, or a member with all of its phones. |
+| `coconut team` | Prints the spaces of this Mac: the name, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
 | `coconut team join [--name <text>]` | Joins a space with the invite link on standard input. Never put the link in the command. |
+| `coconut team new-agent <name> [--home <path>]` | Declares an agent for its agent folder. |
 | `coconut team add-agent <agent> [--team <name or ID>]` | Adds an agent of this Mac to the space, by its name or its ID. |
 | `coconut team remove-agent <agent> [--team <name or ID>]` | Removes an agent of this Mac from the space. |
 | `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the space. The name after `--confirm` chooses the space; `--team <ID>` is necessary only when two spaces have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space, changes nothing, and exits with 0. |
-| `coconut usage record --agent <name or ID> --from-mote-session <file>` | Records the usage of one run that Coconut did not start, for example a helper `mote` that a script of the agent starts. See below. |
-| `coconut usage read [--days <N>]` | Prints the spend of the agents of this Mac for the last N days (1 to 42, 7 by default) as JSON, the answer of `coconut_read_usage`. An agent that Coconut does not run reads it for a Spend page (`references/spend-page.md`). On a Mac where Coconut runs the agents, the command refuses inside a turn of mail from another Mac and after the end of its turn. |
-| `coconut page save --home <agent folder> --key <key> --title <title> [--format markdown\|html] [--summary <text>] --audience team --file <path or -> [--json]` | Saves a page of the Library for an agent that Coconut does not run. See below. |
-| `coconut page read --home <agent folder> [--key <key>]` | Prints the page of the key with its content and its `audience` as JSON, or the list of the pages. Not on a Mac with no person. |
+| `coconut usage record --agent <name or ID> ...` | Records the usage of one run that Coconut did not get from the harness. See below. |
+| `coconut usage read [--days <N>]` | Prints the spend of the agents of this Mac for the last N days (1 to 42, 7 by default) as JSON. See `references/spend-page.md`. |
+| `coconut page save --home <agent folder> --key <key> --title <title> [--format markdown\|html] [--summary <text>] --audience team --file <path or -> [--json]` | Saves a page of the Library. See below. |
 | `coconut page delete --home <agent folder> --key <key> [--json]` | Deletes the page of the key with all its versions. A key with no page changes nothing. |
 | `coconut version [--json]` | Prints the version of Coconut.app. With `--json`: `version` and `build`. |
+
+`coconut page read` exists, but the service refuses it: the service reads no page for an agent.
 
 The app and its login items use these commands. Do not run them yourself:
 
@@ -33,11 +38,24 @@ The app and its login items use these commands. Do not run them yourself:
 
 ## Usage of a helper run
 
-Coconut records the usage of each turn that it starts. A run that a script of an agent starts, such as a helper `mote`, is not in that record, so the Spend page misses it. At the end of such a run, the script runs `coconut usage record --agent <name> --from-mote-session <the session .jsonl>`. The command reads the model and the tokens from the session and its `.usage` file. It writes one row under the agent, priced as any turn, with the starter `system`. The run ID is the name of the session file and its number of model calls. So a second call changes nothing, and after a resume of the session only the new calls count. Times are Unix seconds, not milliseconds. On a Mac with no person, `--agent` names an agent of this Mac (`coconut team --json`, field `mac_bots`); the row is kept under that agent. Inside a turn of mail from another Mac, the command refuses. For another harness, give the numbers: `--harness`, `--model`, `--input`, `--output`, `--cache-read`, `--cache-write`, `--started`, `--ended` (Unix seconds) and `--run`. `coconut help usage` prints the forms. The report counts each run as one turn.
+The harness reports the usage of each turn to Coconut. A run that a script of an agent starts is not in that report, so the Spend page misses it. At the end of such a run, the script records it with `coconut usage record`:
 
-## Pages of an agent that Coconut does not run
+- `--agent <name or ID> --harness <name> --model <ID> --input <N> --output <N> --cache-read <N> --cache-write <N> --started <Unix seconds> --ended <Unix seconds> --run <ID of the run>`. `--provider`, `--reasoning` and `--session` are optional.
+- `--agent <name or ID> --from-mote-session <session .jsonl>` reads the numbers from the session file of that harness.
 
-An agent that a harness outside Coconut runs has no `coconut_save_document` tool. It saves its pages with `coconut page save`. The command reads the address and the token of the service itself and never prints the token, so never read the bridge file yourself. `--home` is the absolute path of your agent folder: the folder names the agent. On a person's Mac, it is the folder of your profile, and several agents can share one folder: the service then takes the oldest agent of that folder. On a Mac with no person, it is the folder that the operator declared with `coconut team new-agent --home`. `--file -` reads the content from standard input. `--format` is `markdown` when you do not give it. The rules of `references/pages.md` hold. Each save needs `--audience team`. A save changes nothing only when the content, the title, the format and the summary are all equal. So give again the title and the summary that you want to keep: a save without `--summary` removes the summary. Check `--key` before each save: the same key replaces the page.
+The command writes one row under the agent, priced as any turn, with the starter `system`. The same `--run` a second time changes nothing. Times are Unix seconds, not milliseconds. `coconut team --json`, field `mac_bots`, lists the agents of this Mac. The report counts each run as one turn.
+
+## Pages
+
+An agent saves its pages with `coconut page save`. The command reads the address and the token of the service itself and never prints the token, so never read the bridge file yourself.
+
+- `--home` is the absolute path of your agent folder: the folder names the agent. It is the folder that the operator declared with `coconut team new-agent --home`.
+- `--file -` reads the content from standard input. `--format` is `markdown` when you do not give it.
+- Each save needs `--audience team`.
+- A save changes nothing only when the content, the title, the format and the summary are all equal. So give again the title and the summary that you want to keep.
+- Check `--key` before each save: the same key replaces the page.
+
+The rules of `references/pages.md` hold.
 
 ## JSON status
 

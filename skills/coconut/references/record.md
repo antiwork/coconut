@@ -1,6 +1,6 @@
 # Member folders and the record
 
-On a Mac with no person, each turn in a direct chat with a member names the private folder of that member. A turn in a shared chat names no folder: do not use a member folder there. Never read or write the folder of another member. Keep what you learn in a direct chat out of the shared chats.
+Each turn in a direct chat with a member names the private folder of that member. Never read or write the folder of another member. Keep what you learn in a direct chat out of the other chats.
 
 ## The folder of a member
 
@@ -8,6 +8,8 @@ On a Mac with no person, each turn in a direct chat with a member names the priv
 - `calendar/` holds timed work for this member: one file for each item.
 - `blockers/` holds blockers for this member: one file for each blocker.
 - `pages/` holds the member's own pages.
+
+Coconut makes the folder and these three folders.
 
 ## The record
 

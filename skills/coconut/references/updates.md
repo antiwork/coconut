@@ -1,6 +1,5 @@
 # Coconut updates
 
-
 ## How Coconut updates
 
 Coconut.app updates itself with Sparkle from the Coconut update feed. The app carries the Coconut source. An update has two parts:
@@ -12,11 +11,8 @@ The second part is safe for running work:
 
 1. The service starts no new turn. The running agent turns finish. The update waits up to ten minutes for them, then it stops the service.
 2. The update replaces the source files. It checks each hash first. It refuses to replace a file that somebody changed.
-4. It starts the service and waits for its health check.
-5. If a step fails, it restores the earlier source and the earlier service mode. It does not restore an older database.
-
-
-The stop of the gateway also stops the background processes of the agents' turns, such as a build that a turn started. After the start, each chat with such a process that waited for its result gets a turn that names it, so the agent runs it again or tells the person.
+3. It starts the service and waits for its health check.
+4. If a step fails, it restores the earlier source. It does not restore an older database.
 
 To find why an update failed, read `.runtime/host/logs/install-source.log` in the install folder. It has the output of each step and the traceback of the failure.
 
@@ -24,7 +20,7 @@ Sparkle runs only inside the app. While the app does not run, for example after 
 
 ## Update Coconut now
 
-Run `coconut update` with `terminal`. The command asks the app to check the update feed. It returns when the install starts, and prints one of these results:
+Run `coconut update` in a shell. The command asks the app to check the update feed. It returns when the install starts, and prints one of these results:
 
 - `Coconut.app <version> is up to date.`
 - `Installing Coconut <version> now. ...` The service updates after its running agent work finishes, also the turn that ran the command.
@@ -36,7 +32,7 @@ Do not add `--wait` inside an agent turn or your own turn. The service update wa
 
 ## Automatic updates
 
-When automatic updates are on, Coconut.app checks every hour and installs a new version without a question. The install script turns them on, because often nobody watches the Mac.
+When automatic updates are on, Coconut.app checks every hour and installs a new version without a question.
 
 - To turn them off: `coconut settings automatic-updates off`.
 - To turn them on: `coconut settings automatic-updates on`.

@@ -2,11 +2,11 @@
 
 ## Principle: a thin client over the harness
 
-Coconut is a client for the harness of the Mac: mote, Claude Code or Codex (`backend/coconut/runtimes.py`). The harness owns each run of a turn.
+Coconut is a client for the harness of each agent. The harness runs each turn and takes it from the service over `/v1/gateway/*` (`backend/coconut/gateway_bridge.py`).
 
 - Before you add a feature, check if the harness already has it. Use the native feature or setting.
 - Prefer to delete code. A change that removes a Coconut layer is better than a change that adds one.
-- Keep a Coconut copy of the data of a harness only when an app must show it. Native files own the data (see the table in [architecture](docs/architecture.md#ownership)).
+- Keep a Coconut copy of the data of a harness only when an app must show it. The agent folder owns the files of an agent, and Coconut changes none of them except the pages with `pages_in_files` (see the table in [architecture](docs/architecture.md#ownership)).
 
 ## Changes
 

@@ -1,15 +1,15 @@
 # Pages of the Library
 
-An agent saves a page with `coconut_save_document`. The person reads it in the Library of the Coconut app, on the iPhone and on the Mac. Coconut sets the font, the colors and the space of each page. The agent writes the words, the numbers and the blocks. Follow the rules below exactly, and the page looks right: its quality comes from the rules and the blocks, not from your taste.
+An agent saves a page with `coconut page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. Coconut sets the font, the colors and the space of each page. The agent writes the words, the numbers and the blocks. Follow the rules below exactly, and the page looks right: its quality comes from the rules and the blocks, not from your taste.
 
 ## Save a page
 
 - `key`: 1 to 64 lowercase letters, digits and hyphens, for example `signups-daily`. A save with the same key replaces the page and adds a version. Coconut keeps the newest 10 versions.
 - `title`: at most 120 characters, in sentence case. The Library shows it above the page, so do not start the content with it.
-- `format`: `markdown` or `html`. `content`: at most 512 KB. `summary`: one line of at most 200 characters, for example "412 signups today, up 9%".
-- `expires_at`: only for a temporary page. A date (YYYY-MM-DD) or a time within one year. After it, the Library does not show the page.
-- Before a new page, list your pages with `coconut_read_document` (no key). Update the page of the same subject.
-- `coconut_save_document` works only in a turn that Coconut starts. An agent that Coconut does not run uses `coconut page save`, `coconut page read` and `coconut page delete` with the same fields (`references/cli.md`). Never read the bridge file of Coconut yourself. The command has no `expires_at` option, so it cannot set or clear the end date of a page. A save of an existing page keeps the end date that the page has. On a Mac with no person, `coconut page read` does not work.
+- `format`: `markdown` or `html`. The content: at most 512 KB. `summary`: one line of at most 200 characters, for example "412 signups today, up 9%".
+- `audience`: always `team`. Each page of an agent is for its spaces.
+- The command cannot set or clear the end date of a page. A save keeps the end date that the page has.
+- `coconut page delete` deletes a page with all its versions. Never read the bridge file of Coconut yourself.
 
 ## The blocks of a Markdown page
 
@@ -118,7 +118,7 @@ One button can send several fields: name their IDs in `data-input`, with a space
 <a href="coconut://ask?text=" data-input="amount reason">Refund the order</a>
 ```
 
-The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one message. On a page shared with a space, use one field for each button until each Mac of the space has this version of Coconut: an older Mac sends a button of several fields with no words. Keep local state, such as a counter or a toggle, in a script of the page: only a tap on a button reaches you.
+The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one message. Keep local state, such as a counter or a toggle, in a script of the page: only a tap on a button reaches you.
 
 ## An HTML page
 
@@ -150,9 +150,9 @@ Use only the parts of the kit. Coconut refuses a class that neither the styleshe
 9. **At most one chart in a section.** Give it `y_label` (what y counts) and a `title` with the window of the data, for example "Nov 2 to Nov 8". Leave out a series with no data. Write each day as a date.
 10. **Plain words.** Use sentence case, no emoji and no exclamation mark. A heading names a thing in a few words: "Open issues", not "Here are the issues that are still open". A heading does not repeat the title and has no count in it. A time window is fine, for example "Closed in 24 hours".
 11. **One subject, one fixed key.** Use the same key at each update, for example `spend`, never `spend-nov-29`. The new version then replaces the old one.
-12. **Private unless the person asks.** On a person's Mac, only the person shares a page, and a save with `audience` fails. Before you replace a page there, read it with `coconut_read_document`. When its `audience` is `team`, write a blocker file and wait for the answer before the save: the save changes what the space sees. On a Mac with no person, no person reads the Library, so each page is a shared page. Each save there has `audience: "team"` (`--audience team` of `coconut page save`), and a save without it fails. Replace your own page there with no question. On both kinds of Mac, a shared page is for its space only. Never put a shared page, its content or a link to it in a public place: a public repository, a public issue or pull request, or a public comment. For example, a draft reply that the members check stays a shared page, and the public pull request names no page.
+12. **For the space only.** Each page is a shared page: each save has `--audience team`, and a save without it fails. Replace your own page with no question. A shared page is for its space only. Never put a shared page, its content or a link to it in a public place: a public repository, a public issue or pull request, or a public comment. For example, a draft reply that the members check stays a shared page, and the public pull request names no page.
 13. **A page is a snapshot.** It cannot read live data or use the network, and a script of an HTML page changes only that page. Only a `coconut://` link acts (Buttons). Never write a form or "tap here".
-14. **Each part stands alone.** A tile, a list, a table, a chart or a "Needs you" block has its own title and its own state. It is complete when a person sees only that part, with no sentence before it. It never shows a running time. So a person can pin one part of a page outside the page, for example as a widget on the Home Screen.
+14. **Each part stands alone.** A tile, a list, a table, a chart or a "Needs you" block has its own title and its own state. It is complete when a person sees only that part, with no sentence before it. It never shows a running time.
 15. **Check before you finish.** Read your page once against rules 1 to 14, then save.
 
 ## The notes of a save
@@ -161,14 +161,12 @@ A save of a Markdown page always works. When the page breaks one of five rules, 
 
 ## Pages as files
 
-On a Mac where the person turned on pages as files, each page is a folder in your agent folder: `pages/<key>/page.json` (the title, the format, the version and the other fields) and `pages/<key>/page.md` or `page.html` (the content). On a Mac with no person, the pages are the pages of the space: they are in `pages/` of the folder of the space. When no space folder is set, they are in `pages/` of your own agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with the tool.
-
-The folder also has `index.html`, the page as one file. A browser opens it from the disk with no network, so you can send the file or open it yourself. Coconut writes `index.html` again after each change, so do not edit it.
+On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`: `page.json` (the title, the format, the version and the other fields) and `page.md` or `page.html` (the content). The folder is in the folder of the space that a person set for your agent, else in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with `coconut page save`.
 
 ## A guide for one kind of page
 
-When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard, a page that an agent on mote shows as its display and changes with a diff. A blocker for the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
+When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the command that gives the data, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard. A blocker for the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
 
 ## What the person was looking at
 
-A message can end with a line such as `(The person was looking at the page "Revenue by category", key revenue, written by Payouts.)`. Then "this" and "it" in the message mean that thing. To change a page that another agent wrote, pass the request to that agent, or change the page yourself when it is yours; if the words do not fit the thing, ignore the line.
+A message can come with a page as quoted context, after the line "The page that <name> asks about." Then "this" and "it" in the message mean that page. If the words do not fit the page, ignore it.

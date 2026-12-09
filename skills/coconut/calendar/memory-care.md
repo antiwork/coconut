@@ -2,7 +2,7 @@
 name: Memory care
 when: 30 3 * * *
 ---
-First go to your home, the folder that holds `memory/` (on mote, `mote home` prints it), and run this command there:
+First go to your home, the folder that holds `memory/`, and run this command there:
 
     [ "$(date +%u)" = 7 ] && echo all; find memory -type f -mtime -1
 
