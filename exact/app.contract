@@ -133,6 +133,8 @@ component Coconut
   // The screen (its route entry) where a scroll down moved the bar out of view, and the offset where the scroll last
   // turned (barScrolled).
   state barDownAt = -1
+  // The screen that an action left while the field was in use (leaveBar).
+  state barBackAt = -1
   state barY = 0
   state barAnswer = ""
   state barAnswerRef = ""
@@ -988,11 +990,15 @@ component Coconut
   // The bar. Its field in use, and its words.
   // The pins row stays a moment after the field ends, so a tap on a pin lands before the row goes.
   action barBegan
-    barFocus = true
-    barLeaving = false
-    barDownAt = -1
-    if searchHere and tellDraft.trim() == ""
-      searchAt = top(nav).id
+    if barBackAt == top(nav).id
+      barBackAt = -1
+      blur("bar-field")
+    else
+      barFocus = true
+      barLeaving = false
+      barDownAt = -1
+      if searchHere and tellDraft.trim() == ""
+        searchAt = top(nav).id
   action barEnded
     barLeaving = true
   task barLeft when barLeaving
@@ -1004,9 +1010,17 @@ component Coconut
       searchAt = -1
   // An action that leaves the screen of the bar ends its use here: the field's blur comes after the route changed,
   // and it does not reach `ended` then, so Home showed the pins after Back.
+  // Back to that screen, iOS gives the field its focus again, with no touch: that focus does not count (barBegan), so
+  // Back never opens the bar by itself. A focus that does not come within a second is the person's own.
   action leaveBar
+    if barFocus
+      barBackAt = top(nav).id
     blur("bar-field")
     endBarFocus()
+  task barBack when barBackAt == top(nav).id key=top(nav).id
+    after(1000, endBarBack)
+  action endBarBack
+    barBackAt = -1
   // A scroll on a screen that is not a chat moves the bar, as Safari's bottom bar: 12 points down past the place where
   // the scroll last turned hides it, 12 points up shows it. It shows at the top, on a list shorter than the screen, and
   // on each new screen. The bounce past the end changes nothing.
@@ -1043,15 +1057,18 @@ component Coconut
   action clearBar
     editBar("")
     searchAt = -1
-    leaveBar()
+    blur("bar-field")
   // A result of the search opens as its row does, and the bar is empty again: the words were for the search.
   action foundChat(id: string, row: string)
+    leaveBar()
     clearBar()
     openAt(id, row)
   action foundBlocker(ref: string)
+    leaveBar()
     clearBar()
     openBlocker(ref)
   action foundPage(id: string)
+    leaveBar()
     clearBar()
     openPage(id)
   // Send: the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`, then

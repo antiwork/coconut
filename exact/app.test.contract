@@ -68,6 +68,8 @@ test "Pin in the menu of a page adds its pin, and Unpin takes it away"
   clock settle
   back
   clock settle
+  // A person's tap a second after Back (a focus right after Back is iOS's own, which does not count).
+  clock +1000
   tap "bar-field"
   clock settle
   tap "pin-preview-revenue"

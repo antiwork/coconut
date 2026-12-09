@@ -734,7 +734,9 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   chats of Recent and the five pages that this phone opened last (else the five newest pages), in the rows of the
   search, and no Ask offer. The pins stay over the field. Words filter as before, and Send and the Ask offer still
   send them to the agent. Leaving the field with no words, or its x, closes the search. A drag of the list keeps the
-  keys up while it has no words, so it does not close. A page and the page of a blocker open no search: there the
+  keys up while it has no words, so it does not close. Back to a screen that an action left with the field in use, iOS
+  gives the field its focus again with no touch; a focus within a second of that return does not count
+  (`barBackAt`), so Back never opens the search or the keys by itself. A page and the page of a blocker open no search: there the
   field asks about the page or answers the blocker (About).
 - Words alone on Home, a page, the page of a blocker, All pages or Recent go first to the one Decisions call (below). Words in the
   chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
