@@ -724,7 +724,12 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   shows under and around it to the foot of the screen. While the field is in use, a soft ground under it fades what
   is behind it, as on the page of a blocker. A colour says one thing only: blue is a tap, red a danger, green
   done. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
-  empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
+  empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout. The pins
+  rise in over 200 ms as the field takes focus and fade out after it. On every screen but a chat, a scroll down
+  slides the bar out of view in 300 ms and a scroll up brings it back, as Safari's bottom bar (`barScrolled`): the
+  scroll must go 12 points past the place where it last turned, and the bar shows at the top, on a list shorter than
+  the screen, on each new screen and while its field is in use. A page tells its place only once its scroll rests
+  (`page_index.py`, 250 ms), so over a page the bar moves after the scroll stops. Under Reduce Motion the bar fades.
 - Words alone on Home, a page, the page of a blocker, All pages or Recent go first to the one Decisions call (below). Words in the
   chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.spaceFiles`); elsewhere the bar says so and keeps the words.

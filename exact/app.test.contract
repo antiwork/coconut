@@ -593,3 +593,30 @@ test "a pull past the end that goes back under the mark leaves the blocker" on i
   clock settle
   expect state pullArmed == 0
   expect tree has "blocker-page-demo-team-ask"
+
+// A scroll down on Home moves the bar out of view, and a scroll back up brings it back. A move under 12 points does
+// nothing, and each new screen, Home after Back too, shows the bar.
+test "a scroll down on Home hides the bar, and a scroll up shows it"
+  tap "pair-demo"
+  clock data
+  clock settle
+  expect state barAway == false
+  tap "home" wheel 0 300
+  clock settle
+  expect state barAway == true
+  tap "home" wheel 0 -40
+  clock settle
+  expect state barAway == false
+  // A small move is no turn: the bar stays.
+  tap "home" wheel 0 6
+  clock settle
+  expect state barAway == false
+  tap "home" wheel 0 300
+  clock settle
+  expect state barAway == true
+  tap "home-blocker-demo-team-ask"
+  clock settle
+  expect state barAway == false
+  back
+  clock settle
+  expect state barAway == false

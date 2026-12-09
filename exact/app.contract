@@ -12,7 +12,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Replied, Found, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -130,6 +130,10 @@ component Coconut
   // the blocker of the last answer by a pill; the blocker open in place on Home; and the line over the field.
   state barFocus = false
   state barLeaving = false
+  // The screen (its route entry) where a scroll down moved the bar out of view, and the offset where the scroll last
+  // turned (barScrolled).
+  state barDownAt = -1
+  state barY = 0
   state barAnswer = ""
   state barAnswerRef = ""
   state aboutOffAt = -1
@@ -371,6 +375,11 @@ component Coconut
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
+  // The bar out of view after a scroll down on this screen, never while its field is in use.
+  derive barAway = barDownAt == top(nav).id and not barFocus
+  // It slides down out of view and back up; under Reduce Motion it fades in place.
+  derive barShift = barAway and not still ? "0px 100%" : "0px 0px"
+  derive barMotion = still ? "opacity 200ms ease" : "translate 300ms ease"
   // Send of every field waits while a paste copies, so a pasted picture goes with the words.
   derive barCanSend = (tellDraft.trim() != "" or attached.length > 0) and not pending(pastedNow)
   derive onBlocker = top(nav).name == "card"
@@ -765,6 +774,8 @@ component Coconut
     if askedType == "scroll"
       pageY = askedY
       pageYOf = pageId
+      // The page tells its place only once its scroll rests, so the bar moves then. Its end is not told.
+      barMoved(askedY, askedY + 1)
     else if askedType == "title"
       titleTold = [askedPage].concat(titleTold.filter(p => p != askedPage)).slice(0, 20)
       titleUp = askedY == 1 ? [askedPage].concat(titleUp.filter(p => p != askedPage)).slice(0, 20) : titleUp.filter(p => p != askedPage)
@@ -975,6 +986,7 @@ component Coconut
   action barBegan
     barFocus = true
     barLeaving = false
+    barDownAt = -1
   action barEnded
     barLeaving = true
   task barLeft when barLeaving
@@ -987,6 +999,26 @@ component Coconut
   action leaveBar
     blur("bar-field")
     endBarFocus()
+  // A scroll on a screen that is not a chat moves the bar, as Safari's bottom bar: 12 points down past the place where
+  // the scroll last turned hides it, 12 points up shows it. It shows at the top, on a list shorter than the screen, and
+  // on each new screen. The bounce past the end changes nothing.
+  action barScrolled(x: number, y: number, e: ScrollEvent)
+    barMoved(y, e.scrollHeight - e.clientHeight)
+  action barMoved(y: number, room: number)
+    if y <= 8 or room <= 1
+      barDownAt = -1
+      barY = y
+    else if y <= room
+      let down = barDownAt == top(nav).id
+      if (down and y < barY - 12) or (not down and y > barY + 12)
+        barDownAt = down ? -1 : top(nav).id
+        barY = y
+      else if down == (y > barY)
+        barY = y
+  task barShown when barDownAt != -1 and barDownAt != top(nav).id key=top(nav).id
+    after(1, showBar)
+  action showBar
+    barDownAt = -1
   action editBar(v: string)
     tellDraft = v
     barNote = ""
@@ -1194,6 +1226,7 @@ component Coconut
     pullDragging = true
     pullArmed = 0
   action pullMoved(x: number, y: number, e: ScrollEvent)
+    barScrolled(x, y, e)
     if pullDragging
       let past = e.scrollTop < -64 ? -1 : e.scrollTop - (e.scrollHeight - e.clientHeight) > 64 ? 1 : 0
       if past != 0 and pullArmed == 0
@@ -1710,7 +1743,7 @@ component Coconut
                 button popovertarget="space-menu" appearance="none" -exact-press-haptic="impact-soft" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 16px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" testId="space-button"
                   text spaceName font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 min-width=0
                   image "symbol:sf/chevron.down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
-            scroll id="home-scroll" display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
+            scroll id="home-scroll" scroll=barScrolled display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
               column position="relative" padding-bottom=(barOpen ? 140 : 88)
                 // The gap of the toolbar, so the first heading starts under it.
                 if mode != "pair"
@@ -1745,11 +1778,12 @@ component Coconut
             // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
             // sit 10 points over the field and never move it; the row scrolls sideways to its last pin, and only
             // sideways, so a drag never moves it up or down. Its foot holds the shadow of the pills, and that foot
-            // goes under the field. Before a pairing, the pairing screen covers Home, and Home shows no bar.
+            // goes under the field. The row rises in as the field takes focus and fades out after it (a fade only under
+            // Reduce Motion). Before a pairing, the pairing screen covers Home, and Home shows no bar.
             if mode != "pair"
-              column class=BarLayer background-color=(searching ? ground() : "transparent")
+              column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion background-color=(searching ? ground() : "transparent")
                 if barOpen
-                  scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" testId="pins"
+                  scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") -exact-exit-animation="fadeOut 150ms ease-in both" testId="pins"
                     row gap=8 padding="8px 0px 18px 16px"
                       for p in pinPages key=p.id
                         PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`, still=still)
@@ -1808,7 +1842,7 @@ component Coconut
                           row
                             Control(first=false, small=true, still=still, disabled=false, pick=openReassign, slop="4px 0px", label="Reassign", test="blocker-reassign")
                               text "Reassign" font="-exact-subheadline" font-weight=600 color=ink()
-                column class=BarLayer
+                column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                   // The answer of the blocker before, with Undo while it waits (the page moved on after it).
                   if barAnswerRef != "" and barAnswerRef != e.params.id
                     BarNote(canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar, still=still)
@@ -1840,7 +1874,7 @@ component Coconut
           column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "recent-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-            scroll id="recent-scroll" display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0
+            scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0
               column gap=24 padding="8px 0px 88px"
                 text "Recent" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
                 if openedPages.length > 0
@@ -1864,7 +1898,7 @@ component Coconut
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             if searching
               BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, answer="", answered=false, canUndo=false, undo=undoBar, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
-            column class=BarLayer background-color=(searching ? ground() : "transparent")
+            column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion background-color=(searching ? ground() : "transparent")
               AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
                 if searching
                   AskOffer(agent=agentName, send=barSend, still=still)
@@ -2053,7 +2087,7 @@ component Coconut
               iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" testId="page-frame"
             // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat. It sits
             // in the bar's layer above the field, so the field never covers it.
-            column class=BarLayer
+            column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
               if actLine != "" and e.params.id == pageId
                 BarNote(canUndo=(actUrl != ""), undo=undoPageAct, still=still)
                   button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
@@ -2229,7 +2263,7 @@ component Coconut
                   text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
             else
               // The empty state sits in the list, so a pull reads the list again there too.
-              scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 testId="pages-list"
+              scroll id="pages-list" scroll=barScrolled refresh=reloadPages refreshing=pending(library) display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 testId="pages-list"
                 if library.pages.length == 0
                   EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
                 else
@@ -2239,7 +2273,7 @@ component Coconut
                       ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
             if searching
               BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, answer="", answered=false, canUndo=false, undo=undoBar, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
-            column class=BarLayer background-color=(searching ? ground() : "transparent")
+            column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion background-color=(searching ? ground() : "transparent")
               AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
                 if searching
                   AskOffer(agent=agentName, send=barSend, still=still)
