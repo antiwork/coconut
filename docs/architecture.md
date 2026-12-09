@@ -163,8 +163,7 @@ Coconut has no board. An agent does the work, and what it cannot finish is a blo
   tools of a turn (`gateway_chat.gateway_kanban_tool`), the placeholder process of a claim (`HOLDER`), the handoff of a
   workspace to the blocker that follows (`workspace_handoff`), the check of a blocked card (`_native_block_check`), the
   order of audits on the board (`audit_priority`, the `label_priority` of a work source) and the handling of the respawn
-  guards of the harness. A call of a board tool gets the rule of the blocker files (`mote_tool.BLOCKED`,
-  `hooks.BOARD_MESSAGE`).
+  guards of the harness.
 - No agent has a limit: each turn starts at once. A message of the person waits for an agent's turn in the same
   chat, which the person can stop (`preempt_for_person` is gone). [Ownership](#ownership) has the rules
   that stay.
@@ -401,7 +400,7 @@ Agent execution and chat storage stay on the user's Mac. Secure cloud artifacts 
 The service runs on the Python of the Mac (`backend/coconut/mote_provider.py`). Each turn runs on mote. A turn of a work
 session, such as a question about a Work item or a PR review, runs in the chat of that session, and its text names the
 worktrees of that session, ready before the turn (`gateway_chat.worktree_note`, `work_workspace.session_worktrees`).
-The work of `gateway_bridge.UNSERVED_WORK` and a status question fail with the reason. An older app that starts the
+An older app that starts the
 service with `--provider hermes` gets the same service. The folder of an agent is its profile folder, and its mote home
 is in that folder: `COCONUT_AGENTS_HOME`, else `~/.hermes` when it exists, so the agents of an earlier version keep
 their folders, else `<data>/agents`. The models come from `config.json` of the mote home. There is no trial of a second
