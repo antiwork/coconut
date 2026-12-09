@@ -564,10 +564,10 @@ class TeamTurns:
                 finally:
                     # Each end of the turn: an answer, a notice, a stop or a fault. The thread writes `on` false.
                     typing.stop()
-                    self._turns_replies.pop(turn_id, None)
                     with reply.lock:
                         # A tool call of this attempt that still runs writes nothing after this (Reply.current).
                         reply.gateway_turn = None
+                    self._turns_replies.pop(turn_id, None)
                 # A stop of the service cancels the turn too. The trigger keeps `started` for _turns_recover, unless
                 # the reply came complete.
                 return reply.ended or not self.stopping.is_set()
