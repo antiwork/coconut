@@ -474,7 +474,7 @@ class TeamTurns:
                 ask = json.loads(answered['ask'] or '{}')
                 key = answered['member'] == of and ask.get('key')
                 # A typed reply to a question with options says so before the quote: the words approve no option. The
-                # one option of a blocker without options (blockers.UNBLOCKED_LABEL) expects such a reply, also when an
+                # one option of a blocker without options (UNBLOCKED_LABEL) expects such a reply, also when an
                 # agent names its one option so.
                 free = direct['reply_to'] and not direct['answer'] and any(
                     option != UNBLOCKED_LABEL for option in ask.get('options') or [])

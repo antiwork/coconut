@@ -4,7 +4,8 @@ import Foundation
 /// that a plugin starts. Such an agent has no coconut_save_document tool outside a turn that Coconut started. The
 /// command calls the page routes of the tooling of the Mac with the token of the bridge file, and never prints the
 /// token: POST and DELETE /v1/gateway/document (backend/coconut/server.py, PAGE_ROUTE), and POST /v1/gateway/tools
-/// without a turn for a read (gateway_chat.gateway_page_tool). In each route the agent folder names the agent.
+/// without a turn for a read, which the service refuses (TeamTurns.gateway_tool in backend/coconut/team_turns.py
+/// answers 409 outside a turn). In each route the agent folder names the agent.
 public struct PageRun: Equatable, Sendable {
     public var verb = ""
     public var fields: [String: String] = [:]
