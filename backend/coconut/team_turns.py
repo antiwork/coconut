@@ -39,7 +39,7 @@ from pathlib import Path
 import threading
 import time
 
-from .gateway_bridge import GatewayBusy, GatewayStopped, GatewayUnavailable
+from .gateway_bridge import GatewayBusy, GatewayInterrupted, GatewayStopped, GatewayUnavailable
 from .team_directs import member_id
 from .team_store import ACTIVE, CHOICE, MAX_TEXT, TRIGGER_SECONDS, shown_text
 from .team_sync import ROOM_ERRORS
@@ -565,6 +565,9 @@ class TeamTurns:
                     # Each end of the turn: an answer, a notice, a stop or a fault. The thread writes `on` false.
                     typing.stop()
                     self._turns_replies.pop(turn_id, None)
+                    with reply.lock:
+                        # A tool call of this attempt that still runs writes nothing after this (Reply.current).
+                        reply.gateway_turn = None
                 # A stop of the service cancels the turn too. The trigger keeps `started` for _turns_recover, unless
                 # the reply came complete.
                 return reply.ended or not self.stopping.is_set()
@@ -575,7 +578,8 @@ class TeamTurns:
                 reply.say(UNAVAILABLE)
                 return True
             except (GatewayBusy, RuntimeError, TimeoutError) as error:
-                if self.stopping.is_set():
+                # The gateway ended these turns itself (a `done`), so a stop of the service does not run them again.
+                if self.stopping.is_set() and not isinstance(error, (GatewayBusy, GatewayInterrupted)):
                     return False
                 if isinstance(error, GatewayBusy) and turn['again'] and time.monotonic() < deadline:
                     # The stopped run can hold the session for some seconds more. Nothing of this run ran.
@@ -584,10 +588,11 @@ class TeamTurns:
                     continue
                 log.warning('coconut.team_turns room %s: the turn of the bot %s did not finish (%s).', space[:8], agent,
                             type(error).__name__)
-                reply.flush()
-                # Only a runner that went silent runs again: GatewayInterrupted is an end that the harness chose.
+                # Only a runner that went silent runs again: GatewayInterrupted is an end that the harness chose. The
+                # open segment is not final text, so only a final end writes it.
                 if type(error) is GatewayStopped and not turn['again']:
                     return RUN_AGAIN
+                reply.flush()
                 reply.say(UNFINISHED)
                 return True
 
@@ -601,7 +606,8 @@ class TeamTurns:
         if data.get('tool') not in ('ask', 'close_card'):
             raise ServiceError(409, 'In this direct chat, the only tools of Coconut are coconut_ask and coconut_close_card.')
         arguments = data.get('arguments') if isinstance(data.get('arguments'), dict) else {}
-        return reply.ask(arguments) if data['tool'] == 'ask' else reply.close_card(arguments)
+        return reply.ask(arguments, data['turn_id']) if data['tool'] == 'ask' else \
+            reply.close_card(arguments, data['turn_id'])
 
     def _team_stale_answer(self, space: str, share: str, answered: dict, own: str, person: str) -> str | None:
         """The rule for an answer of `person` to an older question of a key of the agent (`answered`, a direct message),
@@ -803,6 +809,12 @@ class Reply:
         # The events of the turn and a coconut_ask of the turn come on two threads, and each message has its number.
         self.lock = threading.RLock()
 
+    def current(self, turn_id: str) -> None:
+        """Refuse a write of a tool call of an attempt that ended: a run again can be on. The caller holds the lock."""
+        from .service_base import ServiceError
+        if turn_id != self.gateway_turn:
+            raise ServiceError(409, 'This Coconut turn no longer runs.')
+
     def part(self):
         """The number of the next message. A run again has its own numbers: the stopped run can have written some."""
         return f'again:{self.count}' if self.turn.get('again') else self.count
@@ -818,7 +830,7 @@ class Reply:
                 self.count += 1
         return result
 
-    def ask(self, arguments: dict) -> dict:
+    def ask(self, arguments: dict, turn_id: str) -> dict:
         """coconut_ask in a turn: one direct message of the agent with `ask` to the member of `person`, or in a direct
         chat without `person` to its person, whose Mac makes a blocker (question). The result says that a blocker exists, or
         why Coconut sent nothing."""
@@ -841,6 +853,7 @@ class Reply:
         if reason:
             return {'status': 'refused', 'card': False, 'instruction': ASK_REFUSED.format(reason=reason)}
         with self.lock:
+            self.current(turn_id)
             # The request of the turn must still stand in its own chat. The question goes to the chat of the member:
             # into the conversation of the turn in a direct chat, else into the original conversation.
             result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.part(), text,
@@ -870,7 +883,7 @@ class Reply:
         mine = line and not line[4] and 'closed' not in json.loads(line[2]) and (member != of or line[3] == quoted)
         return share, line if mine else None, member
 
-    def close_card(self, arguments: dict) -> dict:
+    def close_card(self, arguments: dict, turn_id: str) -> dict:
         """coconut_close_card in a turn: a new direct message of the agent, "Handled: <reason>.", with `ask` {key,
         closed} in the chat of the newest question of the key. The person's Mac resolves its blocker of the key
         (team_phone_cards.py); an older Mac shows the text. Only an open question of this agent to the person of
@@ -893,6 +906,7 @@ class Reply:
             if not line or line[3] != last[3] or line[4]:
                 raise ServiceError(409, 'The blocker of this key changed. Read the chat again, then close it.')
         with self.lock:
+            self.current(turn_id)
             result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.part(),
                                             f'Handled: {reason}.', direct=last[0],
                                             ask={'key': key, 'closed': reason}, check=same,

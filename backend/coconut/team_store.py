@@ -859,10 +859,11 @@ class TeamStore:
                              ('alert_resolved', 'INTEGER')):
             if column not in columns:
                 self.db.execute(f'ALTER TABLE team_messages ADD COLUMN {column} {kind}')
-        # A trigger that an older version started had one run.
         if 'runs' not in {row[1] for row in self.db.execute('PRAGMA table_info(team_triggers)')}:
             self.db.execute('ALTER TABLE team_triggers ADD COLUMN runs INTEGER NOT NULL DEFAULT 0')
-            self.db.execute('UPDATE team_triggers SET runs=1 WHERE started=1')
+        # A trigger that an older version started had one run. This version counts each run as it starts it, so the
+        # update is safe at each start, also after a stop between the two statements.
+        self.db.execute('UPDATE team_triggers SET runs=1 WHERE started=1 AND runs=0')
         self._read_marks_again()
 
     def _read_marks_again(self) -> None:
