@@ -417,10 +417,11 @@ component Coconut
   // field), and a row for each file chip. The kit gives no rendered height, so it counts; too much only leaves more
   // room at the end.
   derive foundReserve = `calc(var(--exact-safe-area-inset-bottom) + 150px + min(${tellDraft.split("\n").length - 1 + floor(tellDraft.length / 16)} * min(1.194rem, 26.3px), 4.78rem) + ${attached.length} * 44px + ${barOpen and top(nav).name == "home" ? 60 : 0}px)`
-  // With no words the search shows the recent chats and pages: the pages opened on this phone, else the newest.
-  derive foundChats = findWords.length == 0 ? recentChats.slice(0, 5) : home.chats.filter(c => hasWords(c.title, findWords)).slice(0, 5)
+  // With no words the search shows three recent chats and three recent pages, so both groups fit above the keys:
+  // the pages opened on this phone, else the newest.
+  derive foundChats = findWords.length == 0 ? recentChats.slice(0, 3) : home.chats.filter(c => hasWords(c.title, findWords)).slice(0, 5)
   derive foundBlockers = findWords.length == 0 ? [] : blockerItems.filter(i => hasWords(i.blocker.title, findWords)).slice(0, 5)
-  derive foundPages = library.pairs != pairsRead ? [] : findWords.length == 0 ? (openedPages.length > 0 ? openedPages : sortBy(library.pages, p => p.at, "desc")).slice(0, 5) : library.pages.filter(p => hasWords(p.title, findWords)).slice(0, 5)
+  derive foundPages = library.pairs != pairsRead ? [] : findWords.length == 0 ? (openedPages.length > 0 ? openedPages : sortBy(library.pages, p => p.at, "desc")).slice(0, 3) : library.pages.filter(p => hasWords(p.title, findWords)).slice(0, 5)
   // A chat that left the list (archived) while the search reads again shows no row.
   derive foundHits = found.q == tellDraft.trim() ? found.messages.filter(h => home.chats.filter(c => c.id == h.chat).length > 0) : []
   // The one bar names who writes only in a chat where more than one other party writes (a space chat).

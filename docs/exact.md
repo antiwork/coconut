@@ -730,8 +730,8 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   scroll must go 12 points past the place where it last turned, and the bar shows at the top, on a list shorter than
   the screen, on each new screen and while its field is in use. A page tells its place only once its scroll rests
   (`page_index.py`, 250 ms), so over a page the bar moves after the scroll stops. Under Reduce Motion the bar fades.
-- Focus on the empty field of Home, Recent or All pages opens the search at once, with no words: the five newest
-  chats of Recent and the five pages that this phone opened last (else the five newest pages), in the rows of the
+- Focus on the empty field of Home, Recent or All pages opens the search at once, with no words: the three newest
+  chats of Recent and the three pages that this phone opened last (else the three newest pages), in the rows of the
   search, and no Ask offer. The pins stay over the field. Words filter as before, and Send and the Ask offer still
   send them to the agent. Leaving the field with no words, or its x, closes the search. A drag of the list keeps the
   keys up while it has no words, so it does not close. Back to a screen that an action left with the field in use, iOS
