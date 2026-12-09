@@ -1037,7 +1037,7 @@ component ChatLine
           text preview font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks
         children
 
-// The result list of the bar, as the search of Messages. With no words it shows the recent chats and pages, and a drag
+// The result list of the bar, as the search of Messages. With no words it shows the newest chats, and a drag
 // keeps the keys up, as the list closes when the field ends. With words it shows the chats, the messages, the blockers and
 // the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
 // kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's

@@ -623,7 +623,7 @@ test "a scroll down on Home hides the bar, and a scroll up shows it"
   clock settle
   expect state barAway == false
 
-// Focus on the empty field of Home opens the search with three recent chats and three pages and no Ask offer; the pins stay.
+// Focus on the empty field of Home opens the search with the three newest chats, no pages and no Ask offer; the pins stay.
 // Words filter it as before; the x closes it. On a page the field keeps its About line and opens no search.
 test "focus on the empty field shows the recent chats and pages, and words filter them"
   tap "pair-demo"
@@ -634,9 +634,8 @@ test "focus on the empty field shows the recent chats and pages, and words filte
   clock settle
   clock data
   expect tree has "found-chats"
-  expect tree has "found-pages"
   expect state foundChats.length == 3
-  expect state foundPages.length == 3
+  expect tree missing "found-pages"
   expect tree missing "found-blockers"
   expect tree missing "found-none"
   expect tree missing "bar-ask"
