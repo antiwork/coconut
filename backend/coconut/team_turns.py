@@ -61,6 +61,10 @@ CLOSE_SECONDS = 10
 # A turn stops after this long. This is a backstop for a turn that hangs in a living agent runner, not a limit of the
 # work: a runner that dies ends its turn after gateway_bridge.SILENT_SECONDS. A person can ask again.
 TURN_SECONDS = 7200
+# A trigger starts its turn only while its message is younger than this: the hour in which a message can arrive
+# (team_store.TRIGGER_SECONDS), then one full turn of its chat and 5 minutes for the last writes of its reply. So a
+# message behind a running turn always gets its run.
+START_SECONDS = TRIGGER_SECONDS + ADAPTER_SECONDS + TURN_SECONDS + 300
 # At most this many turns of one agent run at the same time, each in another chat (team_store.TRIGGER_CHAT), so a Mac
 # does not start a run for each waiting chat at once. The other chats wait in the order of arrival.
 BOT_TURNS = 4
@@ -387,7 +391,7 @@ class TeamTurns:
         for a trigger that no longer starts a turn (its row goes), else the turn.
 
         One transaction checks the trigger again and marks it: the direct message still shows, names the `bot` entry
-        of the agent and is under TRIGGER_SECONDS old, the space is active, its member is in the list, and the agent is
+        of the agent and is under START_SECONDS old, the space is active, its member is in the list, and the agent is
         shared, not archived, and has its chat. A trigger of a message of the Team chat (queued before 2026-12-04)
         starts no turn."""
         with self.transaction():
@@ -400,7 +404,7 @@ class TeamTurns:
             at = self._team_request_at(space, row['entry'])
             share = dict(self.team_store.answering(space)).get(agent)
             record = self._team_agent(agent)
-            fresh = at is not None and self.team_store.clock() * 1000 - at < TRIGGER_SECONDS * 1000
+            fresh = at is not None and self.team_store.clock() * 1000 - at < START_SECONDS * 1000
             if (room_row is None or room_row['state'] != ACTIVE or request is None or share is None
                     or record is None or self._team_person(space, request['member']) is None
                     or direct['bot'] != share or direct['writer'] == room_row['member']):
@@ -416,7 +420,7 @@ class TeamTurns:
             thread = direct['thread']
             name = request['member_name'] or 'A member'
             if not fresh:
-                # The trigger waited in the queue past TRIGGER_SECONDS.
+                # The trigger waited in the queue past START_SECONDS.
                 self.team_store.drop_trigger(row['number'])
                 return {'late': True, 'room': space, 'bot': agent, 'entry': row['entry'], 'direct': person,
                         'thread': thread, 'team': {'member_name': name}}

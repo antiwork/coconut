@@ -54,9 +54,9 @@ from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
 from .team_relay import MAX_NUMBER, number
-from .team_store import (ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, REACTIONS, THREAD_OF, THREAD_READ, TRIGGER_SECONDS,
-                         TeamStore, entry_id, same_name)
-from .team_turns import ADAPTER_SECONDS, NOT_SAID, SAID, TURN_SECONDS, reply_entry
+from .team_store import (ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, REACTIONS, THREAD_OF, THREAD_READ, TeamStore,
+                         entry_id, same_name)
+from .team_turns import ADAPTER_SECONDS, NOT_SAID, SAID, START_SECONDS, TURN_SECONDS, reply_entry
 
 # The setting: the phones of the members are on while this file is in the data folder. server.main reads it, and the
 # Mac app reads it for the relay login item (TeamPhones in mac/Sources/CoconutKit/InstallMode.swift).
@@ -451,7 +451,7 @@ class TeamPhones:
     def _phone_typing(self, space: str, member: str, share: str, thread: str | None = None) -> int | None:
         """The typing sign of the agent in the chat, or in one conversation: the seconds that the newest turn of a
         message of the member can still last, while its trigger waits or runs (team_triggers), else None. A trigger
-        starts its turn only while its message is under TRIGGER_SECONDS old, and a turn ends after ADAPTER_SECONDS and
+        starts its turn only while its message is under START_SECONDS old, and a turn ends after ADAPTER_SECONDS and
         TURN_SECONDS, so an older trigger shows nothing. TeamTurns._turns_run tells the phone at the end of each turn.
         The caller holds the service lock."""
         where, values = ('', ()) if thread is None else (IN_THREAD, (thread,))
@@ -459,7 +459,7 @@ class TeamPhones:
             AND d.entry=t.entry WHERE t.room=? AND d.member=? AND d.writer=? AND d.bot=? {where}''',
                               (space, member, member, share, *values)).fetchone()
         moment = instant(row[0]) if row[0] else None
-        left = moment and moment.timestamp() + TRIGGER_SECONDS + ADAPTER_SECONDS + TURN_SECONDS - self.team_store.clock()
+        left = moment and moment.timestamp() + START_SECONDS + ADAPTER_SECONDS + TURN_SECONDS - self.team_store.clock()
         return math.ceil(left) if left and left > 0 else None
 
     def _phone_view(self, space: str, member: str, share: str, rows: list[dict], threads: bool = False) -> list[dict]:

@@ -279,8 +279,9 @@ MAX_FILE_TYPE = 100
 MAX_SIDE = 20000
 # The longest base64 text of a piece. A longer `data` does not fit, so the decode never reads more.
 MAX_PIECE_TEXT = 4 * -(-CHUNK // 3)
-# A message starts a turn of an agent, or notifies the phone of a person, only while it is younger than this. An older
-# message is history, for example the log that a Mac reads after it joins.
+# A message queues a turn of an agent, or notifies the phone of a person, only while it is younger than this when this
+# Mac accepts it. An older message is history, for example the log that a Mac reads after it joins. The turn can start
+# later (team_turns.START_SECONDS).
 TRIGGER_SECONDS = 3600
 # At most this many triggers wait for one agent in one space. A member can mention the agent again later.
 MAX_WAITING = 8
