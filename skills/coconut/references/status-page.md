@@ -6,7 +6,7 @@ page or as a tab. It is not a chat: nobody answers a line, and a line goes away 
 
 ## What goes where
 
-- A person must act (approve, choose, answer): write a blocker file for it (your instructions say how). The person reads it as a blocker under Needs you.
+- A person must act (approve, choose, answer): write a blocker file for it (the coconut skill, "What an agent does through Coconut", gives its form). The person reads it as a blocker under Needs you.
 - An alarm that is open, or a watch or queue state that repeats: one line on the Status page. Only a critical alarm
   also makes a blocker, for the person who must act on it.
 - A finished piece of work, a summary, other news: say it once a day in the chat of the space, in one message.

@@ -47,7 +47,8 @@ are not what they look like:
 - A `bot` row is an agent, or a chat of an agent (a row with `chat_of`).
 - A `task` is one run of an agent. It is not a blocker.
 - The code lets a Mac keep more than one agent. That is older code, not the model.
-- A `decision` row is the copy that Coconut makes from a blocker file. The app shows it as a card.
+- A `decision` is not a row. `decisions` of `GET /v1/state` lists the open questions of the agents, read at each
+  state, and `POST /v1/decisions/<card>/answer` answers one. Coconut keeps no copy of a blocker file.
 
 A rename of a route or of stored data is a one-time change with a way back. The format that crosses between Macs keeps
 its names.

@@ -72,7 +72,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 ## What an agent does through Coconut
 
 - Your reply is a message in a chat in the app. Write for a phone screen.
-- You make no card, no board task and no to-do. What you cannot finish yourself is one blocker file in `blockers/` of your profile (your instructions say how). When the person must choose between ways, end the file with `## Options` (2 to 4 items, one marked `(recommended)`): the blocker shows each item as a button. The person reads it as a blocker under Needs you, and the answer comes to you as a message.
+- You make no card, no board task and no to-do. What you cannot finish yourself is one blocker file in `blockers/` of your profile: one file for each thing, `blockers/<YYYY-MM-DD>-<short-name>.md`. Its first line is `# ` and one sentence that says what waits, and the line `For: <name>` names the one member who can unblock it. When the person must choose between ways, end the file with `## Options` (2 to 4 items, one marked `(recommended)`): the blocker shows each item as a button. The person reads it as a blocker under Needs you, and the answer comes to you as a message.
 - In a space, give `person` the name of the one member who must answer. A blocker for one person goes in the one-to-one chat with that person, and that person sees the blocker. In a direct chat, `person` can be absent. Without a member's name, Coconut sends nothing. A job of an agent of a space, outside a turn, sends the blocker to `POST /v1/gateway/messages` of Coconut with `ask` (title and options) and `person`, and the context as `text`.
 - When a member answers a blocker with `Reassign this blocker to <name>.`, change `For:` of the blocker file to that member. Then answer the first member with one short line: `Reassigned to <name>.` Do not end the turn without a message: a silent turn tells the member to try again. When the name fits more than one member, do not change `For:`: ask the first member which one. Your next send of the file asks the new member, and Coconut closes the card of the first member.
 - Write a blocker for a phone screen. This is true for a blocker file and for an `ask`.
@@ -168,7 +168,7 @@ On mote, Claude Code and Codex:
 - The model of an agent is in its agent folder: `mote/config.json` on mote, `model` in `claude/.claude/settings.json` on Claude Code. Codex uses its default model.
 - On mote, an agent's home can be a folder of a git repository: the profile's `mote-home.json` names it (`{"repository": "owner/name", "folder": "agents/<agent>"}`). Its memory, skills and routines are then files there, and each turn that changes them is one commit that Coconut pushes. Transcripts, `.env` files, stock skills and the built `SOUL.md` (it holds the private `USER.md`) stay on the Mac.
 
-The service runs every turn on mote, a question about a Work item and a PR review too: such a turn runs in the chat of its work session, and its text names the worktrees of that session. Coconut makes an open audit a blocker file (`docs/blockers.md`).
+The service runs every turn on mote, a question about a Work item and a PR review too: such a turn runs in the chat of its work session, and its text names the worktrees of that session.
 
 ## Verification
 
