@@ -12,7 +12,7 @@ If it reports that `memory` is missing, reply with that in one line and stop. If
 2. Doubles: two files on one topic. Put the facts in the file with the better name, and keep who said each fact and the date. Do not delete the other file: add the last line `> Check: double of <file>, delete?` to it.
 3. Contradictions: two files that say different things about one fact. Add the last line `> Check: <the two claims and their files>` to the file. Do not choose.
 4. Old files: a date that passed. Add the last line `> Check: old?`.
-5. Names and first lines: give a file a name that says its topic, and a first line that says its main fact.
+5. Names and first lines: give a file a name that says its topic, and a first line in the shape of the guide: its main fact, then `(Also known as: …)`.
 6. Never delete a file. A deletion is a question for the person.
 7. Run `grep -rn "^> Check:" memory`. Remove a line that is solved.
 
