@@ -58,8 +58,9 @@ UNBLOCKED_LABEL = 'Unblocked'
 ADAPTER_SECONDS = 120
 # A clean stop of the service waits this long for the adapters to collect the stops of the running turns.
 CLOSE_SECONDS = 10
-# A turn stops after this long. A person can ask again.
-TURN_SECONDS = 1800
+# A turn stops after this long. This is a backstop for a turn that hangs in a living agent runner, not a limit of the
+# work: a runner that dies ends its turn after gateway_bridge.SILENT_SECONDS. A person can ask again.
+TURN_SECONDS = 7200
 # At most this many turns of one agent run at the same time, each in another chat (team_store.TRIGGER_CHAT), so a Mac
 # does not start a run for each waiting chat at once. The other chats wait in the order of arrival.
 BOT_TURNS = 4
