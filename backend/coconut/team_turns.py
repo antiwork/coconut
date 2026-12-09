@@ -11,9 +11,10 @@ the Mac of the person opens.
 Service mixes this class in. A space has no chat of people since 2026-12-04, so no message of the Team chat or of
 a named chat starts a turn, and no agent writes there.
 
-- A trigger runs at most once. Its row gets `started` in the transaction that takes it, and goes when the turn ends.
-  A row with `started` at a start of the service is a turn that a stop cut off: the agent posts UNFINISHED and the
-  trigger does not run again. A second run could repeat a tool action.
+- A trigger runs at most RUNS times. Its row gets `started` and one more `runs` in the transaction that takes it, and
+  goes when the turn ends. A restart can stop a run: a row with `started` at a start of the service, or an agent runner
+  that goes silent (GatewayStopped). Such a trigger takes its place in the queue again, and its next run starts with
+  AGAIN, because the stopped run can have done a step with an effect. After RUNS runs, the agent posts UNFINISHED.
 - The turn gives the harness the text, the sender, the space as a group chat, and the messages of the same conversation
   since the agent's last message there as quoted context (`team` of GatewayBridge.submit_turn).
 - Each conversation of a direct chat is its own session in the harness (chat_id). Each message of the reply carries the
@@ -38,7 +39,7 @@ from pathlib import Path
 import threading
 import time
 
-from .gateway_bridge import GatewayBusy, GatewayUnavailable
+from .gateway_bridge import GatewayBusy, GatewayStopped, GatewayUnavailable
 from .team_directs import member_id
 from .team_store import ACTIVE, CHOICE, MAX_TEXT, TRIGGER_SECONDS, shown_text
 from .team_sync import ROOM_ERRORS
@@ -59,7 +60,7 @@ ADAPTER_SECONDS = 120
 # A clean stop of the service waits this long for the adapters to collect the stops of the running turns.
 CLOSE_SECONDS = 10
 # A turn stops after this long. This is a backstop for a turn that hangs in a living agent runner, not a limit of the
-# work: a runner that dies ends its turn after gateway_bridge.SILENT_SECONDS. A person can ask again.
+# work: a runner that dies ends its turn after gateway_bridge.SILENT_SECONDS, and the turn runs again (RUNS).
 TURN_SECONDS = 7200
 # A trigger starts its turn only while its message is younger than this: the hour in which a message can arrive
 # (team_store.TRIGGER_SECONDS), then one full turn of its chat and 5 minutes for the last writes of its reply. So a
@@ -73,6 +74,12 @@ CONTEXT_MESSAGES = 20
 # What the chat shows when a turn fails. The agent writes it as its own message.
 UNAVAILABLE = 'The agent on this Mac does not answer now, so I cannot answer. Write again later.'
 UNFINISHED = 'I could not finish my answer. Write again if you still need it.'
+# A trigger runs at most this often: once, and once again after a restart of the service or of the agent runner.
+RUNS = 2
+# The first line of the text of a run again. The session of the chat can show what the stopped run did.
+AGAIN = 'A restart stopped your work on this message. Before you repeat a step, check what is already done.'
+# The result of TeamTurns._team_turn when a restart of the agent runner stopped the run.
+RUN_AGAIN = 'again'
 # The adapter polls, but its harness lacks a part of the team chat (gateway_bridge.lacking_of).
 OUTDATED = 'Coconut on this Mac needs an update, so I cannot answer. Ask the person who runs this Mac to update it.'
 # The results of coconut_ask.
@@ -321,10 +328,15 @@ class TeamTurns:
             self._turns_wake.clear()
 
     def _turns_recover(self):
-        """Post UNFINISHED for each turn that a stop of the service cut off. The trigger does not run again."""
+        """Queue each turn that a stop of the service cut off again in its place, and post UNFINISHED for a trigger
+        that had RUNS runs."""
         with self.lock:
             rows = self.team_store.started_triggers()
         for row in rows:
+            if row['runs'] < RUNS:
+                with self.transaction():
+                    self.team_store.again_trigger(row['number'])
+                continue
             direct, thread = self._team_trigger_place(row['room'], row['entry'])
             if direct is not None:
                 self._team_say(row['room'], row['bot'], row['entry'], 'restart', UNFINISHED, direct=direct,
@@ -377,7 +389,12 @@ class TeamTurns:
                 self._team_notice(turn, 'fault')
                 ended = True
             if not ended:
-                # The service stops in the turn. The row keeps `started`, so the next start posts UNFINISHED.
+                # The service stops in the turn. The row keeps `started` for _turns_recover.
+                return
+            if ended == RUN_AGAIN:
+                # The oldest trigger of the chat again, so it runs before the messages that came after it.
+                with self.transaction():
+                    self.team_store.again_trigger(turn['number'])
                 return
             with self.transaction():
                 self.team_store.drop_trigger(turn['number'])
@@ -466,8 +483,9 @@ class TeamTurns:
                                     + (f'\n\nCard: {key}' if key else ''),
                                     'own': answered['writer'] == room_row['member']}
         return {'number': row['number'], 'room': space, 'bot': agent, 'entry': row['entry'], 'home': record['home'],
-                'text': request['text'], 'chat_name': chat_name, 'direct': person, 'thread': thread,
-                'team': team, 'page': None if blocker else direct['page']}
+                'text': (AGAIN + '\n\n' if row['runs'] else '') + request['text'], 'again': row['runs'] > 0,
+                'chat_name': chat_name, 'direct': person, 'thread': thread, 'team': team,
+                'page': None if blocker else direct['page']}
 
     def _team_page_context(self, space: str, agent: str, page: str | None, name: str) -> str | None:
         """The page that a direct message is about, as quoted context: the title, the key and the current text of the
@@ -491,8 +509,9 @@ class TeamTurns:
             lines.append(PAGE_LONGER)
         return '\n'.join(lines)
 
-    def _team_turn(self, turn: dict) -> bool:
-        """Run one turn in the agent runner of the agent. False when the service stops in the turn, else True."""
+    def _team_turn(self, turn: dict) -> bool | str:
+        """Run one turn in the agent runner of the agent. False when the service stops in the turn, RUN_AGAIN when the
+        agent runner went silent in a first run, else True."""
         space, agent, home = turn['room'], turn['bot'], turn['home']
         reply = Reply(self, turn)
         deadline = time.monotonic() + ADAPTER_SECONDS
@@ -546,9 +565,9 @@ class TeamTurns:
                     # Each end of the turn: an answer, a notice, a stop or a fault. The thread writes `on` false.
                     typing.stop()
                     self._turns_replies.pop(turn_id, None)
-                # A stop of the service cancels the turn too. The trigger keeps `started`, so the next start posts
-                # the notice.
-                return not self.stopping.is_set()
+                # A stop of the service cancels the turn too. The trigger keeps `started` for _turns_recover, unless
+                # the reply came complete.
+                return reply.ended or not self.stopping.is_set()
             except GatewayUnavailable:
                 # No adapter took the turn, so nothing of it ran. A gateway that restarts can take it again.
                 if time.monotonic() < deadline and not self.stopping.is_set():
@@ -558,9 +577,17 @@ class TeamTurns:
             except (GatewayBusy, RuntimeError, TimeoutError) as error:
                 if self.stopping.is_set():
                     return False
+                if isinstance(error, GatewayBusy) and turn['again'] and time.monotonic() < deadline:
+                    # The stopped run can hold the session for some seconds more. Nothing of this run ran.
+                    if self.stopping.wait(5):
+                        return False
+                    continue
                 log.warning('coconut.team_turns room %s: the turn of the bot %s did not finish (%s).', space[:8], agent,
                             type(error).__name__)
                 reply.flush()
+                # Only a runner that went silent runs again: GatewayInterrupted is an end that the harness chose.
+                if type(error) is GatewayStopped and not turn['again']:
+                    return RUN_AGAIN
                 reply.say(UNFINISHED)
                 return True
 
@@ -770,9 +797,15 @@ class Reply:
         self.service, self.turn = service, turn
         self.segment = ''
         self.count = 0
+        # True when the harness ended the turn: the chat has the whole reply.
+        self.ended = False
         self.gateway_turn = None
         # The events of the turn and a coconut_ask of the turn come on two threads, and each message has its number.
         self.lock = threading.RLock()
+
+    def part(self):
+        """The number of the next message. A run again has its own numbers: the stopped run can have written some."""
+        return f'again:{self.count}' if self.turn.get('again') else self.count
 
     def say(self, text: str) -> str | None:
         """Write a message of the agent, and return the result of its last part. Each part carries the conversation of
@@ -780,7 +813,7 @@ class Reply:
         result = None
         with self.lock:
             for piece in parts(text):
-                result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count,
+                result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.part(),
                                                 piece, direct=self.turn['direct'], thread=self.turn.get('thread'))
                 self.count += 1
         return result
@@ -810,7 +843,7 @@ class Reply:
         with self.lock:
             # The request of the turn must still stand in its own chat. The question goes to the chat of the member:
             # into the conversation of the turn in a direct chat, else into the original conversation.
-            result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count, text,
+            result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.part(), text,
                                             direct=member, ask=ask, request_direct=self.turn.get('direct'),
                                             thread=self.turn['thread'] if member == self.turn.get('direct') else None)
             self.count += 1
@@ -860,7 +893,7 @@ class Reply:
             if not line or line[3] != last[3] or line[4]:
                 raise ServiceError(409, 'The blocker of this key changed. Read the chat again, then close it.')
         with self.lock:
-            result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count,
+            result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.part(),
                                             f'Handled: {reason}.', direct=last[0],
                                             ask={'key': key, 'closed': reason}, check=same,
                                             request_direct=self.turn.get('direct'), thread=last[1])
@@ -886,6 +919,8 @@ class Reply:
             if self.count == 0 and not self.service._team_file_sent(self.gateway_turn):
                 # The harness ended the turn without a word. The person asked, so the chat says so.
                 self.say(UNFINISHED)
+            self.ended = True
         elif kind == 'failed':
             self.flush()
             self.say(UNFINISHED)
+            self.ended = True

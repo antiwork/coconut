@@ -24,7 +24,7 @@ Each table has the space ID in its key, because a Mac can be in more than one sp
   (_note_notice_fresh), so the board that a Mac reads after a join notifies nothing.
 - `team_direct_pins`: the direct chats that the person of an older full install pinned. This Mac writes no row here,
   and nothing reads the table.
-- `team_triggers`: the direct messages that start a turn of an agent of this Mac, in the order in which this Mac accepted them (team_turns.py). `started` marks a trigger whose turn began.
+- `team_triggers`: the direct messages that start a turn of an agent of this Mac, in the order in which this Mac accepted them (team_turns.py). `started` marks a trigger whose turn began, and `runs` counts its runs that began.
 - `team_directs`: the direct messages that this Mac shows: one row for each `direct` entry whose box opens for this
   Mac, with `member`, the other member of the chat. `bot` is the `bot` entry of a chat with an agent, or null for a
   chat of two people, `page` the page that a message is about, and `preview` the link preview of the message as JSON,
@@ -285,7 +285,7 @@ MAX_PIECE_TEXT = 4 * -(-CHUNK // 3)
 TRIGGER_SECONDS = 3600
 # At most this many triggers wait for one agent in one space. A member can mention the agent again later.
 MAX_WAITING = 8
-TRIGGER_FIELDS = ('number', 'room', 'bot', 'entry', 'started')
+TRIGGER_FIELDS = ('number', 'room', 'bot', 'entry', 'started', 'runs')
 # The chat of a trigger `t` in which its turns run one at a time (TeamTurns): each conversation of each direct chat
 # (`direct:<member>:<thread>`, an empty thread for the original one). Other chats run at once. A trigger of a message of
 # the Team chat, of a version before 2026-12-04, has `chats`: its turn finds no direct message and drops it.
@@ -859,6 +859,10 @@ class TeamStore:
                              ('alert_resolved', 'INTEGER')):
             if column not in columns:
                 self.db.execute(f'ALTER TABLE team_messages ADD COLUMN {column} {kind}')
+        # A trigger that an older version started had one run.
+        if 'runs' not in {row[1] for row in self.db.execute('PRAGMA table_info(team_triggers)')}:
+            self.db.execute('ALTER TABLE team_triggers ADD COLUMN runs INTEGER NOT NULL DEFAULT 0')
+            self.db.execute('UPDATE team_triggers SET runs=1 WHERE started=1')
         self._read_marks_again()
 
     def _read_marks_again(self) -> None:
@@ -1635,7 +1639,11 @@ class TeamStore:
                                           'ORDER BY number')
 
     def start_trigger(self, number: int) -> None:
-        self.db.execute('UPDATE team_triggers SET started=1 WHERE number=?', (number,))
+        self.db.execute('UPDATE team_triggers SET started=1, runs=runs+1 WHERE number=?', (number,))
+
+    def again_trigger(self, number: int) -> None:
+        """Queue a started trigger again in its place: a restart stopped its run (TeamTurns._turns_recover, _turns_run_one)."""
+        self.db.execute('UPDATE team_triggers SET started=0 WHERE number=?', (number,))
 
     def drop_trigger(self, number: int) -> None:
         """Delete a trigger, and the seat marks of the triggers that are gone, whichever way they went."""
