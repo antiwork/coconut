@@ -1037,7 +1037,8 @@ component ChatLine
           text preview font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks
         children
 
-// The result list of the bar while it has words, as the search of Messages: the chats, the messages, the blockers and
+// The result list of the bar, as the search of Messages. With no words it shows the recent chats and pages, and a drag
+// keeps the keys up, as the list closes when the field ends. With words it shows the chats, the messages, the blockers and
 // the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
 // kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's
 // layer does, and its ground covers the screen's own list, which the screen hides from VoiceOver (`aria-hidden`). A
@@ -1065,7 +1066,7 @@ component BarFound
     toBlocker: action
     toPage: action
   view
-    scroll id="found-scroll" position="absolute" top=0 left=0 right=0 bottom=0 margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=2 background-color=ground() keyboardDismissMode="on-drag" testId="found"
+    scroll id="found-scroll" position="absolute" top=0 left=0 right=0 bottom=0 margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=2 background-color=ground() keyboardDismissMode=(words == "" ? "none" : "on-drag") testId="found"
       column gap=8 padding-top=top padding-bottom=reserve
         if answered
           HomeAnswered(label=answer, canUndo=canUndo, undo=undo, still=still)
@@ -1092,7 +1093,7 @@ component BarFound
             FoundTitle(title="Pages")
             for p in pages key=p.id
               ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, first=false, open=toPage(p.id), test=`found-page-${p.id}`)
-        if searched and chats.length == 0 and hits.length == 0 and blockers.length == 0 and pages.length == 0
+        if words != "" and searched and chats.length == 0 and hits.length == 0 and blockers.length == 0 and pages.length == 0
           text `No chat, message, blocker or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
 
 // A section title of BarFound: the title 3 style, smaller than a screen title, so more results fit over the keys.

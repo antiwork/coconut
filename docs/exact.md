@@ -730,6 +730,12 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   scroll must go 12 points past the place where it last turned, and the bar shows at the top, on a list shorter than
   the screen, on each new screen and while its field is in use. A page tells its place only once its scroll rests
   (`page_index.py`, 250 ms), so over a page the bar moves after the scroll stops. Under Reduce Motion the bar fades.
+- Focus on the empty field of Home, Recent or All pages opens the search at once, with no words: the five newest
+  chats of Recent and the five pages that this phone opened last (else the five newest pages), in the rows of the
+  search, and no Ask offer. The pins stay over the field. Words filter as before, and Send and the Ask offer still
+  send them to the agent. Leaving the field with no words, or its x, closes the search. A drag of the list keeps the
+  keys up while it has no words, so it does not close. A page and the page of a blocker open no search: there the
+  field asks about the page or answers the blocker (About).
 - Words alone on Home, a page, the page of a blocker, All pages or Recent go first to the one Decisions call (below). Words in the
   chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.spaceFiles`); elsewhere the bar says so and keeps the words.
