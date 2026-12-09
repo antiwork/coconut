@@ -1041,7 +1041,9 @@ component ChatLine
 // keeps the keys up, as the list closes when the field ends. With words it shows the chats, the messages, the blockers and
 // the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
 // kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's
-// layer does, and its ground covers the screen's own list, which the screen hides from VoiceOver (`aria-hidden`). A
+// layer does, and its ground covers the screen's own list, which the screen hides from VoiceOver (`aria-hidden`) and
+// from sight (`opacity`), as UIKit's soft edge under the clock draws that list over the results. No ground is under the
+// bar, so the results scroll under its glass as the list of Home does. A
 // computed `display` would count as a grid layout, which the installed binaries do not link. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. The answer that Home shows with its Undo (`answered`) stays at the top. A message row shows
 // its chat, its time and one line around the match, with the words of the search in the strong weight. `toChat` opens
 // a chat at a row, `toBlocker` a blocker and `toPage` a page.

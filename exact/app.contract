@@ -1764,13 +1764,13 @@ component Coconut
             // The toolbar of Home: the space of this phone at the trailing side, as Health puts the account (the
             // leading side of iOS is for Back). A glass capsule as the plus button, the name and a small chevron; a
             // tap opens the space menu under it. It floats: the list scrolls under its glass. A phone that is not
-            // paired has no space yet.
-            if mode != "pair"
+            // paired has no space yet. The search of the bar has no space, so it has no capsule.
+            if mode != "pair" and not searching
               row position="absolute" top="var(--exact-safe-area-inset-top)" right=16 z-index=3 pointer-events="none"
                 button popovertarget="space-menu" appearance="none" -exact-press-haptic="impact-soft" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 16px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" testId="space-button"
                   text spaceName font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 min-width=0
                   image "symbol:sf/chevron.down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
-            scroll id="home-scroll" scroll=barScrolled display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
+            scroll id="home-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
               column position="relative" padding-bottom=(barOpen ? 140 : 88)
                 // The gap of the toolbar, so the first heading starts under it.
                 if mode != "pair"
@@ -1808,7 +1808,7 @@ component Coconut
             // goes under the field. The row rises in as the field takes focus and fades out after it (a fade only under
             // Reduce Motion). Before a pairing, the pairing screen covers Home, and Home shows no bar.
             if mode != "pair"
-              column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion background-color=(searching ? ground() : "transparent")
+              column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                 if barOpen
                   scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") -exact-exit-animation="fadeOut 150ms ease-in both" testId="pins"
                     row gap=8 padding="8px 0px 18px 16px"
@@ -1901,7 +1901,7 @@ component Coconut
           column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "recent-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-            scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0
+            scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0
               column gap=24 padding="8px 0px 88px"
                 text "Recent" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
                 if openedPages.length > 0
@@ -1925,7 +1925,7 @@ component Coconut
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             if searching
               BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, answer="", answered=false, canUndo=false, undo=undoBar, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
-            column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion background-color=(searching ? ground() : "transparent")
+            column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
               AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
                 if searching and tellDraft.trim() != ""
                   AskOffer(agent=agentName, send=barSend, still=still)
@@ -2290,7 +2290,7 @@ component Coconut
                   text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
             else
               // The empty state sits in the list, so a pull reads the list again there too.
-              scroll id="pages-list" scroll=barScrolled refresh=reloadPages refreshing=pending(library) display="flex" aria-hidden=searching flex-direction="column" flex=1 min-height=0 testId="pages-list"
+              scroll id="pages-list" scroll=barScrolled refresh=reloadPages refreshing=pending(library) display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 testId="pages-list"
                 if library.pages.length == 0
                   EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
                 else
@@ -2300,7 +2300,7 @@ component Coconut
                       ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
             if searching
               BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, answer="", answered=false, canUndo=false, undo=undoBar, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
-            column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion background-color=(searching ? ground() : "transparent")
+            column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
               AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
                 if searching and tellDraft.trim() != ""
                   AskOffer(agent=agentName, send=barSend, still=still)
