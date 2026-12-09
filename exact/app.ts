@@ -625,9 +625,10 @@ const build = (): State => {
     });
   }
   // Chats that started from a blocker (chatsOf). The Mac names the chat of a blocker by its ID and moves its ask into it;
-  // a reply of the person names its blocker (`answers`). One chat for the fees blocker, three for the merge blocker, and
-  // a fourth of it that the person deleted, which does not show.
+  // a reply of the person names its blocker (`answers`). One chat for the fees blocker, one with a title of its own for the
+  // summary blocker, three for the merge blocker, and a fourth of it that the person deleted, which does not show.
   for (const [thread, title, ref, at, asked, told, archived] of [
+    ['demosummary', 'Who gets the summary?', 'demo-team-page-0', -2 * HOUR, 'Who gets the summary?', 'Everyone in the team channel, each Monday at 9.', false],
     ['demo-team-fees', 'Merge the one-sentence fix of the fees page?', 'demo-team-fees', -40 * MINUTE, 'Which sentence does the fix change?', 'The line under Fees: it now says 10% plus 30¢.', false],
     ['demomerge1', 'When does the Friday run end?', 'demo-team-merge', -20 * MINUTE, 'When does the Friday run end?', 'At about 15:10 UTC. The last batch is the largest.', false],
     ['demomerge2', 'Who reviewed the retry fix?', 'demo-team-merge', -3 * HOUR, 'Who reviewed the retry fix?', 'Two reviewers approved it this morning.', false],
@@ -2511,8 +2512,8 @@ const refOf = (line: string): Blocker['body'][number]['links'][number] | null =>
   if (m && key) {
     const page = (useLive ? pageList : demoPages).find((d) => d.key === key) ?? keyedPages.get(key);
     return {
-      key: '', url: m[2], title: page?.title ?? m[1].replace(/\\(.)/g, '$1'), detail: '', plus: '', minus: '',
-      page: page?.id ?? '', at: page ? parse(page.updated_at) : 0, why: page ? '' : 'Cannot open: not shared with you, or deleted', chat: '',
+      key: '', url: m[2], title: page?.title ?? m[1].replace(/\\(.)/g, '$1'), detail: 'Page', plus: '', minus: '',
+      page: page?.id ?? '', at: page ? parse(page.updated_at) : 0, why: page ? '' : 'Cannot open: not shared with you, or deleted', chat: '', count: 0,
     };
   }
   const host = m ? hostOf(m[2]) : '';
@@ -2525,7 +2526,7 @@ const refOf = (line: string): Blocker['body'][number]['links'][number] | null =>
   return {
     key: '', url: m[2], title: number !== '' && named ? named[1] : words,
     detail: [parts.length >= 3 ? `${parts[0]}/${parts[1]}` : host, number !== '' ? `#${number}` : ''].filter((x) => x !== '').join(' '),
-    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '', page: '', at: 0, why: '', chat: '',
+    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '', page: '', at: 0, why: '', chat: '', count: 0,
   };
 };
 const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<string, string> } => {
@@ -2576,12 +2577,17 @@ const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<
 // The chats that started from a blocker, newest first, as link rows with the time of their last message. Only the record
 // links them: the Mac files each reply to a blocker into the chat of the blocker, whose ID is the ID of the blocker
 // unless the blocker has a key (team_phones.py, _phone_blocker_thread), and the reply names the blocker (`reply_to`).
-// A deleted chat does not show. A chat whose messages the phone does not hold has no time.
-const chatsOf = (s: State, ref: string, zero: number): Blocker['chats'] => [...s.chats.values()]
+// A deleted chat does not show. The Mac names the chat of a blocker after the blocker: such a row says only "Chat".
+// A chat whose messages the phone does not hold has no count and no time, and one of which it holds only the newest
+// page has no count.
+const chatsOf = (s: State, ref: string, title: string, zero: number): Blocker['chats'] => [...s.chats.values()]
   .filter((c) => isAgentThread(c) && !c.archived && (c.thread === ref || (c.answers ?? []).includes(ref)))
-  .map((c) => ({ c, at: newestTalk(c) }))
+  .map((c) => ({ c, at: newestTalk(c), count: useLive && (directOf(c.id)?.messages.length ?? 0) >= SPACE_PAGE ? 0 : c.messages.filter((m) => m.kind !== 'notice' && !m.quiet).length }))
   .sort((a, b) => b.at - a.at)
-  .map(({ c, at }) => ({ key: c.id, url: '', title: c.label, detail: '', plus: '', minus: '', page: '', at: Number.isFinite(at) ? zero + at : 0, why: '', chat: c.id }));
+  .map(({ c, at, count }) => {
+    const same = Number.isFinite(at) && c.label.trim() === title.trim();
+    return { key: c.id, url: '', title: same ? 'Chat' : c.label, detail: same ? '' : 'Chat', plus: '', minus: '', page: '', at: Number.isFinite(at) ? zero + at : 0, why: '', chat: c.id, count };
+  });
 // A blocker as the chat shows it, with the answer that the phone holds for it. A blocker of a space (`space`) has no
 // Dismiss: the Mac of a space refuses it.
 const blockerView = (c: BlockerData, space: boolean, chats: Blocker['chats']): Blocker => {
@@ -2669,7 +2675,7 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     const data = where?.blocker ?? (mac ? blockerOf(mac, blockerRows) : null);
     if (!data) continue;
     const chat = where?.chat ?? s.chats.get(w.chat);
-    const shown = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct', chatsOf(s, w.ref, zero));
+    const shown = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct', chatsOf(s, w.ref, data.title, zero));
     if (!shown.pending && !shown.waiting && !shown.sending) continue;
     const said = repliedWith(w.ref);
     const blocker = said === '' ? shown : { ...shown, earlier: `You replied: ${said}` };
@@ -4105,7 +4111,7 @@ const sources: Sources = {
       const time = at + m.at;
       const day = dayOf(time);
       const photos = m.photos.map(photoOf);
-      const blocker = m.blocker ? [blockerView(m.blocker, chat.kind === 'direct', chatsOf(s, m.blocker.ref, at))] : [];
+      const blocker = m.blocker ? [blockerView(m.blocker, chat.kind === 'direct', chatsOf(s, m.blocker.ref, m.blocker.title, at))] : [];
       missing += photos.filter((p) => p.state === 'loading').length + blocker.reduce((n, c) => n + c.previews.filter((p) => p.state === 'loading').length, 0);
       // Photos that one agent sent one after another on one day are one row (TranscriptEntry.grouped).
       const last = lines[lines.length - 1];

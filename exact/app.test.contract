@@ -53,6 +53,26 @@ test "a blocker shows the chats that started from it, and a tap opens one"
   clock settle
   back
   clock settle
+  // A chat that the Mac named after the blocker says only "Chat", in the list of the link rows that end its words.
+  tap "home-blocker-demo-team-fees"
+  clock settle
+  expect tree missing "blocker-chats-demo-team-fees"
+  expect tree has "card-chat-dm-t-gumroad-gumclaw-demo-team-fees"
+  expect state blockerRefs.5 == "demo-team-fees"
+  expect state inbox.items.5.blocker.chats.0.title == "Chat"
+  expect state inbox.items.5.blocker.chats.0.detail == ""
+  expect state inbox.items.5.blocker.chats.0.count == 2
+  back
+  clock settle
+  // A chat with a title of its own keeps it.
+  tap "home-blocker-demo-team-page-0"
+  clock settle
+  expect tree has "card-chat-dm-t-gumroad-gumclaw-demosummary"
+  expect state blockerRefs.6 == "demo-team-page-0"
+  expect state inbox.items.6.blocker.chats.0.title == "Who gets the summary?"
+  expect state inbox.items.6.blocker.chats.0.detail == "Chat"
+  back
+  clock settle
   tap "home-blocker-demo-webhooks"
   clock settle
   expect tree has "blocker-page-demo-webhooks"

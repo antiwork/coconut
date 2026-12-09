@@ -788,6 +788,7 @@ component BlockerPage
     offset: number
     place: string
   slot
+  derive linksLast = item.blocker.body.filter((b, i) => i == item.blocker.body.length - 1 and b.kind == "links").length > 0
   view
     column gap=24 padding="32px 24px 0px" testId=`blocker-page-${item.ref}`
       column gap=8
@@ -806,11 +807,15 @@ component BlockerPage
             text s font="-exact-footnote" color=quiet() class=Breaks
           if item.blocker.diff != ""
             text item.blocker.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet()
-      for b in item.blocker.body key=b.key
+      for b, i in item.blocker.body key=b.key
         if b.kind == "links"
           column gap=8 testId=`blocker-links-${b.key}`
             for l in b.links key=l.key
               RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-link-${b.key}-${l.key}`)
+            // The chats that started from the blocker join the link rows that end its words, as in a chat.
+            if i == item.blocker.body.length - 1
+              for l in item.blocker.chats key=l.key
+                RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-chat-${l.key}`)
         else if b.kind == "photos"
           scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -24px" padding="0px 24px"
             row gap=8
@@ -819,7 +824,7 @@ component BlockerPage
         else
           column line-height=(24 / 17)
             Paras(paras=b.paras)
-      if item.blocker.chats.length > 0
+      if item.blocker.chats.length > 0 and not linksLast
         column gap=8 testId=`blocker-chats-${item.ref}`
           for l in item.blocker.chats key=l.key
             RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-chat-${l.key}`)
@@ -834,8 +839,8 @@ component BlockerPage
 // A link that an agent wrote on a line of its own (LinkRow): flat text on the page with one small glass control at its end, its
 // words, and under them what its address says and the size of a change, the plus in green and the minus in red. A tap
 // opens the address in the browser. A page of the app says "Page" and its last change, and opens in the app; a page
-// that the Library does not list says why it cannot open, and a tap does nothing. A chat says "Chat" and the time of its
-// last message, and opens in the app.
+// that the Library does not list says why it cannot open, and a tap does nothing. A chat says "Chat" (or its title does),
+// the count of its messages and the time of its last message, and opens in the app.
 component RefRow
   props
     row: LinkRow
@@ -843,7 +848,10 @@ component RefRow
     offset: number
     test: string
   derive inApp = row.page != "" or row.chat != ""
-  derive detail = row.why != "" ? row.why : not inApp ? row.detail : `${row.chat != "" ? "Chat" : "Page"}${row.at > 0 ? ` · Updated ${formatDate(row.at, offset, "month-day")}` : ""}`
+  derive count = row.count > 0 ? `${row.count} ${row.count == 1 ? "message" : "messages"}` : ""
+  derive updated = row.at > 0 ? `Updated ${formatDate(row.at, offset, "month-day")}` : ""
+  derive inAppLine = `${row.detail}${row.detail != "" and count != "" ? " · " : ""}${count}${(row.detail != "" or count != "") and updated != "" ? " · " : ""}${updated}`
+  derive detail = row.why != "" ? row.why : not inApp ? row.detail : inAppLine
   view
     button press=open disabled=(row.why != "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label=`${row.title}, ${detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}${row.why != "" or inApp ? "" : ", opens in the browser"}` testId=test
       column flex=1 min-width=0 gap=2

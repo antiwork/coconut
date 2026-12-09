@@ -188,7 +188,8 @@ shape Block
 // ("owner/repo #9375", or the host) and the size of a change, when the line gives one. A link to a page of the app
 // (`coconut://page/<key>`) has the page by its ID (`page`) and its last change (`at`, 0 when unknown); a page that the
 // Library does not list has no ID and says why it cannot open (`why`). A chat that started from a blocker has the chat
-// (`chat`) and the time of its last message (`at`).
+// (`chat`), the count of its messages (`count`, 0 when the phone does not know it) and the time of its last message (`at`).
+// A row in the app names its kind in `detail` ("Page", "Chat", or none when the title says it).
 shape LinkRow
   key: string
   title: string
@@ -200,6 +201,7 @@ shape LinkRow
   at: number
   why: string
   chat: string
+  count: number
 
 // A row of a chat. `kind` is text, photos, activity, blocker, artifact, page, process, notice, status, asked (the
 // ask of a blocker of a space agent: `title` and its options in `body`) or chose (the option that was tapped); the
