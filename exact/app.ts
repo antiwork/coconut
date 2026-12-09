@@ -216,6 +216,9 @@ interface ChatState {
   // The Mac's mark of a blocker chat: true for one, false for a chat about a page, absent from an older
   // Mac (blockerTitleOf then reads the old rule).
   blockerChat?: boolean;
+  // The blockers that messages of the person in this chat answer (`reply_to` of a chat with a space agent): the chat
+  // started from each of them (chatsOf).
+  answers?: string[];
 }
 // A blocker that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
 // later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
@@ -618,6 +621,26 @@ const build = (): State => {
       messages: [
         message(`${id}-1`, 'text', true, -5 * HOUR, asked, { reads: true }),
         message(`${id}-2`, 'text', false, -5 * HOUR + MINUTE, told, { author: 'Gumclaw' }),
+      ],
+    });
+  }
+  // Chats that started from a blocker (chatsOf). The Mac names the chat of a blocker by its ID and moves its ask into it;
+  // a reply of the person names its blocker (`answers`). One chat for the fees blocker, three for the merge blocker, and
+  // a fourth of it that the person deleted, which does not show.
+  for (const [thread, title, ref, at, asked, told, archived] of [
+    ['demo-team-fees', 'Merge the one-sentence fix of the fees page?', 'demo-team-fees', -40 * MINUTE, 'Which sentence does the fix change?', 'The line under Fees: it now says 10% plus 30¢.', false],
+    ['demomerge1', 'When does the Friday run end?', 'demo-team-merge', -20 * MINUTE, 'When does the Friday run end?', 'At about 15:10 UTC. The last batch is the largest.', false],
+    ['demomerge2', 'Who reviewed the retry fix?', 'demo-team-merge', -3 * HOUR, 'Who reviewed the retry fix?', 'Two reviewers approved it this morning.', false],
+    ['demomerge3', 'Hold the merge until Monday', 'demo-team-merge', -26 * HOUR, 'Hold the merge until Monday', 'Noted. I keep the pull request open until Monday.', false],
+    ['demomerge4', 'Test the fix on a copy first', 'demo-team-merge', -50 * HOUR, 'Test the fix on a copy first', 'The copy paid each seller once.', true],
+  ] as const) {
+    const id = `${DEMO_SPACE_AGENT}-${thread}`;
+    chats.set(id, {
+      ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id, title, label: title, unread: 0, thread, answers: [ref], archived,
+      messages: [
+        ...(thread === ref ? [message(`${id}-0`, 'asked', false, at - MINUTE, '', { title, author: 'Gumclaw', quiet: true, entry: ref })] : []),
+        message(`${id}-1`, 'text', true, at, asked, { reads: true }),
+        message(`${id}-2`, 'text', false, at + MINUTE, told, { author: 'Gumclaw' }),
       ],
     });
   }
@@ -1637,6 +1660,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
       archived: archivedThreads.has(d.id), directAgent: d.other, thread: d.thread, blockerChat: d.blockerChat,
+      answers: d.messages.flatMap((m) => (m.this_mac && m.reply_to ? [m.reply_to] : [])),
     }));
   }
   // A blocker waits in the chat that it names. A phone of a space without agents on the Mac has none of that Mac: the blocker of a space
@@ -2488,7 +2512,7 @@ const refOf = (line: string): Blocker['body'][number]['links'][number] | null =>
     const page = (useLive ? pageList : demoPages).find((d) => d.key === key) ?? keyedPages.get(key);
     return {
       key: '', url: m[2], title: page?.title ?? m[1].replace(/\\(.)/g, '$1'), detail: '', plus: '', minus: '',
-      page: page?.id ?? '', at: page ? parse(page.updated_at) : 0, why: page ? '' : 'Cannot open: not shared with you, or deleted',
+      page: page?.id ?? '', at: page ? parse(page.updated_at) : 0, why: page ? '' : 'Cannot open: not shared with you, or deleted', chat: '',
     };
   }
   const host = m ? hostOf(m[2]) : '';
@@ -2501,7 +2525,7 @@ const refOf = (line: string): Blocker['body'][number]['links'][number] | null =>
   return {
     key: '', url: m[2], title: number !== '' && named ? named[1] : words,
     detail: [parts.length >= 3 ? `${parts[0]}/${parts[1]}` : host, number !== '' ? `#${number}` : ''].filter((x) => x !== '').join(' '),
-    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '', page: '', at: 0, why: '',
+    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '', page: '', at: 0, why: '', chat: '',
   };
 };
 const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<string, string> } => {
@@ -2549,9 +2573,18 @@ const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<
   });
   return { blocks, explained };
 };
+// The chats that started from a blocker, newest first, as link rows with the time of their last message. Only the record
+// links them: the Mac files each reply to a blocker into the chat of the blocker, whose ID is the ID of the blocker
+// unless the blocker has a key (team_phones.py, _phone_blocker_thread), and the reply names the blocker (`reply_to`).
+// A deleted chat does not show. A chat whose messages the phone does not hold has no time.
+const chatsOf = (s: State, ref: string, zero: number): Blocker['chats'] => [...s.chats.values()]
+  .filter((c) => isAgentThread(c) && !c.archived && (c.thread === ref || (c.answers ?? []).includes(ref)))
+  .map((c) => ({ c, at: newestTalk(c) }))
+  .sort((a, b) => b.at - a.at)
+  .map(({ c, at }) => ({ key: c.id, url: '', title: c.label, detail: '', plus: '', minus: '', page: '', at: Number.isFinite(at) ? zero + at : 0, why: '', chat: c.id }));
 // A blocker as the chat shows it, with the answer that the phone holds for it. A blocker of a space (`space`) has no
 // Dismiss: the Mac of a space refuses it.
-const blockerView = (c: BlockerData, space: boolean): Blocker => {
+const blockerView = (c: BlockerData, space: boolean, chats: Blocker['chats']): Blocker => {
   const holding = answers.get(c.ref);
   const body = blockerBody(c);
   const gone = c.status === 'dismissed';
@@ -2561,7 +2594,7 @@ const blockerView = (c: BlockerData, space: boolean): Blocker => {
   return {
     ref: c.ref, title: c.title, sources: c.sources, diff: c.diff, context: c.context, risk: c.risk, reason: c.reason, stale: c.stale, previews,
     previewsReady: previews.every((p) => p.state === 'ready'), drafts: c.draft ? [c.draft] : [],
-    body: body.blocks,
+    body: body.blocks, chats,
     options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: body.explained.get(o.id) ?? o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
       task: o.task ?? '', typed: typedOk(c, o) })),
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding && !space, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
@@ -2636,7 +2669,7 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     const data = where?.blocker ?? (mac ? blockerOf(mac, blockerRows) : null);
     if (!data) continue;
     const chat = where?.chat ?? s.chats.get(w.chat);
-    const shown = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct');
+    const shown = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct', chatsOf(s, w.ref, zero));
     if (!shown.pending && !shown.waiting && !shown.sending) continue;
     const said = repliedWith(w.ref);
     const blocker = said === '' ? shown : { ...shown, earlier: `You replied: ${said}` };
@@ -3265,7 +3298,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, sentAt, words, { reads: true, entry: thread, ...quote })]), ...fileRows(`${id}-f`, sentAt, files)],
       // The demo's agent answers (demoReply) a send of the bar, so its sign shows from the first message. A reply to a blocker has no answer.
       run: useLive || ref !== '' ? null : { startedAt: sentAt, phase: PHASES.working, detail: '' }, unread: 0, readMark: '',
-      archived: false, directAgent, thread,
+      archived: false, directAgent, thread, answers: askedEntry ? [askedEntry] : [],
     }));
   }
   // The words leave the blocker open, as on the Mac (team_phone_cards.py): its card names them.
@@ -4072,7 +4105,7 @@ const sources: Sources = {
       const time = at + m.at;
       const day = dayOf(time);
       const photos = m.photos.map(photoOf);
-      const blocker = m.blocker ? [blockerView(m.blocker, chat.kind === 'direct')] : [];
+      const blocker = m.blocker ? [blockerView(m.blocker, chat.kind === 'direct', chatsOf(s, m.blocker.ref, at))] : [];
       missing += photos.filter((p) => p.state === 'loading').length + blocker.reduce((n, c) => n + c.previews.filter((p) => p.state === 'loading').length, 0);
       // Photos that one agent sent one after another on one day are one row (TranscriptEntry.grouped).
       const last = lines[lines.length - 1];

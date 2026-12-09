@@ -1539,10 +1539,12 @@ component Coconut
     nav = push(nav, "/photo")
   action showPhoto(at: number)
     viewAt = at
-  // A link row of the words of a blocker: a page of the Library opens in the app, any other address in the browser
-  // (blockerBody checks the address).
-  action openLink(url: string, page: string)
-    if page != ""
+  // A link row of a blocker: a chat that started from it and a page of the Library open in the app, any other address
+  // in the browser (blockerBody checks the address).
+  action openLink(url: string, page: string, chat: string)
+    if chat != ""
+      openChat(chat)
+    else if page != ""
       openPage(page)
     else
       openURL(url)

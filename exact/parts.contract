@@ -599,15 +599,17 @@ component BlockerView
             if blocker.diff != ""
               text blocker.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId=`blocker-diff-${blocker.ref}`
           // The words as the page of the blocker shows them (blockerBody): Markdown with its line breaks, and without
-          // the asker line and the option lines, which the options show.
-          if blocker.pending and blocker.body.length > 0
+          // the asker line and the option lines, which the options show. Under them, the chats that started from it.
+          if blocker.pending and (blocker.body.length > 0 or blocker.chats.length > 0)
             column gap=8
               for b in blocker.body key=b.key
                 if b.kind == "text"
                   Paras(paras=b.paras)
                 else
                   for l in b.links key=l.key
-                    RefRow(row=l, open=link(l.url, l.page), offset=offset, test=`chat-link-${blocker.ref}-${b.key}-${l.key}`)
+                    RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`chat-link-${blocker.ref}-${b.key}-${l.key}`)
+              for l in blocker.chats key=l.key
+                RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`chat-chat-${blocker.ref}-${l.key}`)
           // The task of an option for the person's own agent, whole and outside its button, so a tap while reading
           // chooses nothing. With two tasks or more, each line names its option.
           if blocker.pending and tasks.length > 0
@@ -772,7 +774,8 @@ component HomeBlocker
 // shows before a choice: the earlier blocker, the sources and the size of a pull request, its words (blockerBody in app.ts:
 // Markdown paragraphs as a bubble draws them, a list of link rows, photos) and the risk. The slot holds the rest in the
 // order of the full blocker: the pictures, the drafts, the error and the options. `photo` opens a photo of the words,
-// `retry` loads one again, and `link` opens a link row's address.
+// `retry` loads one again, and `link` opens a link row's address, page or chat. The chats that started from the blocker
+// come after its words, as link rows.
 component BlockerPage
   props
     item: InboxItem
@@ -807,7 +810,7 @@ component BlockerPage
         if b.kind == "links"
           column gap=8 testId=`blocker-links-${b.key}`
             for l in b.links key=l.key
-              RefRow(row=l, open=link(l.url, l.page), offset=offset, test=`card-link-${b.key}-${l.key}`)
+              RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-link-${b.key}-${l.key}`)
         else if b.kind == "photos"
           scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -24px" padding="0px 24px"
             row gap=8
@@ -816,6 +819,10 @@ component BlockerPage
         else
           column line-height=(24 / 17)
             Paras(paras=b.paras)
+      if item.blocker.chats.length > 0
+        column gap=8 testId=`blocker-chats-${item.ref}`
+          for l in item.blocker.chats key=l.key
+            RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-chat-${l.key}`)
       if item.blocker.stale
         text "Assessment needs updating" font="-exact-subheadline" color=quiet()
       else if item.blocker.reason != ""
@@ -827,16 +834,18 @@ component BlockerPage
 // A link that an agent wrote on a line of its own (LinkRow): flat text on the page with one small glass control at its end, its
 // words, and under them what its address says and the size of a change, the plus in green and the minus in red. A tap
 // opens the address in the browser. A page of the app says "Page" and its last change, and opens in the app; a page
-// that the Library does not list says why it cannot open, and a tap does nothing.
+// that the Library does not list says why it cannot open, and a tap does nothing. A chat says "Chat" and the time of its
+// last message, and opens in the app.
 component RefRow
   props
     row: LinkRow
     open: action
     offset: number
     test: string
-  derive detail = row.why != "" ? row.why : row.page == "" ? row.detail : row.at > 0 ? `Page · Updated ${formatDate(row.at, offset, "month-day")}` : "Page"
+  derive inApp = row.page != "" or row.chat != ""
+  derive detail = row.why != "" ? row.why : not inApp ? row.detail : `${row.chat != "" ? "Chat" : "Page"}${row.at > 0 ? ` · Updated ${formatDate(row.at, offset, "month-day")}` : ""}`
   view
-    button press=open disabled=(row.why != "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label=`${row.title}, ${detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}${row.why != "" ? "" : row.page != "" ? "" : ", opens in the browser"}` testId=test
+    button press=open disabled=(row.why != "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label=`${row.title}, ${detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}${row.why != "" or inApp ? "" : ", opens in the browser"}` testId=test
       column flex=1 min-width=0 gap=2
         text row.title font="-exact-body" font-weight=600 color=(row.why != "" ? quiet() : primary()) line-clamp=3 class=Breaks
         row gap=8 flex-wrap="wrap" align-items="baseline"
@@ -846,7 +855,7 @@ component RefRow
             text `−${row.minus}` font="-exact-subheadline" font-weight=400 color=quiet() font-variant-numeric="tabular-nums"
       if row.why == ""
         column width=36 height=36 border-radius=18 backgroundMaterial="glass" flex-shrink=0 align-items="center" justify-content="center" aria-hidden=true
-          image (row.page != "" ? "symbol:sf/arrow.right" : "symbol:sf/arrow.up.right") font="-exact-footnote" font-weight=600 color=ink() position="relative"
+          image (inApp ? "symbol:sf/arrow.right" : "symbol:sf/arrow.up.right") font="-exact-footnote" font-weight=600 color=ink() position="relative"
 
 // One look for a thing that a person presses: Liquid Glass (`backgroundMaterial="glass"`), with the same size, the same
 // press scale and one soft tap at touch-down. The first action of a place has the ink as its tint; the others are plain

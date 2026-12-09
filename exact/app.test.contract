@@ -32,6 +32,32 @@ test "an urgent blocker shows Urgent before its kind and comes first, and anothe
   clock settle
   expect tree missing "blocker-urgent"
 
+// The chats that started from a blocker show under its words as link rows, and a tap opens the chat in the app. A
+// deleted one does not show, and a blocker with no such chat shows no rows.
+test "a blocker shows the chats that started from it, and a tap opens one"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "home-blocker-demo-team-merge"
+  clock settle
+  expect tree has "blocker-chats-demo-team-merge"
+  expect tree has "card-chat-dm-t-gumroad-gumclaw-demomerge1"
+  expect tree has "card-chat-dm-t-gumroad-gumclaw-demomerge3"
+  expect tree missing "card-chat-dm-t-gumroad-gumclaw-demomerge4"
+  tap "card-chat-dm-t-gumroad-gumclaw-demomerge2"
+  clock data
+  clock settle
+  expect state openId == "dm-t-gumroad-gumclaw-demomerge2"
+  expect tree has "chat-input"
+  back
+  clock settle
+  back
+  clock settle
+  tap "home-blocker-demo-webhooks"
+  clock settle
+  expect tree has "blocker-page-demo-webhooks"
+  expect tree missing "blocker-chats-demo-webhooks"
+
 // The pins over the field open All pages and Recent. Recent holds only chats.
 test "the pin All pages opens every page"
   tap "pair-demo"
