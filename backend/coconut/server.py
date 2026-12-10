@@ -107,7 +107,7 @@ def accepts_gzip(header):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'Coconut/1'
+    server_version = 'Coconuts/1'
     # A client can keep one connection open for many requests.
     # Every response sets Content-Length, so the client can find the end of each response.
     protocol_version = 'HTTP/1.1'
@@ -330,7 +330,7 @@ def write_process_record(service, harness=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Run Coconut on this Mac.')
+    parser = argparse.ArgumentParser(description='Run Coconuts on this Mac.')
     parser.add_argument('--data-dir', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8960, help='The port of the main listener on 127.0.0.1.')
     # The service of the spaces (service.py) is the one service. An installed Mac and an older app still give
@@ -406,9 +406,9 @@ def main(argv=None):
         runner.start()
         # A turn of a home that the runner never answered waits for the runner (gateway_bridge.grace_left).
         service.gateway_bridge.bundled_on = True
-        print(f'Coconut is listening on 127.0.0.1:{args.port}. Its runner runs the agents on {harness}.', flush=True)
+        print(f'Coconuts is listening on 127.0.0.1:{args.port}. Its runner runs the agents on {harness}.', flush=True)
     else:
-        print(f'Coconut is listening on 127.0.0.1:{args.port}. It runs no agent.', flush=True)
+        print(f'Coconuts is listening on 127.0.0.1:{args.port}. It runs no agent.', flush=True)
     if tunnel:
         threading.Thread(target=tunnel.serve_forever, kwargs={'poll_interval': .2}, name='tunnel-listener',
                          daemon=True).start()

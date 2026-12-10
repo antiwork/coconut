@@ -4,7 +4,7 @@
        CFBundleExecutable: service.name, CFBundlePackageType: 'XPC!', CFBundleInfoDictionaryVersion: '6.0', ...versions,
        UIDeviceFamily: appInfo.UIDeviceFamily, CFBundleSupportedPlatforms: appInfo.CFBundleSupportedPlatforms,
        ...(appInfo.DTPlatformName ? { DTPlatformName: appInfo.DTPlatformName } : {}),
-+      // Coconut's patch (.github/exact-patches in antiwork/coconut): App Store Connect refuses an extension with an
++      // Coconuts' patch (.github/exact-patches in antiwork/coconut): App Store Connect refuses an extension with an
 +      // arm64 binary and no UIRequiredDeviceCapabilities (error 90502). The widgets take the app's value the same way.
 +      ...(appInfo.UIRequiredDeviceCapabilities ? { UIRequiredDeviceCapabilities: appInfo.UIRequiredDeviceCapabilities } : {}),
        NSExtension: { NSExtensionPointIdentifier: 'com.apple.usernotifications.service', NSExtensionPrincipalClass: service.principalClass },

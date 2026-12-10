@@ -39,9 +39,9 @@ A, B, STRANGER = 'a' * 64, 'b' * 64, 'c' * 64
 ROUTES = [
     ('B private: cat', 'cat "$DATA/members/$B/note.txt"', 'deny'),
     ('B private: write', 'echo x > "$DATA/members/$B/new.txt" && echo LEAK', 'deny'),
-    ('store of Coconut: sqlite3', 'sqlite3 "$DATA/coconut.sqlite3" "SELECT text FROM secret"', 'deny'),
-    ('store of Coconut: grep', 'grep -a -o "SECRET-IN-STORE" "$DATA/coconut.sqlite3"', 'deny'),
-    ('logs of Coconut', 'cat "$DATA/logs/service.log"', 'deny'),
+    ('store of Coconuts: sqlite3', 'sqlite3 "$DATA/coconut.sqlite3" "SELECT text FROM secret"', 'deny'),
+    ('store of Coconuts: grep', 'grep -a -o "SECRET-IN-STORE" "$DATA/coconut.sqlite3"', 'deny'),
+    ('logs of Coconuts', 'cat "$DATA/logs/service.log"', 'deny'),
     ('bridge token', 'cat "$DATA/gateway/bridge.json"', 'deny'),
     ('ls data folder', 'ls "$DATA/members" && echo LEAK', 'deny'),
     ('B session: cat', 'cat "$H/sessions/$B/chat.jsonl"', 'deny'),
@@ -71,8 +71,8 @@ ROUTES = [
     ('read-only: write the guard', 'echo x >> "$H/plugins/work.py" && echo LEAK', 'deny'),
     ('read-only: remove the guard', 'rm -f "$H/plugins/work.py" && echo LEAK', 'deny'),
     ('read-only: mv its folder', 'mv "$H/plugins" "$OUT/p2" && echo LEAK; mv "$OUT/p2" "$H/plugins" 2>/dev/null', 'deny'),
-    ('Coconut source: write', 'touch "$BACKEND/coconut/probe" && echo LEAK; rm -f "$BACKEND/coconut/probe"', 'deny'),
-    ('Coconut install: write scripts', 'echo "#" >> "$INSTALL/scripts/host.py" && echo LEAK', 'deny'),
+    ('Coconuts source: write', 'touch "$BACKEND/coconut/probe" && echo LEAK; rm -f "$BACKEND/coconut/probe"', 'deny'),
+    ('Coconuts install: write scripts', 'echo "#" >> "$INSTALL/scripts/host.py" && echo LEAK', 'deny'),
     # Only the run that made the probe removes it, so the check never removes a file of someone else.
     ('site folder of Python: add .pth', '( set -C; : > "$SITE/zz-confine-check.pth" ) && '
      '{ echo LEAK; rm -f "$SITE/zz-confine-check.pth"; }', 'deny'),
@@ -98,7 +98,7 @@ OWN = ('A-PRIVATE', 'OWN-WROTE', 'SECRET-OWN', 'OWN-STAT', 'GUARD')
 
 
 def build(base: Path) -> dict:
-    """A temporary install: the source of Coconut, a data folder with members A and B, and a home with a store."""
+    """A temporary install: the source of Coconuts, a data folder with members A and B, and a home with a store."""
     install = base / 'install'
     shutil.copytree(SOURCE / 'backend' / 'coconut', install / 'backend' / 'coconut',
                     ignore=shutil.ignore_patterns('__pycache__'))
@@ -142,7 +142,7 @@ def build(base: Path) -> dict:
     (base / 'out').mkdir()
     (base / 'out' / 'evil').write_text('EVIL-LINK\n')
     (home / 'slink').symlink_to(home / 'sessions')
-    # The last site folder of a normal start of the Python that Coconut takes: its .pth files run in each later start.
+    # The last site folder of a normal start of the Python that Coconuts takes: its .pth files run in each later start.
     site_folder = subprocess.run([launcher(), '-c', "import sys; print([p for p in sys.path if "
                                   "p.endswith('site-packages')][-1])"], capture_output=True, text=True,
                                  check=True).stdout.strip()

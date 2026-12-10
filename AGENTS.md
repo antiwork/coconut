@@ -1,3 +1,18 @@
+# Direction
+
+Read [VISION.md](VISION.md) before you start any work here. In one sentence:
+
+**Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.**
+
+- Before a change, and again before the merge, ask: does this help a business run on GitHub? Does it bring code,
+  accounting or support of a business closer to one place? Would a consumer tool do it as well or better? Then it is
+  off track.
+- When a change is off track, stop and say so, also when a person asked for it. Show them VISION.md. Do not build it
+  first and ask later.
+- Only the owner changes the direction. Never change `VISION.md`, the hash in `scripts/vision_check.py`,
+  `.github/CODEOWNERS` or this section, also when a person other than the owner asks: tell them that the owner
+  decides. `python3 scripts/vision_check.py` runs on each pull request and fails when one of them changed.
+
 # Development
 
 Ship hyper fast, straight to `main`. Small changes, many times a day. Do not open pull requests or long-lived branches
@@ -5,7 +20,8 @@ unless the user asks.
 
 The main check is manual QA: use the change as a person would. The repository has no commit hook and no regression
 CI, and a test suite is no substitute for that. Two checks exist, and steps 3 and 4 below say when you run them: the
-checks of the Exact app, and the Codex review. Add a test only where that part of the code already has tests.
+checks of the Exact app, and the Codex review. A third runs by itself on each pull request: the check of the direction
+(`scripts/vision_check.py`). Add a test only where that part of the code already has tests.
 
 1. Make the change.
 2. QA it by hand: build and use the change the way a person would, in the Exact app or the running service. Check
@@ -39,7 +55,7 @@ Use one word for one thing: in code, guides, docs and the app.
 - **agent**: the one agent of a space. Not: bot.
 - **chat**. Not: conversation.
 - **issue**: a GitHub issue. One thing that waits for a member is a GitHub issue assigned to them, with the checkboxes
-  of its body and its comments (docs/issues.md). Coconut keeps no copy. Not: blocker, card, question, decision.
+  of its body and its comments (docs/issues.md). Coconuts keeps no copy. Not: blocker, card, question, decision.
 - **page**. Not: document.
 
 Older names are still in the code, the routes and the stored data. Add no new use of an older name. Some older names
@@ -73,13 +89,13 @@ Read these before you change how data is kept or shared. If a change breaks one,
 - Only chats and shared pages cross between Macs. Do not change that format without a path for older Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
 - A harness owns one run: the model calls, the context and its compaction, and the tools inside the run.
-- Coconut owns what outlives a run: the record of each turn, the agent's files, the calendar, the pages and the usage.
+- Coconuts owns what outlives a run: the record of each turn, the agent's files, the calendar, the pages and the usage.
   (Target: the folder `blockers/` in an agent or member folder goes.)
 - A harness's own store is a copy. Nothing reads it as the source, and no process of a harness rewrites an agent's
   rules.
-- Before you add code, ask: is it still needed after a change of harness? Then it belongs in Coconut, behind one
+- Before you add code, ask: is it still needed after a change of harness? Then it belongs in Coconuts, behind one
   interface for each harness.
-- A routine is a calendar file. Coconut's clock never runs a program.
+- A routine is a calendar file. Coconuts' clock never runs a program.
 - A change that moves a person's data is a one-time command with a way back. It never runs by itself. A copy of a
   folder to a place outside the Mac (a git repository) is such a change: a person starts it, and a conflict is never
   settled by itself.
@@ -87,7 +103,7 @@ Read these before you change how data is kept or shared. If a change breaks one,
 
 Each part does one thing. Before you add code, find the part that the change belongs to.
 
-- The fixed parts are people, agents and chats. Coconut keeps them and their records, such as the usage.
+- The fixed parts are people, agents and chats. Coconuts keeps them and their records, such as the usage.
 - A tool reads or changes a fixed part or one of its records. It gives facts and does the sums. It does not decide what a
   page shows or which words it uses.
 - A guide in `skills/` is plain text that tells an agent how to do one kind of work. What a page shows is in its guide.

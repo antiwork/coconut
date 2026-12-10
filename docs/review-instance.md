@@ -1,12 +1,12 @@
 # The review Mac
 
-App Review has only an iPhone. Coconut needs a Mac. So we run one Mac for the reviewers: the review Mac. A reviewer
+App Review has only an iPhone. Coconuts needs a Mac. So we run one Mac for the reviewers: the review Mac. A reviewer
 opens a web page, enters a password, and gets a pairing link. The iPhone then pairs with the review Mac as with any
 Mac.
 
 The owner decided this on 2026-12-10:
 
-- The review Mac is a second Coconut service on a Mac that we run, under its own macOS user.
+- The review Mac is a second Coconuts service on a Mac that we run, under its own macOS user.
 - Its agent is a real model with no tools (`"tools": []` in the config of mote). It has its own API key, with a spend
   limit at the provider.
 - Only App Review uses it. The password is in the sign-in information of the submission in App Store Connect. It is
@@ -18,7 +18,7 @@ The owner decided this on 2026-12-10:
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| The page | `links/src/worker.js`, `https://coconut.gumroad.com/review` | Asks for the password. Shows the link as a button "Open Coconut" and as text. |
+| The page | `links/src/worker.js`, `https://coconut.gumroad.com/review` | Asks for the password. Shows the link as a button "Open Coconuts" and as text. |
 | The desk of the relay | `relay/src/review.js`, routes `/v1/review/*` | Checks the password. Holds the request until the review Mac answers. Keeps the limits. |
 | The desk of the Mac | `scripts/review_desk.py` | Asks the relay for requests. Makes each link with `coconut pair-link`. Writes the first messages, removes old members, saves the sample pages. |
 | The agent folder | `review/agent/` | The template of the agent: `config.json`, `SOUL.md`, and `layout.json`, the space's file with the tabs Finance, Product and Support. |
@@ -72,7 +72,7 @@ relay on that Mac (`npx wrangler dev`), with the `coconut` tool of Coconut.app 2
 ### 1. The macOS user
 
 ```sh
-sudo sysadminctl -addUser "$REVIEW_USER" -fullName "Coconut Review" -password -
+sudo sysadminctl -addUser "$REVIEW_USER" -fullName "Coconuts Review" -password -
 ```
 
 `-password -` asks for the password. Do not make the user an admin. The user needs no login at the screen: launchd
@@ -109,7 +109,7 @@ notifications: the command says so. The second command turns the phones on.
 
 ### 4. The service
 
-The Coconut of this Mac uses the ports 8960 and 8961. The review service takes 8980 and 8981. Check that nothing
+The Coconuts of this Mac uses the ports 8960 and 8961. The review service takes 8980 and 8981. Check that nothing
 uses them: `lsof -nP -iTCP:8980 -iTCP:8981 -sTCP:LISTEN`.
 
 This is the same start as a service for a test on this Mac: `scripts/host.py serve` with its own data folder and
@@ -120,7 +120,7 @@ $AS_REVIEW COCONUT_TUNNEL_PORT=8981 COCONUT_SIDECAR=$HELPERS/tunnel-sidecar COCO
   $PYTHON "$INSTALL/scripts/host.py" serve --data-dir "$DATA" --port 8980
 ```
 
-It prints "Coconut is listening on 127.0.0.1:8980" and "The phones of the members connect through the relay
+It prints "Coconuts is listening on 127.0.0.1:8980" and "The phones of the members connect through the relay
 sidecar". `$DATA/tunnel/status.json` then says `"state":"connected"`. Stop it with Control-C.
 
 To keep it running, give launchd this file as `/Library/LaunchDaemons/com.gumroad.coconut.review.plist` (owner
@@ -210,7 +210,7 @@ sudo -u $REVIEW_USER -H sh -c "umask 077; cat > '$AGENT_HOME/.env'"    # type AN
 ```
 
 The status says "mote: signed in" when a file has a key. After a start of the service, the runner waits 90 seconds
-before the first turn of a new home (docs/architecture.md, "The runner of Coconut").
+before the first turn of a new home (docs/architecture.md, "The runner of Coconuts").
 
 ### 7. The secrets of the relay
 
@@ -323,7 +323,7 @@ sudo -u $REVIEW_USER -H tail "$DESK/desk.log"
 
 1. Install the build that goes to review. Open it: it shows "Pair with your Mac".
 2. In Safari on that iPhone open `https://coconut.gumroad.com/review` and enter the password.
-3. Tap "Open Coconut". The phone pairs. If the app does not open, copy the link and paste it under "Or paste a link
+3. Tap "Open Coconuts". The phone pairs. If the app does not open, copy the link and paste it under "Or paste a link
    from your Mac".
 4. Finance, Product and Support show the sample pages. Chat has the chat with Demo and its first messages.
 5. Send a message. The answer comes in a few seconds. Send one more and lock the phone: a notification comes.

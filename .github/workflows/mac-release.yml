@@ -11,7 +11,7 @@ name: Mac release
 #   SPARKLE_ED_PRIVATE_KEY                                 the EdDSA key that signs each archive for Sparkle
 #   CLOUDFLARE_API_TOKEN                                   deploys the Worker coconut-updates
 # A missing secret stops the job: an archive that is not notarized and signed must never reach a Mac.
-# The release agent of Coconut starts this workflow twice a day. It does not run on push or on a schedule.
+# The release agent of Coconuts starts this workflow twice a day. It does not run on push or on a schedule.
 on:
   workflow_dispatch:
     inputs:

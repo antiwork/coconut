@@ -4,7 +4,7 @@ A board is a dashboard with more to see: a grid of tiles with charts, a change b
 
 ## Save a board
 
-`board.html`, beside this guide, is the whole page. It draws its data from the script `display-state`, as the plain dashboard does. The command needs `jq`. Its path of `board.html` starts at the install folder of Coconut: give the full path of the file on your Mac.
+`board.html`, beside this guide, is the whole page. It draws its data from the script `display-state`, as the plain dashboard does. The command needs `jq`. Its path of `board.html` starts at the install folder of Coconuts: give the full path of the file on your Mac.
 
 ```
 jq -n --rawfile html skills/coconut/references/board.html '{

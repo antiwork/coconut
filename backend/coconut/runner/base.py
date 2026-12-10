@@ -37,7 +37,7 @@ def find_command(variable: str, name: str, *paths) -> str | None:
 
 
 def env_file(path: Path, private: bool = False) -> dict:
-    """The variables of a file of KEY=value lines. With `private`, the file is Coconut's own and holds a key, so only
+    """The variables of a file of KEY=value lines. With `private`, the file is Coconuts' own and holds a key, so only
     the person of this Mac may read it: a file that others can read gets mode 0600 here."""
     try:
         if private and path.stat().st_mode & 0o077:
@@ -65,7 +65,7 @@ class Harness:
     SIGNED_OUT = ''
     # The file of an agent folder that says who the agent is, in the words of a person. The harness reads it at each run.
     persona = ''
-    # True for a harness that answers with a key of a model that Coconut keeps for it (set_key).
+    # True for a harness that answers with a key of a model that Coconuts keeps for it (set_key).
     takes_key = False
     # What `key` adds after it kept a key: when the harness reads another key first.
     key_note = ''

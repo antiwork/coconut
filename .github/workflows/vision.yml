@@ -1,0 +1,21 @@
+# The direction of Coconuts (VISION.md) is the owner's. This check fails a pull request or a push that changes it, or
+# that removes its sentence from a place that reminds of it. It reads files only.
+name: vision
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  vision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/vision_check.py

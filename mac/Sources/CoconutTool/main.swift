@@ -51,7 +51,7 @@ let commands = [
     Command(name: "pair-link", text: """
           pair-link <member> [<team>] [--of <member ID>] [--json]
                     With the phones of the members on: make a one-time pairing link for a phone of this member,
-                    and show it as a QR code. The camera of the phone reads the code and opens Coconut, which
+                    and show it as a QR code. The camera of the phone reads the code and opens Coconuts, which
                     pairs. Prints the link, the code, the path of a PNG of the code and the expiry, then waits
                     until the phone pairs. The link works once, for ten minutes: give it only to that member.
                     <member>, <team> and --of are as in pair. --json prints the link, the PNG path and the expiry
@@ -68,7 +68,7 @@ let commands = [
           usage record --agent <name or ID> --harness <name> --model <ID> [--provider <name>] --input <N>
                     --output <N> --cache-read <N> --cache-write <N> [--reasoning <N>] --started <Unix seconds>
                     --ended <Unix seconds> --run <ID of the run> [--session <text>] [--json]
-                    Record the usage of one run that Coconut did not start, for example a helper mote that a script
+                    Record the usage of one run that Coconuts did not start, for example a helper mote that a script
                     of the agent starts, so the Spend page counts it under the agent. The same --run a second time
                     changes nothing.
           usage record --agent <name or ID> --from-mote-session <session .jsonl> [--json]
@@ -77,14 +77,14 @@ let commands = [
                     option given beside it replaces what the file says.
           usage read [--days <N>]
                     Print the spend of the agents of this Mac for the last N days (1 to 42, 7 when not given) as
-                    JSON: the total, each agent, model, harness and starter. An agent that Coconut does not run
+                    JSON: the total, each agent, model, harness and starter. An agent that Coconuts does not run
                     reads it outside a turn for a Spend page.
         """, example: "coconut usage record --agent Care --from-mote-session \"$MOTE_HOME/sessions/<session>.jsonl\"",
             flags: nil),
     Command(name: "page", text: """
           page save --home <agent folder> --key <key> --title <title> [--format markdown|html] [--summary <text>]
                     --audience team --file <path or -> [--json]
-                    For an agent that Coconut does not run: save a page of the Library for the agent of this agent
+                    For an agent that Coconuts does not run: save a page of the Library for the agent of this agent
                     folder. --file - reads the content from standard input. The same key replaces the page. A save
                     that changes nothing writes nothing. The service needs --audience team.
           page read --home <agent folder> [--key <key>]
@@ -140,9 +140,9 @@ let commands = [
         """, example: "coconut setup space --you \"Ada Lovelace\"", flags: nil),
     Command(name: "skills", text: """
           skills list [--folder <agent folder>] [--json]
-                    Print each skill that this Coconut ships, and whether the agent folder has it.
+                    Print each skill that this Coconuts ships, and whether the agent folder has it.
           skills install [--folder <agent folder>] [--json]
-                    Copy the skills that this Coconut ships into <agent folder>/skills. A skill that is not there
+                    Copy the skills that this Coconuts ships into <agent folder>/skills. A skill that is not there
                     is copied. A copy that nobody changed is updated. A copy that a person changed is kept. A
                     second run changes nothing. Without --folder, the folder is that of the agent of this Mac.
         """, example: "coconut skills install", flags: nil),
@@ -164,12 +164,12 @@ let commands = [
                     item runs the service, the command waits for the running turns and starts the service again.
           agent use <harness> --take-over, agent key --stdin --take-over
                     On a Mac where a program of your own answers for an agent, use and key change nothing and
-                    say so. --take-over hands that agent to the runner of Coconut: stop your program first.
+                    say so. --take-over hands that agent to the runner of Coconuts: stop your program first.
         """, example: "pbpaste | coconut agent key --stdin", flags: nil),
     Command(name: "github", text: """
           github status [--folder <agent folder>] [--json]
                     Print whether gh is on this Mac, the account that it is signed in as, and the repository of
-                    the work of the space. Coconut signs nobody in: run gh auth login yourself.
+                    the work of the space. Coconuts signs nobody in: run gh auth login yourself.
           github use <owner>/<name> [--folder <agent folder>]
                     Write the repository of the work of the space into github.json of the agent folder, where
                     the agent reads it. --folder can name only the folder of the agent of this Mac.
@@ -177,8 +177,8 @@ let commands = [
     Command(name: "confine", text: """
           confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                   -- <command> [<argument>]...
-                    Run the command of one agent run in a macOS sandbox. The run cannot directly read Coconut's data
-                    folder or a --store folder, and cannot change a --read-only path, Coconut or its Python. With
+                    Run the command of one agent run in a macOS sandbox. The run cannot directly read Coconuts' data
+                    folder or a --store folder, and cannot change a --read-only path, Coconuts or its Python. With
                     --member, it reads and writes the private folder of that member. --own allows a path in a store
                     again: a folder when it ends with /, else a prefix of file names. The run has no bridge. It is not
                     a guard against code that a run leaves for later (docs/install-and-update.md). Nothing runs when
@@ -195,11 +195,11 @@ let commands = [
         """, example: "coconut help team", arguments: 0...1),
     Command(name: "install-source", text: """
           install-source [--if-needed]
-                    Install the Coconut source that this app carries. --if-needed skips an install that is current.
+                    Install the Coconuts source that this app carries. --if-needed skips an install that is current.
                     The app runs this after each update.
         """, example: "coconut install-source --if-needed", flags: ["--if-needed"], appOnly: true),
     Command(name: "service", text: """
-          service   Run the Coconut service. The login item uses this command.
+          service   Run the Coconuts service. The login item uses this command.
         """, example: "coconut service", appOnly: true),
 ]
 
@@ -211,8 +211,8 @@ let usage = """
     For the app only:
     \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
-    Coconut.app has one window, for the set-up: open the app to see it. Coconut.app --set-up sets up Coconut without
-    a click. The install script opens the app with it. Coconut keeps the teams of this Mac and the pages of its
+    Coconut.app has one window, for the set-up: open the app to see it. Coconut.app --set-up sets up Coconuts without
+    a click. The install script opens the app with it. Coconuts keeps the teams of this Mac and the pages of its
     agents, and touches nothing of the harness until coconut team connect-chat --confirm or coconut setup space.
     Coconut.app --remove removes the install. See docs/install-and-update.md.
     """
@@ -272,7 +272,7 @@ func printJSON<Value: Encodable>(_ value: Value) {
     do {
         print(String(decoding: try encoder.encode(value), as: UTF8.self))
     } catch {
-        fail("Coconut could not write the answer as JSON: \(error.localizedDescription)")
+        fail("Coconuts could not write the answer as JSON: \(error.localizedDescription)")
     }
 }
 
@@ -299,17 +299,17 @@ func run(_ launch: Launch) -> Never {
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
         } catch {
-            fail("Coconut could not create its log folder: \(error.localizedDescription)")
+            fail("Coconuts could not create its log folder: \(error.localizedDescription)")
         }
         let file = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard file >= 0, dup2(file, descriptor) >= 0 else { fail("Coconut could not open \(path).") }
+        guard file >= 0, dup2(file, descriptor) >= 0 else { fail("Coconuts could not open \(path).") }
         close(file)
     }
-    guard chdir(launch.directory.path) == 0 else { fail("Coconut could not open \(launch.directory.path).") }
+    guard chdir(launch.directory.path) == 0 else { fail("Coconuts could not open \(launch.directory.path).") }
     let arguments = launch.arguments.map { strdup($0) } + [nil]
     let environment = launch.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
     execve(launch.executable.path, arguments, environment)
-    fail("Coconut could not start \(launch.executable.path): \(String(cString: strerror(errno)))")
+    fail("Coconuts could not start \(launch.executable.path): \(String(cString: strerror(errno)))")
 }
 
 /// The version and the build of the app around this tool, read again each time: Sparkle can replace the app while the
@@ -386,7 +386,7 @@ func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
     case .installing:
         // A bot turn that waits here would wait for itself: the service update waits for all running turns. So the
         // command returns now, unless a person asks to wait.
-        let line = "Installing Coconut \(result.version ?? "") now. The app restarts. The service updates after its "
+        let line = "Installing Coconuts \(result.version ?? "") now. The app restarts. The service updates after its "
             + "running agent work finishes."
         guard wait else {
             return finish("installing", 0, version: result.version, line: line + "\nRun coconut status later. \"Last "
@@ -459,13 +459,13 @@ struct PairLinkReport: Encodable {
 }
 
 /// Make a pairing link, show it as a QR code, and wait until a phone pairs with it. The camera of the phone opens
-/// Coconut with the link. The lines are plain progress for an agent that runs the command.
+/// Coconuts with the link. The lines are plain progress for an agent that runs the command.
 func pairLink(launch: Launch, json: Bool) -> Never {
     let made: PairLink
     do {
         made = try PairLink.make(launch: launch)
     } catch PairLink.Failure.start(let message) {
-        fail("Coconut could not start Python: \(message)")
+        fail("Coconuts could not start Python: \(message)")
     } catch {
         // Python printed the reason.
         exit(1)
@@ -480,7 +480,7 @@ func pairLink(launch: Launch, json: Bool) -> Never {
     }
     if let code {
         print(code.terminal())
-        print("Point the camera of the phone at the code. It opens Coconut, which pairs.")
+        print("Point the camera of the phone at the code. It opens Coconuts, which pairs.")
     }
     print("Link: \(link)")
     if let png { print("PNG of the code: \(png)") }
@@ -512,7 +512,7 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
     do {
         try process.run()
     } catch {
-        fail("Coconut could not start Python: \(error.localizedDescription)")
+        fail("Coconuts could not start Python: \(error.localizedDescription)")
     }
     let setup = output.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
@@ -604,7 +604,7 @@ func team(_ arguments: [String]) -> Never {
     }
     if let arguments = command.chatArguments {
         // The change of an agent folder runs in Python (scripts/team_chat.py).
-        guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+        guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
         let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
         guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
         run(.teamChat(install: install, python: python, environment: environment, arguments: arguments))
@@ -644,7 +644,7 @@ func readSetup(account: Bool) -> SetupStatus {
         semaphore.signal()
     }
     semaphore.wait()
-    guard let status else { fail("Coconut could not read the set-up.") }
+    guard let status else { fail("Coconuts could not read the set-up.") }
     return status
 }
 
@@ -667,7 +667,7 @@ func agentFolder(_ option: String?, canGive: Bool = true) -> URL {
     }
     let status = readSetup(account: false)
     if let unread = status.unread {
-        fail("Coconut could not read the agent of this Mac: \(unread)" + (canGive ? " Give --folder." : ""))
+        fail("Coconuts could not read the agent of this Mac: \(unread)" + (canGive ? " Give --folder." : ""))
     }
     guard let folder = status.agentFolder else {
         fail("This Mac has no agent yet. Run coconut setup space first"
@@ -678,7 +678,7 @@ func agentFolder(_ option: String?, canGive: Bool = true) -> URL {
 
 /// Run a command of the runner in Python, in place of this tool.
 func runner(_ arguments: [String]) -> Never {
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
     guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
     run(.runner(install: install, python: python, environment: environment, arguments: arguments))
@@ -718,26 +718,26 @@ case "service":
     while install.isHeld() {
         sleep(2)
     }
-    guard install.isInstalled() else { waitAndExit("Coconut is not installed in \(install.root.path).") }
+    guard install.isInstalled() else { waitAndExit("Coconuts is not installed in \(install.root.path).") }
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
     guard let python = PythonLocator(environment: environment).locate() else { waitAndExit(noPython) }
     run(.service(install: install, python: python, environment: environment,
                  teamHelper: helpers.appendingPathComponent("team-helper"),
                  sidecar: helpers.appendingPathComponent("tunnel-sidecar")))
 case "pair":
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     guard TeamPhones.isOn(install: install) else {
         fail("The phones of the members are off on this Mac. Run coconut settings team-phones on.")
     }
     let environment = commandEnvironment(loginPath: nil)
     guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
     guard let code = PairingCode(arguments[0]) else {
-        fail("This is not a Coconut pairing code. Copy the message from the phone again.")
+        fail("This is not a Coconuts pairing code. Copy the message from the phone again.")
     }
     pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment,
                                                 member: linkedTo + Array(arguments.dropFirst())))
 case "pair-link":
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     guard TeamPhones.isOn(install: install) else {
         fail("The phones of the members are off on this Mac. Run coconut settings team-phones on.")
     }
@@ -748,7 +748,7 @@ case "pair-link":
              json: flags.contains("--json"))
 case "install-source":
     let resources = helpers.deletingLastPathComponent().appendingPathComponent("Resources")
-    guard let source = BundledSource(resources: resources) else { fail("This app has no Coconut source.") }
+    guard let source = BundledSource(resources: resources) else { fail("This app has no Coconuts source.") }
     guard let directory = install.relativePath() else {
         fail("The install folder \(install.root.path) must be inside your home folder.")
     }
@@ -757,7 +757,7 @@ case "install-source":
         exit(flags.contains("--if-needed") ? 0 : 1)
     }
     if flags.contains("--if-needed") && !source.isNewer(than: install) {
-        print("Coconut is up to date.")
+        print("Coconuts is up to date.")
         exit(0)
     }
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
@@ -774,7 +774,7 @@ case "install-source":
         process.standardInput = try FileHandle(forReadingFrom: source.package)
         try process.run()
     } catch {
-        fail("Coconut could not start its update: \(error.localizedDescription)")
+        fail("Coconuts could not start its update: \(error.localizedDescription)")
     }
     process.waitUntilExit()
     exit(process.terminationStatus)
@@ -786,7 +786,7 @@ case "status":
         do {
             print(try StatusReport(status: status, team: team).json())
         } catch {
-            fail("Coconut could not write the answer as JSON: \(error.localizedDescription)")
+            fail("Coconuts could not write the answer as JSON: \(error.localizedDescription)")
         }
     } else {
         StatusText.lines(version: appVersion(), preferences: UpdatePreferences(), status: status, team: team)
@@ -811,7 +811,7 @@ case "setup":
         }
         if let unread = status.unread {
             // Not "no space": the service did not say. An agent must not start a set-up on this answer.
-            fail("Coconut could not read the space and the agent: \(unread)")
+            fail("Coconuts could not read the space and the agent: \(unread)")
         }
     case .space(let you, let space, let agent, let folder, let relay):
         var names = SpaceSetup.Names.suggested(fullName: NSFullUserName())
@@ -833,7 +833,7 @@ case "setup":
             } catch let failure as TeamFailure {
                 return TeamOutput(lines: failure.lines, status: failure.status)
             } catch {
-                return TeamOutput(lines: ["The Coconut service gave an answer that this tool cannot read. Run coconut "
+                return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut "
                                           + "update, then try again."], status: 1)
             }
         }
@@ -843,7 +843,7 @@ case "skills":
     guard words.positional == ["list"] || words.positional == ["install"] else {
         fail("coconut skills: the forms are coconut skills list and coconut skills install.", code: 64)
     }
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     let folder = agentFolder(words.options["--folder"])
     let items: [Skills.Item]
     if words.positional == ["list"] {
@@ -854,14 +854,14 @@ case "skills":
         } catch let failure as TeamFailure {
             fail(failure.lines.joined(separator: "\n"), code: failure.status)
         } catch {
-            fail("Coconut could not copy the skills.")
+            fail("Coconuts could not copy the skills.")
         }
     }
     if words.flags.contains("--json") {
         printJSON(items)
     } else {
         items.forEach { print(Skills.line($0, folder: folder)) }
-        if items.isEmpty { print("This Coconut ships no skill.") }
+        if items.isEmpty { print("This Coconuts ships no skill.") }
     }
 case "agent":
     let words = finishWords(command, rest, flags: ["--json", "--stdin", "--remove", "--take-over"])
@@ -870,12 +870,12 @@ case "agent":
     case ("folder"?, 1) where words.flags.isEmpty:
         do {
             let made = try AgentFolder.prepare(status: readSetup(account: false), install: install)
-            print(made.made ? "Coconut wrote \(made.file.path). It says who the agent is, and it is yours to change."
-                  : "\(made.file.path) is there already. Coconut left it as it is.")
+            print(made.made ? "Coconuts wrote \(made.file.path). It says who the agent is, and it is yours to change."
+                  : "\(made.file.path) is there already. Coconuts left it as it is.")
         } catch let failure as TeamFailure {
             fail(failure.lines.joined(separator: "\n"), code: failure.status)
         } catch {
-            fail("Coconut could not write the file.")
+            fail("Coconuts could not write the file.")
         }
     case ("status"?, 1) where words.flags.isSubset(of: ["--json"]):
         runner(["status"] + words.flags.sorted())
@@ -888,7 +888,7 @@ case "agent":
         }
         runner(["key"] + takeOver)
     case ("use"?, 2) where words.flags.isSubset(of: ["--take-over"]):
-        guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+        guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
         let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
         guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
         let launch = Launch.runner(install: install, python: python, environment: environment,
@@ -928,7 +928,7 @@ case "github":
         } catch let failure as TeamFailure {
             fail(failure.lines.joined(separator: "\n"), code: failure.status)
         } catch {
-            fail("Coconut could not write the repository.")
+            fail("Coconuts could not write the repository.")
         }
         print("The repository of the work of the space is \(words.positional[1]). It is in "
               + "\(GitHubFacts.file(folder: folder).path), where the agent reads it.")
@@ -980,7 +980,7 @@ case "settings":
         print("Automatic updates: \(preferences.automaticUpdates ? "on" : "off")")
     }
 case "phones":
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     guard arguments.isEmpty || (arguments.count == 2 && arguments[0] == "remove") else {
         fail("coconut phones: the form is coconut phones, or coconut phones remove <ID>.", code: 64)
     }
@@ -989,7 +989,7 @@ case "phones":
     run(.phones(install: install, python: python, environment: environment,
                 arguments: arguments + (flags.contains("--json") ? ["--json"] : [])))
 case "confine":
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     guard let python = PythonLocator(environment: commandEnvironment(loginPath: nil)).locate() else { fail(noPython) }
     // The run keeps the environment of its starter, not the login environment of the service.
     run(.confine(install: install, python: python,

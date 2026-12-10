@@ -30,8 +30,8 @@ import host
 
 # A second command for the same agent waits this long, then changes nothing.
 LOCK_SECONDS = 10
-FULL_MAC = ('This data folder belongs to an old full Coconut install, so no agent answers in a space here. Start the '
-            'Coconut service once in a new data folder.')
+FULL_MAC = ('This data folder belongs to an old full Coconuts install, so no agent answers in a space here. Start the '
+            'Coconuts service once in a new data folder.')
 # Requests go to loopback only, never through a proxy from the environment.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -45,7 +45,7 @@ def call(data: Path, method: str, path: str, body: dict | None = None) -> dict:
     try:
         bridge = json.loads((data / 'gateway/bridge.json').read_text())
     except (OSError, ValueError):
-        raise Stop('The Coconut service did not start yet. Run coconut status, then try again.') from None
+        raise Stop('The Coconuts service did not start yet. Run coconut status, then try again.') from None
     request = urllib.request.Request(bridge['url'] + path, method=method,
                                      data=None if body is None else json.dumps(body).encode(),
                                      headers={'Authorization': 'Bearer ' + bridge['token'],
@@ -58,9 +58,9 @@ def call(data: Path, method: str, path: str, body: dict | None = None) -> dict:
             text = json.loads(error.read()).get('error')
         except ValueError:
             text = None
-        raise Stop(text or f'The Coconut service answered {error.code}.') from None
+        raise Stop(text or f'The Coconuts service answered {error.code}.') from None
     except OSError:
-        raise Stop('The Coconut service does not answer. Run coconut status, then try again.') from None
+        raise Stop('The Coconuts service does not answer. Run coconut status, then try again.') from None
 
 
 def find_bot(data: Path, argument: str) -> dict:
@@ -89,7 +89,7 @@ def connect(data: Path, argument: str, confirm: bool) -> list[str]:
 
 def disconnect(data: Path, argument: str) -> list[str]:
     bot = find_bot(data, argument)
-    # `plugin` is the mark of an earlier version, which held the agent and Coconut until this command ran.
+    # `plugin` is the mark of an earlier version, which held the agent and Coconuts until this command ran.
     call(data, 'PATCH', f'/v1/team/bots/{bot["id"]}', {'chat': False})
     call(data, 'PATCH', f'/v1/team/bots/{bot["id"]}', {'plugin': False})
     return [f'{bot["name"]} no longer answers in the team chat.']

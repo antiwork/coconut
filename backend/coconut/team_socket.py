@@ -159,7 +159,7 @@ class TeamWatcher:
         if outcome == 'old':
             self._unsupported = identity
             log.warning('coconut.team_log: the team helper has no watch mode, so this Mac reads each room on its '
-                        'timer. Update Coconut, or run python3 scripts/team.py build.')
+                        'timer. Update Coconuts, or run python3 scripts/team.py build.')
             return CHECK_SECONDS
         if outcome == 'failed':
             return self._ended()

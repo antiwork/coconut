@@ -570,7 +570,7 @@ export class Tunnel {
           return;
         case FRAME.error: {
           const code = (JSON.parse(text(f.payload)) as { code?: string }).code ?? 'error';
-          throw new Error(code === 'backend_down' ? 'Coconut on the Mac does not answer.' : `The Mac refused the request (${code}).`);
+          throw new Error(code === 'backend_down' ? 'Coconuts on the Mac does not answer.' : `The Mac refused the request (${code}).`);
         }
         case FRAME.cancel:
           throw new Error('The Mac stopped the answer.');

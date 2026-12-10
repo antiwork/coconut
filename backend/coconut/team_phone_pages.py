@@ -127,7 +127,7 @@ class TeamPhonePages:
                 raise ServiceError(404, NOT_FOUND)
             current = self._phone_layout(member, 'GET', {}, '')
             if 'error' in current:
-                raise ServiceError(409, f'Coconut could not read {NAME}: {current["error"]}')
+                raise ServiceError(409, f'Coconuts could not read {NAME}: {current["error"]}')
             layout, key = current['arrangement'] or {}, found[0]['key']
             if pinned and key.startswith(APP_PAGES):
                 raise ServiceError(409, 'This page is not in the list of pages, so it cannot be pinned.')
@@ -165,4 +165,4 @@ class TeamPhonePages:
         try:
             return page_html(page, found[1], None, app=True)
         except OSError:
-            raise ServiceError(503, 'Coconut on your Mac is missing the files that show a page. Update Coconut.')
+            raise ServiceError(503, 'Coconuts on your Mac is missing the files that show a page. Update Coconuts.')

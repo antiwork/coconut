@@ -2,7 +2,7 @@
 
 A run is `claude -p` with stream-json input and output, in the agent folder, with one Claude Code session for each
 chat. A stop is an interrupt request on the input. Claude Code signs in by itself, with the login of the person on this
-Mac (`claude auth login`). Coconut copies no token: `claude auth status --json` says whether it is signed in.
+Mac (`claude auth login`). Coconuts copies no token: `claude auth status --json` says whether it is signed in.
 
 Each run has full access to this Mac: `--permission-mode bypassPermissions`, so no command waits for an approval that
 nobody at the Mac can give. The person's own setup of Claude Code stays out of the agent: `--setting-sources
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .base import Harness, base_env, find_command
 
-# The tools that schedule work for later or notify the person outside Coconut.
+# The tools that schedule work for later or notify the person outside Coconuts.
 OFF_TOOLS = ('CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification', 'RemoteTrigger')
 # The fields of modelUsage in the result line, with the names of usage.TOKEN_FIELDS.
 MODEL_USAGE = {'inputTokens': 'input_tokens', 'outputTokens': 'output_tokens',
@@ -32,8 +32,8 @@ class ClaudeCode(Harness):
     name = 'claude-code'
     label = 'Claude Code'
     sign_in = 'Run `claude auth login` in Terminal on this Mac.'
-    MISSING = 'Claude Code is not installed on this Mac. Open Coconut on the Mac to install it.'
-    SIGNED_OUT = 'Claude Code is signed out on this Mac. Open Coconut on the Mac to sign in.'
+    MISSING = 'Claude Code is not installed on this Mac. Open Coconuts on the Mac to install it.'
+    SIGNED_OUT = 'Claude Code is signed out on this Mac. Open Coconuts on the Mac to sign in.'
     persona = 'CLAUDE.md'
 
     def binary(self) -> str | None:

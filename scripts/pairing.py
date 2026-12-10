@@ -112,7 +112,7 @@ def tunnel_payload(data: Path, member: list[str] | None = None) -> dict:
 
 
 def link(payload: dict) -> str:
-    """A setup link opens Coconut on the iPhone.
+    """A setup link opens Coconuts on the iPhone.
 
     A version 2 setup goes in a version 3 link: coconut://pair/<token>. The token is the packed setup in lowercase
     base32. The harness masks text that looks like a secret before its agent sends the link,
@@ -139,7 +139,7 @@ def read_link(text: str) -> dict:
     """Return the setup of a link from link()."""
     parts = urlsplit(text.strip())
     if parts.scheme != "coconut" or parts.netloc != "pair":
-        raise ValueError("This is not a Coconut setup link.")
+        raise ValueError("This is not a Coconuts setup link.")
     token = parts.path.removeprefix("/")
     if not re.fullmatch(r"[a-z2-7]+", token):
         raise ValueError("The setup link is damaged.")
@@ -155,7 +155,7 @@ def read_link(text: str) -> dict:
 
 def render(payload: dict) -> None:
     print("Setup link: " + link(payload))
-    print("Open Coconut on the iPhone and paste the link. The link holds a one-time code.")
+    print("Open Coconuts on the iPhone and paste the link. The link holds a one-time code.")
     print("This setup code expires after ten minutes. Generate another code if it expires.")
 
 
@@ -169,7 +169,7 @@ def main() -> None:
         payload = json.load(sys.stdin) if args.stdin else local_payload()
         render(payload)
     except (ValueError, KeyError, OSError):
-        raise SystemExit("Coconut could not create the setup link. Check the host.") from None
+        raise SystemExit("Coconuts could not create the setup link. Check the host.") from None
 
 
 if __name__ == "__main__":

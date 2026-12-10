@@ -1,6 +1,6 @@
-"""mote behind the interface of the runner (base.Harness): the harness that Coconut brings with it.
+"""mote behind the interface of the runner (base.Harness): the harness that Coconuts brings with it.
 
-mote (https://github.com/slavingia/mote) is a small agent: one loop, four tools and a home of plain files. Coconut has a
+mote (https://github.com/slavingia/mote) is a small agent: one loop, four tools and a home of plain files. Coconuts has a
 copy of it in `vendor/mote/` of its install folder (scripts/vendor_mote.py), so a Mac needs no install of mote. A run is
 `<python> -c "from mote.cli import main; main()" --json [--session <id>]` with that copy on PYTHONPATH and the agent
 folder as MOTE_HOME: mote makes its own files there at the first run (SOUL.md, BODY.md, config.json).
@@ -101,13 +101,13 @@ class Mote(Harness):
     name = 'mote'
     label = 'mote'
     sign_in = 'Put the key of the model in {file}, as one line ANTHROPIC_API_KEY=... The file has mode 0600.'
-    MISSING = 'Coconut on this Mac has no copy of mote. Update Coconut on the Mac.'
-    SIGNED_OUT = 'I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to finish the set-up.'
+    MISSING = 'Coconuts on this Mac has no copy of mote. Update Coconuts on the Mac.'
+    SIGNED_OUT = 'I cannot answer yet: Coconuts on this Mac is not set up. Open Coconuts on the Mac to finish the set-up.'
     persona = 'SOUL.md'
     takes_key = True
     key_note = ' An agent folder that has a key in its own `.env` keeps that key: mote reads it first.'
     # An agent folder with a config.json of another program (fill_owner).
-    NOT_A_HOME = ('I cannot answer yet: the folder of this agent holds a `config.json` of another program, so Coconut '
+    NOT_A_HOME = ('I cannot answer yet: the folder of this agent holds a `config.json` of another program, so Coconuts '
                   'did not write there. Choose another folder for the agent.')
 
     @property
@@ -173,7 +173,7 @@ class Mote(Harness):
             # A key alone gets a name only when its shape says the provider: `sk-ant-` is a key of the provider that
             # a new mote home uses (mote/home.py, DEFAULTS). Each other key comes with its name.
             if not text.startswith(BARE):
-                raise ValueError(f'Coconut does not know this key by its shape. A key alone starts with {BARE}. For '
+                raise ValueError(f'Coconuts does not know this key by its shape. A key alone starts with {BARE}. For '
                                  'another key give one line NAME=key, with one of these names: ' + ', '.join(KEYS)
                                  + '. Nothing changed.')
             name, value = KEYS[0], text

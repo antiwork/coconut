@@ -31,7 +31,7 @@ class TeamHelperError(Exception):
 
 
 class TeamHelperMissing(TeamHelperError):
-    """This Mac has no usable helper. An update of Coconut brings one, so the app tells the person to update."""
+    """This Mac has no usable helper. An update of Coconuts brings one, so the app tells the person to update."""
 
 
 class TeamFormatError(Exception):

@@ -1,10 +1,10 @@
 name: Exact Mac app
 
-# Builds Coconut's Exact app (exact/) as a Mac app: signed with the Developer ID Application certificate, notarized
+# Builds Coconuts' Exact app (exact/) as a Mac app: signed with the Developer ID Application certificate, notarized
 # and stapled by Exact's own `release`. The artifact coconut-exact-mac holds Coconut.dmg and Coconut.zip, which go to
 # AppDrop with `npx appdrop Coconut.dmg` (a Mac recipient downloads the app directly).
 #
-# This is the window of the app only. It pairs with the Coconut of a Mac as the iPhone app does. Its bundle id is
+# This is the window of the app only. It pairs with the Coconuts of a Mac as the iPhone app does. Its bundle id is
 # com.gumroad.coconut.exact. The service, the login items and the menu bar stay in Coconut.app (mac/) until phase 5
 # of docs/exact.md moves them.
 #
@@ -200,7 +200,7 @@ jobs:
             echo "::error::The Mac app has no update store. deploy.store.macos in exact/app.json must be \"A\"."
             exit 1
           fi
-          jq -r '"Coconut for Mac, binary \(.build.binary.sha256[0:12]), stream \(.build.compat.id[0:8])"' \
+          jq -r '"Coconuts for Mac, binary \(.build.binary.sha256[0:12]), stream \(.build.compat.id[0:8])"' \
             "$RUNNER_TEMP/receipt.json" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,16 +1,16 @@
-# Install Coconut and update it
+# Install Coconuts and update it
 
-The iPhone runs the Exact app (`exact/`). A Mac runs Coconut and the database.
-The app reaches the Mac through Coconut's relay, end-to-end encrypted. The relay sees route IDs, timing, and sizes, never content. See [the relay transport](relay-transport.md).
-The Mac needs no VPN and no open port: Coconut listens only on `127.0.0.1`, and a sidecar keeps an outgoing connection to the relay.
+The iPhone runs the Exact app (`exact/`). A Mac runs Coconuts and the database.
+The app reaches the Mac through Coconuts' relay, end-to-end encrypted. The relay sees route IDs, timing, and sizes, never content. See [the relay transport](relay-transport.md).
+The Mac needs no VPN and no open port: Coconuts listens only on `127.0.0.1`, and a sidecar keeps an outgoing connection to the relay.
 
-To install Coconut, see [Set up a Mac for a space](#set-up-a-mac-for-a-space).
+To install Coconuts, see [Set up a Mac for a space](#set-up-a-mac-for-a-space).
 The source package never includes keys, agent data, logs, or builds.
 FileVault or a restart can require login before the service becomes available.
 
 ## The coconut skill
 
-Coconut ships a skill, `coconut`, in `skills/coconut` of the install folder. It tells an agent how to update Coconut, pair an iPhone, and find the cause of a problem.
+Coconuts ships a skill, `coconut`, in `skills/coconut` of the install folder. It tells an agent how to update Coconuts, pair an iPhone, and find the cause of a problem.
 
 ### Commands of the coconut tool for a space
 
@@ -22,7 +22,7 @@ A Mac with no person at it can join a space from a message, as `coconut pair <co
 | `coconut team create <name> [--member-name <text>]` | Makes a space. This Mac is its admin. `--member-name` is your name in the member list. |
 | `coconut setup [--json]` | Prints where the set-up of this Mac stands, and the next step. See [the setup window](../mac/README.md#the-setup-window). |
 | `coconut setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>]` | Makes your space, declares its agent for its folder, adds the agent and connects its chat. A second run is safe. It uses only a space of this name that this Mac administers and the agent of this folder; else it makes new ones. |
-| `coconut skills install [--folder <agent folder>]` | Copies the skills that Coconut ships into `<agent folder>/skills`. It never replaces a skill that a person changed. `coconut skills list` shows the state of each. |
+| `coconut skills install [--folder <agent folder>]` | Copies the skills that Coconuts ships into `<agent folder>/skills`. It never replaces a skill that a person changed. `coconut skills list` shows the state of each. |
 | `coconut agent key --stdin` | Keeps the key of a model for the harness, read from standard input. `--remove` removes it. |
 | `coconut agent use <harness>` | Chooses the harness of this Mac (`mote`, `claude-code` or `off`), and starts the service again after its running turns. `coconut agent status` shows each harness. |
 | `coconut github status`, `coconut github use <owner>/<name>` | Shows `gh`, its account and the repository of the work of the space, and sets that repository in `github.json` of the agent folder. |
@@ -37,7 +37,7 @@ A Mac with no person at it can join a space from a message, as `coconut pair <co
 - The invite link is a secret. The tool reads it only from standard input, and no output of the tool has it. In a terminal, the tool asks for the link and does not show it.
 - When this Mac is in more than one space, a command for one space needs `--team`.
 - A join that is done already prints "This Mac is already in this team." and exits with 0.
-- Each error prints the text of the service and exits with a status that is not 0. A service that does not answer, a service without the team routes, and a Coconut without its team helper each print one line that says what to do.
+- Each error prints the text of the service and exits with a status that is not 0. A service that does not answer, a service without the team routes, and a Coconuts without its team helper each print one line that says what to do.
 - `COCONUT_INSTALL_DIR` points the tool at another install folder, for example the folder of a test service.
 
 The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). `python3 scripts/team.py invite <room>` prints an invite link.
@@ -57,58 +57,58 @@ gh api user --jq .login
 ```
 
 Agents must not run `gh auth login`, `gh auth logout`, or `gh auth setup-git`: those commands can change another
-GitHub login on the Mac. Coconut changes no other GitHub login or Git config, and the GitHub sign-in of the phone is
+GitHub login on the Mac. Coconuts changes no other GitHub login or Git config, and the GitHub sign-in of the phone is
 no login of the Mac. A Git rule that rewrites GitHub HTTPS URLs to SSH can still select the Mac account's SSH key;
-remove that rule if Coconut must own all GitHub Git traffic.
+remove that rule if Coconuts must own all GitHub Git traffic.
 
 ## The harness of a Mac
 
-Coconut runs the agents of a Mac itself, with its runner and mote, the harness that it brings with it (see [The runner of Coconut](architecture.md#the-runner-of-coconut)). `<data>` is the data folder of the service, and the commands run in `backend/` of the install folder with Coconut's Python.
+Coconuts runs the agents of a Mac itself, with its runner and mote, the harness that it brings with it (see [The runner of Coconuts](architecture.md#the-runner-of-coconuts)). `<data>` is the data folder of the service, and the commands run in `backend/` of the install folder with Coconuts' Python.
 
 - `python -m coconut.runner status --json --data-dir <data>` says which harness is chosen and whether that is the default, and for each harness whether it is installed and signed in.
-- mote needs the key of a model. `coconut agent key --stdin` reads it from standard input and puts it in `<data>/mote/mote.env` as one line, for example `ANTHROPIC_API_KEY=...`, with mode 0600. Pipe the key (`pbpaste | coconut agent key --stdin`), and never give it as an argument: an argument shows in `ps` and in the history of the shell. A key alone must start with `sk-ant-`; each other key comes as one line `NAME=key`. `coconut agent key --remove` removes it. An agent folder that is a mote home already and has the key in its own `.env` runs with that file, also after `coconut agent key`, and Coconut copies no key. The runner gives the key to the mote process only, and mote masks its value in what the model reads. mote keeps a key of `<data>/mote/mote.env` out of the environment of the shell commands of the agent. A key in the `.env` of the agent folder is in that environment, as each variable of that file is, with or without the runner. It is no sandbox: a shell command of the agent can read each file of the Mac account, also the key files. Until a key is there, the agent answers each message with one line: "I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to finish the set-up."
-- `coconut agent use claude-code` (`python -m coconut.runner use claude-code --data-dir <data>`) chooses Claude Code. The command starts the service again when the login item runs it; else start the service again yourself. `coconut setup` says when Claude Code is signed out. Claude Code uses the login of the Mac account: run `claude auth login` in Terminal once. Coconut copies no token. Keep `CLAUDE_CONFIG_DIR` unset, so the runner and your Terminal use the same login. A key in the environment of your Terminal (`ANTHROPIC_API_KEY`) does not reach the runner.
+- mote needs the key of a model. `coconut agent key --stdin` reads it from standard input and puts it in `<data>/mote/mote.env` as one line, for example `ANTHROPIC_API_KEY=...`, with mode 0600. Pipe the key (`pbpaste | coconut agent key --stdin`), and never give it as an argument: an argument shows in `ps` and in the history of the shell. A key alone must start with `sk-ant-`; each other key comes as one line `NAME=key`. `coconut agent key --remove` removes it. An agent folder that is a mote home already and has the key in its own `.env` runs with that file, also after `coconut agent key`, and Coconuts copies no key. The runner gives the key to the mote process only, and mote masks its value in what the model reads. mote keeps a key of `<data>/mote/mote.env` out of the environment of the shell commands of the agent. A key in the `.env` of the agent folder is in that environment, as each variable of that file is, with or without the runner. It is no sandbox: a shell command of the agent can read each file of the Mac account, also the key files. Until a key is there, the agent answers each message with one line: "I cannot answer yet: Coconuts on this Mac is not set up. Open Coconuts on the Mac to finish the set-up."
+- `coconut agent use claude-code` (`python -m coconut.runner use claude-code --data-dir <data>`) chooses Claude Code. The command starts the service again when the login item runs it; else start the service again yourself. `coconut setup` says when Claude Code is signed out. Claude Code uses the login of the Mac account: run `claude auth login` in Terminal once. Coconuts copies no token. Keep `CLAUDE_CONFIG_DIR` unset, so the runner and your Terminal use the same login. A key in the environment of your Terminal (`ANTHROPIC_API_KEY`) does not reach the runner.
 - `python -m coconut.runner use off --data-dir <data>` turns the runner off. The file `<data>/harness` holds the choice.
 - A run has full access to the Mac: it reads and changes each file that the Mac account can. Use `off` on a Mac where a member of the space may not have that.
-- A Mac that already has an adapter of its own for an agent keeps it. After an update to this version, the service starts the runner, and the runner takes no turn of that agent: the record `<data>/runner/homes.json` names the home of each agent that an outside adapter answers, and `status` shows it with `outside: true`. To move such an agent to the runner, stop its adapter, run `coconut agent use mote --take-over` (`python -m coconut.runner use mote --take-over --data-dir <data>`), and start the service again. Without `--take-over`, `use <harness>` and `key` change nothing on such a Mac and say why, and the guide of the set-up leaves the folder and the model of that agent alone. Only this step of a person empties the record. If Coconut loses the record (a broken file), it gives the runner no turn of the agents whose chat is on, and `status` and the chat say so: run `coconut agent use mote --take-over` if this Mac has no program of its own for the agent. `use <harness>` and `key` without `--take-over` change nothing there either, and also not on a Mac that has no record yet while an agent has its chat on. On a Mac where you ran `use` before, the runner answers again by itself, after the 90 seconds below.
+- A Mac that already has an adapter of its own for an agent keeps it. After an update to this version, the service starts the runner, and the runner takes no turn of that agent: the record `<data>/runner/homes.json` names the home of each agent that an outside adapter answers, and `status` shows it with `outside: true`. To move such an agent to the runner, stop its adapter, run `coconut agent use mote --take-over` (`python -m coconut.runner use mote --take-over --data-dir <data>`), and start the service again. Without `--take-over`, `use <harness>` and `key` change nothing on such a Mac and say why, and the guide of the set-up leaves the folder and the model of that agent alone. Only this step of a person empties the record. If Coconuts loses the record (a broken file), it gives the runner no turn of the agents whose chat is on, and `status` and the chat say so: run `coconut agent use mote --take-over` if this Mac has no program of its own for the agent. `use <harness>` and `key` without `--take-over` change nothing there either, and also not on a Mac that has no record yet while an agent has its chat on. On a Mac where you ran `use` before, the runner answers again by itself, after the 90 seconds below.
 - On a Mac without an adapter of its own, the first message to an agent that the runner never answered can wait up to 90 seconds for its answer. The 90 seconds count from the moment its chat went on, or from the first poll of the runner for the agent after a start of the service: so also after a restart, until the runner answered that agent once. In that time an outside adapter can say that it is there. On a Mac that has an adapter of its own for one agent, each new agent counts as an agent of such an adapter until you run `coconut agent use mote --take-over`.
 
-An agent of an outside adapter signs in to its command-line tools as its harness does it. Claude Code, the GitHub CLI and Codex use the logins of the Mac account (`CODEX_HOME`, `GH_CONFIG_DIR` and the `XDG_*` folders), and Coconut copies no token. Keep `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` unset, so Claude Code and the harness use the same credential store.
+An agent of an outside adapter signs in to its command-line tools as its harness does it. Claude Code, the GitHub CLI and Codex use the logins of the Mac account (`CODEX_HOME`, `GH_CONFIG_DIR` and the `XDG_*` folders), and Coconuts copies no token. Keep `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` unset, so Claude Code and the harness use the same credential store.
 
 ## Finish the set-up: the skills, the model and GitHub
 
 After the space and the iPhone, three things are left before the agent is useful: its skills, a model and GitHub. One guide does them in order, `skills/coconut/references/set-up-a-mac.md` of the install folder, and each step is safe to run twice.
 
-- A person presses **Start** in the row "Finish the set-up with Claude Code" of the window of Coconut.app. Terminal opens with Claude Code, which reads the guide and does it. It starts in a folder of Coconut, not in the agent folder, and it may run only the commands of the guide without a question. It asks one question about the model (a key from the clipboard, or the Claude Code of this Mac) and one about the repository, and it tells the person to run `gh auth login` when `gh` is signed out. The window shows the four parts as they get done. See [the setup window](../mac/README.md#the-setup-window).
+- A person presses **Start** in the row "Finish the set-up with Claude Code" of the window of Coconut.app. Terminal opens with Claude Code, which reads the guide and does it. It starts in a folder of Coconuts, not in the agent folder, and it may run only the commands of the guide without a question. It asks one question about the model (a key from the clipboard, or the Claude Code of this Mac) and one about the repository, and it tells the person to run `gh auth login` when `gh` is signed out. The window shows the four parts as they get done. See [the setup window](../mac/README.md#the-setup-window).
 - An agent in a terminal reads the same guide. `coconut setup --json` says where each part stands, in `finish`.
 
-Coconut copies no login: the key of the model is the agent's own, Claude Code and `gh` sign in as the Mac account, and the phone signs in to GitHub by itself ([GitHub access](#github-access)).
+Coconuts copies no login: the key of the model is the agent's own, Claude Code and `gh` sign in as the Mac account, and the phone signs in to GitHub by itself ([GitHub access](#github-access)).
 
 ## Pair the iPhone
 
 Install the iPhone app from TestFlight before pairing. See [the iPhone setup](iphone-install.md).
 
-A person at the Mac opens Coconut (`/Applications/Coconut.app`). Its window shows a code for the iPhone app, then a pairing code: point the camera of the iPhone at it, and the phone pairs by itself. The window turns the phones of the Mac on. The rest of this section is the same pairing in a terminal, for an agent.
+A person at the Mac opens Coconuts (`/Applications/Coconut.app`). Its window shows a code for the iPhone app, then a pairing code: point the camera of the iPhone at it, and the phone pairs by itself. The window turns the phones of the Mac on. The rest of this section is the same pairing in a terminal, for an agent.
 
 The phone of a member of a space pairs with a Mac of that space. Before a pairing, turn the phones of the Mac on: `coconut settings team-phones on`.
 
-1. Open Coconut on the phone. Before a pairing, it shows a one-time code. **Copy** on the code copies a whole sentence for whoever runs the Mac, and **Share** gives it to the system share sheet: "Pair my iPhone with Coconut on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." Send that sentence to the agent of the Mac, in any chat.
+1. Open Coconuts on the phone. Before a pairing, it shows a one-time code. **Copy** on the code copies a whole sentence for whoever runs the Mac, and **Share** gives it to the system share sheet: "Pair my iPhone with Coconuts on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." Send that sentence to the agent of the Mac, in any chat.
 2. The agent runs `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
 3. The phone pairs by itself.
 
-The other way round, when the person cannot send the code to the Mac: run `coconut pair-link <member>` on the Mac. It prints a one-time link (`coconut://pair/…`), the link as a QR code in the terminal, and the path of a PNG of the code, then waits for the phone. On the phone, paste the link into "Or paste a link from your Mac" on the pairing screen, or point the camera at the code, which opens Coconut with the link. `--json` prints the link, the PNG path and the expiry, and does not wait. The link works once, for ten minutes: send it only to that member.
+The other way round, when the person cannot send the code to the Mac: run `coconut pair-link <member>` on the Mac. It prints a one-time link (`coconut://pair/…`), the link as a QR code in the terminal, and the path of a PNG of the code, then waits for the phone. On the phone, paste the link into "Or paste a link from your Mac" on the pairing screen, or point the camera at the code, which opens Coconuts with the link. `--json` prints the link, the PNG path and the expiry, and does not wait. The link works once, for ten minutes: send it only to that member.
 
 The code works once, for ten minutes, and only for the phone that made it. The phone shows a new code when one ends.
 
 To unpair a phone, tap **Unpair this iPhone** at the end of Settings on the phone. The chats leave the phone and stay on the Mac, and the phone shows a new code. The Mac keeps its row of the phone, but the phone no longer has the key. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
-`curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconut. It pairs no phone. Its last lines say to open Coconut, and give the two commands above for an agent.
+`curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconuts. It pairs no phone. Its last lines say to open Coconuts, and give the two commands above for an agent.
 
 ## Set up a Mac for a space
 
-A person at the Mac needs no terminal: download Coconut.app, move it to `/Applications` and open it. Its window installs Coconut, makes your space with its agent, and pairs your iPhone. See [the setup window](../mac/README.md#the-setup-window). The Mac needs Python 3.11 or later, and the window says so when it is missing.
+A person at the Mac needs no terminal: download Coconut.app, move it to `/Applications` and open it. Its window installs Coconuts, makes your space with its agent, and pairs your iPhone. See [the setup window](../mac/README.md#the-setup-window). The Mac needs Python 3.11 or later, and the window says so when it is missing.
 
-The steps below are for an agent, or for a Mac with no person at it. Use them when a Mac runs an agent, and you want its agent to publish pages for your space or to answer in its direct chats. Coconut changes the harness of this Mac only when you run `coconut team connect-chat --confirm`, or `coconut setup space`, which connects the chat of the agent that it makes.
+The steps below are for an agent, or for a Mac with no person at it. Use them when a Mac runs an agent, and you want its agent to publish pages for your space or to answer in its direct chats. Coconuts changes the harness of this Mac only when you run `coconut team connect-chat --confirm`, or `coconut setup space`, which connects the chat of the agent that it makes.
 
 You work in a terminal on that Mac, for example over SSH. In the steps, `coconut` is `/Applications/Coconut.app/Contents/Helpers/coconut`.
 
@@ -125,13 +125,13 @@ You work in a terminal on that Mac, for example over SSH. In the steps, `coconut
 2. Run `open -g /Applications/Coconut.app --args --set-up`.
 3. Wait one or two minutes. Then run `coconut status`. Expect `Service: running (/Users/<you>/Coconut)`.
 
-If macOS asks to allow Coconut in Login Items, allow it in System Settings → General → Login Items. If Coconut already runs on this Mac, the set-up does nothing: `open` gives no arguments to an app that runs. To see why, stop the app first with `pkill -x Coconut`, then run step 2 again. If the data folder belongs to an old full Coconut install, the service refuses to start, and `coconut status` shows the reason as `Last update error:`.
+If macOS asks to allow Coconuts in Login Items, allow it in System Settings → General → Login Items. If Coconuts already runs on this Mac, the set-up does nothing: `open` gives no arguments to an app that runs. To see why, stop the app first with `pkill -x Coconut`, then run step 2 again. If the data folder belongs to an old full Coconuts install, the service refuses to start, and `coconut status` shows the reason as `Last update error:`.
 
 ### Join a space and add an agent
 
 For a new space of your own, run `coconut setup space` in place of the three steps below. `coconut setup` then shows where the set-up stands.
 
-1. Run `coconut team join --name "Reporter Mac"`, then paste the invite link when the command asks for it. An agent pipes the link to the command instead. The link comes as a `coconut://team/<token>` link or as its web form, `https://coconut.gumroad.com/i/<token>`: on an iPhone, tapping that link opens Coconut on the join sheet. Expect `This Mac joined the team Example Team.`
+1. Run `coconut team join --name "Reporter Mac"`, then paste the invite link when the command asks for it. An agent pipes the link to the command instead. The link comes as a `coconut://team/<token>` link or as its web form, `https://coconut.gumroad.com/i/<token>`: on an iPhone, tapping that link opens Coconuts on the join sheet. Expect `This Mac joined the team Example Team.`
 2. Run `coconut team new-agent Reporter --home <agent folder>`. Give the full path of the agent folder of your agent.
 3. Run `coconut team add-agent Reporter --team "Example Team"`.
 
@@ -173,22 +173,22 @@ The state answer of the service (`GET /v1/state`) has `has`: what a person can d
 
 ### Let the agent answer in its direct chats
 
-Each member of the spaces of the agent can then write to the agent in a direct chat, and the agent answers there. A space has no chat for everyone. It is one command for each agent, and you run it. Coconut never does this by itself, and it never starts, stops or restarts your agent runner.
+Each member of the spaces of the agent can then write to the agent in a direct chat, and the agent answers there. A space has no chat for everyone. It is one command for each agent, and you run it. Coconuts never does this by itself, and it never starts, stops or restarts your agent runner.
 
-1. Run `coconut team connect-chat Reporter`. It changes nothing yet. It prints what it would do: it sets the chat flag of the agent in the Coconut service. It changes no file in the agent folder.
+1. Run `coconut team connect-chat Reporter`. It changes nothing yet. It prints what it would do: it sets the chat flag of the agent in the Coconuts service. It changes no file in the agent folder.
 2. Run `coconut team connect-chat Reporter --confirm`. Expect `The team chat of Reporter is connected.`
-3. Start the agent, so that it polls the Coconut service for the turns of the team chat (the address file is `<data>/gateway/bridge.json`).
+3. Start the agent, so that it polls the Coconuts service for the turns of the team chat (the address file is `<data>/gateway/bridge.json`).
 4. Run `coconut status`. Expect `Team chat of Reporter: on. The agent takes the messages.` If the line says `on, but no agent takes the messages`, no agent polls the service: start the agent.
 
 To take it back:
 
 1. Run `coconut team disconnect-chat Reporter`. It clears the chat flag, so no new turn starts.
 
-An agent with the team chat on cannot be removed, and Coconut cannot be removed from the Mac: first run `coconut team disconnect-chat` for each agent. Each command is safe to run again. Two commands for the same agent do not run at the same time: the second one waits up to 10 seconds, then says that another command for this agent runs and changes nothing.
+An agent with the team chat on cannot be removed, and Coconuts cannot be removed from the Mac: first run `coconut team disconnect-chat` for each agent. Each command is safe to run again. Two commands for the same agent do not run at the same time: the second one waits up to 10 seconds, then says that another command for this agent runs and changes nothing.
 
 ### Confined runs of a team agent
 
-One agent answers each member of a space, so one run must not read what another member owns. The program that starts a run (the agent runner) puts `coconut confine` before its command line. The promise is no direct read: a run for member A cannot read the private folder or the sessions of member B, and it cannot read the data of Coconut.
+One agent answers each member of a space, so one run must not read what another member owns. The program that starts a run (the agent runner) puts `coconut confine` before its command line. The promise is no direct read: a run for member A cannot read the private folder or the sessions of member B, and it cannot read the data of Coconuts.
 
 ```
 coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... -- <command> [<argument>]...
@@ -208,13 +208,13 @@ coconut confine --member <member ID> \
 
 A store must exist. Name `users/` only when the home has that folder: an older mote has none.
 
-- The run cannot read or write Coconut's data folder: the store, the logs, the chats, the tunnel, the bridge, and the folders of the members. A confined run has no bridge, so it has no tools of Coconut.
+- The run cannot read or write Coconuts' data folder: the store, the logs, the chats, the tunnel, the bridge, and the folders of the members. A confined run has no bridge, so it has no tools of Coconuts.
 - With `--member`, the run reads and writes the private folder of that member, `<data>/members/<member ID>/`. The tool makes the folder (mode 0700). It refuses a member ID that is not a member of an active space of this Mac. A run can start in that folder. The command gets the path of the folder in `COCONUT_MEMBER_FOLDER`, and the run can see only the metadata (a stat) of the two folders above it.
 - With `--member`, the folder keeps its own history: a git repository in the folder, with no remote. Inside the sandbox, before the command, a small `bash` script runs `git init` when the folder has no `.git`, and `git add -A` and one commit (author `Coconut`, the UTC time as the message) when something changed. So the commit at the start of a run keeps what the earlier run changed. Git there sees no `GIT_` variable of the caller (the command keeps them) and no user or system config, runs no hook and no fsmonitor, reads no attributes or excludes file, and a fault of git never stops the run. A `.git` that is not a real folder, or a merge, a rebase, a cherry-pick, a revert or a sequence of them in progress, or unmerged files, gets no commit. The run of a member can still change `.git` of its own folder, for example its config: that changes only how the history keeps its own files, which the run can copy anyway. Then the script replaces itself with the command, so the process ID stays the same. A run can read the history and put back a file (`git log`, `git checkout <commit> -- <file>`).
-- A run can change `.git/config` and `.git/hooks` of the folder of its member. So never run git on that folder outside a confined run: not Coconut, not a script, not a shell prompt that shows the git status. Such a command could run code that the run left there.
+- A run can change `.git/config` and `.git/hooks` of the folder of its member. So never run git on that folder outside a confined run: not Coconuts, not a script, not a shell prompt that shows the git status. Such a command could run code that the run left there.
 - `--store` names a folder of the harness that keeps the data of all members, for mote `sessions/` and `spill/` of the agent folder. The run cannot read or list it. It can only see that the folder is there. A store must be an existing folder, and it must not overlap the data folder in any spelling (APFS ignores case). The tool refuses a store whose path goes through a symbolic link that root does not own, because a run could replace that link before the next call. The run cannot change the path of the store as given or the folders above it.
 - `--own` allows a path in a store again. A path that ends with `/` is a folder, for example `spill/<session>/` for the large tool results of one session (mote reads that folder from `MOTE_SPILL`). Another path is a prefix of file names in one folder, for example `sessions/<session>.` for the files of one session. It opens only regular files: a folder whose name has the prefix stays closed, so a run can neither list it nor move it. The tool refuses a grant that goes through a symbolic link inside the store.
-- `--read-only` names a path that the run can read but not change, also inside the folder of the member. Give the files that run later outside the sandbox: the runner itself, the harness and its Python, and `~/Library/LaunchAgents`. The tool always keeps the whole install of Coconut, Coconut.app, and Coconut's Python with its site folders read-only. For a symbolic link, the tool keeps the link and the path that it names. So a confined run cannot install a package into that Python.
+- `--read-only` names a path that the run can read but not change, also inside the folder of the member. Give the files that run later outside the sandbox: the runner itself, the harness and its Python, and `~/Library/LaunchAgents`. The tool always keeps the whole install of Coconuts, Coconut.app, and Coconuts' Python with its site folders read-only. For a symbolic link, the tool keeps the link and the path that it names. So a confined run cannot install a package into that Python.
 - The tool refuses a path with a `..` part, because the sandbox and the run could resolve it to different folders.
 - The run cannot rename a folder above a denied path, cannot send Apple Events, and cannot open programs through Launch Services.
 - The tool closes each open file descriptor above 2 before the run, so a descriptor that the runner left open does not reach the run. It refuses the run when descriptor 0, 1 or 2 can read a file in the data folder or in a store.
@@ -228,7 +228,7 @@ What it does not cover:
 - Files that all members share, such as the memory of the agent and its git history. A fact that a run writes there reaches every member.
 - The names and the arguments of other processes of the same user.
 - The administrator of the Mac, and anybody who can run commands as its user outside a run.
-- A symbolic link in the data folder other than the database files. The run can read the target of such a link at its own path. Coconut makes no such link.
+- A symbolic link in the data folder other than the database files. The run can read the target of such a link at its own path. Coconuts makes no such link.
 - The profile language of `sandbox-exec` is not a documented or stable interface of Apple. A macOS update can change it.
 
 #### What a confined run does not stop
@@ -237,7 +237,7 @@ A confined run can leave code or text that a later process runs or reads outside
 
 - The shell start files, such as `~/.zprofile`. The coconut tool reads the PATH of the login shell (`LoginEnvironment.loginPath()` in `Launch.swift`).
 - The native libraries that Python loads, for example the SQLite library of Homebrew.
-- The preference that names the install folder of Coconut (`defaults write com.gumroad.coconut.mac InstallDirectory`, `Install.swift`).
+- The preference that names the install folder of Coconuts (`defaults write com.gumroad.coconut.mac InstallDirectory`, `Install.swift`).
 - A symbolic link between the path of Python and the real file, which the tool does not keep read-only.
 - The skills, the scripts, the rules and the shared memory of the agent. A run of member A can write an instruction there that a later run of member B follows.
 
@@ -254,13 +254,13 @@ Coconut.app updates itself, as on every Mac. To update now, run `coconut update`
 1. For each agent whose team chat is connected, run `coconut team disconnect-chat <agent>`. `coconut status` lists them. Without this step, the removal stops with a line that names the agents.
 2. Leave each space: `coconut team leave --confirm "Example Team"`. Do this for each space. `coconut team` lists them. Expect `This Mac left the team Example Team.` A Mac that does not leave first stays in the member lists of the other Macs, with its agents and their pages.
 3. Stop the app: `pkill -x Coconut`. This sends a signal to the process `Coconut`. An Apple event to quit the app can ask for a permission in a dialog that nobody sees. No login item starts the app again before the next step.
-4. Start it to remove Coconut: `open -g /Applications/Coconut.app --args --remove`. The app removes its login items, its settings and the data of Coconut, moves `~/Coconut` to the Trash, and quits.
+4. Start it to remove Coconuts: `open -g /Applications/Coconut.app --args --remove`. The app removes its login items, its settings and the data of Coconuts, moves `~/Coconut` to the Trash, and quits.
 5. Run `coconut status`. Expect `Service: not installed (/Users/<you>/Coconut)`. A failure shows as `Last update error:`.
 6. Delete `/Applications/Coconut.app`.
 
 ### For developers
 
-The app reads `--set-up` and `--remove` only when it starts, so a command for an app that runs does nothing. It accepts `--team-only` from an older script, and the flag changes nothing. The app registers two login items: the app and the service. It has no Dock icon and no window. Coconut has one service (see [the one service](team-log.md#the-one-service)).
+The app reads `--set-up` and `--remove` only when it starts, so a command for an app that runs does nothing. It accepts `--team-only` from an older script, and the flag changes nothing. The app registers two login items: the app and the service. It has no Dock icon and no window. Coconuts has one service (see [the one service](team-log.md#the-one-service)).
 
 - For one release, `coconut service` sets `COCONUT_MODE=team`, so a backend before 2026-12-07 also starts the one service.
 - An update runs no harness check and no skill step. It builds the notification helper only while the phones are on, and checks health on the main listener.
@@ -284,10 +284,10 @@ again only when the app was opened again. When the earlier install put in the sa
 ## Update the backend
 
 `coconut update` installs the backend (see [Update](#update)). It can return while the install still runs: the update is done when the `Last update result:` line of `coconut status` says `installed`, and outside an agent turn `coconut update --wait` waits for that.
-The updater (`scripts/deploy.py`) validates file hashes before changing source files. It stops Coconut during replacement and preserves its previous service mode.
-Before it stops Coconut, the updater asks a running service to drain. The service starts no new turn, and the running turns finish.
+The updater (`scripts/deploy.py`) validates file hashes before changing source files. It stops Coconuts during replacement and preserves its previous service mode.
+Before it stops Coconuts, the updater asks a running service to drain. The service starts no new turn, and the running turns finish.
 The updater waits up to ten minutes for that, and then it stops the service. A turn that a stop interrupts loses the results of its
-tool calls, and Coconut fails its task at the next start, so that it never repeats an action that may have run. The request ends by
+tool calls, and Coconuts fails its task at the next start, so that it never repeats an action that may have run. The request ends by
 itself after the wait, so a failed update cannot leave the service paused. A service without this support is stopped at once.
 The stop also ends the background processes of the agents' turns, such as a build. After the start, each chat with such
 a process that waited for its result gets a turn that names it, so the agent runs it again or tells the person.
@@ -304,14 +304,14 @@ An iPhone interface change ships with the Exact app. Backend changes do not inst
 ## Check remote use
 
 1. Turn off Wi-Fi on the iPhone.
-2. Open Coconut and check for a fresh synchronization time.
+2. Open Coconuts and check for a fresh synchronization time.
 3. Send a short task, then close the app.
 4. Reopen the app and inspect the result.
 5. Check that the chat still shows its messages after a backend restart.
 
-The Mac sends encrypted notifications through Coconut's shared relay and APNs.
+The Mac sends encrypted notifications through Coconuts' shared relay and APNs.
 
-## Remove Coconut
+## Remove Coconuts
 
 On the Mac, follow the steps of [Remove](#remove).
-Delete the iPhone app to remove the client. Coconut does not uninstall Command Line Tools.
+Delete the iPhone app to remove the client. Coconuts does not uninstall Command Line Tools.

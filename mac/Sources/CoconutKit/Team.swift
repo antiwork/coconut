@@ -161,13 +161,13 @@ public struct TeamFailure: Error, Equatable {
     /// One line, as for each other command of the tool. `coconut help team` prints the forms.
     public static let usage = TeamFailure(lines: ["This is not a form of coconut team. Run coconut help team."],
                                           status: 64)
-    public static let noHelper = TeamFailure("Coconut on this Mac has no team helper. Run coconut update, then try again.")
+    public static let noHelper = TeamFailure("Coconuts on this Mac has no team helper. Run coconut update, then try again.")
     /// A service before the team routes, and a service without the harness, refuse the token of the bridge with 401.
     public static let oldService = TeamFailure(
-        "The Coconut service on this Mac does not take team commands. Run coconut update, then coconut status, then try again.")
-    public static let noAnswer = TeamFailure("The Coconut service does not answer. Run coconut status, then try again.")
+        "The Coconuts service on this Mac does not take team commands. Run coconut update, then coconut status, then try again.")
+    public static let noAnswer = TeamFailure("The Coconuts service does not answer. Run coconut status, then try again.")
     public static let notStarted = TeamFailure(
-        "The Coconut service did not start yet. Run coconut status, then try again.")
+        "The Coconuts service did not start yet. Run coconut status, then try again.")
     public static let noLink = TeamFailure(
         "Give the invite link on standard input: pipe it to coconut team join. Do not put the link in the command.")
 }
@@ -214,7 +214,7 @@ public struct BridgeTransport: TeamTransport {
               let fields = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let address = fields["url"] as? String, let token = fields["token"] as? String,
               let url = URL(string: address + path) else {
-            guard install.isInstalled() else { throw TeamFailure("Coconut is not installed in \(install.root.path).") }
+            guard install.isInstalled() else { throw TeamFailure("Coconuts is not installed in \(install.root.path).") }
             throw TeamFailure.notStarted
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
@@ -342,7 +342,7 @@ public struct TeamTool: Sendable {
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
         } catch {
-            return TeamOutput(lines: ["The Coconut service gave an answer that this tool cannot read. Run coconut update, "
+            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut update, "
                                       + "then try again."], status: 1)
         }
     }
@@ -557,7 +557,7 @@ public struct TeamTool: Sendable {
     }
 
     /// The bot with this ID, else the bot with this name (case does not matter). A service without the list of the bots
-    /// of this Mac gets the argument as the ID, and it says when no bot has it. On a Mac that runs Coconut for a team
+    /// of this Mac gets the argument as the ID, and it says when no bot has it. On a Mac that runs Coconuts for a team
     /// only (`declare`), a missing bot is not a guess: one line says how to declare it.
     func match(_ argument: String, in bots: [TeamRooms.MacBot]?, declare: Bool = false) throws -> TeamRooms.MacBot {
         guard let bots else { return .init(id: argument, name: argument) }
@@ -606,7 +606,7 @@ public struct TeamTool: Sendable {
         if response.status == 401 || (response.status == 404 && (text == nil || text == "This route was not found.")) {
             throw TeamFailure.oldService
         }
-        throw TeamFailure(text ?? "The Coconut service answered \(response.status).")
+        throw TeamFailure(text ?? "The Coconuts service answered \(response.status).")
     }
 
     func decode(_ data: Data) throws -> TeamRooms {

@@ -96,7 +96,7 @@ def main():
             raise SystemExit('Another update was published within the last hour.')
         deployment = api('POST', 'deployments', dict(ref=sha, auto_merge=False, required_contexts=[],
                           environment=CHANNELS[args.channel][0],
-                          description='Urgent Coconut app update' if args.urgent else 'Hourly Coconut app update'))
+                          description='Urgent Coconuts app update' if args.urgent else 'Hourly Coconuts app update'))
         output(id=deployment['id'])
         api('POST', f'deployments/{deployment["id"]}/statuses', {'state': 'in_progress'})
 

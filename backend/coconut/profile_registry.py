@@ -1,9 +1,9 @@
-"""Map each Coconut agent to the agent folder that runs it.
+"""Map each Coconuts agent to the agent folder that runs it.
 
 The `profiles` table in coconut.sqlite3 maps an agent UUID to a profile name and its folder. `default` is the agent folder
 itself (the agents folder). Each other profile is `<agents folder>/profiles/<name>`. A project and each of its
 chats (rows of `bots` with `chat_of`) have a row each, with the name and the folder of the project's profile, so several rows
-share a name. Coconut writes no marker file into a profile.
+share a name. Coconuts writes no marker file into a profile.
 
 This module uses the standard library only, so the service and a script that runs by its path can import it.
 """
@@ -17,7 +17,7 @@ import sqlite3
 SCHEMA = ('CREATE TABLE IF NOT EXISTS profiles (bot_id TEXT PRIMARY KEY, name TEXT NOT NULL, home TEXT NOT NULL, '
           'state TEXT NOT NULL, seen_at TEXT NOT NULL)')
 # active: the agent runs on the profile. missing: a row of an earlier release whose folder was gone.
-# removed: the person removed the agent from Coconut. The folder stays.
+# removed: the person removed the agent from Coconuts. The folder stays.
 STATES = ('active', 'missing', 'removed')
 DEFAULT = 'default'
 

@@ -4,7 +4,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// The QR code of a pairing link, for `coconut pair-link`. The camera of the phone reads it and opens Coconut with the
+/// The QR code of a pairing link, for `coconut pair-link`. The camera of the phone reads it and opens Coconuts with the
 /// link. `modules[row][column]` is true for a dark module. The quiet zone is not in it.
 public struct PairingQR: Equatable {
     public let modules: [[Bool]]

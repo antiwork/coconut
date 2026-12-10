@@ -1,4 +1,4 @@
-# Install and update Coconut on an iPhone
+# Install and update Coconuts on an iPhone
 
 The iPhone app is the Exact app in `exact/`. `docs/exact.md` tells how to build it, run it on a phone with a cable,
 and release it. Agent execution and durable storage remain on the configured Mac.
@@ -11,21 +11,21 @@ That workflow reaches only the private group. To give a build to the public Test
 action of `.github/workflows/app-store.yml` after it; the action adds the newest build that App Review takes and sends it to review.
 See [Apple’s TestFlight instructions](https://testflight.apple.com/).
 
-Coconut uses Gumroad's team, `66LJACJ2U7`, and bundle ID `com.gumroad.coconut`.
+Coconuts uses Gumroad's team, `66LJACJ2U7`, and bundle ID `com.gumroad.coconut`.
 Its App Store Connect name is **Coconut Work**, because Apple refuses plain Coconut, the name of another developer's app.
-TestFlight and the App Store show that name. The installed app displays **Coconut**.
+TestFlight and the App Store show that name. The installed app displays **Coconuts**.
 The [private group](https://appstoreconnect.apple.com/teams/69a6de79-1356-47e3-e053-5b8c7c11a4d1/apps/6810507745/testflight/groups/3c816f8d-3acf-49fd-b6dd-68e59ecc7069) has automatic distribution enabled.
 
 Keep this group limited to Gianfranco. Do not add other testers to it.
 See [Apple’s internal tester instructions](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers).
 
-Install TestFlight on the iPhone, accept the invitation, and enable automatic updates for Coconut.
+Install TestFlight on the iPhone, accept the invitation, and enable automatic updates for Coconuts.
 After the install, pair the phone with the Mac. See [Pair the iPhone](install-and-update.md#pair-the-iphone).
 An app update does not update the backend. `coconut update` on the Mac updates the backend.
 
 ## Notifications
 
 Release builds register production APNs tokens. Development builds register sandbox tokens.
-Coconut's shared relay holds the Apple push keys. Each Mac encrypts previews before sending them to the relay.
+Coconuts' shared relay holds the Apple push keys. Each Mac encrypts previews before sending them to the relay.
 Users do not need their own Apple Developer account or push key.
 Open an updated app once to register its token.

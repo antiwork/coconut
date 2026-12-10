@@ -1,7 +1,7 @@
 import Foundation
 
-/// `coconut page save|read|delete`: a page of the Library for an agent that Coconut does not run, for example a mote
-/// that a plugin starts. Such an agent has no coconut_save_document tool outside a turn that Coconut started. The
+/// `coconut page save|read|delete`: a page of the Library for an agent that Coconuts does not run, for example a mote
+/// that a plugin starts. Such an agent has no coconut_save_document tool outside a turn that Coconuts started. The
 /// command calls the page routes of the tooling of the Mac with the token of the bridge file, and never prints the
 /// token: POST and DELETE /v1/gateway/document (backend/coconut/server.py, PAGE_ROUTE), and POST /v1/gateway/tools
 /// without a turn for a read, which the service refuses (TeamTurns.gateway_tool in backend/coconut/team_turns.py
@@ -78,8 +78,8 @@ extension AgentTool {
                                            "arguments": run.fields["key"].map { ["key": $0] } ?? [:]]
                 do {
                     return TeamOutput(lines: [try Self.text(try await call("POST", "/v1/gateway/tools", body))])
-                } catch let failure as TeamFailure where failure.lines == ["This Coconut turn no longer runs."] {
-                    throw TeamFailure("The Coconut service on this Mac reads no page outside a turn.")
+                } catch let failure as TeamFailure where failure.lines == ["This Coconuts turn no longer runs."] {
+                    throw TeamFailure("The Coconuts service on this Mac reads no page outside a turn.")
                 }
             case "delete":
                 let data = try await call("DELETE", "/v1/gateway/document", run.fields)
@@ -101,7 +101,7 @@ extension AgentTool {
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
         } catch {
-            return TeamOutput(lines: ["The Coconut service gave an answer that this tool cannot read. Run coconut update, "
+            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut update, "
                                       + "then try again."], status: 1)
         }
     }

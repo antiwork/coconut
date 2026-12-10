@@ -1,1 +1,1 @@
-"""Coconut local execution service."""
+"""Coconuts local execution service."""

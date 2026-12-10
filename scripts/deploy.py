@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Receive a verified Coconut source package on its execution Mac."""
+"""Receive a verified Coconuts source package on its execution Mac."""
 from __future__ import annotations
 
 import argparse
@@ -163,7 +163,7 @@ def allowed_path(name):
 RETIRED_PATHS = frozenset({
     # The sprite sheet of the fruit faces of agents, which later had letters and now have no face.
     'backend/coconut/assets/agent-sprites.png',
-    # The list of the versions of the earlier harness that Coconut was tested with.
+    # The list of the versions of the earlier harness that Coconuts was tested with.
     'backend/coconut/hermes_versions.json',
 })
 # The plugin that the earlier harness loaded, and the tunnel code and the page kit before they left ios/ (now tunnel/
@@ -296,7 +296,7 @@ def read_marker(root):
     path = safe_path(root / MARKER_PATH, root)
     if not path.exists():
         if not is_new(root):
-            raise DeployError('This directory is not an owned Coconut deployment. Choose an empty directory.')
+            raise DeployError('This directory is not an owned Coconuts deployment. Choose an empty directory.')
         return None
     try:
         marker = json.loads(path.read_text(), object_pairs_hook=unique_object)
@@ -310,7 +310,7 @@ def read_marker(root):
             raise ValueError()
         return marker
     except (ValueError, TypeError, KeyError, OSError, AttributeError):
-        raise DeployError('The Coconut deployment marker is invalid.') from None
+        raise DeployError('The Coconuts deployment marker is invalid.') from None
 
 
 def write_json(path, value):
@@ -373,7 +373,7 @@ class Operations:
         """Run a command and return its standard output. LOG_PATH gets both outputs.
 
         A failure names the phase and the exit code. With explain, it also gives the last line of the error output. Only
-        Coconut's own host helper uses explain: its error output is a message of host.py.
+        Coconuts' own host helper uses explain: its error output is a message of host.py.
         """
         started = time.monotonic()
         log(f'{phase}: start')
@@ -453,7 +453,7 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
                 try:
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    raise DeployError('Coconut is still running.') from None
+                    raise DeployError('Coconuts is still running.') from None
 
     # With `source`, the helper runs that host.py in place of the installed one. An update gives it the host.py of the
     # new package, so the stop of the new code stops the old service. The installed host.py can have an older stop.
@@ -690,7 +690,7 @@ def check_runtime_receipt(root, marker):
             if value != {'version': 1, 'installation_id': marker['installation_id']} or type(value['version']) is not int:
                 raise ValueError()
         except (ValueError, TypeError, KeyError, OSError):
-            raise DeployError('The installed runtime receipt is invalid. Coconut kept its files unchanged.') from None
+            raise DeployError('The installed runtime receipt is invalid. Coconuts kept its files unchanged.') from None
     return runtime_receipt, runtime_present
 
 
@@ -723,7 +723,7 @@ def recover(directory, *, home=None, operations=None):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise DeployError('Another Coconut deployment is already running.') from None
+            raise DeployError('Another Coconuts deployment is already running.') from None
         reconcile(root, operations or Operations())
     return True
 
@@ -770,10 +770,10 @@ def wait_for_deployment(root, deadline):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise DeploymentRunning('Another Coconut deployment is still running. Retry the update when it '
+                    raise DeploymentRunning('Another Coconuts deployment is still running. Retry the update when it '
                                             'ends.') from None
                 if not waited:
-                    log('Another Coconut deployment is running. This one waits for it.')
+                    log('Another Coconuts deployment is running. This one waits for it.')
                     waited = True
                 time.sleep(LOCK_POLL_SECONDS)
                 continue
@@ -811,7 +811,7 @@ def install_package(root, package, *, operations=None):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise DeploymentRunning('Another Coconut deployment is already running.') from None
+            raise DeploymentRunning('Another Coconuts deployment is already running.') from None
         helper = write_helper(deployment, package)
         cleanup.callback(helper.unlink, missing_ok=True)
         if marker is not None:
@@ -832,7 +832,7 @@ def install_package(root, package, *, operations=None):
             path = safe_path(root / name, root)
             if name in marker['files']:
                 if not path.is_file() or sha256(path.read_bytes()) != marker['files'][name]:
-                    raise DeployError('A managed source file changed. Coconut preserved the local edit; restore it before updating.')
+                    raise DeployError('A managed source file changed. Coconuts preserved the local edit; restore it before updating.')
             elif path.exists():
                 raise DeployError('A package path would replace an unmanaged file or directory.')
         staging = Path(tempfile.mkdtemp(prefix='stage-', dir=deployment))

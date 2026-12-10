@@ -1,4 +1,4 @@
-// The parts of Coconut's screens: a face, the rows of a chat (a message, a photo, a file, a page
+// The parts of Coconuts' screens: a face, the rows of a chat (a message, a photo, a file, a page
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
@@ -156,7 +156,7 @@ component Bubble
     // The one bar (canvas v5 "Plain talk"): the person's lines are quiet gray capsules, not the ink bubble.
     plain: bool
     // No author line: one agent writes, so its name is implied (the one bar's chats). A message of the person's
-    // side that names who wrote it (Coconut for the person) keeps its line.
+    // side that names who wrote it (Coconuts for the person) keeps its line.
     titled: bool
     // A tap on Not Delivered.
     resend: action

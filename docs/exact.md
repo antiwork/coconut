@@ -1,16 +1,16 @@
-# Coconut on Exact
+# Coconuts on Exact
 
-`exact/` is the core loop of Coconut (Home, the inbox, a chat, a page and the one bar) rebuilt as an Exact app. It is the first step of moving the
+`exact/` is the core loop of Coconuts (Home, the inbox, a chat, a page and the one bar) rebuilt as an Exact app. It is the first step of moving the
 client to Exact, Exact Build and AppDrop. The former Swift app (`ios/` and `mac/`) is deprecated. The Python service
 in `backend/` is unchanged.
 
 - Exact: github.com/expo/exact at `88fa1f1818895e776f6268caa9503b89ddf2e97b` (2026-11-25). Build with that value as `exact`.
-- Name Coconut. The iPhone app on TestFlight has the bundle id `com.gumroad.coconut`, the id of the Swift iPhone app,
+- Name Coconuts. The iPhone app on TestFlight has the bundle id `com.gumroad.coconut`, the id of the Swift iPhone app,
   so it replaces that app for testers. `exact-testflight.yml` gives it that id through `scripts/exact-own-id.sh`. The
   Mac build, a cable build and AppDrop use `com.gumroad.coconut.exact`, the id in `app.json`. Never
   `com.gumroad.coconut.mac`, the id of the Swift Mac app. Phase 6 below still plans the Exact Mac app as
   `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
-- Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
+- Data: the Mac's Coconuts once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
   Before a pairing the app shows only the pairing screen. The tests read `exact/preview.json`, a copy of the preview fixture of the former Swift app,
   and the Acme space of its space preview (`exact/team-preview.json`): see "The fixture of the tests".
 
@@ -80,7 +80,7 @@ chat of people: people write to people in Messages (the owner, 2026-12-03), so t
 of two people, no named chat and no notice board here.
 
 The layout. The person's options are one file of their own: `layout.json` in the folder of the Coconut agent
-(`backend/coconut/arrangement.py`; while it is missing Coconut reads the older `arrangement.json`, which it never moves
+(`backend/coconut/arrangement.py`; while it is missing Coconuts reads the older `arrangement.json`, which it never moves
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
 name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `oneBar`, and keeps the other fields of the Mac's file as they are. `oneBar` counts only in a file with `"version": 2`; the switch writes both. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
 older file with `tabs`, `opens`, `preset` or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
@@ -159,7 +159,7 @@ A binary without the extension (one from before it, or a build with `--extension
 tap opens the app where it was. The Mac puts the device ID in `navigate` (`device`, `push.py`): after a new pairing, a
 tap on a notification of the old one opens no chat and marks nothing read (`tapOld` in `app.contract`). A Mac from
 before that sends no `device`, and its tap opens the chat as before. An AppDrop copy gets no push from the
-Coconut server. A build for your own phone gets
+Coconuts server. A build for your own phone gets
 no relay route, so the Mac sends it nothing: a Mac no longer sends to Apple itself. The
 extension's sources are part of the compatibility id of iOS (Exact's `bake/src/compat.rs`, `notificationService`), so
 its folder and each edit of it need a new binary: `push` reaches no binary from before it.
@@ -280,7 +280,7 @@ which shows the coconut that waits while it loads or tries again.
 The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
 photos inside, no network), for pages in files or in the database. The phone keeps it as
 `app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
-404, and the page says to update Coconut on the Mac. The fixture has the three pages of the tabs (above) and two pages from `BotDocument.previews`, a chart and a
+404, and the page says to update Coconuts on the Mac. The fixture has the three pages of the tabs (above) and two pages from `BotDocument.previews`, a chart and a
 text, baked by `page_index.py` into `assets/fixture/pages` (2.9 MB, 934 KB as gzip, since the three tab pages are boards; the
 page with Mermaid is left out: it adds 2.6 MB). A page has the look of the app (2026-12-06, `kit/page.css`): the 24 point margin, the sizes 28, 17, 15 and 13 in the weights 400 and
 600, ink and gray with no blue outside a chart, hairlines in place of cards, ink buttons, and the ground of the app
@@ -435,9 +435,9 @@ them. They are older code. Their removal is a change of its own.
 Pairing. Without a pairing the app shows `pair <code>`, a one-time code of 16 random bytes, and makes the rendezvous box
 of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPhone"). What the cell copies, and what
 Share gives the system share sheet, is the whole sentence an agent can act on in any chat, `pairPrompt`: "Pair my iPhone
-with Coconut on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." The person sends it
-to Coconut on the Mac, whose agent runs `coconut pair <code> <member>`, which seals a setup into the box. The app opens it, pairs
-with Noise IKpsk2 and `POST /v1/pair` (device name "Coconut on Exact"), and keeps the Mac's route and key, its own key,
+with Coconuts on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." The person sends it
+to Coconuts on the Mac, whose agent runs `coconut pair <code> <member>`, which seals a setup into the box. The app opens it, pairs
+with Noise IKpsk2 and `POST /v1/pair` (device name "Coconuts on Exact"), and keeps the Mac's route and key, its own key,
 the device token and the relay's client token in the Keychain (`secret.keep coconut-pairing`). The other way round, the
 Mac makes the link (`coconut pair-link`, `docs/install-and-update.md` "Pair the iPhone"): the app owns the `coconut`
 scheme (`app.json` `host.ios.urlSchemes`), so the link opens it at the `pair` route, which takes the token as the setup
@@ -456,7 +456,7 @@ after an update from TestFlight a paired phone showed the pairing screen and a n
 connected with its old pairing.
 
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
-the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconut on your Mac"
+the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconuts on your Mac"
 with "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac."; "Send this command" with the command in a cell (monospaced, one line at the
 usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds) and, under it, "Share" and the
 note "Copy and Share give the whole sentence, with the code in it."; "This iPhone connects" with
@@ -987,7 +987,7 @@ Not done:
   an iteration count of 0.476 and a delay below zero carry over, and the animations of a list become tracks in its
   order, so the later of two on one property wins while it plays.
 
-Live checks of 2026-11-30. The data module ran in Bun against a local Coconut service with the fixture provider and a
+Live checks of 2026-11-30. The data module ran in Bun against a local Coconuts service with the fixture provider and a
 temporary data folder. A dev-only copy of `app.ts` (`exact/.exact/live/make-harness.py`, ignored by git) puts plain HTTP
 in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is a real answer of the service:
 
@@ -1025,8 +1025,8 @@ tar -czhf /tmp/coconut-exact.tar.gz --exclude ./.exact -C exact .   # 0.2 MiB; a
 ID=$(curl -sS -X POST "https://exact.appdrop.app/build?exact=$C" -H "$H" -H 'Content-Type: application/gzip' \
   --data-binary @/tmp/coconut-exact.tar.gz | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
 curl -sS "https://exact.appdrop.app/$ID/" -H "$H"          # status, steps with times, diagnostics {file,line,col,id,severity,message}
-curl -sS -o Coconut.ipa "https://exact.appdrop.app/$ID.ipa" -H "$H"
-npx appdrop Coconut.ipa                                    # prints only the share link; keep the update link private
+curl -sS -o Coconuts.ipa "https://exact.appdrop.app/$ID.ipa" -H "$H"
+npx appdrop Coconuts.ipa                                    # prints only the share link; keep the update link private
 ```
 
 The budget is 15 minutes of worker time an hour, 60 a day, 4 hours a week and 4 builds at once; `GET /usage` shows it.
@@ -1034,7 +1034,7 @@ The budget is 15 minutes of worker time an hour, 60 a day, 4 hours a week and 4 
 says takes about 4 seconds. Fix what `diagnostics` lists and build again.
 
 AppDrop signs each copy with the Apple ID of the person and gives it a bundle id with a suffix. A copy gets no push from
-the Coconut server and no app extensions (share, notification service, widgets). TestFlight stays for the real app;
+the Coconuts server and no app extensions (share, notification service, widgets). TestFlight stays for the real app;
 AppDrop is for previews.
 
 ### Build for your own phone
@@ -1073,7 +1073,7 @@ The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs
 (`.github/workflows/exact-mac.yml`) makes the build to hand out: Exact's `release` signs it with the Developer ID
 Application certificate, notarizes and staples it, and the artifact `coconut-exact-mac` holds `Coconut.dmg` and
 `Coconut.zip` for `npx appdrop Coconut.dmg`. It is the window only, with the layout of the iPhone: it pairs with the
-Coconut of a Mac as the phone does and installs beside the Swift app, which keeps the service, the login items and
+Coconuts of a Mac as the phone does and installs beside the Swift app, which keeps the service, the login items and
 the menu bar until phase 5. `deploy.store.macos` is `"A"`, so the Mac app takes the updates of `push` over the air, as
 the iPhone app does (Hot reload). The build starts its own stream, and the artifact `coconut-exact-mac-receipt` keeps
 its receipt. Native code and a new grant need a new build. The workflow keeps a cache of what depends only on Exact
@@ -1081,7 +1081,7 @@ its receipt. Native code and a new grant need a new build. The workflow keeps a 
 
 ### Share sheet (iPhone)
 
-`share_target` in `exact/app.json` lists Coconut in the iOS share sheet. Text, links, pictures, videos, audio, PDFs, text
+`share_target` in `exact/app.json` lists Coconuts in the iOS share sheet. Text, links, pictures, videos, audio, PDFs, text
 files, zip, JSON and CSV from any app land at the route `/share`. The share extension (`PlugIns/ExactShare.appex`, id
 `com.gumroad.coconut.share`) links no Exact runtime: it writes the share into an inbox in the App Group and the app claims
 it. The route shows the words to edit, the files, and a picker when the space has more than one agent; Send starts a new
@@ -1192,7 +1192,7 @@ The target of Exact is 100 ms from saving an edit to seeing it, on the web host 
    `coconut-exact-testflight-receipt`), and later pushes find it on the origin. Its first update reloads the app once,
    as every update does, so the build leaves that to the next push and a first launch can pair undisturbed. A binary
    built before a grant cannot take a module that declares it, so it keeps what it has: since 88fa1f18, Exact's `push`
-   leaves a stream that provably needs a new binary as it is (LLP 1156.006.000 D25), so Coconut's patch for that is
+   leaves a stream that provably needs a new binary as it is (LLP 1156.006.000 D25), so Coconuts' patch for that is
    gone. The Mac app keeps the id of `app.json`, so `push` and `check` run a second time with that id and the newest
    `coconut-exact-mac-receipt`, only for macOS streams. CI applies `.github/exact-patches/push-dry-run.patch`, the dry
    run of `check`, and `push-platforms.patch`, which keeps the Mac run from the old AppDrop iPhone streams of that id

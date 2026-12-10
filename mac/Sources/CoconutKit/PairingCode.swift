@@ -58,7 +58,7 @@ public enum Rendezvous {
             case .used: "The pairing code was already used. Make a new code on the iPhone, then try again."
             case .busy: "The relay is busy. Wait one minute, then try again."
             case .relay(let status): "The relay refused the setup with status \(status)."
-            case .network(let message): "Coconut could not reach the relay: \(message)"
+            case .network(let message): "Coconuts could not reach the relay: \(message)"
             }
         }
     }

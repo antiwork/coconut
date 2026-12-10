@@ -80,13 +80,13 @@ def build_number() -> str:
 def info_plist(version: str, build: str) -> dict:
     return {
         'CFBundleDevelopmentRegion': 'en',
-        'CFBundleDisplayName': 'Coconut',
+        'CFBundleDisplayName': 'Coconuts',
         'CFBundleExecutable': 'Coconut',
         # Finder, System Settings and the login items list show this icon.
         'CFBundleIconFile': 'Coconut',
         'CFBundleIdentifier': BUNDLE_ID,
         'CFBundleInfoDictionaryVersion': '6.0',
-        'CFBundleName': 'Coconut',
+        'CFBundleName': 'Coconuts',
         'CFBundlePackageType': 'APPL',
         'CFBundleShortVersionString': version,
         'CFBundleVersion': build,

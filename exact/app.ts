@@ -1,4 +1,4 @@
-// The data module of Coconut on Exact. Paired with a Mac, it answers the screens from the state of the Mac's Coconut,
+// The data module of Coconuts on Exact. Paired with a Mac, it answers the screens from the state of the Mac's Coconuts,
 // read through the relay with the tunnel of the Mac (tunnel.ts, tunnel/, docs/relay-transport.md), and sends messages
 // with their files, stops and reads back to it. Before a pairing it shows a pairing code and nothing else.
 //
@@ -33,7 +33,7 @@ import fixtureSpace from './team-preview.json';
 
 // Whether this build answers the tests from the fixture: a setting of the build (app.json `env`), not of a launch.
 const FIXTURE = import.meta.env.COCONUT_FIXTURE ?? '';
-// The relay of Coconut. A pairing setup that names another relay is refused, because the grants name this one.
+// The relay of Coconuts. A pairing setup that names another relay is refused, because the grants name this one.
 const RELAY = 'https://coconut-push.gumroad.workers.dev';
 const SAVED = 'coconut-pairing';
 // The phone's routing key and X25519 key for notifications through the relay, and its last route (push.ts).
@@ -1345,7 +1345,7 @@ const fromSnapshot = (snap: Snapshot): State => {
 // MARK: The pairing
 
 // What this phone keeps of its pairing, in the Keychain (secret.keep): the Mac's route and key, the phone's key, the
-// device token of the Mac's Coconut and the relay's client token.
+// device token of the Mac's Coconuts and the relay's client token.
 interface Pairing {
   route: string;
   macKey: string;
@@ -1501,7 +1501,7 @@ const RELAY_ERRORS: Record<string, string> = {
 };
 // Why a socket ended without a word of the relay: it had opened, or the relay refused it before it opened.
 const LOST = 'The connection to your Mac ended.';
-const REFUSED = 'Coconut could not connect to your Mac.';
+const REFUSED = 'Coconuts could not connect to your Mac.';
 
 const end = (c: Conn, reason: string): void => {
   if (c.ended !== '') return;
@@ -3224,7 +3224,7 @@ const sources: Sources = {
     try {
       const made = await boxRequest('PUT');
       if (made.status === 201 || made.status === 200) return { code: box.code, id: box.id, error: '' };
-      return { code: '', id: '', error: made.status === 429 ? 'Coconut is busy. Wait one minute, then make a new code.' : `Coconut could not make a code (error ${made.status}).` };
+      return { code: '', id: '', error: made.status === 429 ? 'Coconuts is busy. Wait one minute, then make a new code.' : `Coconuts could not make a code (error ${made.status}).` };
     } catch {
       return { code: '', id: '', error: 'This iPhone is not online. Check the connection, then make a new code.' };
     }
@@ -3239,11 +3239,11 @@ const sources: Sources = {
       const got = await boxRequest('GET', '?wait=25');
       if (got.status === 204) return state('waiting');
       if (got.status === 404) return state('expired');
-      if (got.status !== 200) return state('error', '', `Coconut could not check the code (error ${got.status}).`);
+      if (got.status !== 200) return state('error', '', `Coconuts could not check the code (error ${got.status}).`);
       const opened = await openBox(box, new Uint8Array(await got.arrayBuffer()), pause);
       await boxRequest('DELETE').catch(() => undefined);
       if (!opened) return state('error', '', 'The answer from your Mac did not open. Make a new code.');
-      if (opened.relay !== RELAY) return state('error', '', 'This Mac uses another Coconut server, which this app cannot reach.');
+      if (opened.relay !== RELAY) return state('error', '', 'This Mac uses another Coconuts server, which this app cannot reach.');
       setup = opened;
       return state('ready', opened.name);
     } catch {
@@ -3257,7 +3257,7 @@ const sources: Sources = {
   pairLink: async ([link, now]) => {
     const got = parseSetup(String(link));
     if (!got) return { ok: false, error: 'This is not a pairing link. Copy the whole link from your Mac.' };
-    if (got.relay !== RELAY) return { ok: false, error: 'This Mac uses another Coconut server, which this app cannot reach.' };
+    if (got.relay !== RELAY) return { ok: false, error: 'This Mac uses another Coconuts server, which this app cannot reach.' };
     if (got.expires * 1000 < Number(now)) return { ok: false, error: 'This link ended. Make a new one on your Mac.' };
     if (!box) return { ok: false, error: 'This iPhone is not ready to pair. Try again.' };
     setup = got;
@@ -3289,7 +3289,7 @@ const sources: Sources = {
         if (next.kind === 'token') forget(store, storage);
         throw new Error(next.kind === 'token' ? 'This phone is no longer paired with your Mac.' : 'This code no longer works.');
       }
-      if (!minted.ok) throw new Error(minted.status === 429 ? 'Coconut is busy and tries again soon.' : `Coconut could not connect (error ${minted.status}). It tries again soon.`);
+      if (!minted.ok) throw new Error(minted.status === 429 ? 'Coconuts is busy and tries again soon.' : `Coconuts could not connect (error ${minted.status}). It tries again soon.`);
       const { ticket } = (await minted.json()) as { ticket: string };
       tickets.clear();
       tickets.set(key, { ticket, plan: next });
@@ -3369,7 +3369,7 @@ const sources: Sources = {
       if (plan.kind === 'pair') {
         if (!setup) throw new Error('This code no longer works.');
         const reply = await mac.request('POST', '/v1/pair', { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-          utf8(JSON.stringify({ code: setup.code, device_name: 'Coconut on Exact' })));
+          utf8(JSON.stringify({ code: setup.code, device_name: 'Coconuts on Exact' })));
         if (reply.status !== 200) throw new Error(reply.status === 401 ? 'This code no longer works.' : failureOf(reply));
         const made = JSON.parse(text(reply.body)) as { token: string; device_id: string };
         const kept: Pairing = {

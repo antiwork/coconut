@@ -69,7 +69,7 @@ def call(data_dir: Path, method: str, path: str, body: dict | None = None) -> di
         bridge = json.loads((data_dir.resolve() / 'gateway/bridge.json').read_text())
         url, token = urlsplit(bridge['url']), bridge['token']
     except (OSError, ValueError, KeyError, TypeError):
-        raise SystemExit('The Coconut service did not run yet for this data folder. Start it, then try again.') from None
+        raise SystemExit('The Coconuts service did not run yet for this data folder. Start it, then try again.') from None
     headers = {'Authorization': f'Bearer {token}'}
     data = None
     if body is not None:
@@ -81,7 +81,7 @@ def call(data_dir: Path, method: str, path: str, body: dict | None = None) -> di
         response = connection.getresponse()
         answer = json.loads(response.read())
     except (OSError, ValueError, http.client.HTTPException):
-        raise SystemExit('The Coconut service did not answer. Check that it runs, then try again.') from None
+        raise SystemExit('The Coconuts service did not answer. Check that it runs, then try again.') from None
     finally:
         connection.close()
     if response.status != 200:

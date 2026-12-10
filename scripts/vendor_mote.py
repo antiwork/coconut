@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Refresh the copy of mote that Coconut brings with it: vendor/mote, at one commit.
+"""Refresh the copy of mote that Coconuts brings with it: vendor/mote, at one commit.
 
     python3 scripts/vendor_mote.py <commit> [--from <repository>]
 
 It clones mote into a temporary folder, checks out the commit, and replaces vendor/mote with the package `mote` of that
 commit, its LICENSE and a file VERSION that names the commit. The runner starts this copy (backend/coconut/runner/mote.py).
 `--from` names another clone or address than SOURCE, for example a clone on this Mac. The clone that it names does not
-change. A commit without a LICENSE file is refused: Coconut is public, and the copy needs its license.
+change. A commit without a LICENSE file is refused: Coconuts is public, and the copy needs its license.
 
 After a refresh, run python3 scripts/runner_check.py, then commit vendor/mote.
 """
@@ -45,7 +45,7 @@ def main() -> int:
         git('checkout', '--quiet', args.commit, folder=clone)
         date = git('show', '-s', '--format=%cI', args.commit, folder=clone)
         if not (clone / 'LICENSE').is_file():
-            sys.exit('This commit of mote has no LICENSE file, so Coconut does not copy it.')
+            sys.exit('This commit of mote has no LICENSE file, so Coconuts does not copy it.')
         files = [path for path in sorted((clone / 'mote').rglob('*')) if path.is_file() and path.suffix in KINDS]
         if clone / 'mote' / 'cli.py' not in files:
             sys.exit('This commit has no mote/cli.py.')

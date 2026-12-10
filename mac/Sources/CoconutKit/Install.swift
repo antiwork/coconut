@@ -1,6 +1,6 @@
 import Foundation
 
-/// The folder that holds Coconut's source and its `.runtime` data. scripts/deploy.py installs and updates it.
+/// The folder that holds Coconuts' source and its `.runtime` data. scripts/deploy.py installs and updates it.
 ///
 /// The default is `~/Coconut`, the folder that the setup command and the docs use. To use another folder, set it in
 /// the preferences of the app, which the app and its login items both read:

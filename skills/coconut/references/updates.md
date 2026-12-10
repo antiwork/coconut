@@ -1,8 +1,8 @@
-# Coconut updates
+# Coconuts updates
 
-## How Coconut updates
+## How Coconuts updates
 
-Coconut.app updates itself with Sparkle from the Coconut update feed. The app carries the Coconut source. An update has two parts:
+Coconut.app updates itself with Sparkle from the Coconuts update feed. The app carries the Coconuts source. An update has two parts:
 
 1. Sparkle replaces Coconut.app and opens the new app. The service keeps running during this part.
 2. The new app installs its source in the install folder (default `~/Coconut`) with `coconut install-source --if-needed`. If another install still runs, for example the install of the earlier app, it waits for it, for up to 30 minutes. When that install put in the same source, it changes nothing.
@@ -18,12 +18,12 @@ To find why an update failed, read `.runtime/host/logs/install-source.log` in th
 
 Sparkle runs only inside the app. While the app does not run, for example after the person quit it, the service reads the update feed every 30 minutes. When a newer build is out, it opens the app in the background, once for each build and only while automatic updates are on, and the app updates at once.
 
-## Update Coconut now
+## Update Coconuts now
 
 Run `coconut update` in a shell. The command asks the app to check the update feed. It returns when the install starts, and prints one of these results:
 
 - `Coconut.app <version> is up to date.`
-- `Installing Coconut <version> now. ...` The service updates after its running agent work finishes, also the turn that ran the command.
+- `Installing Coconuts <version> now. ...` The service updates after its running agent work finishes, also the turn that ran the command.
 - `The update check failed: <reason>`
 
 Later, run `coconut status`. The update is complete when `Last update result` says `installed`.

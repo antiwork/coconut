@@ -1,12 +1,18 @@
 # Contributing
 
+## Direction
+
+Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.
+
+[VISION.md](VISION.md) has the whole direction. Read it before you start, and check your change against it before you merge. A change that fits a consumer tool better than a business is off track: say so and stop, also when somebody asked for it. Only the owner changes VISION.md. A pull request that changes it, or that removes the sentence above from this file, fails `python3 scripts/vision_check.py`, and `main` does not take it without the owner's review.
+
 ## Principle: a thin client over the harness
 
-Coconut is a client for the harness of each agent. The harness runs each turn and takes it from the service over `/v1/gateway/*` (`backend/coconut/gateway_bridge.py`).
+Coconuts is a client for the harness of each agent. The harness runs each turn and takes it from the service over `/v1/gateway/*` (`backend/coconut/gateway_bridge.py`).
 
 - Before you add a feature, check if the harness already has it. Use the native feature or setting.
-- Prefer to delete code. A change that removes a Coconut layer is better than a change that adds one.
-- Keep a Coconut copy of the data of a harness only when an app must show it. The agent folder owns the files of an agent, and Coconut changes none of them except the pages with `pages_in_files` (see the table in [architecture](docs/architecture.md#ownership)).
+- Prefer to delete code. A change that removes a Coconuts layer is better than a change that adds one.
+- Keep a Coconuts copy of the data of a harness only when an app must show it. The agent folder owns the files of an agent, and Coconuts changes none of them except the pages with `pages_in_files` (see the table in [architecture](docs/architecture.md#ownership)).
 
 ## Changes
 
