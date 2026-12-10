@@ -121,6 +121,92 @@ test "Chat has the blockers that need the person and its chats in sections"
   clock settle
   expect text "chats-title" == "Chat"
 
+// Chat: the inbox of the member comes first, its GitHub issues and pull requests (docs/issues.md). An issue opens as a
+// page with its checkboxes and its comments, and a pull request has no Close issue.
+test "Chat lists the issues of the inbox, and one opens with its checkboxes and comments"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect tree has "chats-issues"
+  expect text "issue-example--store--412-meta" == "store#412 · 1 of 3"
+  expect text "issue-example--store--408-meta" == "Pull request · store#408"
+  expect text "issue-example--store--397-meta" == "store#397"
+  expect tree has "chats-blockers"
+  tap "issue-example--store--412"
+  clock settle
+  clock data
+  expect text "issue-title" == "Choose what goes out with the refund email"
+  expect text "issue-meta" == "store#412 · gumclaw · support"
+  expect state issues.items.0.tasks.0.checked == true
+  expect tree has "issue-task-0"
+  expect tree has "issue-task-2"
+  expect tree has "issue-close"
+  expect tree has "issue-open"
+  expect tree missing "tell"
+  back
+  clock settle
+  tap "issue-example--store--397"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "issue-comment-demo-1"
+  back
+  clock settle
+  tap "issue-example--store--408"
+  clock settle
+  clock data
+  expect text "issue-meta" == "Pull request · store#408 · gumclaw · payouts"
+  expect tree missing "issue-close"
+  back
+  clock settle
+  expect text "chats-title" == "Chat"
+
+// A tick of a checkbox shows on the page, and the row of the list counts it.
+test "a tick of a checkbox of an issue changes the count in the list"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "issue-example--store--412"
+  clock settle
+  clock data
+  tap "issue-task-1"
+  clock data
+  clock settle
+  expect state issues.items.0.tasks.1.checked == true
+  expect state issueNote == ""
+  back
+  clock settle
+  expect text "issue-example--store--412-meta" == "store#412 · 2 of 3"
+
+// A comment shows under the others once it went, and Close issue takes the issue out of the inbox.
+test "a comment on an issue shows after Send, and Close issue takes it out of the list"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "issue-example--store--397"
+  clock settle
+  clock data
+  clock settle
+  type "issue-comment-field" "Tuesday, please"
+  tap "issue-comment-send"
+  clock data
+  clock settle
+  expect state commentDraft == ""
+  expect tree has "issue-comment-demo-said-1"
+  expect state issueTalk.comments.1.author == "you"
+  tap "issue-close"
+  clock data
+  clock settle
+  expect text "chats-title" == "Chat"
+  expect tree missing "issue-example--store--397"
+  expect tree has "issue-example--store--412"
+
 // With the tab bar, every page of the Library opens from Settings.
 test "All pages opens from Settings"
   tap "pair-demo"

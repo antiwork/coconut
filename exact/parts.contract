@@ -2,7 +2,7 @@
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Blocker, ChatRow, Choice, Draft, FoundMessage, FoundPage, InboxItem, LinkRow, Message, Photo, Turn, Group, Para from "./shapes.contract"
+use Blocker, ChatRow, Choice, Draft, FoundMessage, FoundPage, InboxItem, Issue, IssueComment, LinkRow, Message, Photo, Turn, Group, Para from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -834,6 +834,57 @@ component BlockerPage
         column gap=4 testId=`blocker-risk-${item.ref}`
           text item.blocker.risk font="-exact-subheadline" font-weight=600 class=Breaks
           text item.blocker.reason font="-exact-subheadline" color=quiet() class=Breaks
+      children
+
+// An issue or a pull request of the inbox as a row of a list (docs/issues.md): the title in body medium (up to three
+// lines) with its age in gray at the right of its first line. Under it one gray line: "Pull
+// request" for a pull request, the repository and the number, and the ticked checkboxes of its task list, "1 of 3".
+// A tap opens it as a page (IssuePage).
+component IssueLine
+  props
+    item: Issue
+    age: string
+    open: action
+    test: string
+  view
+    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" aria-label=item.title testId=test
+      column gap=4 padding="16px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair()
+        row align-items="baseline" gap=8
+          text item.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
+          text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
+        text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=quiet() line-clamp=1 testId=`${test}-meta`
+
+// An issue or a pull request as a page of its own: the title, one gray line (the repository and the number, who opened
+// it and its labels), the Markdown of the body in blocks (Paras), the task list as checkboxes (`tick` takes
+// the issue, the number of the checkbox, its words and whether it is ticked now), and the comments, oldest first: who
+// wrote each, its age and its Markdown. The slot holds what follows the comments.
+component IssuePage
+  props
+    item: Issue
+    talk: IssueComment[]
+    now: number
+    offset: number
+    tick: action
+  slot
+  view
+    column gap=24 padding="32px 24px 0px" testId=`issue-page-${item.key}`
+      column gap=8
+        text item.title role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="issue-title"
+        text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.author != "" ? ` · ${item.author}` : ""}${item.labels.length > 0 ? ` · ${item.labels.join(", ")}` : ""}` font="-exact-footnote" line-height=(16 / 13) color=quiet() class=Breaks testId="issue-meta"
+      if item.body.length > 0
+        column line-height=(24 / 17) testId="issue-body"
+          Paras(paras=item.body)
+      if item.tasks.length > 0
+        column gap=12 testId="issue-tasks"
+          for t in item.tasks key=`${t.index}`
+            row align-items="flex-start" gap=12
+              input type="checkbox" checked=t.checked change=tick(item.id, t.index, t.text) aria-label=t.label margin-top=2 flex-shrink=0 testId=`issue-task-${t.index}`
+              text t.label font="-exact-body" line-height=(24 / 17) flex=1 min-width=0 class=Breaks
+      for c in talk key=c.key
+        column gap=4 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`issue-comment-${c.key}`
+          text `${c.author} · ${compactAge(c.at, now, offset)}` font="-exact-footnote" line-height=(16 / 13) color=quiet()
+          column line-height=(24 / 17)
+            Paras(paras=c.body)
       children
 
 // A link that an agent wrote on a line of its own (LinkRow): flat text on the page with one small glass control at its end, its

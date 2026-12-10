@@ -13,8 +13,8 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Replied, Found, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Replied, Found, Home, Inbox, Issues, IssueComments, IssueActed, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, IssueLine, IssuePage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -35,6 +35,8 @@ routes nav
     recent "/recent"
     // A blocker that needs the person, as a page of its own (`id` is its blocker).
     card "/card/:id"
+    // An issue or a pull request of the inbox, as a page of its own (`id` is its `key`).
+    issue "/issue/:id"
     // A pairing link of the Mac (`coconut://pair/<token>`), which the camera or a tap opened.
     pair "/pair/:token"
   tab finance "/finance"
@@ -129,6 +131,13 @@ component Coconut
   // Each photo that the phone kept while the page of a blocker shows: the blockers read again (a state, not media.n,
   // which would make a cycle through the photos that the page asks for).
   state inboxPhotos = 0
+  // The page of an issue: the words of its comment field, the comment that goes to the Mac now, why the last act did
+  // not go, each Try again of the comments, and the issue that Close issue closes (its `key`).
+  state commentDraft = ""
+  state commentSent = ""
+  state issueNote = ""
+  state issueRound = 0
+  state closingIssue = ""
   // Settings: whether its screen is on the stack, and the main agent that the person chose on this phone (empty: the one
   // that the Mac marks).
   derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
@@ -300,6 +309,16 @@ component Coconut
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // The blockers that wait for the person: Needs you on Home.
   resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
+  // The inbox of the member: its GitHub issues and pull requests, as the Mac reads them (docs/issues.md). The page of
+  // one (`issue`) reads its comments, again when their count changes and at Try again (`issueRound`).
+  resource issues = loadIssues(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Issues else empty()
+  derive issueOpen = match stack(nav).filter(e => e.name == "issue").at(-1) { case some(e) => issues.items.filter(i => i.key == e.params.id), case none => [] }
+  derive issueId = match issueOpen.at(0) { case some(i) => i.id, case none => "" }
+  derive issueCount = match issueOpen.at(0) { case some(i) => i.comments, case none => 0 }
+  resource issueTalk = loadIssueComments(issueId, mode == "live", issueCount, issueRound) with time.epochAtZero when issueId != "" as shape IssueComments else empty()
+  // A tick shows at once (`issueShown`), and each act goes to the Mac in its turn (`issueActed`).
+  mutation issueShown as shape Ack queue refreshes issues
+  mutation issueActed as shape IssueActed queue refreshes issues then afterIssueAct
   // The count of the widget is the number of blockers on Home, once they have loaded: a cold launch keeps the last. An
   // unpaired phone (also after the demo) shows none.
   resource needsYouShared = shareNeedsYou(mode == "pair" ? 0 : blockerItems.length) when (mode == "pair" and not pending(saved)) or inbox.loaded as shape number else empty()
@@ -390,7 +409,7 @@ component Coconut
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => (oneBar ? "" : tabPageId) }
   // The tab bar hides under a chat, the photos, a file, the editor of a draft and the page of a blocker, which have
   // their own bars.
-  derive barHidden = oneBar or ["chat", "photo", "file", "draft", "card", "recent", "home"].includes(top(nav).name)
+  derive barHidden = oneBar or ["chat", "photo", "file", "draft", "card", "issue", "recent", "home"].includes(top(nav).name)
   derive unreadChats = home.chats.filter(c => c.unread > 0).length
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
@@ -1413,6 +1432,47 @@ component Coconut
   action openBlocker(ref: string)
     leaveBar()
     nav = push(nav, path("card", ref))
+  // An issue of the inbox opens as a page, with an empty comment field.
+  action openIssue(key: string)
+    commentDraft = ""
+    issueNote = ""
+    nav = push(nav, path("issue", key))
+  action typeComment(words: string)
+    commentDraft = words
+  // A comment takes words only: a pasted picture pastes nothing.
+  action pasteComment(e: ClipboardEvent)
+    if e.files.length > 0
+      preventDefault()
+  // A checkbox of the task list: it shows ticked or cleared at once, and the Mac ticks it on GitHub.
+  action tickIssue(id: string, index: number, words: string, on: bool)
+    issueNote = ""
+    send issueShown = showIssueTick(id, index, on)
+    send issueActed = actIssue(id, "tick", "", index, on, words, now)
+  action sendComment
+    if issueId != "" and commentDraft.trim() != "" and not pending(issueActed)
+      issueNote = ""
+      commentSent = commentDraft
+      send issueActed = actIssue(issueId, "comment", commentDraft.trim(), 0, false, "", now)
+  action closeIssue
+    if issueId != "" and not pending(issueActed)
+      issueNote = ""
+      closingIssue = top(nav).params.id
+      send issueActed = actIssue(issueId, "close", "", 0, false, "", now)
+  action retryComments
+    issueRound = issueRound + 1
+  // The Mac answered an act: a comment that went leaves the field, a closed issue leaves its page, and an act that
+  // did not go says why over the field (a tick goes back by itself).
+  action afterIssueAct
+    match issueActed
+      case some(a)
+        if not a.ok
+          issueNote = a.error != "" ? a.error : "This did not go. Try again."
+        else if a.act == "comment" and commentDraft == commentSent
+          commentDraft = ""
+        else if a.closed and top(nav).name == "issue" and top(nav).params.id == closingIssue
+          nav = back(nav)
+      case none
+        issueNote = ""
   action openRecent
     leaveBar()
     nav = push(nav, path("recent"))
@@ -2007,6 +2067,52 @@ component Coconut
                           CoconutLoader(coconut=12, still=still, label="Loading")
                           if home.banner != ""
                             text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center"
+              // An issue or a pull request of the inbox as a page (`issue`), from its row: the title, the body, the task
+              // list as checkboxes and the comments (IssuePage), then Close issue (a pull request has none: it is merged or
+              // closed on GitHub) and Open on GitHub. The field at the foot writes a comment. An item that left the inbox
+              // while its page is open says so, with Back.
+              if e.name == "issue"
+                column navigationKey=`${e.id}` navigationScroll="issue-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="issue-screen"
+                  ::view-transition-new
+                    animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
+                  match issues.items.filter(i => i.key == e.params.id).at(0)
+                    case some(it)
+                      scroll id="issue-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="issue-scroll"
+                        column padding-bottom=24
+                          IssuePage(item=it, talk=(issueTalk.id == it.id ? issueTalk.comments : []), now=now, offset=time.utcOffset, tick=tickIssue)
+                            if issueTalk.id == it.id and issueTalk.error != ""
+                              column gap=8 align-items="flex-start" testId="issue-comments-error"
+                                text issueTalk.error font="-exact-footnote" color=quiet() class=Breaks
+                                Control(first=false, small=true, still=still, disabled=pending(issueTalk), pick=retryComments, slop="4px 0px", label="Try again", test="issue-comments-retry")
+                                  text "Try again" font="-exact-subheadline" font-weight=600 color=ink()
+                            else if issueTalk.id != it.id and it.comments > 0
+                              text "Loading the comments…" font="-exact-footnote" color=quiet() testId="issue-comments-loading"
+                            column gap=8 padding-top=8 border-top-width=0.5 border-top-style="solid" border-top-color=hair()
+                              button press=openLink(it.url, "", "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label="Open on GitHub, opens in the browser" testId="issue-open"
+                                text "Open on GitHub" font="-exact-body" font-weight=600 flex=1 min-width=0
+                                column width=36 height=36 border-radius=18 backgroundMaterial="glass" flex-shrink=0 align-items="center" justify-content="center" aria-hidden=true
+                                  image "symbol:link" font="-exact-footnote" font-weight=600 color=ink() position="relative"
+                              if not it.pullRequest
+                                row
+                                  Control(first=false, small=true, still=still, disabled=pending(issueActed), pick=closeIssue, slop="4px 0px", label="Close issue", test="issue-close")
+                                    text "Close issue" font="-exact-subheadline" font-weight=600 color=ink()
+                      // The field of a comment, as the field of a chat, under the page. Why the last act did not go shows
+                      // over it.
+                      column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) testId="issue-foot"
+                        if issueNote != ""
+                          row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="issue-note"
+                            text issueNote font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
+                        row
+                          Composer(field="issue-comment-field", value=commentDraft, edit=typeComment, paste=pasteComment, placeholder="Comment", about=false, canSend=(commentDraft.trim() != ""), send=sendComment, busy=pending(issueActed), running=false, stop=sendComment, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="issue-comment-box", inputTest="issue-comment-field", sendTest="issue-comment-send")
+                    case none
+                      if issues.loaded and not pending(issues)
+                        column align-items="center" gap=8 padding="120px 16px 0px" testId="issue-gone"
+                          text "This is no longer in your inbox." font="-exact-body" color=quiet()
+                          Control(first=false, small=true, still=still, disabled=false, pick=back, slop="4px 0px", label="Back", test="issue-back")
+                            text "Back" font="-exact-subheadline" font-weight=600 color=ink()
+                      else
+                        column align-items="center" gap=8 padding="120px 16px 0px" testId="issue-waiting"
+                          CoconutLoader(coconut=12, still=still, label="Loading")
               // The pages that the person opened, newest first, as a band of tiles that scrolls sideways (no band before the
               // first page); then the recent chats, newest first, as an inset grouped list under a large title; a dot
               // marks an unread one.
@@ -2475,6 +2581,16 @@ component Coconut
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="chats-banner"
                   scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
+                    // The inbox of the member: its GitHub issues and pull requests (docs/issues.md). A tap opens the page
+                    // of one. With no item, the words of the Mac say why it could not read GitHub. A member without an
+                    // inbox has no such section.
+                    if issues.enabled and (issues.items.length > 0 or issues.fault != "")
+                      column padding="8px 0px 16px" testId="chats-issues"
+                        text "Inbox" role="heading" aria-level=3 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px"
+                        if issues.items.length == 0
+                          text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px" class=Breaks testId="issues-fault"
+                        for it in issues.items key=it.id
+                          IssueLine(item=it, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
                     // The blockers that need the person, as on Home of the one bar: a tap opens the page of one.
                     if barAnswerRef != "" or blockerItems.length > 0
                       column padding="8px 0px 16px" testId="chats-blockers"

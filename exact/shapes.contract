@@ -349,6 +349,64 @@ shape Inbox
   items: InboxItem[]
   loaded: bool
 
+// One checkbox of the task list of an issue: its number among the checkboxes of the body, its words, and whether it is ticked.
+shape IssueTask
+  index: number
+  text: string
+  // The words as the page shows them: without the marks of bold and code.
+  label: string
+  checked: bool
+
+// An issue or a pull request of the inbox, as GitHub has it (docs/issues.md). `id` is `<owner>/<repo>#<number>`, and
+// `key` is the same without the `/` and the `#`, for a route and a testId. `repo` is the name of the repository without
+// its owner. `body` is the Markdown of the body without its task list, `tasks` are the checkboxes of that list and
+// `done` counts the ticked ones. `comments` is the count of the comments, and `at` the time of the last change.
+shape Issue
+  id: string
+  key: string
+  repo: string
+  number: number
+  url: string
+  pullRequest: bool
+  title: string
+  body: Para[]
+  tasks: IssueTask[]
+  done: number
+  labels: string[]
+  author: string
+  comments: number
+  at: number
+
+// The inbox of the member: its issues and pull requests, the newest change first. `enabled` is false for a member
+// without an inbox. `fault` says why the Mac could not read GitHub, or is empty. `loaded` is false until the first state of the Mac.
+shape Issues
+  enabled: bool
+  items: Issue[]
+  fault: string
+  loaded: bool
+
+// A comment of an issue: who wrote it, when, and its Markdown.
+shape IssueComment
+  key: string
+  author: string
+  at: number
+  body: Para[]
+
+// The comments of the issue `id`, oldest first. `error` says why they did not load, or is empty.
+shape IssueComments
+  id: string
+  comments: IssueComment[]
+  error: string
+
+// The reply of an act on an issue (actIssue): the issue, the act (comment, tick or close), whether the Mac took it and
+// why not, and whether the issue is closed now.
+shape IssueActed
+  ok: bool
+  error: string
+  id: string
+  act: string
+  closed: bool
+
 // The person's layout: the file as JSON, which the phone keeps, and the size of the root text that a sentence set (`text`
 // of the file): `medium` is the system's size.
 shape Layout
