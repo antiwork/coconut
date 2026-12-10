@@ -348,13 +348,16 @@ def main(argv=None):
     parser.add_argument('--team', help='With --member: the room ID or the name of the team. Needed only when this Mac '
                                        'has more than one active team.')
     parser.add_argument('--of', help='With --member and a new name: the member ID of a member of the team with a Mac. '
-                                     'The phone is that person in the list of the space, in place of a second member.')
+                                     'The phone shows and answers the cards of that member too.')
+    parser.add_argument('--another', action='store_true',
+                        help='With --member: one more device of the phone member with this name, as a second phone or '
+                             'a tablet of that person. The device shares the chat of that member.')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     # The setting is read here only. Without it, the service pairs no phone and opens no tunnel listener.
     from .team_phones import phones_on
     phones = phones_on(args.data_dir)
     # Each check comes before a secret is made.
-    if (args.member is not None or args.team is not None or args.of) and not phones:
+    if (args.member is not None or args.team is not None or args.of or args.another) and not phones:
         parser.error('--member and --team work only with the phones of this Mac on: coconut settings team-phones on.')
     if args.pair and not phones:
         parser.error('The phones of this Mac are off, so it pairs no phone. Run coconut settings team-phones on.')
@@ -363,7 +366,8 @@ def main(argv=None):
             parser.error('Give --pair --tunnel --member <name>: a member pairs only a phone, through the tunnel.')
         from .team_phones import phone_pairing
         try:
-            code, expires, note = phone_pairing(args.data_dir, args.member, args.team, of=args.of)
+            code, expires, note = phone_pairing(args.data_dir, args.member, args.team, of=args.of,
+                                                another=args.another)
             if note:
                 print(note, file=sys.stderr)
             print(code, expires)

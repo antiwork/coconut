@@ -112,15 +112,16 @@ def migrate(db) -> None:
 
 
 def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 600,
-                  of: str | None = None) -> tuple[str, int, str | None]:
+                  of: str | None = None, another: bool = False) -> tuple[str, int, str | None]:
     """The operator command: a version 2 pairing secret for the phone of a member of a space of this Mac, its expiry
     in Unix seconds, and a line for the operator or None. `team` is the space ID or the name of the space; without it,
     this Mac must have one active space. The store keeps only the hash of the secret.
 
     The rule of the identity (docs/team-log.md, "Phones of a Mac with no person"):
     - A new name makes a new member, with a new member ID.
-    - A name of a phone member of the space is refused, and the refusal gives the member ID. The member ID in place of
-      the name pairs one more phone of that member, so only an explicit ID reads an existing chat.
+    - A name of a phone member of the space is refused, and the refusal gives the member ID. `another` pairs one more
+      device of that member by its name, for a second phone or a tablet of the same person: the operator says that the
+      device is that person's, never the name alone. The member ID in place of the name does the same.
     - A name of a member of the log (a member with a Mac of their own) makes a new member with the same name. The
       chat of the phone starts empty, and the old direct chat stays on that Mac. The agent gets one note
       (team_phone_people.py).
@@ -155,16 +156,20 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
             space = spaces[0][0]
             phones = db.execute('SELECT member, name FROM team_phones WHERE room=?', (space,)).fetchall()
             note = None
-            if given:
+            found = [] if given else [row for row in phones if same_name(row[1], name)]
+            if another and not given and not found:
+                raise ServiceError(409, f'No phone member of this team has the name {name}: --another pairs one more '
+                                        'device of a member that pairs a phone here already. Run coconut phones.')
+            if given or (another and found):
                 if of:
                     raise ServiceError(409, 'Link only a new member: give a name, not a member ID, with --of.')
-                member = given
+                member = given or found[0][0]
             else:
-                found = [row for row in phones if same_name(row[1], name)]
                 if found:
                     raise ServiceError(409, f'A phone member of this team has the name {found[0][1]}: member ID '
-                                            f'{found[0][0]}. To pair one more phone of that member, give this member ID '
-                                            'in place of the name. For another person, choose another name.')
+                                            f'{found[0][0]}. To pair one more device of that member, add --another, or '
+                                            'give this member ID in place of the name. For another person, choose '
+                                            'another name.')
                 # Open with a link (docs/team-log.md, known limits): a failed close, a quote of a copy.
                 linked = of and db.execute('SELECT name FROM team_members WHERE room=? AND member=? AND member!=? '
                                            'AND bot_only=0', (space, of, spaces[0][2])).fetchone()

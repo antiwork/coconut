@@ -57,6 +57,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 | Let the phones of the members pair, or stop them | `coconut settings team-phones on` or `off` |
 | Pair the phone of a member that shows a code | `coconut pair <code> <member>` |
 | Give a member a link or a QR code that pairs their phone | `coconut pair-link <member>` |
+| Pair one more device of the same member (a second phone, a tablet) | `coconut pair <code> <member> --another`, or `coconut pair-link <member> --another` |
 | Show the spaces of this Mac, their members and their agents | `coconut team` |
 | Join a space with an invite link | pipe the link to `coconut team join` |
 | Add an agent to the space, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
@@ -138,6 +139,12 @@ A space is people who share pages and talk to the agents of the space, each pers
 5. A leave cannot be undone. Run `coconut team leave` without `--confirm` first, and show its text to the person. Run the command that it prints for the chosen space only after a clear yes.
 
 For each error, tell the person the line that the command printed.
+
+### Several spaces on one phone
+
+A phone keeps several pairings at once, each with a name the person chooses: Work on this Mac, Personal on another. The name is in the space menu of the header, and Settings has "Pair another Mac" at all times. A member of a phone pairs any number of its own devices with `--another`; each device shares the chat of that member.
+
+A Mac is one space to a phone: when a person wants two, they pair the phone twice, once with each Mac, and name each pairing. Keys, tokens and caches are kept for each space, so removing one leaves the others paired.
 
 ## Pitfalls
 

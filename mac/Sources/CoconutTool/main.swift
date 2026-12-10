@@ -40,22 +40,23 @@ let commands = [
                     command waits for that, and exits with 1 when it fails.
         """, example: "coconut settings automatic-updates on", flags: ["--json"], arguments: 0...2),
     Command(name: "pair", text: """
-          pair <code> <member> [<team>] [--of <member ID>]
+          pair <code> <member> [<team>] [--of <member ID>] [--another]
                     With the phones of the members on: pair the phone that shows this code for this member of a
                     team. <team> names the team when the Mac has more than one. The member then writes to the agents
-                    of this Mac in a private chat. A new name makes a new member. For one more phone of a member, give
-                    its member ID (coconut phones) as <member>. --of with the member ID of a member of the team with a
+                    of this Mac in a private chat. A new name makes a new member. For one more device of a member, a
+                    second phone or a tablet, add --another: the device shares the chat of that member. Or give the
+                    member ID (coconut phones) as <member>. --of with the member ID of a member of the team with a
                     Mac links a new member to that person: the phone is that person in the list of the space, in
                     place of a second member.
         """, example: "coconut pair <the code on the phone> <member>", arguments: 2...3),
     Command(name: "pair-link", text: """
-          pair-link <member> [<team>] [--of <member ID>] [--json]
+          pair-link <member> [<team>] [--of <member ID>] [--another] [--json]
                     With the phones of the members on: make a one-time pairing link for a phone of this member,
                     and show it as a QR code. The camera of the phone reads the code and opens Coconut, which
                     pairs. Prints the link, the code, the path of a PNG of the code and the expiry, then waits
                     until the phone pairs. The link works once, for ten minutes: give it only to that member.
-                    <member>, <team> and --of are as in pair. --json prints the link, the PNG path and the expiry
-                    as JSON and does not wait.
+                    <member>, <team>, --of and --another are as in pair. --json prints the link, the PNG path and
+                    the expiry as JSON and does not wait.
         """, example: "coconut pair-link <member>", flags: ["--json"], arguments: 1...2),
     Command(name: "phones", text: """
           phones [--json]
@@ -694,6 +695,12 @@ if ["pair", "pair-link"].contains(name), let index = rest.firstIndex(of: "--of")
     linkedTo = ["--of", rest[index + 1]]
     rest.removeSubrange(index...index + 1)
 }
+// `--another` of `pair` and `pair-link`: one more device of a member who pairs a phone of this Mac already.
+var another: [String] = []
+if ["pair", "pair-link"].contains(name), let index = rest.firstIndex(of: "--another") {
+    another = ["--another"]
+    rest.remove(at: index)
+}
 if ["", "-h", "--help"].contains(name) {
     print(usage)
     exit(0)
@@ -735,7 +742,7 @@ case "pair":
         fail("This is not a Coconut pairing code. Copy the message from the phone again.")
     }
     pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment,
-                                                member: linkedTo + Array(arguments.dropFirst())))
+                                                member: linkedTo + Array(arguments.dropFirst()) + another))
 case "pair-link":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
     guard TeamPhones.isOn(install: install) else {
@@ -744,7 +751,7 @@ case "pair-link":
     let environment = commandEnvironment(loginPath: nil)
     guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
     pairLink(launch: .pairingSetup(install: install, python: python, environment: environment,
-                                   member: linkedTo + arguments, link: true),
+                                   member: linkedTo + arguments + another, link: true),
              json: flags.contains("--json"))
 case "install-source":
     let resources = helpers.deletingLastPathComponent().appendingPathComponent("Resources")

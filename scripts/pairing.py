@@ -50,15 +50,17 @@ def validate(payload: dict) -> dict:
     return dict(payload, name=name.strip())
 
 
-def local_payload(member: str | None = None, team: str | None = None, of: str | None = None) -> dict:
+def local_payload(member: str | None = None, team: str | None = None, of: str | None = None,
+                  another: bool = False) -> dict:
     """The setup of this Mac. `member` and `team` name the member of a space whose phone pairs with this Mac
     (backend/coconut/team_phones.py). That phone pairs only by its code (`coconut pair <code> <member>`): no link.
-    `of` is the member ID of a member with a Mac whose cards the phone shows too."""
+    `of` is the member ID of a member with a Mac whose cards the phone shows too. `another` pairs one more device of
+    the phone member of that name, a second phone or a tablet of the same person."""
     data = host.DEFAULT_DATA
     if not (data / "tunnel/route.json").is_file():
         raise SystemExit("Turn the phones of this Mac on before pairing: coconut settings team-phones on.")
     options = ["--member", member, *(["--team", team] if team else []),
-               *(["--of", of] if of else [])] if member else []
+               *(["--of", of] if of else []), *(["--another"] if another else [])] if member else []
     return tunnel_payload(data, options)
 
 

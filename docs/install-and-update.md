@@ -93,14 +93,16 @@ A person at the Mac opens Coconut (`/Applications/Coconut.app`). Its window show
 The phone of a member of a space pairs with a Mac of that space. Before a pairing, turn the phones of the Mac on: `coconut settings team-phones on`.
 
 1. Open Coconut on the phone. Before a pairing, it shows a one-time code. **Copy** on the code copies a whole sentence for whoever runs the Mac, and **Share** gives it to the system share sheet: "Pair my iPhone with Coconut on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." Send that sentence to the agent of the Mac, in any chat.
-2. The agent runs `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
+2. The agent runs `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space. For one more device of the same member, a second phone or a tablet, add `--another`: the device shares the chat of that member. Or give the member ID from `coconut phones` in place of the name.
 3. The phone pairs by itself.
+
+A phone keeps several Macs at once, one space each (Sahil, 2026-12-09: "should always be a way to pair since someone may have n devices they'd like to connect"). After the first pairing, **Pair another Mac** in the space menu of Home and in Settings shows the same pairing screen over the space that is open; Back returns to it. Each space keeps its own chats, pages, inbox and notifications, and the space menu switches between them. Name a space (**Rename this space**) so a Mac that stops answering is named: "Work does not answer. Check that it is awake."
 
 The other way round, when the person cannot send the code to the Mac: run `coconut pair-link <member>` on the Mac. It prints a one-time link (`coconut://pair/…`), the link as a QR code in the terminal, and the path of a PNG of the code, then waits for the phone. On the phone, paste the link into "Or paste a link from your Mac" on the pairing screen, or point the camera at the code, which opens Coconut with the link. `--json` prints the link, the PNG path and the expiry, and does not wait. The link works once, for ten minutes: send it only to that member.
 
 The code works once, for ten minutes, and only for the phone that made it. The phone shows a new code when one ends.
 
-To unpair a phone, tap **Unpair this iPhone** at the end of Settings on the phone. The chats leave the phone and stay on the Mac, and the phone shows a new code. The Mac keeps its row of the phone, but the phone no longer has the key. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
+To unpair a space, tap **Unpair this iPhone** at the end of Settings on the phone. The chats of that Mac leave the phone and stay on the Mac; the other spaces of the phone stay paired, and the next one opens (else the phone shows a new code). The Mac keeps its row of the phone, but the phone no longer has the key. `coconut phones` lists every phone of every member, `coconut phones remove <phone ID>` removes one phone, and `coconut phones remove <member ID>` removes a member with all of its phones. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
 `curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconut. It pairs no phone. Its last lines say to open Coconut, and give the two commands above for an agent.
 

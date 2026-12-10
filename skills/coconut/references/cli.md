@@ -14,8 +14,8 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconut settings [--json]` | Prints the update settings. With `--json`: `automatic_updates`. |
 | `coconut settings automatic-updates on` or `off` | Turns automatic updates on or off. |
 | `coconut settings team-phones on` or `off` | Lets the phones of the members pair with this Mac, or stops them. The service starts again. |
-| `coconut pair-link <member> [<team>] [--of <member ID>] [--json]` | Makes a one-time pairing link for a phone of a member and shows it as a QR code. The person pastes the link on the pairing screen of the phone, or the camera reads the code. It needs the phones on. |
-| `coconut pair <code> <member> [<team>] [--of <member ID>]` | Pairs the phone of a member that shows this code. It needs the phones on. See `references/pairing.md`. |
+| `coconut pair-link <member> [<team>] [--of <member ID>] [--another] [--json]` | Makes a one-time pairing link for a phone of a member and shows it as a QR code. The person pastes the link on the pairing screen of the phone, or the camera reads the code. It needs the phones on. |
+| `coconut pair <code> <member> [<team>] [--of <member ID>] [--another]` | Pairs the phone of a member that shows this code. `--another` pairs one more device of that member: a second phone or a tablet, with the same chat. It needs the phones on. See `references/pairing.md`. |
 | `coconut phones [--json]` | Prints each phone member, with the member ID and the ID of each phone. |
 | `coconut phones remove <phone ID or member ID>` | Removes one phone, or a member with all of its phones. |
 | `coconut team` | Prints the spaces of this Mac: the name, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |

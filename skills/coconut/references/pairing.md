@@ -44,7 +44,8 @@ If this Mac has no Coconut, install it first with `curl -fsSL https://coconut-up
 - `coconut phones` lists each phone member, with the member ID and the ID of each phone.
 - `coconut phones remove <phone ID or member ID>` removes one phone, or a member with all of its phones. The chat of a removed member stays.
 - `coconut pair` refuses the name of a phone member that exists, and gives the member ID of that member.
-- For one more phone of the same person, run the command again with that member ID as `<member>`. Do not pick another name, and do not remove the member.
+- A person has any number of devices: a second phone, a tablet. Pair one more device of the same person with `--another` and the same name (`coconut pair <code> <name> --another`, or `coconut pair-link <name> --another`). The new device shares the chat of that member, so both devices show the same blockers and replies. Add `--another` only when the person says that the device is theirs: it gives that device the chat of a member.
+- Without `--another`, the member ID in place of the name pairs one more device the same way. For one more phone of the same person, never pick another name, and never remove the member.
 
 ## What you answer
 
