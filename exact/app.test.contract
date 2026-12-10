@@ -101,25 +101,16 @@ test "Ask above the tabs starts a chat with the agent"
   clock settle
   expect tree has "chat-input"
 
-// Chat: the blockers that need the person, then the chats in sections. A blocker opens as its page, and Back
-// goes to Chat.
-test "Chat has the blockers that need the person and its chats in sections"
+// Chat: the inbox of the member, then the chats in sections.
+test "Chat has its chats in sections"
   tap "pair-demo"
   clock data
   clock settle
   tap "tab-chats"
   clock settle
   expect text "chats-title" == "Chat"
-  expect tree has "chats-blockers"
   expect tree has "chats-section-chats"
   expect tree has "chat-demo-coconut"
-  tap "home-blocker-demo-team-merge"
-  clock settle
-  clock data
-  expect tree missing "tell"
-  back
-  clock settle
-  expect text "chats-title" == "Chat"
 
 // Chat: the inbox of the member comes first, its GitHub issues and pull requests (docs/issues.md). An issue opens as a
 // page with its checkboxes and its comments, and a pull request has no Close issue.
@@ -133,7 +124,6 @@ test "Chat lists the issues of the inbox, and one opens with its checkboxes and 
   expect text "issue-example--store--412-meta" == "store#412 · 1 of 3"
   expect text "issue-example--store--408-meta" == "Pull request · store#408"
   expect text "issue-example--store--397-meta" == "store#397"
-  expect tree has "chats-blockers"
   tap "issue-example--store--412"
   clock settle
   clock data
@@ -235,85 +225,6 @@ test "One bar: the demo shows Home with the bar"
   expect tree has "bar-field"
   expect tree missing "tab-finance"
   expect tree missing "tell"
-
-// A blocker of priority high or urgent shows "Urgent" before its kind, on Home and on its page, and comes first. A
-// medium one shows none.
-test "an urgent blocker shows Urgent before its kind and comes first, and another blocker shows none"
-  tap "pair-demo"
-  clock data
-  clock settle
-  tap "finance-settings"
-  clock settle
-  clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
-  expect text "home-urgent-demo-team-merge" == "Urgent"
-  expect tree missing "home-urgent-demo-team-ask"
-  // It came after three other blockers, and it is first on Home and in the pager.
-  expect state blockerRefs.0 == "demo-team-merge"
-  tap "home-blocker-demo-team-merge"
-  clock settle
-  expect text "blocker-urgent" == "Urgent"
-  expect text "blocker-place" == "1 of 8 ·"
-  expect disabled "blocker-up"
-  back
-  clock settle
-  tap "home-blocker-demo-team-ask"
-  clock settle
-  expect tree missing "blocker-urgent"
-
-// The chats that started from a blocker show under its words as link rows, and a tap opens the chat in the app. A
-// deleted one does not show, and a blocker with no such chat shows no rows.
-test "a blocker shows the chats that started from it, and a tap opens one"
-  tap "pair-demo"
-  clock data
-  clock settle
-  tap "finance-settings"
-  clock settle
-  clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
-  tap "home-blocker-demo-team-merge"
-  clock settle
-  expect tree has "blocker-chats-demo-team-merge"
-  expect tree has "card-chat-dm-t-gumroad-gumclaw-demomerge1"
-  expect tree has "card-chat-dm-t-gumroad-gumclaw-demomerge3"
-  expect tree missing "card-chat-dm-t-gumroad-gumclaw-demomerge4"
-  tap "card-chat-dm-t-gumroad-gumclaw-demomerge2"
-  clock data
-  clock settle
-  expect state openId == "dm-t-gumroad-gumclaw-demomerge2"
-  expect tree has "chat-input"
-  back
-  clock settle
-  back
-  clock settle
-  // A chat that the Mac named after the blocker says only "Chat", in the list of the link rows that end its words.
-  tap "home-blocker-demo-team-fees"
-  clock settle
-  expect tree missing "blocker-chats-demo-team-fees"
-  expect tree has "card-chat-dm-t-gumroad-gumclaw-demo-team-fees"
-  expect state blockerRefs.5 == "demo-team-fees"
-  expect state inbox.items.5.blocker.chats.0.title == "Chat"
-  expect state inbox.items.5.blocker.chats.0.detail == ""
-  expect state inbox.items.5.blocker.chats.0.count == 2
-  back
-  clock settle
-  // A chat with a title of its own keeps it.
-  tap "home-blocker-demo-team-page-0"
-  clock settle
-  expect tree has "card-chat-dm-t-gumroad-gumclaw-demosummary"
-  expect state blockerRefs.6 == "demo-team-page-0"
-  expect state inbox.items.6.blocker.chats.0.title == "Who gets the summary?"
-  expect state inbox.items.6.blocker.chats.0.detail == "Chat"
-  back
-  clock settle
-  tap "home-blocker-demo-webhooks"
-  clock settle
-  expect tree has "blocker-page-demo-webhooks"
-  expect tree missing "blocker-chats-demo-webhooks"
 
 // The pins over the field open All pages and Recent. Recent holds only chats.
 test "the pin All pages opens every page"
@@ -716,9 +627,9 @@ test "hey from the bar opens a new chat"
   clock settle
   expect tree has "home"
 
-// Words in the bar on Home show the chats, messages, blockers and pages that have them, and the Ask offer at the field.
+// Words in the bar on Home show the chats, messages and pages that have them, and the Ask offer at the field.
 // Clear brings Home back.
-test "words in the bar find chats, messages, blockers and pages"
+test "words in the bar find chats, messages and pages"
   tap "pair-demo"
   clock data
   clock settle
@@ -740,19 +651,18 @@ test "words in the bar find chats, messages, blockers and pages"
   expect state tellDraft == ""
   expect tree missing "found"
   expect tree missing "bar-ask"
-  expect tree has "home-blockers"
+  expect tree has "home-issues"
   type "bar-field" "Weekly"
   clock data
   clock settle
   expect tree has "found-chats"
   expect tree has "found-messages"
-  expect tree has "found-blockers"
   expect tree has "found-pages"
   expect tree has "bar-ask"
   expect tree missing "found-none"
 
-// Words written in a blocker and not sent stay a draft on Home: they search nothing there.
-test "a draft from a blocker is no search on Home"
+// Words written on a page and not sent stay a draft on Home: they search nothing there.
+test "a draft from a page is no search on Home"
   tap "pair-demo"
   clock data
   clock settle
@@ -762,11 +672,20 @@ test "a draft from a blocker is no search on Home"
   tap "settings-one-bar"
   clock data
   clock settle
-  tap "home-blocker-demo-team-merge"
+  tap "bar-field"
   clock settle
+  tap "pin-all-pages"
+  clock settle
+  clock data
+  tap "all-page-preview-revenue"
+  clock settle
+  clock data
+  clock +1000
   tap "bar-field"
   clock settle
   type "bar-field" "refund"
+  clock settle
+  back
   clock settle
   back
   clock data
@@ -774,7 +693,7 @@ test "a draft from a blocker is no search on Home"
   expect state tellDraft == "refund"
   expect tree missing "found"
   expect tree missing "bar-ask"
-  expect tree has "home-blockers"
+  expect tree has "home-issues"
 
 // A message that the search found opens its chat at its row, and the bar is empty again. The Ask offer sends the
 // words as Send does, and a chat shows no search.
@@ -819,65 +738,6 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
   clock settle
   expect tree has "home"
 
-// A written answer on the page of a blocker opens the chat that shows the words under a quote of the blocker, with no
-// line on Home; Back goes to Home, not to the page of the blocker. The blocker stays open: Home and its page name the
-// reply, and a tap still chooses. Both paths: the blocker's own reply, and the ask of a space agent.
-test "a written answer to a blocker opens its chat, and Back goes to Home"
-  tap "pair-demo"
-  clock data
-  clock settle
-  tap "finance-settings"
-  clock settle
-  clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
-  tap "home-blocker-demo-webhooks"
-  clock settle
-  tap "bar-field"
-  clock settle
-  type "bar-field" "Not yet, ask me on Monday"
-  tap "bar-send"
-  clock data
-  clock settle
-  expect state openId == "00000000-0000-4000-8000-000000000004"
-  expect tree has "quote"
-  expect state barAnswerRef == ""
-  back
-  clock settle
-  expect tree has "home"
-  // The bar is not in use after Back: no pins over it.
-  expect tree missing "pins"
-  expect tree missing "blocker-answered"
-  expect state onBlocker == false
-  expect text "home-earlier-demo-webhooks" == "You replied: Not yet, ask me on Monday"
-  tap "home-blocker-demo-webhooks"
-  clock settle
-  expect text "blocker-earlier" == "You replied: Not yet, ask me on Monday"
-  back
-  clock settle
-  tap "home-blocker-demo-team-ask"
-  clock settle
-  tap "bar-field"
-  clock settle
-  type "bar-field" "Not yet, ask me on Monday"
-  tap "bar-send"
-  clock data
-  clock settle
-  expect state openId == "dm-t-gumroad-gumclaw-demo2"
-  expect text "message-dm-t-gumroad-gumclaw-demo2-1-0" == "GumclawRefund the two orders of Studio A?Not yet, ask me on Monday"
-  back
-  clock settle
-  expect tree has "home"
-  expect state onBlocker == false
-  expect text "home-earlier-demo-team-ask" == "You replied: Not yet, ask me on Monday"
-  tap "home-blocker-demo-team-ask"
-  clock settle
-  tap "home-option-1"
-  clock settle
-  expect state undoRef == "demo-team-ask"
-  expect state barAnswerRef == "demo-team-ask"
-
 // A sentence that changes the text size shows the new size, and its Undo shows the old one.
 test "bigger text from the bar changes the text size, and Undo takes it back"
   tap "pair-demo"
@@ -920,8 +780,9 @@ test "Back leaves Settings"
   expect tree missing "settings-title"
   expect text "finance-title" == "Finance"
 
-// The pull between blockers, as pull to refresh at both ends: UIKit bounces only on iOS, so the web skips these.
-test "a pull past the end of a blocker arms it, and the release opens the next" on ios
+// A scroll down on Recent moves the bar out of view, and a scroll back up brings it back. A move under 12 points does
+// nothing, and each new screen, Recent after Back too, shows the bar.
+test "a scroll down on Recent hides the bar, and a scroll up shows it"
   tap "pair-demo"
   clock data
   clock settle
@@ -931,75 +792,26 @@ test "a pull past the end of a blocker arms it, and the release opens the next" 
   tap "settings-one-bar"
   clock data
   clock settle
-  tap "home-blocker-demo-team-ask"
+  tap "bar-field"
   clock settle
-  expect tree has "blocker-page-demo-team-ask"
-  tap "blocker-scroll" drag 0 -420 from 180 500 over 600 hold 400
-  clock settle
-  expect state pullArmed == 0
-  expect text "blocker-title" == "Merge the one-sentence fix of the fees page?"
-
-test "a pull past the top of a blocker opens the one before" on ios
-  tap "pair-demo"
-  clock data
-  clock settle
-  tap "finance-settings"
+  tap "pin-recent"
   clock settle
   clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
-  tap "home-blocker-demo-team-ask"
-  clock settle
-  tap "blocker-scroll" drag 0 420 from 180 300 over 600 hold 400
-  clock settle
-  expect state pullArmed == 0
-  expect text "blocker-title" == "Reply to the seller about the missing payout?"
-
-test "a pull past the end that goes back under the mark leaves the blocker" on ios
-  tap "pair-demo"
-  clock data
-  clock settle
-  tap "finance-settings"
-  clock settle
-  clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
-  tap "home-blocker-demo-team-ask"
-  clock settle
-  tap "blocker-scroll" drag 0 -420 from 180 500 over 600 then 0 400 over 600 hold 300
-  clock settle
-  expect state pullArmed == 0
-  expect tree has "blocker-page-demo-team-ask"
-
-// A scroll down on Home moves the bar out of view, and a scroll back up brings it back. A move under 12 points does
-// nothing, and each new screen, Home after Back too, shows the bar.
-test "a scroll down on Home hides the bar, and a scroll up shows it"
-  tap "pair-demo"
-  clock data
-  clock settle
-  tap "finance-settings"
-  clock settle
-  clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
   expect state barAway == false
-  tap "home" wheel 0 300
+  tap "recent-list" wheel 0 300
   clock settle
   expect state barAway == true
-  tap "home" wheel 0 -40
+  tap "recent-list" wheel 0 -40
   clock settle
   expect state barAway == false
   // A small move is no turn: the bar stays.
-  tap "home" wheel 0 6
+  tap "recent-list" wheel 0 6
   clock settle
   expect state barAway == false
-  tap "home" wheel 0 300
+  tap "recent-list" wheel 0 300
   clock settle
   expect state barAway == true
-  tap "home-blocker-demo-team-ask"
+  tap "recent-demo-coconut"
   clock settle
   expect state barAway == false
   back
@@ -1025,7 +837,6 @@ test "focus on the empty field shows the recent chats and pages, and words filte
   expect tree has "found-chats"
   expect state foundChats.length == 3
   expect tree missing "found-pages"
-  expect tree missing "found-blockers"
   expect tree missing "found-none"
   expect tree missing "bar-ask"
   expect tree has "pin-recent"
@@ -1033,14 +844,21 @@ test "focus on the empty field shows the recent chats and pages, and words filte
   type "bar-field" "payout"
   clock settle
   clock data
-  expect tree has "found-blockers"
+  expect tree has "found-chats"
   expect tree has "bar-ask"
   tap "bar-clear"
   clock settle
   expect tree missing "found"
   expect tree has "space-button"
-  tap "home-blocker-demo-team-ask"
+  tap "bar-field"
   clock settle
+  tap "pin-all-pages"
+  clock settle
+  clock data
+  tap "all-page-preview-revenue"
+  clock settle
+  clock data
+  clock +1000
   tap "bar-field"
   clock settle
   expect tree missing "found"

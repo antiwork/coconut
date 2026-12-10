@@ -1,8 +1,8 @@
-// The parts of Coconut's screens: a face, the rows of a chat (a message, a photo, a blocker and its options, a file, a page
+// The parts of Coconut's screens: a face, the rows of a chat (a message, a photo, a file, a page
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Blocker, ChatRow, Choice, Draft, FoundMessage, FoundPage, InboxItem, Issue, IssueComment, LinkRow, Message, Photo, Turn, Group, Para from "./shapes.contract"
+use ChatRow, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -12,8 +12,8 @@ fn span(ms: number): string = ms < 60000 ? elapsed(ms) : ms < 3600000 ? `${floor
 // The age of a row of a list: Now under a minute, then 4 min and 3 hr, and from a day on the date, Nov 3
 // (CompactAgeLabel).
 fn compactAge(at: number, now: number, offset: number): string = now - at < 60000 ? "Now" : now - at < 3600000 ? `${floor((now - at) / 60000)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : formatDate(at, offset, "month-day")
-// Black and white (app.forma): the surface of a card, the third level under an option on a card, the line around an
-// option, the ink of a control (soft black, near white in dark mode) and the words on it. Red is the one colour: words
+// Black and white (app.forma): the surface of a notice, the third level under the words of a command, the line around
+// a photo, the ink of a control (soft black, near white in dark mode) and the words on it. Red is the one colour: words
 // of an error take the increased-contrast system red in light mode, so they keep 4.5:1 on white.
 fn surface(): string = "-exact-secondary-background"
 fn page(): string = "-exact-tertiary-background"
@@ -67,7 +67,7 @@ component Quote
         // The ink of the bubble: a quieter ink did not read on the person's blue bubble.
         text words font="-exact-subheadline" line-clamp=2 class=Breaks
 
-// Every text of a bubble and a blocker breaks a long unbroken string (a commit hash, a URL, an ID) where it must, so it
+// Every text of a bubble breaks a long unbroken string (a commit hash, a URL, an ID) where it must, so it
 // never runs out of its box; Exact keeps CSS's `overflow-wrap: normal` otherwise. No hyphen is drawn at such a break:
 // in a hash or a URL it would read as part of it.
 style Breaks
@@ -248,7 +248,7 @@ component Switch
   view
     input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
 
-// The About line at the top of the field, inside its glass as ReplyLine: what the words are about (a page, a blocker)
+// The About line at the top of the field, inside its glass as ReplyLine: what the words are about (a page)
 // as one plain quiet line, and one small glass control with an x that sends the words without it (a touch area of 44).
 // Nothing of the page shows through it.
 component AboutLine
@@ -562,140 +562,6 @@ component NoticeCard
       text m.body markup="markdown" class=Breaks
       text m.author font="-exact-footnote" color="-exact-secondary-label"
 
-// A blocker of an agent (DecisionCard): the earlier choice of a follow-up, the title with its sources and the size of a
-// pull request, and the X that dismisses it. While it waits, the context, the task of each option for the person's own
-// agent and the risk; then what the caller puts in it (its previews, its draft and its options); then a choice that
-// waits for its Undo, why the last answer did not go, and once answered the receipt.
-component BlockerView
-  props
-    blocker: Blocker
-    dismiss: action
-    undo: action
-    link: action
-    still: bool
-    offset: number
-  slot
-  derive closed = not blocker.pending and not blocker.refreshing
-  derive tasks = blocker.options.filter(o => o.task != "")
-  derive markTint = blocker.sending or blocker.mark == "symbol:close" ? "-exact-secondary-label" : blocker.mark == "symbol:alert" ? "-exact-system-red" : ink()
-  derive markLabel = blocker.sending ? "Sending choice" : blocker.mark == "symbol:close" ? "Dismissed" : blocker.mark == "symbol:alert" ? "Action failed" : "Choice recorded"
-  view
-    // In a chat the blocker has no box: 24 points of space and one 0.5 line above it divide it from the words before it.
-    column position="relative" gap=16 padding="24px 0px 8px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() width="100%" box-sizing="border-box" testId=`blocker-${blocker.ref}`
-      if blocker.earlier != ""
-        row gap=6 align-items="center" testId=`earlier-${blocker.ref}`
-          image "symbol:reply" width=14 height=14 color="-exact-secondary-label" aria-hidden=true
-          text blocker.earlier font="-exact-footnote" color="-exact-secondary-label" class=Breaks
-      row align-items="flex-start" gap=8
-        // DecisionIntroduction: the title, its sources and the size of a pull request, then while it waits the context
-        // and the risk, all beside the X.
-        column flex=1 min-width=0 gap=16
-          column gap=8 padding-right=(blocker.dismissible ? 36 : 0)
-            text blocker.title font="-exact-body" font-weight=600 line-height=(24 / 17) role="heading" aria-level=3 class=Breaks testId=`blocker-title-${blocker.ref}`
-            if blocker.sources.length > 0
-              column gap=4
-                for s in blocker.sources key=s
-                  text s font="-exact-footnote" color="-exact-secondary-label" class=Breaks
-            if blocker.diff != ""
-              text blocker.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId=`blocker-diff-${blocker.ref}`
-          // The words as the page of the blocker shows them (blockerBody): Markdown with its line breaks, and without
-          // the asker line and the option lines, which the options show. Under them, the chats that started from it.
-          if blocker.pending and (blocker.body.length > 0 or blocker.chats.length > 0)
-            column gap=8
-              for b in blocker.body key=b.key
-                if b.kind == "text"
-                  Paras(paras=b.paras)
-                else
-                  for l in b.links key=l.key
-                    RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`chat-link-${blocker.ref}-${b.key}-${l.key}`)
-              for l in blocker.chats key=l.key
-                RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`chat-chat-${blocker.ref}-${l.key}`)
-          // The task of an option for the person's own agent, whole and outside its button, so a tap while reading
-          // chooses nothing. With two tasks or more, each line names its option.
-          if blocker.pending and tasks.length > 0
-            for o in tasks key=o.id
-              column gap=4 testId=`task-${o.id}`
-                text (tasks.length > 1 ? `If you choose ${o.label}, your agent does this:` : "Your agent does this:") font="-exact-footnote" color="-exact-secondary-label" class=Breaks
-                text o.task font="-exact-subheadline" white-space="pre-wrap" class=Breaks
-          if blocker.pending and blocker.stale
-            text "Assessment needs updating" font="-exact-subheadline" color="-exact-secondary-label"
-          else if blocker.pending and blocker.reason != ""
-            column gap=4 testId=`blocker-risk-${blocker.ref}`
-              text blocker.risk font="-exact-subheadline" font-weight=600 class=Breaks
-              text blocker.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
-        if blocker.dismissible
-          view position="absolute" top=14 right=-8
-            ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=dismiss, label="Dismiss card", test=`dismiss-${blocker.ref}`)
-              image "symbol:close" font="-exact-caption1" font-weight=600 color=ink()
-      if blocker.waiting
-        UndoRow(label=blocker.chosenLabel, undo=undo, still=still)
-      children
-      if blocker.error != ""
-        text blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`blocker-error-${blocker.ref}`
-      if blocker.refreshing
-        text "Updating this card…" font="-exact-subheadline" color="-exact-secondary-label"
-      else if blocker.sending or closed
-        row gap=12 align-items="center" min-height=44 box-sizing="border-box" testId=`receipt-${blocker.ref}`
-          text blocker.receipt font="-exact-subheadline" color=(blocker.dim ? "-exact-secondary-label" : "-exact-label") flex=1 min-width=0 class=Breaks
-          if blocker.mark != ""
-            image blocker.mark width=16 height=16 color=markTint aria-label=markLabel
-        if closed and blocker.note != ""
-          text blocker.note font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId=`note-${blocker.ref}`
-        if closed and blocker.outcome != ""
-          text blocker.outcome font="-exact-footnote" color=attention() class=Breaks
-        if closed and blocker.revised
-          text "A newer card replaced this one." font="-exact-footnote" color="-exact-secondary-label"
-
-// The message of a draft blocker (MessageDraftContent): Via, From, To, Reply to and Subject, a rule, and the body.
-component DraftBox
-  props
-    draft: Draft
-  view
-    column gap=12 padding=12 border-radius=12 background-color=page() width="100%" box-sizing="border-box" testId="draft"
-      column gap=8
-        DraftField(label="Via", value=draft.via)
-        if draft.from != ""
-          DraftField(label="From", value=draft.from)
-        DraftField(label="To", value=draft.to)
-        if draft.replyTo != ""
-          DraftField(label="Reply to", value=draft.replyTo)
-        if draft.subject != ""
-          DraftField(label="Subject", value=draft.subject)
-      view height=1 background-color=line() aria-hidden=true
-      text draft.body font="-exact-body" white-space="pre-wrap" class=Breaks testId="draft-body"
-
-component DraftField
-  props
-    label: string
-    value: string
-  view
-    row gap=12 align-items="baseline"
-      text label font="-exact-subheadline" color="-exact-secondary-label" width="3.7rem" flex-shrink=0
-      text value font="-exact-subheadline" flex=1 min-width=0 overflow-wrap="anywhere"
-
-// Edit of a draft blocker (MessageDraftActions): under the options, a small glass control.
-component DraftEdit
-  props
-    edit: action
-    still: bool
-  view
-    Control(first=false, small=true, still=still, disabled=false, pick=edit, slop="4px 0px", label="Edit", test="draft-edit")
-      text "Edit" font="-exact-subheadline" font-weight=600 color=ink()
-
-// The choice that waits for its Undo (AnswerUndoRow): it shows as sent, and Undo takes it back before it reaches the Mac.
-component UndoRow
-  props
-    label: string
-    undo: action
-    still: bool
-  view
-    row gap=12 align-items="center" testId="undo-row"
-      row gap=6 align-items="center" flex=1 min-width=0
-        image "symbol:select-fill" width=18 height=18 color=ink() aria-hidden=true
-        text label font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
-      Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label="Undo", test="undo-answer")
-        text "Undo" font="-exact-subheadline" font-weight=600 color=ink()
-
 // What the agent does now, as BotStatusRow shows it under the newest message, in a gray bubble on the agent's side as
 // the typing bubble of Messages: Thinking, Working or Writing with the time of the whole turn, then the time of its
 // newest step when that step is not the first: "Working 1h 20m · this step 5m". A new step resets only the step's
@@ -718,13 +584,12 @@ component WorkingLine
 
 // The one bar (the canvas "Coconut: one bar" v5, accepted 2026-12-03): the look of Apple Health. These values are
 // written out here and only the views of the one bar use them, so the default app keeps its black and white
-// (app.forma). Ground #f2f2f7, white cards round at 22 with no line. A colour says one thing only: the system blue is
-// what a tap does, red is a danger, green is done. Every other mark, a topic's too, is in the label's gray or black.
+// (app.forma). Ground #f2f2f7, white surfaces round at 22 with no line. A colour says one thing only: the system blue is
+// what a tap does, and red is a danger. Every other mark, a topic's too, is in the label's gray or black.
 // Dark mode has three levels, and a nearer surface is never darker than the one behind it: the ground (near black, no
-// pure black), a card (cards, lists, tiles) and raised (the bar, pins, menus, capsules in a card, the person's bubble).
+// pure black), a surface (lists, tiles) and raised (the bar, pins, menus, the person's bubble).
 // The words are white at 90% and the gray words white at 65%. A large colour fill is deeper than the iOS colour, with
 // the same hue; blue words keep the lighter iOS blue of increased contrast, so they read on every level.
-fn done(): string = "light-dark(#34c759, #1f9a42)"
 // The tint of the glass that floats over text (the bar, the plus, a pin, the dots of a chat): the ground at half, so the
 // text behind blurs and stays quiet. It is a tint of the glass, not a layer.
 fn veil(): string = "light-dark(rgba(242,242,247,0.55), rgba(15,15,17,0.55))"
@@ -740,101 +605,6 @@ fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.16))"
 // 26), and `rem` follows the text size of the phone.
 fn fiveLines(): string = "5.97rem"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
-
-// A blocker that needs the person, as a row of Home: the blocker in body medium (up to three lines), with its age
-// in gray at the right of its first line. A row is as high as its words. The name of the agent that asks shows above
-// the blocker only when the blockers come from more than one agent (the caller's `agent`, else empty). An urgent blocker
-// starts that line with "Urgent" in the primary color and semibold, then " · " and the `agent`. The earlier line of the
-// blocker page (an earlier choice, or the person's reply in words) shows under the blocker in two lines at most, and why
-// the Mac refused the last answer under it. A tap opens the blocker as a page (BlockerPage).
-component HomeBlocker
-  props
-    item: InboxItem
-    agent: string
-    age: string
-    open: action
-  view
-    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" aria-label=item.blocker.title testId=`home-blocker-${item.ref}`
-      column gap=4 padding="16px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair()
-        if item.blocker.urgent or agent != ""
-          row align-items="baseline" gap=4 min-width=0
-            if item.blocker.urgent
-              text "Urgent" font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=primary() flex-shrink=0 testId=`home-urgent-${item.ref}`
-            if agent != ""
-              text `${item.blocker.urgent ? "· " : ""}${agent}` font="-exact-footnote" line-height=(16 / 13) color=quiet() line-clamp=1 min-width=0
-        row align-items="baseline" gap=8
-          text item.blocker.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
-          text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
-        if item.blocker.earlier != ""
-          text item.blocker.earlier font="-exact-footnote" color=quiet() line-clamp=2 class=Breaks testId=`home-earlier-${item.ref}`
-        if item.blocker.error != ""
-          text item.blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
-
-// A blocker as a page of its own: the blocker as the title of a page, who asks and its age, then what the full blocker
-// shows before a choice: the earlier blocker, the sources and the size of a pull request, its words (blockerBody in app.ts:
-// Markdown paragraphs as a bubble draws them, a list of link rows, photos) and the risk. The slot holds the rest in the
-// order of the full blocker: the pictures, the drafts, the error and the options. `photo` opens a photo of the words,
-// `retry` loads one again, and `link` opens a link row's address, page or chat. The chats that started from the blocker
-// come after its words, as link rows.
-component BlockerPage
-  props
-    item: InboxItem
-    agent: string
-    age: string
-    still: bool
-    photo: action
-    retry: action
-    link: action
-    offset: number
-    place: string
-  slot
-  derive linksLast = item.blocker.body.filter((b, i) => i == item.blocker.body.length - 1 and b.kind == "links").length > 0
-  view
-    column gap=24 padding="32px 24px 0px" testId=`blocker-page-${item.ref}`
-      column gap=8
-        text item.blocker.title role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="blocker-title"
-        row align-items="baseline" gap=4 flex-wrap="wrap"
-          if place != ""
-            text `${place} ·` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-place"
-          if item.blocker.urgent
-            text "Urgent" font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=primary() testId="blocker-urgent"
-          text `${item.blocker.urgent ? "· " : ""}${agent != "" ? `${agent} · ${age}` : age}` font="-exact-footnote" line-height=(16 / 13) color=quiet() testId="blocker-meta"
-      if item.blocker.earlier != ""
-        text item.blocker.earlier font="-exact-footnote" color=quiet() class=Breaks testId="blocker-earlier"
-      if item.blocker.sources.length > 0 or item.blocker.diff != ""
-        column gap=4 testId=`blocker-sources-${item.ref}`
-          for s in item.blocker.sources key=s
-            text s font="-exact-footnote" color=quiet() class=Breaks
-          if item.blocker.diff != ""
-            text item.blocker.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet()
-      for b, i in item.blocker.body key=b.key
-        if b.kind == "links"
-          column gap=8 testId=`blocker-links-${b.key}`
-            for l in b.links key=l.key
-              RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-link-${b.key}-${l.key}`)
-            // The chats that started from the blocker join the link rows that end its words, as in a chat.
-            if i == item.blocker.body.length - 1
-              for l in item.blocker.chats key=l.key
-                RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-chat-${l.key}`)
-        else if b.kind == "photos"
-          scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -24px" padding="0px 24px"
-            row gap=8
-              for p, i in b.photos key=p.key
-                PhotoTile(photo=p, wide=(b.photos.length == 1), still=still, open=photo(b.photos, i), retry=retry(p.key))
-        else
-          column line-height=(24 / 17)
-            Paras(paras=b.paras)
-      if item.blocker.chats.length > 0 and not linksLast
-        column gap=8 testId=`blocker-chats-${item.ref}`
-          for l in item.blocker.chats key=l.key
-            RefRow(row=l, open=link(l.url, l.page, l.chat), offset=offset, test=`card-chat-${l.key}`)
-      if item.blocker.stale
-        text "Assessment needs updating" font="-exact-subheadline" color=quiet()
-      else if item.blocker.reason != ""
-        column gap=4 testId=`blocker-risk-${item.ref}`
-          text item.blocker.risk font="-exact-subheadline" font-weight=600 class=Breaks
-          text item.blocker.reason font="-exact-subheadline" color=quiet() class=Breaks
-      children
 
 // An issue or a pull request of the inbox as a row of a list (docs/issues.md): the title in body medium (up to three
 // lines) with its age in gray at the right of its first line. Under it one gray line: "Pull
@@ -887,39 +657,10 @@ component IssuePage
             Paras(paras=c.body)
       children
 
-// A link that an agent wrote on a line of its own (LinkRow): flat text on the page with one small glass control at its end, its
-// words, and under them what its address says and the size of a change, the plus in green and the minus in red. A tap
-// opens the address in the browser. A page of the app says "Page" and its last change, and opens in the app; a page
-// that the Library does not list says why it cannot open, and a tap does nothing. A chat says "Chat" (or its title does),
-// the count of its messages and the time of its last message, and opens in the app.
-component RefRow
-  props
-    row: LinkRow
-    open: action
-    offset: number
-    test: string
-  derive inApp = row.page != "" or row.chat != ""
-  derive count = row.count > 0 ? `${row.count} ${row.count == 1 ? "message" : "messages"}` : ""
-  derive updated = row.at > 0 ? `Updated ${formatDate(row.at, offset, "month-day")}` : ""
-  derive inAppLine = `${row.detail}${row.detail != "" and count != "" ? " · " : ""}${count}${(row.detail != "" or count != "") and updated != "" ? " · " : ""}${updated}`
-  derive detail = row.why != "" ? row.why : not inApp ? row.detail : inAppLine
-  view
-    button press=open disabled=(row.why != "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label=`${row.title}, ${detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}${row.why != "" or inApp ? "" : ", opens in the browser"}` testId=test
-      column flex=1 min-width=0 gap=2
-        text row.title font="-exact-body" font-weight=600 color=(row.why != "" ? quiet() : primary()) line-clamp=3 class=Breaks
-        row gap=8 flex-wrap="wrap" align-items="baseline"
-          text detail font="-exact-subheadline" font-weight=400 color=quiet() font-variant-numeric="tabular-nums" class=Breaks
-          if row.plus != ""
-            text `+${row.plus}` font="-exact-subheadline" font-weight=400 color=quiet() font-variant-numeric="tabular-nums"
-            text `−${row.minus}` font="-exact-subheadline" font-weight=400 color=quiet() font-variant-numeric="tabular-nums"
-      if row.why == ""
-        column width=36 height=36 border-radius=18 backgroundMaterial="glass" flex-shrink=0 align-items="center" justify-content="center" aria-hidden=true
-          image (inApp ? "symbol:sf/arrow.right" : "symbol:sf/arrow.up.right") font="-exact-footnote" font-weight=600 color=ink() position="relative"
-
 // One look for a thing that a person presses: Liquid Glass (`backgroundMaterial="glass"`), with the same size, the same
 // press scale and one soft tap at touch-down. The first action of a place has the ink as its tint; the others are plain
 // glass. Text, rows and pages stay flat. A glass control never sits on another glass surface.
-// A pressed control: `small` is 36 high and sits at the middle of its row (Reassign); `slop` grows the touch past it. A
+// A pressed control: `small` is 36 high and sits at the middle of its row (Close issue); `slop` grows the touch past it. A
 // press scales it to 0.97 (Exact eases it over 120 ms; the time is not set here).
 component Control
   props
@@ -984,46 +725,6 @@ component BarBox
   view
     column flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=veil() testId="one-bar-box"
       children
-
-// One option of a blocker, on its page or in a chat: an glass capsule, the full width, one under the other (the options never
-// share a row). The first option (the recommended one, which Decision.cardOptions puts first) is the ink one; the others
-// are gray. Under the label: what the option does, the whole task that a tap gives the person's own agent, and its risk.
-// A tap answers at once; Undo takes it back.
-component ControlOption
-  props
-    option: Choice
-    first: bool
-    disabled: bool
-    still: bool
-    pick: action
-  view
-    Control(first=first, small=false, still=still, disabled=disabled, pick=pick, slop="0px", label=(option.recommended ? `${option.label}, recommended` : option.label), test=`home-option-${option.id}`)
-      column gap=0 padding=(option.explanation != "" or option.task != "" or option.reason != "" ? "9px 0px" : "0px")
-        text option.label font="-exact-body" font-weight=600 color=(first ? onInk() : ink()) class=Breaks
-        if option.explanation != ""
-          text option.explanation font="-exact-subheadline" line-height=(20 / 15) margin-top=3 opacity=0.7 color=(first ? onInk() : ink()) class=Breaks
-        if option.task != ""
-          text `Your agent does: ${option.task}` font="-exact-subheadline" line-height=(20 / 15) margin-top=3 opacity=0.7 color=(first ? onInk() : ink()) class=Breaks testId=`home-task-${option.id}`
-        if option.reason != ""
-          text font="-exact-footnote" line-height=(16 / 13) margin-top=8 opacity=0.7 color=(first ? onInk() : ink()) class=Breaks testId=`home-option-risk-${option.id}`
-            text `${option.risk}: ` font-weight=600
-            text option.reason font-weight=400
-
-// A blocker that the person answered: the green check of done, the answer, and Undo as a small glass control while the answer waits.
-component HomeAnswered
-  props
-    label: string
-    canUndo: bool
-    undo: action
-    still: bool
-  view
-    row align-items="center" gap=12 min-height=52 padding="0px 24px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId="home-answered"
-      view width=22 height=22 border-radius=11 background-color=done() display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
-        image "symbol:checkmark" width=11 height=11 font-weight=600 color="light-dark(#ffffff, #ffffff)"
-      text label font="-exact-body" font-weight=600 line-clamp=1 flex=1 min-width=0 testId="home-answer"
-      if canUndo
-        Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label="Undo", test="undo-answer")
-          text "Undo" font="-exact-subheadline" font-weight=600 color=ink()
 
 // The title of a section of Home: 28 semibold on the text edge (24 points), and its action as a small glass control at the
 // right, on the same line.
@@ -1106,40 +807,32 @@ component ChatLine
         children
 
 // The result list of the bar, as the search of Messages. With no words it shows the newest chats, and a drag
-// keeps the keys up, as the list closes when the field ends. With words it shows the chats, the messages, the blockers and
+// keeps the keys up, as the list closes when the field ends. With words it shows the chats, the messages and
 // the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
 // kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's
 // layer does, and its ground covers the screen's own list, which the screen hides from VoiceOver (`aria-hidden`) and
 // from sight (`opacity`), as UIKit's soft edge under the clock draws that list over the results. No ground is under the
 // bar, so the results scroll under its glass as the list of Home does. A
-// computed `display` would count as a grid layout, which the installed binaries do not link. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. The answer that Home shows with its Undo (`answered`) stays at the top. A message row shows
+// computed `display` would count as a grid layout, which the installed binaries do not link. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. A message row shows
 // its chat, its time and one line around the match, with the words of the search in the strong weight. `toChat` opens
-// a chat at a row, `toBlocker` a blocker and `toPage` a page.
+// a chat at a row and `toPage` a page.
 component BarFound
   props
     chats: ChatRow[]
     hits: FoundMessage[]
-    blockers: InboxItem[]
     pages: FoundPage[]
     words: string
     searched: bool
-    answer: string
-    answered: bool
-    canUndo: bool
-    undo: action
     reserve: string
     top: string
     now: number
     offset: number
     still: bool
     toChat: action
-    toBlocker: action
     toPage: action
   view
     scroll id="found-scroll" position="absolute" top=0 left=0 right=0 bottom=0 margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=2 background-color=ground() keyboardDismissMode=(words == "" ? "none" : "on-drag") testId="found"
       column gap=8 padding-top=top padding-bottom=reserve
-        if answered
-          HomeAnswered(label=answer, canUndo=canUndo, undo=undo, still=still)
         if chats.length > 0
           column testId="found-chats"
             FoundTitle(title="Chats")
@@ -1153,18 +846,13 @@ component BarFound
                 text font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=1
                   for r in h.runs key=r.key
                     text r.text font-weight=(r.strong ? 600 : 400) color=(r.strong ? primary() : quiet())
-        if blockers.length > 0
-          column testId="found-blockers"
-            FoundTitle(title="Blockers")
-            for it in blockers key=it.ref
-              HomeBlocker(item=it, agent=it.blocker.list, age=compactAge(it.at, now, offset), open=toBlocker(it.ref))
         if pages.length > 0
           column testId="found-pages"
             FoundTitle(title="Pages")
             for p in pages key=p.id
               ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, first=false, open=toPage(p.id), test=`found-page-${p.id}`)
-        if words != "" and searched and chats.length == 0 and hits.length == 0 and blockers.length == 0 and pages.length == 0
-          text `No chat, message, blocker or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
+        if words != "" and searched and chats.length == 0 and hits.length == 0 and pages.length == 0
+          text `No chat, message or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
 
 // A section title of BarFound: the title 3 style, smaller than a screen title, so more results fit over the keys.
 component FoundTitle
