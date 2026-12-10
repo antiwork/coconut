@@ -310,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {'error': 'The Mac could not finish this request. Try again with the same request key.'}, close=True)
 
 
-def write_process_record(service):
+def write_process_record(service, harness=None):
     """Write the record that identifies this process and says that it drains before an update stops it.
 
     A drain request belongs to the process that the updater asked. An old one is removed first, so that a request written
@@ -324,6 +324,8 @@ def write_process_record(service):
         # An older Mac app and tool read `mode` (service.py). `phones` is the setting that this process serves
         # (team_phones.py), which `coconut settings team-phones` checks.
         'mode': 'team', 'phones': service.team_phones,
+        # The harness of the runner that this process started, or null (runner/__init__.py).
+        'harness': harness,
     }))
 
 
@@ -373,9 +375,14 @@ def main(argv=None):
         service = Service(args.data_dir, phones=phones)
     except ServiceError as error:
         parser.error(str(error))
-    server = tunnel = relay = None
+    server = tunnel = relay = runner = None
     from .team_phone_relay import RelaySidecar, stop_left
     stop_left(service.root)
+    # The setting `harness` is read here only (runner/__init__.py). Without a file it is mote, and `off` starts no
+    # runner.
+    from . import runner as agent_runner
+    agent_runner.stop_left(service.root)
+    harness = agent_runner.chosen(service.root)
     try:
         # The phone reaches this Mac only through the tunnel sidecar, so no listener accepts connections from the network.
         server = APIServer(('127.0.0.1', args.port), service)
@@ -388,13 +395,18 @@ def main(argv=None):
         parser.error(f'The service could not listen: {error}')
     # The `coconut` adapter of the agent runner reads the address and the token of this process here.
     service.gateway_bridge.publish(f'http://127.0.0.1:{server.server_address[1]}')
-    write_process_record(service)
+    write_process_record(service, harness)
     service.restart_enabled = os.environ.get("COCONUT_MANAGED_SERVICE") == "1"
     service.start()
     if service.restart_enabled:
         # Sparkle runs only inside Coconut.app, so the service opens the app when it misses a build (app_updates.py).
         AppUpdates(service.root).start()
-    print(f'Coconut is listening on 127.0.0.1:{args.port}. It runs no agent.', flush=True)
+    if harness:
+        runner = agent_runner.RunnerChild(service.root, harness)
+        runner.start()
+        print(f'Coconut is listening on 127.0.0.1:{args.port}. Its runner runs the agents on {harness}.', flush=True)
+    else:
+        print(f'Coconut is listening on 127.0.0.1:{args.port}. It runs no agent.', flush=True)
     if tunnel:
         threading.Thread(target=tunnel.serve_forever, kwargs={'poll_interval': .2}, name='tunnel-listener',
                          daemon=True).start()
@@ -422,6 +434,9 @@ def main(argv=None):
         # turns of the team chat (team_turns.TeamTurns.team_close_turns), then it stops, then the service.
         threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .2}, daemon=True).start()
         service.team_close_turns()
+        if runner:
+            # After the stops of the running turns, which the runner collects as each adapter does.
+            runner.close()
         server.shutdown()
         if tunnel:
             tunnel.shutdown()

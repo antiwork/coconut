@@ -6,6 +6,9 @@ adapter calls these loopback routes on the main listener, with the token of `<da
 
 - `POST /v1/gateway/poll` waits for turns of one agent folder, and for turns to stop. The request lists the turns that
   still run in the gateway. An adapter whose harness lacks a part of the chat names it (`lacking`) and gets no turn.
+  The runner of Coconut (runner/) marks its polls with `bundled: true`. Each other adapter is an outside adapter. A
+  home has one answerer, and the record of the homes says which one (Homes): a home for which an outside adapter ever
+  polled gives the runner no turn, with no limit of time, and its bundled poll gets `outside: true`.
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `tool` and
   `done`. A `done` can carry `usage`: what the turn used, as an object with `harness` (the name of the harness), the
   fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`, `session`, `total` and `resumed`
@@ -50,6 +53,11 @@ MAX_TEXT = 200_000
 # `delta` stays known: a gateway that still runs the plugin of an earlier version sends partial text for each turn.
 # The bridge drops it (event), so the turn goes on with its complete sends. Remove `delta` when no install has that plugin.
 # `typing`, `tool`, `tool_result` and `subagent` show that the adapter has the turn. They change no message.
+# After its start, the service gives the runner of Coconut no turn of a home for this long, unless the record says
+# that the runner answers there (Homes). An outside adapter that this Mac has from before this record polls first: its
+# poll waits at most POLL_SECONDS, and after a fault it tries again at most 60 seconds later. A turn of that time
+# waits (grace_left).
+GRACE_SECONDS = 90
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
 
@@ -74,6 +82,56 @@ class GatewayBusy(RuntimeError):
     the turn ran, so it can wait until the session is free."""
 
 
+class Homes:
+    """Which answerer each agent folder has, in `<data>/runner/homes.json`, so it holds over a restart.
+
+    - `outside`: the homes for which an outside adapter ever polled. The runner of Coconut never takes a turn there.
+    - `bundled`: the homes of which the runner of Coconut took a turn. They have no wait at a start of the service.
+    - `chosen`: a person chose a harness with `python -m coconut.runner use <name>` (claim). No home has a wait then.
+
+    Only claim() empties `outside`: it is the step of a person that moves this Mac from an outside adapter to the
+    runner of Coconut. An outside adapter that still polls after it is in the record again at its next poll.
+
+    A data folder without the record is from before the runner of Coconut, or new. Each agent that answers in its chats
+    there got its chat from an outside adapter, so the first start writes those homes as `outside`
+    (GatewayBridge.seed). A new Mac has no such agent.
+    """
+
+    def __init__(self, root):
+        self.file = Path(root) / 'runner' / 'homes.json'
+        self.new = not self.file.exists()
+        try:
+            record = json.loads(self.file.read_text())
+        except (OSError, ValueError):
+            record = {}
+        record = record if isinstance(record, dict) else {}
+        self.outside, self.bundled = ({home for home in record.get(name) or [] if isinstance(home, str)}
+                                      for name in ('outside', 'bundled'))
+        self.chosen = record.get('chosen') is True
+
+    def save(self) -> None:
+        """Write the record. A fault keeps it in this process only: the next poll of the outside adapter writes it
+        again."""
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            with tempfile.NamedTemporaryFile('w', dir=self.file.parent, prefix='.homes-', delete=False) as handle:
+                json.dump({'outside': sorted(self.outside), 'bundled': sorted(self.bundled), 'chosen': self.chosen},
+                          handle, indent=1)
+            os.replace(handle.name, self.file)
+        except OSError:
+            import logging
+            logging.getLogger(__name__).exception('The record of the answerers of the homes was not written.')
+
+    @classmethod
+    def claim(cls, root) -> list[str]:
+        """A person chose a harness: forget the outside adapters, and wait for none. Return the homes that had one.
+        The service reads the record at its start."""
+        homes = cls(root)
+        had, homes.outside, homes.chosen = sorted(homes.outside), set(), True
+        homes.save()
+        return had
+
+
 class _Turn:
     def __init__(self, task_id, home, chat_id, text, chat_name):
         self.id = str(uuid.uuid4())
@@ -89,6 +147,8 @@ class _Turn:
         self.taken, self.shown = 0.0, False
         # A delivered space file counts as an answer when the turn ends without text.
         self.file_sent = False
+        # Whether a bundled poll took the turn. Its stop goes to a poll of the same kind.
+        self.bundled = False
 
 
 class GatewayBridge:
@@ -97,6 +157,9 @@ class GatewayBridge:
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Condition()
         self.adapters: dict[str, float] = {}
+        # Which answerer each home has (Homes), and the start of this service for GRACE_SECONDS.
+        self.homes = Homes(root)
+        self.started = time.monotonic()
         # What the harness of each home lacks for the team chat, while the polls of its adapter name it (LACKING).
         self.lacking: dict[str, str] = {}
         self.turns: dict[str, _Turn] = {}
@@ -125,6 +188,30 @@ class GatewayBridge:
             last = self.adapters.get(os.path.realpath(home))
         return last is not None and time.monotonic() - last < ADAPTER_SECONDS
 
+    def seed(self, homes) -> None:
+        """At the first start with the record (Homes): the homes of the agents that answer in their chats already
+        have an outside adapter."""
+        with self.lock:
+            if self.homes.new:
+                self.homes.outside |= {os.path.realpath(home) for home in homes}
+                self.homes.new = False
+                self.homes.save()
+
+    def outside(self, home) -> bool:
+        """Whether an outside adapter ever polled for the home, so the runner of Coconut takes no turn there."""
+        with self.lock:
+            return os.path.realpath(home) in self.homes.outside
+
+    def grace_left(self, home) -> float:
+        """The seconds for which the runner of Coconut still takes no turn of the home after this start of the service
+        (GRACE_SECONDS): 0 for a home with an outside adapter, for a home that the runner answered before, and after a
+        person chose a harness."""
+        home = os.path.realpath(home)
+        with self.lock:
+            if self.homes.chosen or home in self.homes.outside or home in self.homes.bundled:
+                return 0.0
+            return max(0.0, self.started + GRACE_SECONDS - time.monotonic())
+
     def lacking_of(self, home) -> str | None:
         """What the harness of a connected adapter of `home` lacks for the team chat, or None."""
         home = os.path.realpath(home)
@@ -140,36 +227,55 @@ class GatewayBridge:
         if lacking is not None and not (isinstance(lacking, str) and len(lacking) <= MAX_LACKING
                                         and LACKING.fullmatch(lacking)):
             raise ValueError('Name what the harness lacks as a short list of field names.')
+        bundled = data.get('bundled') is True
         active = {value for value in data.get('active') or [] if isinstance(value, str)}
         wait = max(0.0, min(float(data.get('wait', POLL_SECONDS)), POLL_SECONDS))
         started = time.monotonic()
         deadline = started + wait
         with self.lock:
-            if lacking:
+            if bundled:
+                # What the harness of the outside adapter lacks stays: the runner of Coconut says nothing about it.
+                lacking = None
+            elif lacking:
                 self.lacking[home] = lacking
             else:
                 self.lacking.pop(home, None)
             while True:
                 current = time.monotonic()
-                self.adapters[home] = current
+                if not bundled and home not in self.homes.outside:
+                    # The first poll of an outside adapter of this home: from now on only it answers there.
+                    self.homes.outside.add(home)
+                    self.homes.bundled.discard(home)
+                    self.homes.save()
+                # The runner of Coconut takes no turn of a home with an outside adapter, and none in the wait after a
+                # start of the service. Such a poll does not count as an adapter of the home (connected).
+                outside = bundled and home in self.homes.outside
+                grace = self.grace_left(home) if bundled else 0.0
+                yields = outside or grace > 0
+                if not yields:
+                    self.adapters[home] = current
                 mine = [turn for turn in self.turns.values() if turn.home == home]
                 for turn in mine:
                     if turn.id in active:
                         turn.seen, turn.shown = current, True
-                    elif (turn.state == 'active' and not turn.shown
+                    elif (turn.state == 'active' and not turn.shown and turn.bundled == bundled
                           and turn.taken + HANDOFF_SECONDS < started):
                         # The adapter that got this turn did not show it, and an adapter of the home polls without
                         # it: nothing of the turn ran, so this poll takes it again.
                         turn.state, turn.created = 'pending', current
                 # A harness that lacks a part of the team chat gets no turn (team_turns.py posts the notice).
-                offered = [turn for turn in mine if turn.state == 'pending' and not lacking]
-                stopping = [turn for turn in mine if turn.state == 'stopping']
+                offered = [turn for turn in mine if turn.state == 'pending' and not lacking and not yields]
+                stopping = [turn for turn in mine if turn.state == 'stopping' and turn.bundled == bundled]
                 if offered or stopping or self.closed or current >= deadline:
                     break
-                self.lock.wait(deadline - current)
+                # A poll in the wait after a start looks again at the end of the wait.
+                self.lock.wait(min(deadline - current, grace) if grace > 0 else deadline - current)
+            if offered and bundled and home not in self.homes.bundled:
+                self.homes.bundled.add(home)
+                self.homes.save()
             for turn in offered:
                 turn.state, turn.seen = 'active', time.monotonic()
-                turn.taken, turn.shown = turn.seen, False
+                turn.taken, turn.shown, turn.bundled = turn.seen, False, bundled
             for turn in stopping:
                 self.turns.pop(turn.id, None)
             self.lock.notify_all()
@@ -179,6 +285,8 @@ class GatewayBridge:
         result = {'turns': [turn.request for turn in offered], 'stop': [turn.chat_id for turn in stopping]}
         if unknown:
             result['unknown'] = unknown
+        if outside:
+            result['outside'] = True
         return result
 
     def event(self, data: dict) -> dict:
