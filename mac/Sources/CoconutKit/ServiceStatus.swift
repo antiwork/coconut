@@ -70,6 +70,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
 
     struct Bots: Decodable {
         struct Bot: Decodable {
+            var id: String?
             var name: String
             var chat: Bool?
             var adapter: Bool?

@@ -14,6 +14,7 @@ import Foundation
 /// Python (`chatArguments`), not this tool.
 public enum TeamCommand: Equatable, Sendable {
     case show(json: Bool)
+    case create(name: String, memberName: String?, relay: String?)
     case join(name: String?)
     case newBot(String, home: String?)
     case addBot(String, team: String?)
@@ -24,6 +25,7 @@ public enum TeamCommand: Equatable, Sendable {
 
     public static let usage = """
         Usage: coconut team [--json]
+               coconut team create <name> [--member-name <text>]
                coconut team join [--name <text>]       (the invite link on standard input)
                coconut team new-agent <name> [--home <path>]
                coconut team add-agent <agent> [--team <name or ID>]
@@ -85,7 +87,7 @@ public enum TeamCommand: Equatable, Sendable {
                 value = arguments[index]
                 index += 1
             }
-            guard ["--name", "--team", "--confirm", "--home"].contains(name), let value, !options.keys.contains(name) else {
+            guard ["--name", "--team", "--confirm", "--home", "--member-name", "--relay"].contains(name), let value, !options.keys.contains(name) else {
                 throw TeamFailure.usage
             }
             options[name] = value
@@ -97,6 +99,11 @@ public enum TeamCommand: Equatable, Sendable {
         case nil:
             try only([], json: true)
             return .show(json: json)
+        case "create":
+            // --relay names a relay on this Mac, for a test. The usage does not show it.
+            try only(["--member-name", "--relay"])
+            guard positional.count == 2 else { throw TeamFailure.usage }
+            return .create(name: positional[1], memberName: options["--member-name"], relay: options["--relay"])
         case "join":
             try only(["--name"])
             guard positional.count == 1 else { throw TeamFailure(lines: [linkArgument], status: 64) }
@@ -248,6 +255,8 @@ struct TeamRoom: Decodable {
     var name: String
     var state: String
     var isAdmin: Bool
+    /// The member ID of this Mac in the space.
+    var member: String?
     var members: [Member]
     var bots: [Bot]
     var sync: Sync?
@@ -314,6 +323,8 @@ public struct TeamTool: Sendable {
             switch command {
             case .show(let json):
                 return try await show(json: json)
+            case .create(let name, let memberName, let relay):
+                return try await create(name: name, memberName: memberName, relay: relay)
             case .join(let name):
                 return try await join(name: name)
             case .newBot(let name, let home):
