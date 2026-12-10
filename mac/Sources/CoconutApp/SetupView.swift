@@ -222,26 +222,13 @@ struct SpaceStep: View {
         }
     }
 
-    /// The space and the agent are there, and the chat of the agent is off: a set-up that stopped before its last
-    /// step, or a person who turned the chat off.
+    /// The set-up of this window used an agent again that has its chat off, for example after a set-up that stopped.
     private var chat: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("The chat of \(model.status?.agent ?? "your agent") is off. While it is off, your agent answers no "
-                 + "chat of your space.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if model.chatPhase == .failed {
-                Notice(phase: .failed, text: model.chatLine)
-            }
-            HStack(spacing: 10) {
-                Button(model.chatPhase == .failed ? "Try Again" : "Turn On") { model.turnChatOn() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.chatPhase == .working)
-                if model.chatPhase == .working { ProgressView().controlSize(.small) }
-            }
+            ChatOff(model: model)
+            Button("Leave It Off") { model.leaveChatOff() }
+                .controlSize(.large)
+                .disabled(model.chatPhase == .working)
         }
     }
 
@@ -300,6 +287,31 @@ struct SpaceStep: View {
             TextField(label, text: text)
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
+        }
+    }
+}
+
+/// The chat of the agent of this Mac is off: what turning it on does, and the button. Off is a choice, so the button is
+/// a plain one.
+struct ChatOff: View {
+    let model: SetupModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("The agent\u{2019}s chat is off").font(.body.weight(.semibold))
+            Text("When you turn it on, each member of the space who names \(model.status?.agent ?? "the agent") in a "
+                 + "chat drives the agent and its tools on this Mac.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.chatPhase == .failed {
+                Notice(phase: .failed, text: model.chatLine)
+            }
+            HStack(spacing: 10) {
+                Button(model.chatPhase == .failed ? "Try Again" : "Turn On") { model.turnChatOn() }
+                    .disabled(model.chatPhase == .working)
+                if model.chatPhase == .working { ProgressView().controlSize(.small) }
+            }
         }
     }
 }
@@ -434,11 +446,11 @@ struct DoneView: View {
             VStack(spacing: 0) {
                 row("person.2.fill", "Space", spaceLine, done: true) { EmptyView() }
                 Divider().padding(.leading, 46)
-                row("sparkles", "Agent", agentLine, done: model.status?.agent != nil && model.status?.chat == true) {
-                    if model.status?.agent == nil {
+                row("sparkles", "Agent", agentLine,
+                    done: model.status?.agent != nil || model.status?.otherAgent != nil) {
+                    // A choice for a Mac in a space with no agent. A space whose agent runs on another Mac has its agent.
+                    if model.status?.agent == nil, model.status?.otherAgent == nil {
                         Button("Create Your Own Space") { model.makeOwnSpace() }
-                    } else if model.status?.chat != true {
-                        Button("Turn On") { model.turnChatOn() }.disabled(model.chatPhase == .working)
                     }
                 }
                 Divider().padding(.leading, 46)
@@ -448,6 +460,16 @@ struct DoneView: View {
             }
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
+
+            if model.status?.agent != nil, model.status?.chat == false {
+                ChatOff(model: model)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor)))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color(nsColor: .separatorColor)))
+            }
 
             // Only true while no agent runner takes the messages of the agent.
             if model.status?.agent != nil, model.status?.agentRunner != true {
@@ -514,8 +536,10 @@ struct DoneView: View {
     }
 
     private var agentLine: String {
-        guard let status = model.status, let agent = status.agent else { return "None on this Mac" }
-        if !status.chat { return "\(agent). The agent\u{2019}s chat is off." }
+        guard let status = model.status, let agent = status.agent else {
+            return model.status?.otherAgent.map {
+                "\($0), on the Mac of \(model.status?.otherAgentMember ?? "another member")" } ?? "None on this Mac"
+        }
         return status.agentFolder.map { "\(agent), in \(SetupModel.short($0))" } ?? agent
     }
 

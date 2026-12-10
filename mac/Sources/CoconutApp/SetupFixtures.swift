@@ -8,7 +8,7 @@ extension SetupModel {
         "install", "install:python", "install:login", "install:working", "install:failed", "install:unread",
         "install:noanswer", "space", "space:working", "space:failed", "space:chat", "space:joining",
         "phone", "phone:working", "phone:link", "phone:paired", "phone:failed",
-        "done", "done:claude", "done:member",
+        "done", "done:claude", "done:member", "done:other", "done:chat",
     ]
 
     static func fixture(_ name: String) -> SetupModel? {
@@ -107,6 +107,17 @@ extension SetupModel {
                 status.phonesOn = true
                 status.phoneMembers = [.init(member: "m", name: model.names.you, room: status.room ?? "", phones: 1)]
                 model.claudeFound = state == "claude"
+                if state == "other" {
+                    // The admin of a space whose agent runs on another Mac.
+                    status.agent = nil
+                    status.agentFolder = nil
+                    status.chat = false
+                    status.spaceAgents = 1
+                    status.otherAgent = "Coconut"
+                    status.otherAgentMember = "Mac mini"
+                } else if state == "chat" {
+                    status.chat = false
+                }
             } else {
                 model.step = .phone
                 switch state {

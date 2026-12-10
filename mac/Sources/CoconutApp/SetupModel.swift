@@ -62,7 +62,8 @@ final class SetupModel {
     var claudeFound = false
     /// The person chose a space of their own on a Mac that is already in a space. The form can be closed again.
     var ownSpace = false
-    /// The space step shows that the chat of the agent is off, with a button that turns it on.
+    /// The space step shows that the chat of the agent is off, with a button that turns it on: only right after a
+    /// set-up of this window used an agent again that has its chat off. In each other case the done page shows it.
     var chatOff = false
     var chatPhase: Phase = .waiting
     var chatLine = ""
@@ -93,6 +94,8 @@ final class SetupModel {
     @ObservationIgnored private var unread: String?
     @ObservationIgnored private var unreadCount = 0
     @ObservationIgnored private var namedSpace = false
+    /// A set-up of this window just used an agent again that has its chat off.
+    @ObservationIgnored private var chatOffered = false
     @ObservationIgnored private var folderEdited = false
     @ObservationIgnored private let spacesHome: URL
     @ObservationIgnored private var pairsAnother = false
@@ -149,6 +152,11 @@ final class SetupModel {
         phone = .getApp
         pairsAnother = false
         ownSpace = false
+        chatOffered = false
+        if chatPhase != .working {
+            chatPhase = .waiting
+            chatLine = ""
+        }
     }
 
     private func findClaude() async {
@@ -185,6 +193,11 @@ final class SetupModel {
             serviceFailure = nil
             startedService = nil
             waitsForAnswer = false
+        } else if waitsForAnswer, read.service == .stopped || read.service == .notInstalled {
+            // The process that did not answer is gone: the step offers its start again.
+            waitsForAnswer = false
+            serviceFailure = nil
+            startedService = nil
         } else if read.service == .starting, startedService == nil, serviceFailure == nil {
             // A process is alive and does not answer. It gets the same 90 seconds as a start of the window.
             startedService = Date()
@@ -197,6 +210,14 @@ final class SetupModel {
                     + "\(Self.short(install.logs.path))."
                 : "Coconut did not start. Its log is in \(Self.short(install.logs.path))."
             self.startedService = nil
+        }
+        // A failure of the button counts only while the chat is still off.
+        if read.unread == nil, read.agent == nil || read.chat {
+            chatOffered = false
+            if chatPhase == .failed {
+                chatPhase = .waiting
+                chatLine = ""
+            }
         }
         // A set-up that stopped after the space goes on with the name of that space.
         if !namedSpace, !ownSpace, spacePhase == .waiting, read.step == .space, read.admin, let space = read.space {
@@ -221,7 +242,7 @@ final class SetupModel {
         joining = nil
         if spacePhase == .working || spacePhase == .failed || ownSpace {
             step = .space
-        } else if status?.step == .chat || chatPhase == .working || chatPhase == .failed {
+        } else if chatOffered, status?.agent != nil, status?.chat == false {
             step = .space
             chatOff = true
         } else if status?.step == .joining {
@@ -437,10 +458,12 @@ final class SetupModel {
         Task {
             do {
                 try PreviewRequest.checkRelay(install: install, relay: relay)
-                _ = try await SpaceSetup.run(names, transport: BridgeTransport(install: install, timeout: 180),
-                                             relay: relay) { [weak self] step in
+                let result = try await SpaceSetup.run(names, transport: BridgeTransport(install: install, timeout: 180),
+                                                      relay: relay) { [weak self] step in
                     Task { @MainActor in self?.spaceLine = Self.line(step, names) }
                 }
+                // The agent was there with its chat off, for example from a set-up that stopped: the step says so.
+                chatOffered = !result.chat
                 spacePhase = .done
                 spaceLine = ""
                 ownSpace = false
@@ -456,25 +479,34 @@ final class SetupModel {
         }
     }
 
-    /// Turn the chat of the agent on: the last step of the set-up, for an agent that has it off.
+    /// Turn the chat of the agent on, as `coconut team connect-chat <agent> --confirm` does.
     func turnChatOn() {
-        guard app != nil, let install, let id = status?.agentID, chatPhase != .working else { return }
+        guard app != nil, let install, let python, let agent = status?.agentID ?? status?.agent,
+              chatPhase != .working else { return }
         chatPhase = .working
         chatLine = ""
+        let environment = environment
         Task {
-            do {
-                try await SpaceSetup.connectChat(agent: id, transport: BridgeTransport(install: install, timeout: 60))
-                chatPhase = .waiting
-            } catch let failure as TeamFailure {
-                chatPhase = .failed
-                chatLine = [TeamFailure.noAnswer, .notStarted].contains(failure)
-                    ? "Coconut does not answer. Wait a moment, then try again." : failure.lines.joined(separator: " ")
-            } catch {
-                chatPhase = .failed
-                chatLine = "Coconut could not turn the chat on. Try again."
-            }
+            let failure = await Task.detached { () -> String? in
+                do {
+                    try SpaceSetup.connectChat(agent: agent, install: install, python: python, environment: environment)
+                    return nil
+                } catch let failure as TeamFailure {
+                    return failure.lines.joined(separator: " ")
+                } catch {
+                    return "Coconut could not turn the chat on. Try again."
+                }
+            }.value
+            chatPhase = failure == nil ? .waiting : .failed
+            chatLine = failure ?? ""
             await refresh()
         }
+    }
+
+    /// Leave the chat off, and go on with the set-up.
+    func leaveChatOff() {
+        chatOffered = false
+        show()
     }
 
     private static func line(_ step: SpaceSetup.Step, _ names: SpaceSetup.Names) -> String {
@@ -525,8 +557,7 @@ final class SetupModel {
     /// Words for a person. The lines of the tool name parts that a person never sees.
     nonisolated private static func plain(_ failure: TeamPhones.Failure) -> String {
         switch failure {
-        case .previewRelay:
-            "This preview has no relay on this Mac, so it pairs no iPhone. Start it with --preview-relay http://127.0.0.1:<port>."
+        case .previewRelay(let line): line
         case .noRoute: "Coconut could not reach its server. Check the internet connection, then try again."
         case .noPython: "Coconut needs Python 3.11 or later, and this Mac does not have it."
         case .turnsRunning: "Your agent is still at work. Try again in a few minutes."
