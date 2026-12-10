@@ -30,6 +30,25 @@ route.
 npm test     # the tests of the desk
 ```
 
+## Public pages
+
+`src/published.js` serves a page that a member marked public in the app: `https://<space>.workcoconut.com/<page key>`
+opens for anyone with the link. It is the second exception to the rules below, and it holds only the HTML of pages that
+a member chose (`backend/coconut/public_pages.py`).
+
+- The Mac sends a page with `PUT /v1/rooms/<room>/published/<slug>/<key>` and the member token of the space, and deletes
+  it with `DELETE`. A page that its agent made private, or that is gone, is deleted at the next pass.
+- The first space to store a page under a slug owns it (409 for another space). A space that has no page left gives it up.
+- No list, no index at the root of a slug: a page is found by its link only. The answer says `noindex` and sets the
+  same content security policy as the file on the Mac (no network load, no outside file).
+- At most 1.5 MB for a page and 100 pages for a slug.
+- The route of `*.workcoconut.com/*` to this Worker is a setting of the domain's zone (Cloudflare), not made in
+  `wrangler.toml`: a route to a zone that the account lacks fails the whole deploy, and with it the push relay.
+
+```sh
+npm test     # the tests of the desk and of the public pages
+```
+
 ## Deploy
 
 ```sh
@@ -41,4 +60,4 @@ npm run deploy
 ## Rules
 
 - Do not enable request-body logging.
-- Do not add a plaintext field to the relay contract. The Mac encrypts each preview and its routing IDs; the iPhone decrypts them. The review desk above is the one exception.
+- Do not add a plaintext field to the relay contract. The Mac encrypts each preview and its routing IDs; the iPhone decrypts them. The review desk above and the public pages (a page that a member made public) are the only exceptions.

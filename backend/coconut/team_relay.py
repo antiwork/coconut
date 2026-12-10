@@ -118,6 +118,17 @@ class TeamRelay:
         """Make the space with this Mac as its admin. A repeat with the same member and token is no error."""
         self._expect(self.request(relay, 'PUT', room, body=claim, tries=tries), 200, 201)
 
+    def publish(self, relay: str, room: str, token: str, slug: str, key: str, html: str, tries: int = 2) -> None:
+        """Store the web copy of a page that a member marked public (public_pages.py). The one readable thing that a
+        space gives the relay."""
+        self._expect(self.request(relay, 'PUT', f'{room}/published/{slug}/{key}', authorization='Bearer ' + token,
+                                  body={'html': html}, tries=tries), 200)
+
+    def unpublish(self, relay: str, room: str, token: str, slug: str, key: str, tries: int = 2) -> None:
+        """Delete the web copy of a page. A repeat is no error."""
+        self._expect(self.request(relay, 'DELETE', f'{room}/published/{slug}/{key}', authorization='Bearer ' + token,
+                                  tries=tries), 204)
+
     def add_ticket(self, relay: str, room: str, token: str, ticket_hash: str, ttl: int, uses: int, welcome: str,
                    tries: int = 1) -> None:
         self._expect(self.request(relay, 'POST', f'{room}/tickets', authorization='Bearer ' + token, tries=tries,

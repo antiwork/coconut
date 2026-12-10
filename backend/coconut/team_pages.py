@@ -212,6 +212,8 @@ class TeamPages:
                 refusals[entry] = dict(label, entry=entry, kind=form[0], form=form, reason=problem)
                 log.warning('coconut.team_log room %s: this Mac did not write the %s entry %s. %s', room_id[:8],
                             form[0], entry, problem)
+        # The pages that a member marked public (public_pages.py).
+        self._team_public(room_id)
 
     def _team_steps(self, space: dict) -> tuple[list[tuple], dict[str, str], list[str]]:
         """The writes that make the log equal to what this Mac shares, each as (entry ID, form, label, source). Also

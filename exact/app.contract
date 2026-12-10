@@ -803,6 +803,11 @@ component Coconut
   // share, and Delete.
   action pinPage(id: string, on: bool)
     send shown = changePage("pin", id, "", on)
+  // Public: a member makes a page open for anyone with its link, or private again. Only a member does this; an agent cannot.
+  action publishPage(id: string, on: bool)
+    send shown = changePage("public", id, "", on)
+  action copyPageLink(url: string)
+    copyText(url)
   action sharePageWith(id: string, space: string, on: bool)
     send shown = changePage("share", id, space, on)
   action sharePage(id: string)
@@ -1583,6 +1588,13 @@ component Coconut
           button press=pinPage(p.id, not p.pinned) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-pin-${p.id}`
             image "symbol:pin"
             text (p.pinned ? "Unpin" : "Pin")
+          button press=publishPage(p.id, not p.public) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-public-${p.id}`
+            image (p.public ? "symbol:lock" : "symbol:link")
+            text (p.public ? "Make private" : "Make public")
+          if p.public
+            button press=copyPageLink(p.publicUrl) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-link-${p.id}`
+              image "symbol:copy"
+              text "Copy public link"
           button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-send-${p.id}`
             image "symbol:share"
             text "Send a copy…"

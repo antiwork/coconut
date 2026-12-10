@@ -55,6 +55,7 @@ from .team_helper import TeamFormatError, TeamHelper, TeamHelperError
 from .team_directs import TeamDirects, member_id
 from .team_epochs import TeamEpochs
 from .team_keys import ROOM_ID, TeamKeysError
+from .public_pages import PublicPages
 from .team_pages import TeamPages
 from .team_relay import HEX64, TeamRelay, TeamRelayError, relay_origin
 from .team_socket import TeamSocket
@@ -183,7 +184,7 @@ def team_errors():
         raise ServiceError(status, room_error(error)) from None
 
 
-class Team(TeamSync, TeamSocket, TeamPages, TeamDirects, TeamEpochs, TeamTyping):
+class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs, TeamTyping):
     """The spaces of this Mac: the routes of the tools, and the thread that copies each log."""
 
     def _init_team(self):
@@ -200,6 +201,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamDirects, TeamEpochs, TeamTyping)
         self._init_team_sync()
         self._init_team_socket()
         self._init_team_pages()
+        self._init_public_pages()
         self._init_team_epochs()
 
     def _start_team(self):

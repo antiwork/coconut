@@ -8,6 +8,8 @@ import { handleRoom } from './room.js';
 export { Room } from './room.js';
 import { handleReview } from './review.js';
 export { ReviewDesk } from './review.js';
+import { handlePublished } from './published.js';
+export { PublishedSite } from './published.js';
 
 export default {
   async fetch(request, env) {
@@ -18,6 +20,13 @@ export default {
       if (tunnel) return tunnel;
       const rendezvous = await handleRendezvous(request, env);
       if (rendezvous) return rendezvous;
+      // A page that a member marked public (src/published.js). A member token is checked as the room checks it.
+      const published = await handlePublished(request, env, async (original, id) => {
+        const check = await handleRoom(new Request(`https://relay/v1/rooms/${id}/members`, {
+          method: 'GET', headers: { authorization: original.headers.get('authorization') } }), env);
+        return check?.status === 200;
+      });
+      if (published) return published;
       const room = await handleRoom(request, env);
       if (room) return room;
       const review = await handleReview(request, env);
