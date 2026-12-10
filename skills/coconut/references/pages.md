@@ -122,7 +122,7 @@ The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one mess
 
 ## An HTML page
 
-Use HTML when the page is a screen of its own: a dashboard, an interactive view, a game, a custom drawing. An HTML page owns its look. It can set its own fonts, colors, layout, animation and scripts, as any web page does, and Coconut refuses none of that. Design it well: a page that a person opens each day deserves real design, with its own hierarchy, charts and color, in light and in dark mode (`prefers-color-scheme`).
+Use HTML when the page is a screen of its own: a dashboard, an interactive view, a game, a custom drawing. An HTML page owns its look. It can set its own fonts (a font of the device by name, or a font in the page as a `data:` address in `@font-face`), colors, layout, animation and scripts, as any web page does, and Coconut refuses none of that. Design it well: a page that a person opens each day deserves real design, with its own hierarchy, charts and color, in light and in dark mode (`prefers-color-scheme`).
 
 Two limits stay, because a page is a closed snapshot. It cannot load another file (a `<link>`, an `<iframe>`, a script with `src`, an image at a web address), and it cannot use the network (`fetch`, a web socket). Put the styles, the scripts and the data in the page. Coconut refuses a save that breaks one of the two, and names the reason.
 

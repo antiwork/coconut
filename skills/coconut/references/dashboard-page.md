@@ -50,5 +50,4 @@ The list shows `alert`, then `waiting`, `needs` and `todos`.
 2. A tile holds a number and nothing else. At most six tiles.
 3. Leave out a group that the dashboard does not have. Do not send an empty one.
 4. Change the dashboard when its data changes.
-5. Write "No. 377", not a number sign: Coconut refuses a page whose text looks like a color value, and then the page keeps its last version.
-6. A tile with no value yet shows an empty line, so never send one. Send the last value that exists, and write its day in `note`: "Yesterday: 82". Never invent a value. When no value exists, leave out the tile.
+5. A tile with no value yet shows an empty line, so never send one. Send the last value that exists, and write its day in `note`: "Yesterday: 82". Never invent a value. When no value exists, leave out the tile.
