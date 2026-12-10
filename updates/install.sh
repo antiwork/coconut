@@ -223,7 +223,7 @@ main() {
     say "Opening Coconut.app. It sets up Coconut, which can take a few minutes."
     quit_app
     open -g "$app" --args --set-up
-    wait_for service running 900 || fail "The Coconut service did not start. Open Coconut in the Applications folder to see why."
+    wait_for service running 900 || fail "The Coconut service did not start. Open $app to see why."
   elif ! pgrep -qx Coconut; then
     # The service runs apart from the app, but the automatic updates run in the app.
     open -g "$app"
@@ -236,7 +236,7 @@ main() {
     say "Automatic updates are on."
   fi
 
-  say "To make your space and pair your iPhone, open Coconut in the Applications folder."
+  say "To make your space and pair your iPhone, open $app."
   tool="$(printf '%q' "$TOOL")"
   say "Note for the agent:"
   if [ "$automatic" = yes ]; then

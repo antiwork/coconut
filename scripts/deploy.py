@@ -278,10 +278,23 @@ def destination(directory, home):
     return safe_path(home.joinpath(*relative.parts), home)
 
 
+def is_new(root):
+    """True for a destination with nothing in it. In a preview, the mark that Coconut.app wrote does not count."""
+    if not root.exists():
+        return True
+    names = [item.name for item in root.iterdir()]
+    if os.environ.get(PREVIEW) == '1' and names == ['.runtime']:
+        runtime = root / '.runtime'
+        mark = runtime / 'preview'
+        return (runtime.is_dir() and not runtime.is_symlink() and [item.name for item in runtime.iterdir()] == ['preview']
+                and mark.is_file() and not mark.is_symlink())
+    return not names
+
+
 def read_marker(root):
     path = safe_path(root / MARKER_PATH, root)
     if not path.exists():
-        if root.exists() and any(root.iterdir()):
+        if not is_new(root):
             raise DeployError('This directory is not an owned Coconut deployment. Choose an empty directory.')
         return None
     try:
@@ -786,7 +799,7 @@ def install_package(root, package, *, operations=None):
         # An update stops and starts the service with launchd, which a preview must never touch.
         raise DeployError('A preview folder is installed once. Use a new folder for a new source.')
     operations.preflight(root, package)
-    if marker is None and root.exists() and any(root.iterdir()):
+    if marker is None and not is_new(root):
         raise DeployError('This destination is no longer empty.')
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     root.chmod(0o700)
