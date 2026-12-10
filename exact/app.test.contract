@@ -430,7 +430,7 @@ test "the space menu of Home opens Settings"
   tap "settings-one-bar"
   clock data
   clock settle
-  expect text "space-button" == "Gumroad"
+  expect text "space-button" == "Acme"
   tap "space-button"
   clock settle
   tap "space-settings"
@@ -521,13 +521,13 @@ test "a drag left on the chat shows the times of its messages"
 // bubbles in a row: the one in the middle has the same space above and below it, the ground shows 2 points above a
 // bubble, and the next bubble starts at most 6 points under it. The agent's words start at most 20 points under a bubble.
 test "in dark mode the bubble of the person is not white, and bubbles in a row sit 6 points apart"
+  stored fixture true
   prefer prefers-color-scheme dark
-  tap "pair-demo"
   clock data
   clock settle
   tap "tab-chats"
   clock settle
-  tap "chat-demo-coconut"
+  tap "chat-fixture-coconut"
   clock settle
   clock data
   type "chat-input" "Thanks for that"
@@ -540,14 +540,14 @@ test "in dark mode the bubble of the person is not white, and bubbles in a row s
   tap "composer-send"
   clock settle
   clock data
-  expect sample "message-demo-coconut-q2-0" at 5 16 == "#2c2c2e" within 2
-  expect sample "row-demo-coconut-q2" at 330 2 == "#0f0f11" within 2
-  expect sample "row-demo-coconut-q3" at 330 2 == "#0f0f11" within 2
-  expect layout "row-demo-coconut-q2" centerY == layout "entry-demo-coconut-q2" centerY within 0.5
-  expect layout "entry-demo-coconut-q3" top >= layout "entry-demo-coconut-q2" bottom
-  expect layout "entry-demo-coconut-q3" top == layout "entry-demo-coconut-q2" bottom within 6
-  expect layout "entry-demo-main-2" top >= layout "entry-demo-main-1" bottom
-  expect layout "entry-demo-main-2" top == layout "entry-demo-main-1" bottom within 20
+  expect sample "message-fixture-coconut-q2-0" at 5 16 == "#2c2c2e" within 2
+  expect sample "row-fixture-coconut-q2" at 330 2 == "#0f0f11" within 2
+  expect sample "row-fixture-coconut-q3" at 330 2 == "#0f0f11" within 2
+  expect layout "row-fixture-coconut-q2" centerY == layout "entry-fixture-coconut-q2" centerY within 0.5
+  expect layout "entry-fixture-coconut-q3" top >= layout "entry-fixture-coconut-q2" bottom
+  expect layout "entry-fixture-coconut-q3" top == layout "entry-fixture-coconut-q2" bottom within 6
+  expect layout "entry-fixture-main-2" top >= layout "entry-fixture-main-1" bottom
+  expect layout "entry-fixture-main-2" top == layout "entry-fixture-main-1" bottom within 20
 
 // The long press on a message: Reply comes first in its menu, and it quotes the message in the composer.
 test "Reply in the menu of a held message quotes it"
@@ -831,8 +831,8 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
   clock data
   clock settle
   expect tree has "chat-input"
-  expect state openId == "dm-t-gumroad-gumclaw-fixture1"
-  expect text "message-dm-t-gumroad-gumclaw-fixture1-1-0" == "hey"
+  expect state openId == "dm-t-acme-juno-fixture1"
+  expect text "message-dm-t-acme-juno-fixture1-1-0" == "hey"
   expect tree missing "found"
   back
   clock settle

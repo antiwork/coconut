@@ -12,7 +12,7 @@ in `backend/` is unchanged.
   `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
 - Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
   Before a pairing the app shows only the pairing screen. The tests read `exact/preview.json`, a copy of the preview fixture of the former Swift app,
-  and the Gumroad space of its space preview (`exact/team-preview.json`): see "The fixture of the tests".
+  and the Acme space of its space preview (`exact/team-preview.json`): see "The fixture of the tests".
 
 ## What is in it
 
@@ -201,7 +201,7 @@ block shows as a page shows it: a quiet surface round at 10 that scrolls sideway
 (GitHub's form) has no box: a 13 gray header, a hairline above each row, and each column as wide as its longest cell (72
 to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points among its columns, `Cells.span` is the width of its columns, and its rows are as wide as the text, so the hairlines end at its right edge. A table that is wider than the screen scrolls sideways to the
 screen edge, so the next column shows cut at the edge; a long cell wraps in its column and a row is as high as its
-tallest cell. The fixture's Gumclaw chat holds three of them. A small
+tallest cell. The fixture's Juno chat holds one. A small
 gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone
 after a quiet hour; no row has a time under it. The ground covers the header and its "working" line, then fades out
 over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with a space agent, the agent's typing sign is three small dots at the text
@@ -263,8 +263,8 @@ Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: the Mac keeps 
 (`team_phone_pages.py`). The pin shows over the field and first in All pages. Then Send a copy…,
 the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and, in the
 fixture of the tests only, Delete… in red, which asks "Delete this page?" with the Swift app's sentence. A page of a space has no
-Delete. After a delete the open page goes back. The fixture has the Gumroad space of its space preview, so Share with
-Gumroad shows there.
+Delete. After a delete the open page goes back. The fixture has the Acme space of its space preview, so Share with
+Acme shows there.
 
 All pages (`/library`, as All pages of the Swift app) lists every page of the Library: the pinned ones first, then
 the newest, with a loader, an empty state, Try again and pull to refresh. It reads `GET /v1/documents` each time it

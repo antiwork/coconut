@@ -3,7 +3,7 @@
 // with their files, stops and reads back to it. Before a pairing it shows a pairing code and nothing else.
 //
 // The fixture. The tests have no Mac. A build with COCONUT_FIXTURE=1 (`bun exact.mjs test` and `verify` set it) answers
-// them from preview.json, a copy of a preview fixture, and the Gumroad space of its space preview
+// them from preview.json, a copy of a preview fixture, and the Acme space of its space preview
 // (team-preview.json), in memory until the app launches again. A build for a person has no such setting, so `FIXTURE`
 // is false there and no screen reads the fixture (docs/exact.md, "The fixture of the tests").
 //
@@ -385,21 +385,20 @@ const build = (): State => {
   // A space has no chat of people (people write to people in Messages): the fixture has its space agent only.
   // The space agent of the fixture space, in its one-to-one chat (`openDirect`).
   chats.set(FIXTURE_SPACE_AGENT, {
-    id: FIXTURE_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
+    id: FIXTURE_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Juno', title: 'Juno', label: 'Juno',
     run: null, unread: 1, readMark: '', queue: [], coconut: false, directAgent: FIXTURE_SPACE_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${FIXTURE_SPACE_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
-      message(`${FIXTURE_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
+      message(`${FIXTURE_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Juno' }),
       // Two photos that the agent sent one after another, each with its caption: one row (directRows).
       ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${FIXTURE_SPACE_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
-        author: 'Gumclaw', from: `assistant ${FIXTURE_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/fixture/${name}.png`, file: '', url: `assets/fixture/${name}.png`, caption, width: 1260, height: 810 }],
+        author: 'Juno', from: `assistant ${FIXTURE_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/fixture/${name}.png`, file: '', url: `assets/fixture/${name}.png`, caption, width: 1260, height: 810 }],
       })),
       // A table of the held payouts.
       ...[
-        '| Account | Held | Decision |\n| --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
-        '| Account | Held | Decision | Why |\n| --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | The seller changed the bank account twice this month. The second change came one day before the payout. |\n| studio-a | $420 | Release | Both refunds are under $50 and the buyers wrote to us. |',
-        '| Account | Held | Decision | Country | Since | Owner |\n| --- | --- | --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | Ireland | Nov 2 | Support |\n| studio-a | $420 | Release | Germany | Oct 11 | Finance |\n| norah.k | $1.2k | Hold stands | Kenya | Dec 1 | Support |',
-      ].map((body, i) => message(`${FIXTURE_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Gumclaw' })),
+        '| Account | Held | Decision |\n| --- | --- | --- |\n| paperhouse | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
+      ].map((body, i) => message(`${FIXTURE_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Juno' })),
+      message(`${FIXTURE_SPACE_AGENT}-4`, 'text', false, -23 * MINUTE + 10 * SECOND, 'Three holds stand until the sellers answer. I released three, and one is in review.', { author: 'Juno' }),
     ],
   });
   // A chat that the person started with the space agent, with a question of an earlier version of the app and the answer that the person tapped: plain messages now.
@@ -728,8 +727,8 @@ interface LiveDirect {
 }
 let liveSpaces: LiveSpace[] = [];
 const SPACE_PAGE = 50;
-// The fixture's space agent, by the id that `openDirect` opens for the space bot ID `t-gumroad-gumclaw`.
-const FIXTURE_SPACE_AGENT = 'dm-t-gumroad-gumclaw';
+// The fixture's space agent, by the id that `openDirect` opens for the space bot ID `t-acme-juno`.
+const FIXTURE_SPACE_AGENT = 'dm-t-acme-juno';
 // A chat with a space agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
 const threadChatId = (agent: string, thread: string): string => (thread === '' || thread === 'main' ? `dm-${agent}` : `dm-${agent}-${thread}`);
 // The chats that the person deleted (archived on this Mac): the list of the Mac leaves them out, so the phone
@@ -2388,7 +2387,7 @@ const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
 
-// The spaces that a page can go to: the Mac's, or in the fixture the Gumroad space of its space preview.
+// The spaces that a page can go to: the Mac's, or in the fixture the Acme space of its space preview.
 const spacesNow = (): { room: string; name: string; state: string }[] => (useLive ? spaceRows : [{ room: fixtureSpace.room, name: fixtureSpace.name, state: 'active' }]);
 
 // The share items of a page (PageShareItem.items): one for each active space of this Mac, Stop for a space that has the
@@ -3024,8 +3023,8 @@ const fixtureIssues = (): NonNullable<typeof fixtureInbox> => {
     issue(397, -26 * HOUR, 'Which day should the weekly sales report go out?',
       'The report goes out on **Monday at 09:00 UTC** now.\n\nComment with the day you want, or close this issue to keep Monday.', { comments: 1 }),
   ];
-  const said = new Map<string, IssueSaid[]>([['example/store#397', [
-    { id: 'fixture-1', author: 'gumclaw', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
+  const said = new Map<string, IssueSaid[]>([['example/shop#397', [
+    { id: 'fixture-1', author: 'juno', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
   ]]]);
   fixtureInbox = { items, said, count: 0 };
   return fixtureInbox;
