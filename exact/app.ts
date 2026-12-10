@@ -43,6 +43,12 @@ const CACHE = 'app:/data/coconut.db';
 // The count of the inbox for the widget (shareInbox). A kept value, because only a write of one reloads the widget.
 // The key keeps its first name: it is in the grants, and a new grant is a new binary.
 const INBOX_COUNT = 'coconut-needs-you';
+// The person's sign-in to GitHub (docs/issues.md): the token and the login name, in the Keychain only. The token goes to
+// no other place than GITHUB_SITE and GITHUB_API. GITHUB_APP is the public name of the app at GitHub, not a secret.
+const GITHUB = 'coconut-github';
+const GITHUB_SITE = 'https://github.com';
+const GITHUB_API = 'https://api.github.com';
+const GITHUB_APP = 'Ov23li9HznTMcjssdGdq';
 export const grants = [
   `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`, `secret.keep ${PUSH}`,
   `secret.keep ${INBOX_COUNT}`, 'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
@@ -51,6 +57,9 @@ export const grants = [
   // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
   // before these grants cannot take an update that has them.
   'device.notifications purpose.notifications', 'device.push', 'device.attestation',
+  // The inbox reads and writes GitHub as the person (docs/issues.md). A binary built before these grants cannot take
+  // an update that has them.
+  `net.fetch ${GITHUB_SITE}`, `net.fetch ${GITHUB_API}`, `secret.keep ${GITHUB}`,
 ].join('\n');
 // How long a read of updates waits for each frame of its answer: the Mac holds it up to 25 seconds.
 const LONG_POLL = 45000;
@@ -642,9 +651,9 @@ interface LvIssue {
   labels: string[]; assignees: string[]; author: string; comments: number; created_at: string; updated_at: string;
 }
 interface LvIssueComment { id: number | string; author: string; body: string; url: string; created_at: string }
-// `has.issues`, `issues` and `issues_fault`: the inbox of the member (docs/issues.md). An older Mac sends none of them.
-// A Mac may send more keys (an older list of questions for the person): the app reads none of them.
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; artifacts: LvArtifact[]; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string; has?: { issues?: boolean }; issues?: LvIssue[]; issues_fault?: string }
+// A Mac may send more keys (an older list of questions for the person, and `has.issues`, `issues` and `issues_fault`
+// of an older inbox): the app reads none of them (docs/issues.md).
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; artifacts: LvArtifact[]; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -667,10 +676,6 @@ interface Page {
   team_directs_changed?: unknown[];
   team_bot_directs_changed?: unknown[];
   team_typing_changed?: string[];
-  // The whole inbox of the member, when the cursor moved (docs/issues.md).
-  has_issues?: boolean;
-  issues?: LvIssue[];
-  issues_fault?: string;
 }
 
 // MARK: Spaces
@@ -995,9 +1000,6 @@ const applying = (page: Page, snap: Snapshot): Snapshot | null => {
     const files = new Set(page.removed_artifacts ?? []);
     next.artifacts = merge(page.artifacts ?? [], snap.artifacts).filter((a) => !files.has(a.id));
   } else if (page.artifacts) next.artifacts = page.artifacts;
-  if (page.has_issues !== undefined) next.has = { ...snap.has, issues: page.has_issues };
-  if (page.issues) next.issues = page.issues;
-  if (page.issues_fault !== undefined) next.issues_fault = page.issues_fault;
   return next;
 };
 
@@ -1345,7 +1347,6 @@ const forget = (store: Store, storage: Storage): void => {
   toSend.clear();
   issueActs.clear();
   issueTicks.clear();
-  issueKeys.clear();
   notifyPending.clear();
   schedulePending.clear();
   pageListOpens = -1;
@@ -2827,36 +2828,147 @@ const pushNow = async (subscription: PushSubscription, environment: 'development
 
 // MARK: Issues
 
-// The inbox of the member (docs/issues.md): the open issues and pull requests that the search of the member finds on
-// GitHub, as the Mac reads them. The phone asks only the Mac, never GitHub. A Mac that sends no `issues` has no inbox.
+// The inbox of the person (docs/issues.md): the open issues and pull requests that GitHub has assigned to the person.
+// The phone reads and writes GitHub itself, as the person who signed in on this phone. The Mac has no part in it.
 type Issues = Result<'loadIssues'>;
 type Issue = Issues['items'][number];
 type IssueComments = Result<'loadIssueComments'>;
-// An item with its time: an ISO time of the Mac (`updated_at`, `created_at`), or in the demo `at`, milliseconds from the launch.
+// An item with its time: an ISO time of GitHub (`updated_at`, `created_at`), or in the demo `at`, milliseconds from the launch.
 type IssueRow = LvIssue & { at?: number };
 type IssueSaid = LvIssueComment & { at?: number };
-// The item of each act that the Mac took (null: closed), until a list of the Mac shows the same, or three lists after it.
+// The item of each act that GitHub took (null: closed), until a list of GitHub shows the same, or three lists after
+// it: the search of GitHub knows a write only some seconds later.
 const issueActs = new Map<string, { item: LvIssue | null; left: number }>();
-// A checkbox that the person ticked or cleared, by `<id> <index>`, until the Mac answers each of its acts (`n`).
+// A checkbox that the person ticked or cleared, by `<id> <index>`, until GitHub answers each of its acts (`n`).
 const issueTicks = new Map<string, { checked: boolean; n: number }>();
-// The Idempotency-Key of an act, by its request, until the Mac answers it: the same act again after a cut writes once.
-const issueKeys = new Map<string, string>();
-// The answer of POST /v1/issues/act: the item after the write, or `closed`.
-type IssueAnswer = { id?: string; closed?: boolean; item?: LvIssue | null };
-// One act on an issue, and the one try that follows a cut, with the same `Idempotency-Key`: a Mac that took the
-// first try returns its saved reply and writes nothing twice.
-const issueActSent = async (body: Record<string, unknown>, key: string): Promise<IssueAnswer> => {
+// What this phone keeps of the sign-in to GitHub, in the Keychain (secret.keep): the token and the login name. The
+// token is in no file, no log, no state of a screen and no request to the Mac.
+interface GithubKept { token: string; login: string }
+let github: GithubKept | null | undefined;
+// A sign-in that waits for the person on github.com: its device code, which stays in this module, and the seconds
+// between two asks.
+let githubAsk: { device: string; interval: number } | null = null;
+// The last list of GitHub, whether one came since the sign-in, why the last read failed, and the time before which
+// GitHub wants no read (a rate limit).
+let githubItems: LvIssue[] = [];
+let githubRead = false;
+let githubFault = '';
+let githubWait = 0;
+// The demo is signed in from the start. `asked` is a sign-in of the demo that waits: its first ask signs in.
+const demoGithub = { signedIn: true, asked: false };
+const SIGN_IN_AGAIN = 'Sign in to GitHub again.';
+const OUT_OF_REACH = 'GitHub was out of reach.';
+// A refusal of GitHub, in words for the person. `status` 0 is a request that did not arrive. A rate limit (429) has
+// the seconds to wait (`after`) or the time of the next allowance in seconds since 1970 (`reset`), when GitHub gave one.
+class GithubError extends Error {
+  status: number;
+  after: number;
+  reset: number;
+  constructor(status: number, message: string, after = 0, reset = 0) {
+    super(message);
+    [this.status, this.after, this.reset] = [status, after, reset];
+  }
+}
+const githubKept = (store: Store): GithubKept | null => {
+  if (github === undefined) {
+    try {
+      const value = store.get(GITHUB);
+      const kept = value ? (JSON.parse(value) as Partial<GithubKept>) : null;
+      github = kept && typeof kept.token === 'string' && kept.token !== '' ? { token: kept.token, login: typeof kept.login === 'string' ? kept.login : '' } : null;
+    } catch {
+      github = null;
+    }
+  }
+  return github;
+};
+// Sign out: the phone forgets the token and the list. `why` shows where the inbox was.
+const githubOut = (store: Store, why = ''): void => {
+  [github, githubAsk, githubItems, githubRead, githubFault, githubWait] = [null, null, [], false, why, 0];
+  issueActs.clear();
+  issueTicks.clear();
   try {
-    return (await write('POST', '/v1/issues/act', body, key)) as IssueAnswer;
-  } catch (error) {
-    if (!cut(error)) throw error;
-    return (await write('POST', '/v1/issues/act', body, key)) as IssueAnswer;
+    store.forget(GITHUB);
+  } catch {
+    // Nothing kept.
   }
 };
-// A list of the Mac came: an act whose item the list shows as the act left it is done.
-const issuesRead = (snap: Snapshot): void => {
+const githubSaid = (data: unknown): string => {
+  const said = data && typeof data === 'object' ? (data as { message?: unknown }).message : '';
+  return typeof said === 'string' ? said : '';
+};
+// One request to the API of GitHub as the person: the JSON of the answer and the address of the next page, if any.
+// The token goes only to an address of GITHUB_API. A 401 signs the phone out.
+const githubCall = async (store: Store, method: string, path: string, body?: Record<string, unknown>): Promise<{ data: unknown; next: string }> => {
+  const kept = githubKept(store);
+  if (!kept) throw new GithubError(401, SIGN_IN_AGAIN);
+  const url = path.startsWith('/') ? `${GITHUB_API}${path}` : path;
+  if (!url.startsWith(`${GITHUB_API}/`)) throw new GithubError(0, OUT_OF_REACH);
+  let reply: Response;
+  try {
+    reply = await fetch(url, {
+      method, body: body ? JSON.stringify(body) : undefined, exactTimeout: 20000,
+      headers: { Authorization: `Bearer ${kept.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    });
+  } catch {
+    throw new GithubError(0, OUT_OF_REACH);
+  }
+  const data: unknown = await reply.json().catch(() => null);
+  if (reply.ok) return { data, next: /<([^>]+)>;\s*rel="next"/.exec(reply.headers.get('link') ?? '')?.[1] ?? '' };
+  if (reply.status === 401) {
+    if (github === kept) githubOut(store, SIGN_IN_AGAIN);
+    throw new GithubError(401, SIGN_IN_AGAIN);
+  }
+  const said = githubSaid(data);
+  const after = Number(reply.headers.get('retry-after') ?? '') || 0;
+  const spent = reply.headers.get('x-ratelimit-remaining') === '0';
+  if (reply.status === 429 || (reply.status === 403 && (after > 0 || spent || /rate limit/i.test(said)))) {
+    throw new GithubError(429, 'GitHub asks for a pause. Try again in a few minutes.', after, spent ? Number(reply.headers.get('x-ratelimit-reset') ?? '') || 0 : 0);
+  }
+  throw new GithubError(reply.status, said !== '' ? `GitHub says: ${said}` : `GitHub answered ${reply.status}.`);
+};
+// One step of the sign-in (the device flow of GitHub): a form to github.com, with no token and no secret.
+const githubForm = async (path: string, fields: Record<string, string>): Promise<Record<string, unknown>> => {
+  const reply = await fetch(`${GITHUB_SITE}${path}`, {
+    method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, exactTimeout: 20000,
+    body: Object.entries(fields).map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`).join('&'),
+  });
+  const data: unknown = await reply.json().catch(() => null);
+  if (!data || typeof data !== 'object') throw new GithubError(reply.status, `GitHub answered ${reply.status}.`);
+  return data as Record<string, unknown>;
+};
+// Why GitHub refused a step of the sign-in, from its `error` and `error_description`.
+const githubRefusal = (data: Record<string, unknown>): string => {
+  const [name, words] = [typeof data.error === 'string' ? data.error : '', typeof data.error_description === 'string' ? data.error_description : ''];
+  return words !== '' ? `GitHub says: ${words}` : name !== '' ? `GitHub says: ${name}` : 'GitHub did not answer as expected.';
+};
+// One issue or pull request as GitHub gives it (a result of the search, or one issue), as the app keeps it.
+const githubItem = (raw: unknown): LvIssue[] => {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as {
+    repository_url?: string; number?: number; html_url?: string; pull_request?: unknown; title?: string; body?: string | null; state?: string;
+    labels?: unknown[]; assignees?: unknown[]; user?: { login?: string } | null; comments?: number; created_at?: string; updated_at?: string;
+  };
+  const repo = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)$/.exec(r.repository_url ?? '')?.[1];
+  if (!repo || typeof r.number !== 'number') return [];
+  const named = (list: unknown[] | undefined, field: 'name' | 'login'): string[] => (list ?? []).flatMap((one) => {
+    const name = typeof one === 'string' ? one : one && typeof one === 'object' ? (one as Record<string, unknown>)[field] : '';
+    return typeof name === 'string' && name !== '' ? [name] : [];
+  });
+  const body = r.body ?? '';
+  return [{
+    id: `${repo}#${r.number}`, repo, number: r.number, url: r.html_url ?? '', pull_request: r.pull_request !== undefined && r.pull_request !== null, title: r.title ?? '', body,
+    tasks: issueTasks(body), state: r.state ?? 'open', labels: named(r.labels, 'name'), assignees: named(r.assignees, 'login'), author: r.user?.login ?? '',
+    comments: r.comments ?? 0, created_at: r.created_at ?? '', updated_at: r.updated_at ?? '',
+  }];
+};
+// The address of one item at the API of GitHub, from its `id` (`<owner>/<repo>#<number>`), or empty.
+const issuePath = (id: string): string => {
+  const found = /^([^/#\s]+)\/([^/#\s]+)#(\d+)$/.exec(id);
+  return found ? `/repos/${encodeURIComponent(found[1])}/${encodeURIComponent(found[2])}/issues/${found[3]}` : '';
+};
+// A list of GitHub came: an act whose item the list shows as the act left it is done.
+const issuesRead = (): void => {
   for (const [id, act] of issueActs) {
-    const now = (snap.issues ?? []).find((i) => i.id === id);
+    const now = githubItems.find((i) => i.id === id);
     act.left -= 1;
     if (act.left <= 0 || (act.item === null ? !now : !!now && now.updated_at >= act.item.updated_at)) issueActs.delete(id);
   }
@@ -2885,7 +2997,7 @@ const demoIssues = (): NonNullable<typeof demoInbox> => {
   demoInbox = { items, said, count: 0 };
   return demoInbox;
 };
-// The checkboxes of a body, as the Mac counts them (team_issues.py, `tasks`): a checkbox inside a code block is text.
+// The checkboxes of a body, as GitHub counts them: a checkbox inside a code block is text.
 const ISSUE_TASK = /^\s*[-*+] \[([ xX])\] (.*)$/;
 const issueLines = (body: string): { line: string; task: RegExpExecArray | null }[] => {
   let fenced = false;
@@ -2901,10 +3013,34 @@ const issueTasks = (body: string): LvIssueTask[] => issueLines(body).filter((l) 
   .map((l, index) => ({ index, text: (l.task as RegExpExecArray)[2].trim(), checked: (l.task as RegExpExecArray)[1] !== ' ' }));
 // The body without its task list: the page draws the checkboxes themselves, under the words.
 const issueWords = (body: string): string => issueLines(body).filter((l) => !l.task).map((l) => l.line).join('\n').trim();
-// The items that the screens show now: the Mac's list with the acts that it does not show yet, or the demo's.
+// The body with checkbox `index` (as `issueTasks` counts) ticked or cleared. It refuses a body that has no such
+// checkbox or other words in it than `words` (the issue changed since the phone read it), and two checkboxes with the
+// same words, since the number alone does not say which one the person saw.
+const issueTicked = (body: string, index: number, words: string, on: boolean): string => {
+  if (issueTasks(body).filter((t) => t.text === words.trim()).length > 1) throw new GithubError(409, 'Two checkboxes of this issue have the same words. Tick it on GitHub.');
+  const lines = body.split('\n');
+  let [count, fenced] = [-1, false];
+  for (let at = 0; at < lines.length; at += 1) {
+    const bare = lines[at].replace(/\r+$/, '');
+    if (/^(```|~~~)/.test(bare.trimStart())) {
+      fenced = !fenced;
+      continue;
+    }
+    const task = fenced ? null : ISSUE_TASK.exec(bare);
+    if (!task) continue;
+    count += 1;
+    if (count !== index) continue;
+    if (task[2].trim() !== words.trim()) break;
+    const mark = bare.indexOf('[');
+    lines[at] = `${lines[at].slice(0, mark)}${on ? '[x]' : '[ ]'}${lines[at].slice(mark + 3)}`;
+    return lines.join('\n');
+  }
+  throw new GithubError(409, 'This issue changed on GitHub. Read it again.');
+};
+// The items that the screens show now: the list of GitHub with the acts that it does not show yet, or the demo's.
 const issueRows = (): IssueRow[] => {
-  if (!useLive) return demoIssues().items;
-  return ((latest ?? keptSnap)?.issues ?? []).flatMap((i) => {
+  if (!useLive) return demoGithub.signedIn ? demoIssues().items : [];
+  return githubItems.flatMap((i) => {
     const act = issueActs.get(i.id);
     return !act ? [i] : act.item ? [act.item] : [];
   });
@@ -3193,7 +3329,6 @@ const sources: Sources = {
       // A `forget` during the read made the answer one of another pairing: it is dropped.
       if (pairing !== started) return status(key);
       latest = next;
-      if (next && (!page || page.reset || page.issues)) issuesRead(next);
       if (!base && next) takeSpaceName(next);
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
@@ -3941,28 +4076,150 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // The inbox of the member: its issues and pull requests in the order of the Mac (the newest change first). `enabled`
-  // is false for a member without a search, and for a Mac that knows no inbox. `fault` is why the Mac could not read GitHub.
-  loadIssues: ([live, _version, zero]): Issues => {
-    useLive = live;
-    const snap = latest ?? keptSnap;
-    return {
-      enabled: !live || snap?.has?.issues === true, items: issueRows().map((i) => issueView(i, zero)),
-      fault: live ? snap?.issues_fault ?? '' : '', loaded: !live || snap !== null,
-    };
+  // Whether this phone is signed in to GitHub, and as whom (`login`, empty when GitHub did not say). The demo is signed in.
+  loadGithub: ([live], store) => {
+    if (!live) return { signedIn: demoGithub.signedIn, login: demoGithub.signedIn ? 'demo' : '' };
+    const kept = githubKept(store);
+    return { signedIn: kept !== null, login: kept?.login ?? '' };
   },
 
-  // The comments of one item, oldest first (GET /v1/issues/comments). It reads again when the count of the item changes.
-  loadIssueComments: async ([id, live, _count, _round, zero]): Promise<IssueComments> => {
+  // The start of a sign-in (POST /login/device/code): the code that the person types on github.com, the address of
+  // that page and the seconds between two asks. The demo gives a code that GitHub does not know.
+  startGithub: async ([live]) => {
+    const address = `${GITHUB_SITE}/login/device`;
+    if (!live) {
+      demoGithub.asked = true;
+      return { ok: true, code: 'WDJB-MJHT', address, interval: 2, error: '' };
+    }
+    githubAsk = null;
+    try {
+      const data = await githubForm('/login/device/code', { client_id: GITHUB_APP, scope: 'repo' });
+      if (typeof data.device_code !== 'string' || typeof data.user_code !== 'string') throw new GithubError(400, githubRefusal(data));
+      const ask = { device: data.device_code, interval: Math.max(Number(data.interval) || 5, 1) };
+      githubAsk = ask;
+      const page = typeof data.verification_uri === 'string' && data.verification_uri.startsWith(`${GITHUB_SITE}/`) ? data.verification_uri : address;
+      return { ok: true, code: data.user_code, address: page, interval: ask.interval, error: '' };
+    } catch (error) {
+      return { ok: false, code: '', address: '', interval: 0, error: error instanceof GithubError ? error.message : `${OUT_OF_REACH} Try again.` };
+    }
+  },
+
+  // One ask whether the person has typed the code (POST /login/oauth/access_token). `status` is `pending` (ask again
+  // after `interval` seconds, which grows when GitHub says slow down), `done` (the token is in the Keychain, with the
+  // login name of GET /user), `ended` (`error` says why: the code ended, or the person said no) or `idle` (no sign-in waits).
+  pollGithub: async ([live], store) => {
+    const idle = { status: 'idle', interval: 0, error: '' };
+    if (!live) {
+      if (!demoGithub.asked) return idle;
+      [demoGithub.asked, demoGithub.signedIn] = [false, true];
+      return { ...idle, status: 'done' };
+    }
+    const ask = githubAsk;
+    if (!ask) return idle;
+    let data: Record<string, unknown>;
+    try {
+      data = await githubForm('/login/oauth/access_token', { client_id: GITHUB_APP, device_code: ask.device, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+    } catch {
+      // No answer: the next ask may get one.
+      return { status: 'pending', interval: ask.interval, error: '' };
+    }
+    if (githubAsk !== ask) return idle;
+    if (typeof data.access_token === 'string' && data.access_token !== '') {
+      githubOut(store);
+      const kept: GithubKept = { token: data.access_token, login: '' };
+      github = kept;
+      try {
+        const me = (await githubCall(store, 'GET', '/user')).data as { login?: unknown } | null;
+        if (typeof me?.login === 'string') kept.login = me.login;
+      } catch (error) {
+        if (error instanceof GithubError && error.status === 401) return { status: 'ended', interval: 0, error: 'GitHub did not take the sign-in. Try again.' };
+      }
+      try {
+        store.set(GITHUB, JSON.stringify(kept));
+      } catch {
+        github = null;
+        return { status: 'ended', interval: 0, error: 'This phone could not keep the sign-in. Try again.' };
+      }
+      return { ...idle, status: 'done' };
+    }
+    if (data.error === 'authorization_pending') return { status: 'pending', interval: ask.interval, error: '' };
+    if (data.error === 'slow_down') {
+      ask.interval = Number(data.interval) > ask.interval ? Number(data.interval) : ask.interval + 5;
+      return { status: 'pending', interval: ask.interval, error: '' };
+    }
+    githubAsk = null;
+    if (data.error === 'expired_token') return { status: 'ended', interval: 0, error: 'This code ended before GitHub got it. Get a new code.' };
+    if (data.error === 'access_denied') return { status: 'ended', interval: 0, error: 'The sign-in was cancelled on GitHub.' };
+    return { status: 'ended', interval: 0, error: githubRefusal(data) };
+  },
+
+  // Leaving the sign-in screen: the code of a sign-in that waits is dropped.
+  dropGithubAsk: () => {
+    [githubAsk, demoGithub.asked] = [null, false];
+    return { ok: true };
+  },
+
+  // Sign out: the phone forgets the token. GitHub keeps the permission of the app until the person revokes it there.
+  signOutGithub: ([live], store) => {
+    if (live) githubOut(store);
+    else [demoGithub.signedIn, demoGithub.asked] = [false, false];
+    return { ok: true };
+  },
+
+  // One read of the inbox from GitHub: the open issues and pull requests assigned to the person, the newest change
+  // first, at most 50. `at` is the time now. A failed read keeps the last list and says why (`fault` of loadIssues).
+  // After a rate limit it asks nothing until GitHub allows it again.
+  readIssues: async ([live, at], store) => {
+    if (!live) return { ok: true };
+    const kept = githubKept(store);
+    if (!kept) return { ok: false };
+    if (at < githubWait) return { ok: false };
+    try {
+      const { data } = await githubCall(store, 'GET', `/search/issues?q=${encodeURIComponent('is:open assignee:@me archived:false')}&sort=updated&per_page=50`);
+      if (github !== kept) return { ok: false };
+      githubItems = ((data as { items?: unknown[] } | null)?.items ?? []).flatMap(githubItem);
+      [githubRead, githubFault, githubWait] = [true, '', 0];
+      issuesRead();
+      return { ok: true };
+    } catch (error) {
+      if (github !== kept) return { ok: false };
+      const fault = error instanceof GithubError ? error : new GithubError(0, OUT_OF_REACH);
+      if (fault.status === 429) githubWait = Math.min(fault.after > 0 ? at + fault.after * 1000 : fault.reset > 0 ? fault.reset * 1000 : at + MINUTE, at + HOUR);
+      githubFault = fault.status === 429 ? 'GitHub asks for a pause. The list reads again in a few minutes.' : fault.status === 0 ? `${OUT_OF_REACH} This is the last list.` : fault.message;
+      return { ok: false };
+    }
+  },
+
+  // The inbox of the person: the issues and pull requests of the last read of GitHub (`readIssues`), the newest change
+  // first. `signedIn` is whether this phone is signed in to GitHub. `fault` is why the last read failed, or after a 401
+  // that the person signs in again. `loaded` is false until the first read after a sign-in ends.
+  loadIssues: ([live, _signedIn, zero], store): Issues => {
+    useLive = live;
+    if (!live) return { signedIn: demoGithub.signedIn, items: issueRows().map((i) => issueView(i, zero)), fault: '', loaded: true };
+    const kept = githubKept(store);
+    return { signedIn: kept !== null, items: kept ? issueRows().map((i) => issueView(i, zero)) : [], fault: githubFault, loaded: kept === null || githubRead || githubFault !== '' };
+  },
+
+  // The comments of one item, oldest first (GET /repos/<owner>/<repo>/issues/<number>/comments, every page up to
+  // 1,000 comments). It reads again when the count of the item changes.
+  loadIssueComments: async ([id, live, _count, _round, zero], store): Promise<IssueComments> => {
     const view = (c: IssueSaid, i: number): IssueComments['comments'][number] => ({
       key: `${c.id ?? i}`, author: c.author, at: c.at !== undefined ? zero + c.at : parse(c.created_at), body: parasOf(c.body ?? ''),
     });
     if (!live) return { id, comments: (demoIssues().said.get(id) ?? []).map(view), error: '' };
     try {
-      const answer = (await write('GET', `/v1/issues/comments?id=${encodeURIComponent(id)}`, new Uint8Array())) as { comments?: LvIssueComment[] };
-      return { id, comments: (answer.comments ?? []).map(view), error: '' };
+      const said: LvIssueComment[] = [];
+      let next = issuePath(id) === '' ? '' : `${issuePath(id)}/comments?per_page=100`;
+      for (let page = 0; next !== '' && page < 10; page += 1) {
+        const answer = await githubCall(store, 'GET', next);
+        for (const raw of (Array.isArray(answer.data) ? answer.data : []) as Array<{ id?: number; user?: { login?: string } | null; body?: string | null; html_url?: string; created_at?: string }>) {
+          said.push({ id: raw.id ?? said.length, author: raw.user?.login ?? '', body: raw.body ?? '', url: raw.html_url ?? '', created_at: raw.created_at ?? '' });
+        }
+        next = answer.next;
+      }
+      return { id, comments: said.map(view), error: '' };
     } catch (error) {
-      return { id, comments: [], error: cut(error) ? 'The comments did not load. Your Mac was out of reach.' : failed(error) };
+      return { id, comments: [], error: error instanceof GithubError && error.status !== 0 ? error.message : `The comments did not load. ${OUT_OF_REACH}` };
     }
   },
 
@@ -3973,10 +4230,12 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // One act of the member on an item of the inbox (POST /v1/issues/act): `comment` with the words, `tick` with the
-  // number of the checkbox, whether it is ticked and its words as the phone showed them, or `close`. `at` is the time of
-  // the act, for the demo. The list shows the item of the answer at once. A refusal (409: the issue changed on GitHub) and a cut say why, and a tick goes back.
-  actIssue: async ([id, act, words, index, checked, text, at]) => {
+  // One act of the person on an item of the inbox, written to GitHub as the person: `comment` with the words (POST
+  // .../comments, the words and nothing more), `tick` with the number of the checkbox, whether it is ticked and its
+  // words as the phone showed them (the body is read fresh, that one checkbox changes, PATCH of the body), or `close`
+  // (PATCH: closed as completed, an issue only). `at` is the time of the act, for the demo. The list shows the item of
+  // the answer at once. A refusal (the issue changed on GitHub) and a cut say why, and a tick goes back.
+  actIssue: async ([id, act, words, index, checked, text, at], store) => {
     const tick = `${id} ${index}`;
     const ended = (): void => {
       const held = issueTicks.get(tick);
@@ -3995,27 +4254,34 @@ const sources: Sources = {
         item.comments += 1;
       };
       if (act === 'comment') say(words.trim());
-      else if (act === 'tick') {
-        item.tasks = item.tasks.map((t) => (t.index === index ? { ...t, checked } : t));
-        say(`${checked ? 'Ticked' : 'Cleared'} “${text}”.`);
-      } else demo.items = demo.items.filter((i) => i.id !== id);
+      else if (act === 'tick') item.tasks = item.tasks.map((t) => (t.index === index ? { ...t, checked } : t));
+      else demo.items = demo.items.filter((i) => i.id !== id);
       item.at = at - launchAt;
       return { ok: true, error: '', id, act, closed: act === 'close' };
     }
-    const body: Record<string, unknown> = act === 'comment' ? { id, act, body: words.trim() } : act === 'tick' ? { id, act, index, checked, text } : { id, act };
-    const said = JSON.stringify(body);
-    const key = issueKeys.get(said) ?? crypto.randomUUID();
-    issueKeys.set(said, key);
+    const [now, where] = [issueRows().find((i) => i.id === id), issuePath(id)];
+    if (!now || where === '') {
+      ended();
+      return { ok: false, error: 'This is no longer assigned to you.', id, act, closed: false };
+    }
     try {
-      const answer = await issueActSent(body, key);
-      issueKeys.delete(said);
-      if (answer.closed || answer.item) issueActs.set(id, { item: answer.closed ? null : answer.item ?? null, left: 3 });
+      if (act === 'comment') {
+        const made = (await githubCall(store, 'POST', `${where}/comments`, { body: words.trim() })).data as { created_at?: string } | null;
+        issueActs.set(id, { item: { ...now, comments: now.comments + 1, updated_at: made?.created_at || now.updated_at }, left: 3 });
+      } else if (act === 'tick') {
+        const fresh = (await githubCall(store, 'GET', where)).data as { body?: string | null } | null;
+        const [item] = githubItem((await githubCall(store, 'PATCH', where, { body: issueTicked(fresh?.body ?? '', index, text, checked) })).data);
+        if (item) issueActs.set(id, { item, left: 3 });
+      } else {
+        if (now.pull_request) throw new GithubError(409, 'Merge or close a pull request on GitHub.');
+        await githubCall(store, 'PATCH', where, { state: 'closed', state_reason: 'completed' });
+        issueActs.set(id, { item: null, left: 3 });
+      }
       ended();
-      return { ok: true, error: '', id, act, closed: answer.closed === true };
+      return { ok: true, error: '', id, act, closed: act === 'close' };
     } catch (error) {
-      if (!cut(error)) issueKeys.delete(said);
       ended();
-      return { ok: false, error: cut(error) ? 'This did not go. Your Mac was out of reach. Try again.' : failed(error), id, act, closed: false };
+      return { ok: false, error: error instanceof GithubError && error.status !== 0 ? error.message : `This did not go. ${OUT_OF_REACH} Try again.`, id, act, closed: false };
     }
   },
 

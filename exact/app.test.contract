@@ -197,6 +197,73 @@ test "a comment on an issue shows after Send, and Close issue takes it out of th
   expect tree missing "issue-example--store--397"
   expect tree has "issue-example--store--412"
 
+// Settings has one row for GitHub with the login name. Sign out forgets the sign-in: the row says Sign in, and the
+// inbox of Chat is one row that offers the sign-in in place of the list.
+test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  expect text "settings-github-state" == "demo"
+  tap "settings-github"
+  clock settle
+  clock data
+  expect text "github-login" == "Signed in as demo"
+  tap "github-sign-out"
+  clock data
+  clock settle
+  expect tree missing "github-login"
+  expect tree has "github-start"
+  back
+  clock settle
+  expect text "settings-github-state" == "Sign in"
+  back
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect tree has "chats-issues"
+  expect text "issues-sign-in-words" == "Sign in to GitHub to see what is assigned to you"
+  expect tree missing "issue-example--store--412"
+
+// The sign-in: the row of the inbox opens a screen with the code to type on GitHub, Open GitHub and Copy. Once GitHub
+// has the code (the demo grants it at the first ask), the screen closes and the inbox shows the list.
+test "the sign-in to GitHub shows a code, and the inbox comes back once GitHub grants it"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-github"
+  clock settle
+  clock data
+  tap "github-sign-out"
+  clock data
+  clock settle
+  back
+  clock settle
+  back
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "issues-sign-in"
+  clock data
+  clock settle
+  expect text "github-code" == "WDJB-MJHT"
+  expect tree missing "tell"
+  expect tree has "github-open"
+  expect tree has "github-copy"
+  expect state github.signedIn == false
+  clock +3000
+  clock data
+  clock settle
+  expect state github.signedIn == true
+  expect text "chats-title" == "Chat"
+  expect tree missing "issues-sign-in"
+  expect tree has "issue-example--store--412"
+
 // With the tab bar, every page of the Library opens from Settings.
 test "All pages opens from Settings"
   tap "pair-demo"
