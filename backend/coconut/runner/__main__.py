@@ -76,9 +76,9 @@ USAGE = ('model', 'provider', 'total', 'cost_usd', 'input_tokens', 'output_token
          'cache_write_tokens', 'reasoning_tokens')
 # Requests go to loopback only, never through a proxy from the environment.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-# This runner gives the agent no tool of Coconut, so the rules of the chat that name coconut_ask get this line.
-NO_TOOLS = ('You have no tool coconut_ask and no tool coconut_close_card in this run: ask in your reply. Each message '
-            'that you write shows in this chat at once.')
+# This runner gives the agent no tool of Coconut, so a rule of the chat that names a card of the app gets this line.
+NO_TOOLS = ('This run has no card of Coconut: a question for a person is a GitHub issue on the private repo, and a '
+            'message that you write shows in this chat at once.')
 
 
 class Unreachable(RuntimeError):

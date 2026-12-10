@@ -51,6 +51,16 @@ def ask_fields(value) -> dict | None:
                 **({'tasks': tasks} if tasks and any(tasks) else {}), **ask_labels(value))
 
 
+def ask_task(value) -> str | None | bool:
+    """One item of `tasks` of an old question: None, or a text of 1 to MAX_TASK characters without characters that hide
+    or turn text. False when it does not fit."""
+    from .team_store import unicode_text
+    if value is None:
+        return None
+    return value if unicode_text(value) and value.strip() and len(value) <= MAX_TASK and not HIDDEN.search(value) \
+        else False
+
+
 def ask_labels(value: dict) -> dict:
     """The `kind` and `priority` of an `ask`, without the spaces at their ends, that fit: 1 to MAX_LABEL characters,
     each printable (no line break, no character that hides or turns text), and at least one letter or digit, so no
