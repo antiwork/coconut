@@ -45,8 +45,8 @@ let commands = [
                     team. <team> names the team when the Mac has more than one. The member then writes to the agents
                     of this Mac in a private chat. A new name makes a new member. For one more phone of a member, give
                     its member ID (coconut phones) as <member>. --of with the member ID of a member of the team with a
-                    Mac links a new member to that person: the phone also shows and answers the cards of the agents
-                    for that member.
+                    Mac links a new member to that person: the phone is that person in the list of the space, in
+                    place of a second member.
         """, example: "coconut pair <the code on the phone> <member>", arguments: 2...3),
     Command(name: "pair-link", text: """
           pair-link <member> [<team>] [--of <member ID>] [--json]

@@ -10,9 +10,7 @@ member read the chat up to the message. The payload has the fields of a direct m
 Mac (push.py, `_payload`): the alert with the name of the agent and the text, `thread-id`, `coconut` and `navigate`, so
 the Exact app opens the chat on a tap. With a relay route, the Mac seals the payload with `<data>/push/sender.key`
 (RelayTransport), and the payload has the badge: the count of unread chats of the member. A phone without a route
-gets no notification: the Mac does not send to Apple itself. An open question of the agent
-(card_kind `ask`, not its close) also names its blocker, the entry of the question, as `card` in `navigate`, as the
-blockers of push.py do, so the app opens that question.
+gets no notification: the Mac does not send to Apple itself.
 
 The waiting messages live in memory: a restart in the 2 seconds before a send loses that notification. A send that
 fails for a time goes again, up to 5 times, with the same notification ID and the same sealed bytes and expiry, so the
@@ -20,22 +18,20 @@ relay sends it at most once (relay/src/device.js refuses another request with th
 goes again on its own, and the other phones go on. A token
 that Apple or the relay no longer knows loses its registration.
 
-The member has the notification settings of notification_settings.py, the same on each of its phones, in the file
-`<data>/members/<member>/notifications.json` (_push_settings): the pause and `agents` (`all`: replies and blockers,
-`cards`: blockers, `urgent`: the urgent blockers only). A question whose `priority` is `high` or `urgent`
-(team_asks.ask_urgent) is an urgent blocker: it notifies also in a pause, as on a person's Mac. Each phone has its work
-hours (push_schedule.py, `push_schedules`): outside them a message waits in memory for their next opening and is decided
-again then, or at once when the phone changes its work hours, so a restart loses it. An urgent blocker waits only when
-Outside work hours is `nothing` (push_schedule.holds_urgent). Each try reads the settings again. GET /v1/state/settings, PUT
-/v1/settings/notifications and GET /v1/device/push serve them. An ask again of a key whose question is still open, with no
-choice (BEFORE), changes the card without a notification: a blocker file that the agent rewrites notifies once. A
-notice that waits for a question that the agent asked again goes for the newest question of the key.
+A question for a member is a GitHub issue now (docs/issues.md), so this Mac notifies no question and no blocker: a
+message of an agent in the chat of the member is the one item. The member has the notification settings of
+notification_settings.py, the same on each of its phones, in the file
+`<data>/members/<member>/notifications.json` (_push_settings): the pause and `agents`, which
+notification_settings.notifies no longer reads (it answers true). Each phone has its work hours (push_schedule.py,
+`push_schedules`): outside them a message waits in memory for their next opening and is decided again then, or at once
+when the phone changes its work hours, so a restart loses it. Each try reads the settings again. GET
+/v1/state/settings, PUT /v1/settings/notifications and GET /v1/device/push serve them.
 
 A phone that shows a chat names it with each read of updates (`viewing`, the chat ID of `navigate`) and with each
-read mark of the chat. A read position never stops the notification of a question. A message of an
-agent, not a question, in the chat that a phone shows waits HOLD seconds from the message for that phone only. In that
-time the app shows the message and marks it read, so nothing notifies. Else it notifies then. The other phones of the
-member notify after SETTLE, as before. The chat of each phone lives in memory only (_push_views).
+read mark of the chat. A message of an agent in the chat that a phone shows waits HOLD seconds from the message for
+that phone only. In that time the app shows the message and marks it read, so nothing notifies. Else it notifies then.
+The other phones of the member notify after SETTLE, as before. The chat of each phone lives in memory only
+(_push_views).
 """
 from __future__ import annotations
 
@@ -52,14 +48,12 @@ from uuid import NAMESPACE_URL, uuid5
 
 from .notification_settings import changed, normalized, notifies
 from .pairing import device_for_token
-from .push_schedule import holds_urgent, in_window, next_opening, of_device, registered
+from .push_schedule import in_window, next_opening, of_device, registered
 from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
 from .service_base import ServiceError
-from .team_asks import ask_urgent
-from .team_directs import MAIN, card_kind
-from .team_phone_cards import ANSWERED, ask_cutoff, linked_card
-from .team_store import ACTIVE, CHOICE
-from .team_turns import KEY_LINE, SAID, reply_entry
+from .team_directs import MAIN
+from .team_store import ACTIVE
+from .team_turns import SAID, reply_entry
 
 # The same tables as PushDelivery (push.py): a Mac keeps one form of each.
 SCHEMA = '''
@@ -86,12 +80,6 @@ HOLD = 5
 HELD = 'held'
 TRIES = 5
 LIFETIME = 86400
-# The line of a key before a new line (KEY_LINE without the entry of the new line): its ask, entry, time, and the choice
-# of the member.
-BEFORE = ("SELECT d.ask, d.entry, d.created_at, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
-          f"a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry AND {CHOICE}) FROM team_directs d JOIN "
-          "team_rooms r ON r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member "
-          "AND json_extract(d.ask,'$.key')=? AND d.member=? AND d.entry<>? ORDER BY d.first DESC LIMIT 1")
 
 
 class Place(tuple):
@@ -179,53 +167,12 @@ class TeamPhonePush:
                     view[1] = time.time()
         return answer
 
-    def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, **card) -> None:
-        # `card` is the ask of a question or the answer of a blocker (team_phone_cards.py). The caller holds the lock.
-        super()._phone_write(room, entry, writer, member, share, text, reply_to, thread, **card)
-        if writer != member and not (self.team_phones
-                                     and self._card_open(room, member, share, card.get('ask'), entry)):
+    def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, page=None) -> None:
+        """A message of an agent into the chat of a phone member waits SETTLE seconds, then notifies. A question is a
+        GitHub issue (docs/issues.md), so this Mac notifies no question. The caller holds the lock."""
+        super()._phone_write(room, entry, writer, member, share, text, reply_to, thread, page)
+        if writer != member:
             self._push_later(SETTLE, room, member, share, entry, None, 0)
-
-    def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
-        # A question for a member of the log notifies the phones linked to that member (team_phone_cards.py).
-        ask = options.get('ask') or {}
-        fresh = self._blocker_is_new(room, reply_entry(room, trigger, bot, part), ask)
-        result = super()._team_say(room, bot, trigger, part, text, request, direct, **options)
-        if result == SAID and fresh and direct:
-            # A key is open for one member at a time: the blockers of the other members close (team_phone_cards.py).
-            try:
-                self._card_reassign(room, bot, reply_entry(room, trigger, bot, part), direct, ask)
-            except Exception:
-                # The new question is written: a failure of the close must not hide that. The old blocker stays open.
-                logging.getLogger(__name__).exception('coconut.team_phone_push room %s: a reassign failed.', room[:8])
-        if result == SAID and direct and linked_card(ask) and self.team_phones:
-            entry = reply_entry(room, trigger, bot, part)
-            with self.lock:
-                share = dict(self.team_store.answering(room)).get(bot)
-                if self._card_open(room, direct, share, ask, entry, linked=True):
-                    return result
-                phones = self.db.execute('SELECT member FROM team_phones WHERE room=? AND of=?',
-                                         (room, direct)).fetchall()
-            for (phone,) in phones:
-                self._push_later(SETTLE, room, phone, share, entry, None, 0)
-        return result
-
-    # Steps
-
-    def _card_open(self, space: str, member: str, share: str, ask: dict | None, entry: str,
-                   linked: bool = False) -> bool:
-        """True when `ask`, written as `entry`, asks again a question of its key that was still an open card of the
-        member: the line of the key before it (BEFORE) is a question, not a close, with no reply, and less than
-        ASK_SECONDS old. Such an ask changes the card and notifies nothing. With `linked`, that question is also a card
-        of a linked phone (linked_card), and no linked phone answered it (ANSWERED). The caller holds the service lock,
-        after the write, so an answer just before the write counts."""
-        if not ask or 'key' not in ask or 'closed' in ask:
-            return False
-        row = self.db.execute(BEFORE, (space, share, ask['key'], member, entry)).fetchone()
-        stored = json.loads(row[0]) if row else {}
-        return (bool(row) and 'closed' not in stored and not row[3] and row[2] >= ask_cutoff()
-                and not (linked and (not linked_card(stored) or self.db.execute(ANSWERED, (space, member, row[1]))
-                                     .fetchone())))
 
     def _push_settings(self, member: str, data: dict | None = None) -> dict:
         """The notification settings of a member, the same on each of its phones (notification_settings.py), in the
@@ -349,35 +296,14 @@ class TeamPhonePush:
         if kept == HELD:
             kept = None
         with self.lock:
-            # A blocker of the member of the log of a linked phone is in the chat of that member.
-            def find(entry):
-                return self._phone_rows(space, member, share, 'AND d.entry=?', (entry,)) or self._phone_rows(
-                    space, self._team_phone_of(space, member), share, 'AND d.entry=?', (entry,))
-            rows = find(entry)
-            ask = json.loads(rows[0]['ask']) if rows and card_kind(rows[0]) == 'ask' else {}
-            last = 'key' in ask and self.db.execute(KEY_LINE, (space, share, ask['key'], rows[0]['member'])).fetchone()
-            if last and last[3] != entry and 'closed' not in json.loads(last[2]) and not last[4]:
-                # The agent asked again with the key before this notice, and that ask notified nothing (_card_open):
-                # this notice goes for the newest question of the key.
-                entry, kept = last[3], None
-                rows = find(entry)
+            rows = self._phone_rows(space, member, share, 'AND d.entry=?', (entry,))
             found = self.team_store.room(space)
-            # A question with the priority `high` or `urgent` is an urgent blocker (team_asks.ask_urgent).
-            urgent = bool(rows) and card_kind(rows[0]) == 'ask' and ask_urgent(json.loads(rows[0]['ask']))
             # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
-            # the space (_phone_share): nothing notifies. A read never stops a question: the app marks a chat read when
-            # it shows it, also by itself, and only an answer or a close ends a blocker.
+            # the space (_phone_share): nothing notifies. The settings of the member (_push_settings) are read at each
+            # try, as notification_settings.notifies reads them for a message of an agent.
             if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
-                    or rows[0]['member'] == member and card_kind(rows[0]) != 'ask'
-                    and rows[0]['first'] <= self._phone_read_position(space, member, share, rows[0]['thread'] or '')
-                    # A question that the member answered before the notice is no longer a blocker.
-                    or card_kind(rows[0]) == 'ask' and entry not in {
-                        blocker['id'] for blocker in self._phone_cards(space, member)}
-                    # The settings of the member (_push_settings), as notification_settings.notifies reads them for a
-                    # reply and a blocker of an agent, at each try. An urgent blocker notifies also in a pause and
-                    # with `agents` `urgent`, as on a person's Mac.
-                    or not notifies(self._push_settings(member),
-                                    'decision' if card_kind(rows[0]) == 'ask' else 'message', urgent)):
+                    or rows[0]['first'] <= self._phone_read_position(space, member, share, rows[0]['thread'] or '')
+                    or not notifies(self._push_settings(member), 'message')):
                 return
             badge = sum(1 for chat in self._phone_space(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data
@@ -393,16 +319,14 @@ class TeamPhonePush:
             if not route or not self._push_relay.configured:
                 # No path to this phone, and a retry cannot make one. The app reads that from /v1/push/config.
                 continue
-            if device is None and card_kind(rows[0]) != 'ask' and self._push_open(device_id, chat_id):
+            if device is None and self._push_open(device_id, chat_id):
                 # This phone shows the chat: its notification waits until HOLD seconds after the message, and is decided
                 # again then, with the read position of the member.
                 self._push_later(HOLD - SETTLE, space, member, share, entry, device_id, tries, HELD)
                 continue
-            if kept is None and (holds_urgent(schedule, current) if urgent else
-                                 schedule['enabled'] and not in_window(schedule, current)):
+            if kept is None and (not schedule['enabled'] or not in_window(schedule, current)):
                 # Outside the work hours of this phone, an item that did not reach the relay waits for their next
-                # opening and is decided again then. An urgent blocker waits only when Outside work hours is
-                # `nothing` (push.py does the same).
+                # opening and is decided again then.
                 self._push_later(next_opening(schedule, current) - current, space, member, share, entry, device_id,
                                  tries)
                 continue
@@ -416,8 +340,7 @@ class TeamPhonePush:
                            'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
                                        'direct': direct_target(space, chat)},
                            # The conversation of the message, as push.direct_location names it.
-                           'navigate': chat_location(chat_id, card=entry if card_kind(rows[0]) == 'ask' else None)
-                           + '&device=' + quote(device_id, safe='')}
+                           'navigate': chat_location(chat_id) + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}
             if 'envelope' not in sent:
                 sent['payload']['aps']['badge'] = badge
