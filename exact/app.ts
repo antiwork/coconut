@@ -1311,19 +1311,30 @@ interface Pairing {
   publicKey: string;
 }
 
+// The pairing that a read of the Keychain found, or null once this run forgot it (`forget`). A read that found none or
+// failed leaves it undefined, so the next call reads the Keychain again: a Keychain that does not answer at a launch
+// answers later.
 let pairing: Pairing | null | undefined;
+// The last read of the Keychain failed: the phone cannot tell whether it is paired.
+let pairingFailed = false;
 // What this run of the app last sent to PUT /v1/device/push (registerPhonePush).
 let pushedAs = '';
 const loadPairing = (store: Store): Pairing | null => {
   if (pairing === undefined) {
+    let value: string | null = null;
     try {
-      const value = store.get(SAVED);
-      pairing = value ? (JSON.parse(value) as Pairing) : null;
+      value = store.get(SAVED);
+      pairingFailed = false;
     } catch {
-      pairing = null;
+      pairingFailed = true;
+    }
+    try {
+      if (value) pairing = JSON.parse(value) as Pairing;
+    } catch {
+      // A damaged value is no pairing.
     }
   }
-  return pairing;
+  return pairing ?? null;
 };
 // A phone that is no longer paired keeps nothing of the Mac: not its keys, its state, its cache or its models.
 const forget = (store: Store, storage: Storage): void => {
@@ -1853,8 +1864,8 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 };
 
 // A launch shows the last state that the phone kept until the Mac answers, also without the Mac. The first screen waits
-// for it (`loadSaved`); `sync` tries again, three reads in all.
-const openKept = async (store: Store, storage: Storage): Promise<void> => {
+// for it at most `KEPT_WAIT` (`loadSaved`); `sync` tries again, three reads in all.
+const readKept = async (store: Store, storage: Storage): Promise<void> => {
   const paired = loadPairing(store);
   if (liveState || latest || cacheTries >= 3 || !paired) return;
   cacheTries += 1;
@@ -1877,6 +1888,24 @@ const openKept = async (store: Store, storage: Storage): Promise<void> => {
     // The app's storage did not answer: the next read tries again, three times in all.
   }
 };
+// One read of the kept state at a time: a second asker waits for the read that runs.
+let keptRead: Promise<void> | null = null;
+const openKept = (store: Store, storage: Storage): Promise<void> => (keptRead ??= readKept(store, storage).finally(() => {
+  keptRead = null;
+}));
+// A storage that is slow or does not answer holds neither the first screen nor the connection: the kept state then
+// shows with the next answer of `sync`, or not at all.
+const KEPT_WAIT = 1500;
+const within = <T>(work: Promise<T>, otherwise: T): Promise<T> => Promise.race([work, new Promise<T>((resolve) => setTimeout(() => resolve(otherwise), KEPT_WAIT))]);
+// Whether the phone keeps a state of a Mac, or cannot tell. Only a paired phone keeps one (`forget` removes it), so with it a Keychain
+// that shows no pairing is in doubt: Exact gives a pairing that it could not read at the launch as none, and reads
+// again later. The doubt ends after `DOUBTS` answers, so a state that a failed removal left holds the pairing screen
+// for less than a minute.
+const DOUBTS = 6;
+let doubts = 0;
+// A storage that is slow or fails did not say that it keeps none: that is a doubt too.
+const keepsState = (storage: Storage): Promise<boolean> => within(
+  withCache(storage, (db) => db.query('SELECT 1 FROM snapshot LIMIT 1')).then((found) => found.rows.length > 0).catch(() => true), true);
 
 // The answer of `sync` for the round of `key`. A round whose session read the Mac and then ended gives way to the next
 // one soon (`quick`), so a connection that drops comes back within seconds; a round that never reached the Mac waits
@@ -3057,11 +3086,22 @@ const issueView = (i: IssueRow, zero: number): Issue => {
 };
 
 const sources: Sources = {
-  // The kept state is read here, before the first screen, so a launch shows the last Home while the Mac connects.
+  // Whether this phone is paired, from the Keychain. `answered` is false while the phone cannot tell: the read failed,
+  // or the Keychain shows none and the phone still keeps a state of a Mac (`keepsState`). The screens then wait and ask
+  // again, and show no pairing screen. A phone that this run unpaired is not paired, at once.
+  // The kept state is read here, before the first screen, so a launch shows the last Home while the Mac connects. The
+  // answer waits for it at most `KEPT_WAIT`.
   loadSaved: async (_args, store, storage) => {
-    await openKept(store, storage);
+    if (loadPairing(store)) await within(openKept(store, storage), undefined);
+    else if (pairing !== null && (pairingFailed || (doubts < DOUBTS && (await keepsState(storage))))) {
+      // The Keychain may have answered while the storage was read.
+      if (!loadPairing(store) && pairing !== null) {
+        if (!pairingFailed) doubts += 1;
+        return { answered: false, paired: false, macName: '', deviceId: '' };
+      }
+    }
     const saved = loadPairing(store);
-    return { paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '' };
+    return { answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '' };
   },
 
   // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
@@ -3265,7 +3305,7 @@ const sources: Sources = {
 
   // The handshake of a round, then its work: a pairing pairs and keeps the keys; a session with the Mac reads its state.
   sync: async ([key, open], store, storage) => {
-    await openKept(store, storage);
+    await within(openKept(store, storage), undefined);
     const paired = loadPairing(store);
     if (!open || !conn || conn.key !== key || !plan) return status(key);
     try {

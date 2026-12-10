@@ -393,8 +393,10 @@ shape Made
   id: string
 
 // The pairing that this phone keeps (app.ts keeps the keys in the Keychain): whether there is one, the name of the Mac,
-// and the ID that the Mac gave this phone (a tap on a notification of an older pairing opens nothing).
+// and the ID that the Mac gave this phone (a tap on a notification of an older pairing opens nothing). `answered` is
+// false while the phone cannot tell whether it is paired: before the first answer, and after a read that failed.
 shape Saved
+  answered: bool
   paired: bool
   macName: string
   deviceId: string

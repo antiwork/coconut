@@ -955,3 +955,40 @@ test "the pairing screen copies and shares the sentence that pairs this iPhone"
   tap "pair-code"
   clock settle
   expect text "pair-copied" == "Copied"
+
+// Until the Keychain answers, the app shows neither the pairing screen nor a code: the ground alone.
+test "a launch shows no pairing screen before the Keychain answers"
+  before data
+  expect tree has "launch"
+  expect tree missing "pair"
+  expect tree missing "pair-code"
+  clock data
+  expect tree missing "launch"
+  expect tree has "pair"
+
+// A read of the pairing that failed shows no pairing screen. The app asks again, and a read that finds the pairing
+// opens the app.
+test "a read of the pairing that failed shows no pairing screen, and a later read opens the app"
+  answer source loadSaved with {"answered": false, "paired": false, "macName": "", "deviceId": ""}
+  expect tree has "launch"
+  expect tree missing "pair"
+  expect tree missing "pair-code"
+  expect state savedTries == 0
+  clock +1000
+  clock data
+  expect state savedTries == 1
+  expect tree has "launch-wait"
+  expect tree missing "pair"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  clock data
+  expect tree missing "launch"
+  expect tree missing "pair"
+  expect tree has "tabs"
+
+// Only a Keychain that answered with no pairing shows the pairing screen, with its code.
+test "a Keychain with no pairing shows the pairing screen"
+  answer source loadSaved with {"answered": true, "paired": false, "macName": "", "deviceId": ""}
+  clock data
+  expect tree missing "launch"
+  expect tree has "pair"
+  expect tree has "pair-status"
