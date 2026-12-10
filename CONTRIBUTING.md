@@ -2,7 +2,7 @@
 
 ## Direction
 
-Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.
+Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.
 
 [VISION.md](VISION.md) has the whole direction. Read it before you start, and check your change against it before you merge. A change that fits a consumer tool better than a business is off track: say so and stop, also when somebody asked for it. Only the owner changes VISION.md. A pull request that changes it, or that removes the sentence above from this file, fails `python3 scripts/vision_check.py`, and `main` does not take it without the owner's review.
 

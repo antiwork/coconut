@@ -1,4 +1,4 @@
-<!-- VISION.md: Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool. -->
+<!-- VISION.md: Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool. -->
 
 ## What changes
 

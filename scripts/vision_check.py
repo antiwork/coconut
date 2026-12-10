@@ -11,9 +11,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 # The sha256 of VISION.md as the owner set it on 2026-12-10.
-VISION_SHA256 = 'f52c63ee8ee81b4555c7085b0dec41f5ea8c0f2f5994aa9a516135221a138f1f'
-SENTENCE = ('Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for '
-            'businesses: code, accounting and support. It is not a consumer tool.')
+VISION_SHA256 = '666eb074fa5f85af8333d890ad96934483f3e1155c81acfc54142696f1b21251'
+SENTENCE = ('Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a '
+            'GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.')
 REMINDERS = ('VISION.md', 'README.md', 'AGENTS.md', 'CONTRIBUTING.md', '.github/pull_request_template.md',
              'skills/coconut/SKILL.md')
 OWNED = ('/VISION.md', '/scripts/vision_check.py', '/.github/workflows/vision.yml', '/.github/CODEOWNERS')

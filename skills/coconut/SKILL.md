@@ -10,7 +10,7 @@ metadata:
 
 # Coconuts
 
-Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool. When a person asks you to change Coconuts itself, check the change against `VISION.md` in the install folder first. When it is off track, say so before you build. Only the owner changes that file.
+Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool. When a person asks you to change Coconuts itself, check the change against `VISION.md` in the install folder first. When it is off track, say so before you build. Only the owner changes that file.
 
 Coconuts is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. The harness of each agent runs its turns and takes them from the service. The service runs no agent itself: it starts the runner of Coconuts, which runs the agents on mote, unless the Mac has its own adapter for an agent or the runner is off. The phone reaches the service through an end-to-end encrypted relay.
 

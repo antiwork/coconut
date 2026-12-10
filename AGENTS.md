@@ -2,7 +2,7 @@
 
 Read [VISION.md](VISION.md) before you start any work here. In one sentence:
 
-**Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.**
+**Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.**
 
 - Before a change, and again before the merge, ask: does this help a business run on GitHub? Does it bring code,
   accounting or support of a business closer to one place? Would a consumer tool do it as well or better? Then it is

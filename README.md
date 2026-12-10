@@ -1,6 +1,6 @@
 # Coconuts
 
-Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool. This is the direction: [VISION.md](VISION.md).
+Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool. This is the direction: [VISION.md](VISION.md).
 
 Today it is an app for iPhone and Mac where the members of a business work with its AI agents. The agents run on your own Mac, and the work is in GitHub. When an agent needs a decision from you, it opens a GitHub issue for you, and you answer with a comment or a tick in its body.
 

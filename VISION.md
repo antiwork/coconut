@@ -2,13 +2,14 @@
 
 The owner set this direction on 2026-12-10. It is the direction of the company, and only the owner changes it.
 
-**Coconuts is the app that runs a business on GitHub, in a natural way. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.**
+**Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.**
 
 ## The three parts
 
 1. **Now: one specific app, to run a business on GitHub in a natural way.** The work of a business is in GitHub: its
    code, its issues and what waits for a person. Coconuts is the natural way for the members and the agents of the
-   business to do that work, from a phone and a Mac.
+   business to do that work, from a phone and a Mac. The agent is built in: mote, the harness that Coconuts brings.
+   A business that wants to uses Claude Code as its agent instead.
 2. **Next, in 2027: a GitHub alternative for businesses.** Code, accounting and support in one place.
 3. **Never: a competitor to consumer tools.** Coconuts is not a general assistant, not a chat app for one person's
    life, and not one more place to talk to a model. A feature that fits a consumer tool better than a business does
@@ -16,7 +17,8 @@ The owner set this direction on 2026-12-10. It is the direction of the company, 
 
 The owner's words (2026-12-10): "The direction of coconut is a specific app to manage a business on GitHub in a
 natural way. And then we can launch a GitHub alternative next year for businesses (code + accounting + support)."
-And of the work before that day: "too much a competitor to consumer tools".
+And: "an app to run your business with an agent built in - mote or you could just use Claude code as your agent if
+you wanted to". And of the work before that day: "too much a competitor to consumer tools".
 
 ## The name
 
