@@ -2297,7 +2297,7 @@ interface LvDocument {
 let fixturePages: LvDocument[] = [
   // A page in the newest look (tiles, a chart, a table, a callout), as the one bar's Home pins it.
   { id: 'preview-week', key: 'revenue-week', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue this week', summary: '$95,000, up 6% on last week', version: 1, updated_at: '2026-11-30T12:00:00Z', pinned: true, teams: [] },
-  { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
+  { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$184,700 in 30 days, up 5.9%', version: 14, updated_at: '2026-11-30T12:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', pinned: true, teams: [] },
   // The pages of the tabs Grow, Support and Ship, by their keys.
   { id: 'preview-grow', key: 'grow', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Grow', summary: null, version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },

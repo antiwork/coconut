@@ -1,7 +1,7 @@
 <!doctype html>
 <html data-app><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Revenue by category</title>
 <style>html, body { margin: 0; color-scheme: light dark; }
@@ -60,10 +60,11 @@ WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEM
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 -->
-<iframe sandbox="allow-scripts" title="Revenue by category" srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;unsafe-inline&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; frame-src &#39;none&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;"><style>/* The design tokens and the article stylesheet of a page: the one copy for the apps (DocumentPage.swift) and for the
+<iframe sandbox="allow-scripts" title="Revenue by category" srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;unsafe-inline&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; font-src data:; frame-src &#39;none&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;"><style>/* The design tokens and the article stylesheet of a page: the one copy for the apps (DocumentPage.swift) and for the
    index.html of a page folder (backend/coconut/page_index.py). A page looks like a screen of the app: one Swiss grid,
    ink and gray on one ground, hairlines and space in place of boxes. A page keeps the six chart colors of the kit.
-   The rules of a page. An agent writes the structure, and this stylesheet sets the look.
+   The rules of a Markdown page and the default of an HTML page. An HTML page can set its own look in a <style> of
+   its own: its rules come after this stylesheet and win.
    1. One column, at most 680 px wide, in the center of a wide window. On a phone the side margin is 24 px, the margin
       of the app. Each title, text, table and chart starts on that margin and ends on the margin at the other side.
    2. One typeface: the system font. Four sizes, the text styles of the app: footnote 13, subheadline 15, body 17 and
@@ -315,13 +316,12 @@ window.coconut = Object.freeze({
     return [1, 2, 3, 4, 5, 6].map(n => style.getPropertyValue("--c" + n).trim());
   }
 });
-</script></head><body><header><h1>Revenue by category</h1><p class="meta">Updated 8 Sep 2026</p></header><main><p class="metric">$95,000 <span class="delta">+6% this month</span></p>
+</script></head><body><header><h1>Revenue by category</h1><p class="meta">Updated 30 Nov 2026</p></header><main><p class="metric">$184,700 <span class="delta">+5.9% vs the 30 days before</span></p>
 <div id="chart"></div>
 <p id="detail" class="note">Tap a category.</p>
 <script>
 const data = {children: [
-  {name: "Courses", value: 32400}, {name: "Ebooks", value: 21300}, {name: "Memberships", value: 17800},
-  {name: "Templates", value: 13100}, {name: "Presets", value: 10400}]};
+  {name: "Courses", value: 63000}, {name: "Ebooks", value: 41400}, {name: "Memberships", value: 34500}, {name: "Templates", value: 25500}, {name: "Presets", value: 20300}]};
 const width = document.getElementById("chart").clientWidth, height = 300;
 const root = d3.hierarchy(data).sum(d => d.value).sort((a, b) => b.value - a.value);
 d3.treemap().size([width, height]).paddingInner(3).round(true)(root);

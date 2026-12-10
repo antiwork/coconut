@@ -41,7 +41,7 @@ Save it with `coconut page save`, as `dashboard-page.md` shows. Each save replac
 | `series`, `prev` | `[[day, value], ...]`: a line chart, and the window before it as a dashed line. A chart needs two points or more. `series_name` and `prev_name` name the two lines |
 | `unit_of` | The unit of the values of `series` and `bars`: `"$"` (the default) or `""` |
 | `bars` | `[{l, v, tone}]`: a bar for each entry; the tone `bad` makes a bar red. `tall` shows the labels, `counts` the value over each bar, `even` draws the past bars as strong as the last |
-| `parts` | `[{name, value}]`: one bar split into its parts |
+| `parts` | `[{name, value}]`: one bar split into its parts. Each part has a color of its own, the accent first; with more than five parts the colors repeat |
 | `rows` | `[{title, detail, trail, mark, letter, urgent, late}]`: the rows of a list tile. `mark` is `ring` (a thing to do) or `face` (the square of an agent, with its `letter`). A row with `to` opens that link. `most` on the tile is how many rows show before "Show all" (6 without it) |
 | `foot` | `[[label, value], ...]`: small figures at the foot of the tile |
 | `empty` | `{title, message}`: shown while a list has no row |

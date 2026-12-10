@@ -45,7 +45,9 @@ and says "There is no Finance page yet", and that an agent writes it as a page w
 did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
 there. Only the tab that shows draws its page. The app has no tile, breach row or wait row of its own,
 and asks no route of the service for figures. In the fixture the three pages are `assets/fixture/pages/preview-grow.html`,
-`preview-support.html` and `preview-ship.html`.
+`preview-support.html` and `preview-ship.html`: boards of the coconut guide (`skills/coconut/references/board.html`) with
+made-up figures, which `scripts/fixture_boards.py` bakes together with Revenue by category, so that the figures of the
+four pages agree.
 
 Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
 the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge.
@@ -276,8 +278,8 @@ The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page
 photos inside, no network), for pages in files or in the database. The phone keeps it as
 `app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
 404, and the page says to update Coconut on the Mac. The fixture has the three pages of the tabs (above) and two pages from `BotDocument.previews`, a chart and a
-text, baked by `page_index.py` into `assets/fixture/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it
-adds 2.6 MB). A page has the look of the app (2026-12-06, `kit/page.css`): the 24 point margin, the sizes 28, 17, 15 and 13 in the weights 400 and
+text, baked by `page_index.py` into `assets/fixture/pages` (2.9 MB, 934 KB as gzip, since the three tab pages are boards; the
+page with Mermaid is left out: it adds 2.6 MB). A page has the look of the app (2026-12-06, `kit/page.css`): the 24 point margin, the sizes 28, 17, 15 and 13 in the weights 400 and
 600, ink and gray with no blue outside a chart, hairlines in place of cards, ink buttons, and the ground of the app
 (#f2f2f7, #0f0f11 in dark). The app adds no style to a page. The pages and the two charts of the fixture keep their chart colours. An
 `iframe` links Exact's web views into a production binary, so a binary built before this change does not take it as an
