@@ -21,7 +21,7 @@ A Mac with no person at it can join a space from a message, as `coconut pair <co
 | `coconut team` | Prints the spaces of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
 | `coconut team create <name> [--member-name <text>]` | Makes a space. This Mac is its admin. `--member-name` is your name in the member list. |
 | `coconut setup [--json]` | Prints where the set-up of this Mac stands, and the next step. See [the setup window](../mac/README.md#the-setup-window). |
-| `coconut setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>]` | Makes your space, declares its agent for its folder, adds the agent and connects its chat. A second run is safe. |
+| `coconut setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>]` | Makes your space, declares its agent for its folder, adds the agent and connects its chat. A second run is safe. It uses only a space of this name that this Mac administers and the agent of this folder; else it makes new ones. |
 | `coconut team join [--name <text>]` | Joins a space with the invite link on standard input, in the form of the app (`coconut://team/<token>`) or its web form (`https://coconut.gumroad.com/i/<token>`). `--name` is the name of this Mac in the member list. Without it, the service uses "Member". |
 | `coconut team new-agent <name> [--home <path>]` | Declares an agent for the agent folder that it stands for. See [Set up a Mac for a space](#set-up-a-mac-for-a-space). |
 | `coconut team add-agent <agent> [--team <name or ID>]` | Adds an agent of this Mac to the space. `<agent>` is the ID or the name of the agent. Case does not matter. |
