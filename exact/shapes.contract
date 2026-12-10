@@ -354,6 +354,8 @@ shape Inbox
 shape Layout
   json: string
   textSize: string
+  // The layout of one bar (docs/exact.md, One bar): no tab bar. Off is the tabs Grow, Support, Ship and Chat.
+  oneBar: bool
 
 // The answer of a change of the layout: the file after it, and why it did not happen, or empty.
 shape Arranged
@@ -544,6 +546,8 @@ shape PageFile
   path: string
   error: string
   old: bool
+  // The Mac has no page with this id or key: a tab of that page says so.
+  gone: bool
 
 // What a page asks the app (docs/exact.md, Pages), checked by app.ts: a link to open, with its host. Empty for a
 // message that the app does not take.
