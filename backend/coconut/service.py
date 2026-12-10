@@ -14,9 +14,9 @@
 It imports no harness module. It reads and changes no file
 under an agent folder, starts no harness, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
-The setting `harness` (runner/__init__.py) is an exception: with it, server.main starts one more child, the runner of
-Coconut, which runs the harness. The service still imports no harness module, and the runner is one more adapter of
-the bridge.
+The runner of Coconut is an exception: unless the setting `harness` says `off` (runner/__init__.py), server.main
+starts one more child, the runner, which runs the harness. The service still imports no harness module, and the runner
+is one more adapter of the bridge. It takes no turn of a home with an outside adapter (gateway_bridge.Homes).
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
 a space, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
 Only the operator's command `coconut team connect-chat` sets `chat` on the record of an agent
@@ -188,6 +188,8 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
         self.gateway_bridge = GatewayBridge(self.root)
         # The `usage` of a `done` of a turn of a space (usage.record_gateway_usage).
         self.gateway_bridge.spent = self.record_gateway_usage
+        # A Mac from before the runner of Coconut keeps its outside adapter (gateway_bridge.Homes).
+        self.gateway_bridge.seed(agent['home'] for agent in self._all('bots') if agent.get('chat') is True)
         self._init_team()
         self._init_team_turns()
         # The setting `team-phones`: the phones of the members (team_phones.py).
@@ -305,6 +307,8 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
                 'plugin': agent.get('plugin') is True,
                 'teams': self.team_store.rooms_of(agent['id']),
                 'adapter': self.gateway_bridge.connected(agent['home']),
+                # An outside adapter ever polled for the home, so the runner of Coconut takes no turn there.
+                'outside': self.gateway_bridge.outside(agent['home']),
                 'lacking': self.gateway_bridge.lacking_of(agent['home'])}
 
     def team_declare_bot(self, data: dict) -> dict:

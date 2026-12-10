@@ -514,7 +514,9 @@ class TeamTurns:
         agent runner went silent in a first run, else True."""
         space, agent, home = turn['room'], turn['bot'], turn['home']
         reply = Reply(self, turn)
-        deadline = time.monotonic() + ADAPTER_SECONDS
+        # A turn that comes in the wait after a start of the service waits for the end of that wait too
+        # (gateway_bridge.GRACE_SECONDS).
+        deadline = time.monotonic() + ADAPTER_SECONDS + self.gateway_bridge.grace_left(home)
         while True:
             while not self.gateway_bridge.connected(home):
                 if not self._team_still_asked(space, agent, turn['entry'], turn['direct']):
