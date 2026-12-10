@@ -353,6 +353,8 @@ shape Inbox
 shape IssueTask
   index: number
   text: string
+  // The words as the page shows them: without the marks of bold and code.
+  label: string
   checked: bool
 
 // An issue or a pull request of the inbox, as GitHub has it (docs/issues.md). `id` is `<owner>/<repo>#<number>`, and

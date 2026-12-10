@@ -878,8 +878,8 @@ component IssuePage
         column gap=12 testId="issue-tasks"
           for t in item.tasks key=`${t.index}`
             row align-items="flex-start" gap=12
-              input type="checkbox" checked=t.checked change=tick(item.id, t.index, t.text) aria-label=t.text margin-top=2 flex-shrink=0 testId=`issue-task-${t.index}`
-              text t.text font="-exact-body" line-height=(24 / 17) flex=1 min-width=0 class=Breaks
+              input type="checkbox" checked=t.checked change=tick(item.id, t.index, t.text) aria-label=t.label margin-top=2 flex-shrink=0 testId=`issue-task-${t.index}`
+              text t.label font="-exact-body" line-height=(24 / 17) flex=1 min-width=0 class=Breaks
       for c in talk key=c.key
         column gap=4 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`issue-comment-${c.key}`
           text `${c.author} · ${compactAge(c.at, now, offset)}` font="-exact-footnote" line-height=(16 / 13) color=quiet()

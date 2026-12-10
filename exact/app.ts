@@ -3559,7 +3559,7 @@ const issueRows = (): IssueRow[] => {
 // The name of an item in a route and in a testId: its ID without the `/` and the `#`.
 const issueKey = (id: string): string => id.replace(/[/#]/g, '--');
 const issueView = (i: IssueRow, zero: number): Issue => {
-  const tasks = (i.tasks ?? []).map((t) => ({ index: t.index, text: t.text, checked: issueTicks.get(`${i.id} ${t.index}`)?.checked ?? t.checked }));
+  const tasks = (i.tasks ?? []).map((t) => ({ index: t.index, text: t.text, label: t.text.replace(/\*\*|__|`/g, ''), checked: issueTicks.get(`${i.id} ${t.index}`)?.checked ?? t.checked }));
   return {
     id: i.id, key: issueKey(i.id), repo: i.repo.slice(i.repo.indexOf('/') + 1), number: i.number, url: i.url, pullRequest: i.pull_request === true, title: i.title,
     body: parasOf(issueWords(i.body ?? '')), tasks, done: tasks.filter((t) => t.checked).length, labels: i.labels ?? [], author: i.author ?? '',
