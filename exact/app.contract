@@ -11,7 +11,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Replied, Found, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Replied, Found, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -33,6 +33,8 @@ routes nav
     recent "/recent"
     // A blocker that needs the person, as a page of its own (`id` is its blocker).
     card "/card/:id"
+    // A pairing link of the Mac (`coconut://pair/<token>`), which the camera or a tap opened.
+    pair "/pair/:token"
 
 // One field of a line of the Decisions context: a tab or a line break inside a value becomes a space, so a label of
 // two lines makes no second field or row.
@@ -228,6 +230,9 @@ component Coconut
   state actRound = 0
   // "Copied" shows under the pairing command for two seconds after a copy.
   state copiedCode = false
+  // The pairing link of the Mac that the person pastes, and why the phone did not take the last one.
+  state linkDraft = ""
+  state linkNote = ""
   state copiedRound = 0
   // The message that press and hold lifted.
   state holdId = ""
@@ -252,6 +257,9 @@ component Coconut
   resource saved = loadSaved(pairsRead) as shape Saved else empty()
   resource code = pairCode(codeRound, time.epochAtZero) when mode == "pair" as shape PairCode else empty()
   resource pairing = pairWait(code.id, poll) when mode == "pair" and code.id != "" as shape PairState else empty()
+  mutation linked as shape PairLinked then afterLink
+  derive linkedOk = match linked { case some(a) => a.ok, case none => false }
+  derive linkedError = match linked { case some(a) => a.error, case none => "" }
   resource ticket = prepare(connectKey) when connectKey != "" as shape string else empty()
   resource sock = socket(ticket) when ticket != "" and ticket == connectKey as shape Sock else empty()
   resource pump = deliver(sock.n) when sock.n > 0 as shape number else empty()
@@ -623,6 +631,27 @@ component Coconut
   action nextMedia
     mediaRound = mediaRound + 1
 
+  // A pairing link of the Mac: pasted into the field of the pairing screen, or opened by the camera (the `pair`
+  // route). The phone takes it as the setup, and the next read of the box says ready. A paired phone keeps its Mac.
+  action typeLink(v: string)
+    linkDraft = v
+    linkNote = ""
+    if v.trim().toLowerCase().startsWith("coconut://pair/")
+      send linked = pairLink(v, time.epochAtZero + performanceNow())
+  action afterLink
+    if linkedOk
+      linkDraft = ""
+      poll = poll + 1
+    else
+      linkNote = linkedError
+  // The task runs again when the code comes, so a link that opened the app waits for the code of this launch.
+  task linkOpened when top(nav).name == "pair" key=code.id
+    after(1, takeLink)
+  action takeLink
+    if mode == "pair" and code.id != ""
+      send linked = pairLink(`coconut://pair/${top(nav).params.token}`, time.epochAtZero + performanceNow())
+    if mode != "pair" or code.id != ""
+      nav = open(nav, "/")
   action copyCode
     copyText(pairText)
     copiedCode = true
@@ -2406,6 +2435,12 @@ component Coconut
                         text pairText font="-exact-body" font-family="monospace" white-space="nowrap" -exact-fit="shrink" flex=1 min-width=0 testId="pair-text"
                       column width=40 height=44 align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
                         image "symbol:copy" width=16 height=16 color="-exact-secondary-label"
+                // The other way round, for a person who cannot send the command: the Mac makes a link
+                // (`coconut pair-link`), and the person pastes it here. The camera opens the same link from its QR code.
+                PairRow(title="Or paste a link from your Mac")
+                  input value=linkDraft input=typeLink placeholder="coconut://pair/…" aria-label="Pairing link from your Mac" autocapitalize="none" autocorrect="off" spellcheck=false font="-exact-body" font-family="monospace" border="none" background-color=cardFill() border-radius=10 padding="12px" margin-top=6 width="100%" box-sizing="border-box" testId="pair-link"
+                  if linkNote != ""
+                    text linkNote font="-exact-footnote" color="-exact-secondary-label" margin-top=4 testId="pair-link-note"
                 PairRow(title="This iPhone connects")
                   row gap=8 align-items="center" testId="pair-status"
                     if pairWaiting

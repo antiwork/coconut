@@ -22,7 +22,7 @@ import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
 import { pushFault, registerPush, relayOrDirect, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
 import {
-  MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
+  MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, parseSetup, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
 } from './tunnel.ts';
 import preview from './preview.json';
@@ -3624,6 +3624,18 @@ const sources: Sources = {
       // A long poll that the network dropped: the next poll asks again.
       return state('waiting');
     }
+  },
+
+  // A pairing link of the Mac (`coconut pair-link`), which the person pasted or the camera opened: it is the setup,
+  // as the answer in the box is, so `pairWait` says ready for the code that shows. `now` is the phone's clock in ms.
+  pairLink: async ([link, now]) => {
+    const got = parseSetup(String(link));
+    if (!got) return { ok: false, error: 'This is not a pairing link. Copy the whole link from your Mac.' };
+    if (got.relay !== RELAY) return { ok: false, error: 'This Mac uses another Coconut server, which this app cannot reach.' };
+    if (got.expires * 1000 < Number(now)) return { ok: false, error: 'This link ended. Make a new one on your Mac.' };
+    if (!box) return { ok: false, error: 'This iPhone is not ready to pair. Try again.' };
+    setup = got;
+    return { ok: true, error: '' };
   },
 
   // The socket ticket of a round: with the pairing ticket of the setup, or with the client token of the saved pairing.

@@ -38,8 +38,10 @@ public struct Launch: Equatable {
     /// rendezvous box of the code, on the relay of the setup. `member` is the name of a member of a space and,
     /// optionally, the space (backend/coconut/team_phones.py). The backend's refusal of a member is the line that the
     /// tool prints.
+    /// With `link`, the output is `{"setup": <the setup>, "link": "coconut://pair/<token>"}`: the same setup as a link
+    /// that opens Coconut on the phone (scripts/pairing.py, `link`), for `coconut pair-link`.
     public static func pairingSetup(install: Install, python: URL, environment: [String: String],
-                                    member: [String] = []) -> Launch {
+                                    member: [String] = [], link: Bool = false) -> Launch {
         let script = """
             import json, subprocess, sys
             sys.path.insert(0, sys.argv[1])
@@ -54,7 +56,7 @@ public struct Launch: Equatable {
                 sys.exit(lines[-1].split('error: ', 1)[-1] if len(sys.argv) > 2 and lines else failed)
             except (ValueError, KeyError, OSError):
                 sys.exit(failed)
-            print(json.dumps(payload))
+            print(json.dumps(\(link ? "dict(setup=payload, link=pairing.link(payload))" : "payload")))
             """
         return Launch(executable: python,
                       arguments: [python.path, "-c", script, install.root.appendingPathComponent("scripts").path]

@@ -462,6 +462,12 @@ shape PairState
   macName: string
   error: string
 
+// The reply to a pairing link of the Mac (pairLink): whether the phone took it as the setup of the pairing, and else why
+// not.
+shape PairLinked
+  ok: bool
+  error: string
+
 // The socket of one connection to the relay: `connecting`, `open` or `closed`, and how many events it had.
 shape Sock
   key: string
