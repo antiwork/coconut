@@ -14,7 +14,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -403,6 +403,9 @@ component Coconut
   derive barSpace = home.spaceAgents.length > 0
   derive barChat = barAgent.id
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
+  // On a Mac the window draws the bars that UIKit draws on an iPhone: the tab bar, the field of Ask and the bar of a
+  // screen get their own look there, and a bottom bar keeps its own space from the edge of the window.
+  derive mac = page.platform == "macos"
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
   // The bar out of view after a scroll down on this screen, never while its field is in use.
@@ -1775,7 +1778,7 @@ component Coconut
                                     text "Close issue" font="-exact-subheadline" font-weight=600 color=ink()
                       // The field of a comment, as the field of a chat, under the page. Why the last act did not go shows
                       // over it.
-                      column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) testId="issue-foot"
+                      column flex-shrink=0 padding=(mac ? "8px 16px 12px" : viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
                         if issueNote != ""
                           row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="issue-note"
                             text issueNote font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
@@ -1795,7 +1798,7 @@ component Coconut
               // Copy; the screen closes by itself once GitHub has the code. A sign-in that ended says why, with a new code.
               if e.name == "github"
                 column navigationKey=`${e.id}` navigationScroll="github-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="github-screen"
-                  header display="flex" align-items="center" padding="8px 16px"
+                  header display="flex" align-items="center" gap=10 padding="8px 16px"
                     text "GitHub" role="heading" font-weight=600 aria-level=2 flex=1 testId="github-title"
                   scroll id="github-scroll" flex=1 min-height=0 testId="github-scroll"
                     column gap=16 padding="16px 24px 24px"
@@ -1940,7 +1943,7 @@ component Coconut
                     view height=72 aria-hidden=true testId="transcript-end"
                   // The transcript runs 72 points under the composer (the height of its one line), and ends with 72 points of space, so
                   // the last message rests clear of the field. No fade and no ground lie behind the field: the glass floats over the words.
-                  column flex-shrink=0 margin-top=-72 padding=(viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) testId="composer-bar"
+                  column flex-shrink=0 margin-top=-72 padding=(mac ? "24px 16px 12px" : viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="composer-bar"
                     // Why the Mac kept the old name of the chat, for 6 seconds.
                     if renameLine != ""
                       row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
@@ -1975,7 +1978,7 @@ component Coconut
                   // that a link of another page pushed names itself in the row, so Back reads as a way back, unless its frame
                   // says where its large title is. The three dots at the right open the actions of the page (its menu above).
                   if library.pages.filter(p => p.id == pageId).length > 0 or titleTold.includes(e.params.id) or pageDepth > 1 and firstPageId != e.params.id
-                    header display="flex" align-items="center" padding="8px 16px"
+                    header display="flex" align-items="center" gap=10 padding="8px 16px"
                       text ((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : pageDepth > 1 and firstPageId != e.params.id) ? (match library.pages.filter(p => p.id == e.params.id).at(0) { case some(p) => p.title, case none => (pageFile.id == e.params.id ? pageFile.title : "") }) : "") role="heading" font-weight=600 aria-level=2 flex=1 testId="page-title"
                       if library.pages.filter(p => p.id == pageId).length > 0
                         button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
@@ -2013,7 +2016,7 @@ component Coconut
               // agent in the demo, and the deleted chats (Restore has no other place). The build line at the foot.
               if e.name == "settings"
                 column navigationKey=`${e.id}` navigationScroll="settings-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="settings-sheet"
-                  header display="flex" align-items="center" padding="8px 16px"
+                  header display="flex" align-items="center" gap=10 padding="8px 16px"
                     text "Settings" role="heading" font-weight=600 aria-level=2 flex=1 testId="settings-title"
                   list id="settings-list" appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
                     section
@@ -2169,7 +2172,7 @@ component Coconut
               // says so, and that an agent writes it. Only the tab that shows draws its page.
               if e.name == "finance" or e.name == "support" or e.name == "product"
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId=e.name
-                  header display="flex" align-items="center" padding="8px 16px"
+                  header display="flex" align-items="center" gap=10 padding="8px 16px"
                     button href="/settings" aria-label="Settings" testId=`${e.name}-settings`
                       image "symbol:person-fill"
                     text tabName(e.name) role="heading" font-weight=600 aria-level=2 flex=1 testId=`${e.name}-title`
@@ -2210,7 +2213,7 @@ component Coconut
               // no title.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chats"
-                  header display="flex" align-items="center" padding="8px 16px"
+                  header display="flex" align-items="center" gap=10 padding="8px 16px"
                     button href="/settings" aria-label="Settings" testId="chats-settings"
                       image "symbol:person-fill"
                     text "Chat" role="heading" font-weight=600 aria-level=2 flex=1 testId="chats-title"
@@ -2247,7 +2250,7 @@ component Coconut
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field opens over the screen.
       // A line of the bar (a send that did not go, a changed layout) shows on it.
       if mode != "pair" and not barHidden
-        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=44 padding="0px 8px 0px 16px" aria-label=(barNote != "" ? barNote : `Ask ${agentName}`) testId="tell"
+        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=(mac ? 40 : 44) padding="0px 8px 0px 16px" margin=(mac ? "8px 12px 2px" : "0px") border-radius=(mac ? 20 : 0) background-color=(mac ? "light-dark(#ececf1, #2c2c2e)" : "transparent") aria-label=(barNote != "" ? barNote : `Ask ${agentName}`) testId="tell"
           if barNote != ""
             text barNote font="-exact-subheadline" color="-exact-label" line-clamp=1 flex=1 min-width=0 text-align="start" testId="tell-line"
           else
@@ -2265,8 +2268,13 @@ component Coconut
       // The tab bar (UITabBarController, iOS 26's glass): Finance, Product, Support and Chat. Chat counts its unread chats.
       // It hides under a chat, the photos, a file and the page of an issue, and the one bar
       // has none.
-      row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
-        if oneBar
+      row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") gap=(mac ? 4 : 0) padding=(mac ? "6px 12px 10px" : "0px") testId="tabs"
+        if mac and not oneBar
+          MacTab(label="Finance", symbol="symbol:sf/chart.xyaxis.line", on=(nav.tab == "finance"), count=0, pick=pick("finance"), panel="panel-finance", test="tab-finance")
+          MacTab(label="Product", symbol="symbol:sf/hammer.fill", on=(nav.tab == "product"), count=0, pick=pick("product"), panel="panel-product", test="tab-product")
+          MacTab(label="Support", symbol="symbol:sf/lifepreserver.fill", on=(nav.tab == "support"), count=0, pick=pick("support"), panel="panel-support", test="tab-support")
+          MacTab(label="Chat", symbol="symbol:sf/bubble.left.and.bubble.right.fill", on=(nav.tab == "chats"), count=unreadChats, pick=pick("chats"), panel="panel-chats", test="tab-chats")
+        else if oneBar
           button role="tab" aria-controls="panel-home" aria-selected=true press=pick("home") testId="tab-home" flex=1
             image "symbol:icon.tray"
             text "Home"
