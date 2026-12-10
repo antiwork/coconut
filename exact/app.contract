@@ -1921,7 +1921,7 @@ component Coconut
                           column
                             for c, i in recentChats key=c.id
                               SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
-                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue="", first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       else
                         text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   if searching
@@ -2202,7 +2202,7 @@ component Coconut
                         column padding="0px 0px 88px"
                           text (library.pages.length == 1 ? "1 page" : `${library.pages.length} pages`) font="-exact-subheadline" color=quiet() padding="0px 24px 16px"
                           for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
-                            ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
+                            ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, hue="", first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
@@ -2329,8 +2329,7 @@ component Coconut
                       BarNote(canUndo=(actUrl != ""), undo=undoPageAct, still=still)
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
-              // Chat: the chats under Working, Unread and Chats, as the rows of Recent. A section with no chat shows
-              // no title.
+              // Chat: one list of the inbox and the chats (see below), as the rows of Recent.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chats"
                   header display="flex" align-items="center" gap=10 padding="8px 16px"
@@ -2340,32 +2339,25 @@ component Coconut
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="chats-banner"
                   scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
-                    // The inbox of the person: the issues and pull requests that GitHub has assigned to them
-                    // (docs/issues.md). A tap opens the page of one. A phone that is not signed in to GitHub has one
-                    // quiet row that opens the sign-in. A read that failed says why over the last list. Signed in
-                    // with nothing assigned, there is no such section.
-                    if inboxShown
-                      column padding="8px 0px 16px" testId="chats-issues"
-                        text "Inbox" role="heading" aria-level=3 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px"
-                        if not issues.signedIn
-                          button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="issues-sign-in"
-                            text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
-                        else if issues.fault != ""
-                          text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
-                        for it, i in issues.items key=it.id
-                          IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
-                    if home.chats.filter(c => not c.empty).length == 0
+                    // One list (the owner, 2026-12-10): what waits on the person first, in orange (the issues and pull
+                    // requests that GitHub has assigned to them, docs/issues.md), then the chats at work, in purple,
+                    // then the unread chats, in pink, then the rest, each group by its last message. No section
+                    // titles. A phone that is not signed in to GitHub has one quiet row that opens the sign-in; a read
+                    // that failed says why over the list.
+                    if inboxShown and not issues.signedIn
+                      button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="issues-sign-in"
+                        text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
+                    else if inboxShown and issues.fault != ""
+                      text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
+                    if home.chats.filter(c => not c.empty).length == 0 and issues.items.length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
-                      column gap=24 padding="8px 0px 24px"
-                        for g in ["Working", "Unread", "Chats"] key=g
-                          if home.chats.filter(c => not c.empty and (c.step > 0 ? "Working" : c.unread > 0 ? "Unread" : "Chats") == g).length > 0
-                            column testId=`chats-section-${g.toLowerCase()}`
-                              text g role="heading" aria-level=3 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px"
-                              column
-                                for c, i in sortBy(home.chats.filter(c => not c.empty and (c.step > 0 ? "Working" : c.unread > 0 ? "Unread" : "Chats") == g), c => c.at, "desc") key=c.id
-                                  SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
-                                    ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`chat-${c.id}`)
+                      column padding="8px 0px 24px" testId="chats-list"
+                        for it, i in issues.items key=it.id
+                          IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
+                        for c, i in sortBy(home.chats.filter(c => not c.empty), c => (c.step > 0 ? 2000000000000000 : c.unread > 0 ? 1000000000000000 : 0) + c.at, "desc") key=c.id
+                          SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
+                            ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
       // Ask on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field opens over the screen.
       // A line of the bar (a send that did not go, a changed layout) shows on it.
