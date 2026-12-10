@@ -126,8 +126,9 @@ let commands = [
                     Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
                     service, the space, the agent, its chat, the phones, the paired phones and Claude Code. A line
                     that needs an action says what to run. The last line names the next step: install, space,
-                    joining, chat, phone or none. --json prints the same facts as JSON. When the service does not answer, the
-                    space and the agent are "unknown", the next step is unknown, and the command exits with 1.
+                    joining, phone or none. --json prints the same facts as JSON. When the service does not
+                    answer, the space and the agent are "unknown", the next step is unknown, and the command
+                    exits with 1.
           setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
                     Make a space of your own, declare its agent for its folder, add the agent to the space and
                     connect its chat, as the setup window of Coconut.app does. Without an option, the names are the
@@ -462,6 +463,8 @@ func pairLink(launch: Launch, json: Bool) -> Never {
 /// Send a new setup to the rendezvous box of the iPhone's code, then wait until that iPhone pairs. The lines are plain
 /// progress for an agent that runs the command.
 func pairPhone(code: PairingCode, launch: Launch) -> Never {
+    // Before Python writes the ticket of the phone: a preview pairs only over a route on a relay on this Mac.
+    if PreviewRequest.isMarked(install) { previewRelay(PreviewRequest.storedRelay(install)) }
     let process = Process()
     process.executableURL = launch.executable
     process.arguments = Array(launch.arguments.dropFirst())
@@ -522,7 +525,7 @@ func previewRelay(_ relay: String?) {
     do {
         try PreviewRequest.checkRelay(install: install, relay: relay)
     } catch {
-        fail(PreviewRequest.relayRefusal)
+        fail((error as? TeamFailure)?.lines.first ?? PreviewRequest.relayRefusal)
     }
 }
 
