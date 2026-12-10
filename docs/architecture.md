@@ -111,7 +111,7 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   of each agent with its chat on as `outside` again, and as `unsure`: nobody knows now whether it has an outside
   adapter. That is the safe side, and it stops the runner on a Mac where the runner answered by default. So the log of
   the service, `status` of the runner (`unsure` of a home, and `note`) and the message of the chat when no adapter
-  answers there say what a person does: run `use mote` if this Mac has no program of its own for this agent. A home
+  answers there say what a person does: run `coconut agent use mote --take-over` if this Mac has no program of its own for this agent. A home
   leaves `unsure` when an outside adapter polls for it, and `use` empties it.
 - One lost record is different: the data folder has the file `harness`. Only `use` of a person writes that file, no
   outside adapter does, and `use` had emptied `outside`. So the start writes no home as `outside`. Each home has the
@@ -177,8 +177,10 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   whether it is there, whether it has the key that it takes (`has_key`), whether a harness with its own login is
   signed in (`signed_in`, asked at most once a minute and for at most 4 seconds), the homes of `outside`, and the file of the agent folder that says
   who the agent is (`persona`). `key` reads the key of a model from standard input and gives it to the harness
-  (`set_key`), and `key --remove` removes it (`remove_key`). While `outside` names a home, `use <harness>` and `key`
-  change nothing and end with status 3, unless a person adds `--take-over`. `coconut setup --json`, `coconut agent key` and the
+  (`set_key`), and `key --remove` removes it (`remove_key`). While `outside` names a home, and while no record can be read and an agent of this Mac has its chat on,
+  `use <harness>` and `key` change nothing and end with status 3, unless a person adds `--take-over`
+  (`outside_refusal`, which reads the record and the store and writes nothing). `status --brief` asks Claude Code two
+  times in 4 seconds whether it is signed in: no answer is null ("nobody knows"), never "signed out". `coconut setup --json`, `coconut agent key` and the
   window call these.
 - `python3 scripts/runner_check.py` checks all of this against a service of its own in `/tmp`, with a stand-in for the
   model.

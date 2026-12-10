@@ -350,14 +350,27 @@ class Check:
                  and 'pong: slow and no service' in self.shown(slow)[0], repr(self.shown(slow)))
         self.until(lambda: self.bridge.connected(str(self.home)), 30)
 
-        slow, quick = self.ask('slow one'), self.ask('quick two')
-        slow['done'].wait(60), quick['done'].wait(60)
+        # The order is the order in which the events of the runner reach the bridge. The time at which the thread of
+        # the check that follows a turn sees an event says nothing: on a busy Mac the thread of the first turn can see
+        # its end after the thread of the second turn sees its start.
+        came, real = [], self.bridge.event
+
+        def event(data):
+            came.append((data.get('turn_id'), data.get('kind'), time.monotonic()))
+            return real(data)
+        self.bridge.event = event
+        try:
+            slow, quick = self.ask('slow one'), self.ask('quick two')
+            slow['done'].wait(60), quick['done'].wait(60)
+        finally:
+            del self.bridge.event
         order = [event for event in slow['events'] + quick['events'] if event[0] in ('interim_message', 'completed')]
+        first, second = ([time for turn, _, time in came if turn == each['id']] for each in (slow, quick))
         self.say(f'{name}: a second message waits behind a running turn',
-                 self.ended(slow) == self.ended(quick) == 'completed' and bool(quick['events'])
-                 and slow['events'][-1][2] <= quick['events'][0][2] and len(order) == 4,
-                 f'{quick["events"][0][2] - slow["events"][-1][2]:.2f} s after the end of the first'
-                 if slow['events'] and quick['events'] else 'no events')
+                 self.ended(slow) == self.ended(quick) == 'completed' and bool(first) and bool(second)
+                 and [kind for turn, kind, _ in came if turn == slow['id']][-1] == 'done'
+                 and max(first) <= min(second) and len(order) == 4,
+                 f'{min(second) - max(first):.2f} s after the end of the first' if first and second else 'no events')
 
         hung = self.ask('hang', 'chat-2')
         running = self.until(lambda: self.below(pid) and self.bridge.turns[hung['id']].shown)
@@ -518,6 +531,37 @@ class Check:
                  refused == [3, 3] and self.record() == record and runner.setting(self.data) == setting
                  and '--take-over' in said.getvalue() and loop.brief(self.data, self.home)['outside'] == [str(self.home)],
                  repr(refused))
+        # The same without a record, and with one that cannot be read, while the chat of the agent is on. The commands
+        # and `status --brief` only read: no file moves, and none is made.
+        path, kept = self.data / 'runner' / 'homes.json', (self.data / 'runner' / 'homes.json').read_text()
+        (self.data / 'runner' / 'homes.lock').unlink(missing_ok=True)
+        found = []
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            for text in (None, '', '{"outside": 1}'):
+                path.unlink() if text is None else path.write_text(text)
+                found.append([loop.main([*words, '--data-dir', str(self.data)])
+                              for words in (['use', 'claude-code'], ['key'])]
+                             + [loop.brief(self.data, self.home)['outside'], path.read_text() if path.exists() else None])
+        self.say('existing Mac: without a record that can be read, and a chat on, `use <harness>` and `key` refuse too, '
+                 'and nothing is made or moved',
+                 found == [[3, 3, [], None], [3, 3, [], ''], [3, 3, [], '{"outside": 1}']]
+                 and runner.setting(self.data) == setting and 'has no record' in said.getvalue()
+                 and not (self.data / 'runner' / 'homes.lock').exists()
+                 and not (self.data / 'runner' / 'homes.json.bad').exists(), repr(found))
+        path.write_text(kept)
+        # A Mac without a store and without a record is new: `use` works. With --take-over, `use` empties a record.
+        new = self.scratch / 'guard'
+        (new / 'runner').mkdir(parents=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            first = loop.main(['use', 'mote', '--data-dir', str(new)])
+            (new / 'runner' / 'homes.json').write_text(json.dumps(
+                {'outside': ['/a', '/b'], 'bundled': [], 'chosen': False, 'unsure': ['/a']}))
+            with contextlib.redirect_stderr(io.StringIO()):
+                plain = loop.main(['use', 'mote', '--data-dir', str(new)])
+            taken = loop.main(['use', 'mote', '--take-over', '--data-dir', str(new)])
+        self.say('a new Mac: `use` works. `use --take-over` empties the outside and the unsure homes of a record',
+                 (first, plain, taken) == (0, 3, 0) and json.loads((new / 'runner' / 'homes.json').read_text())
+                 == {'outside': [], 'bundled': [], 'chosen': True, 'unsure': []}, repr((first, plain, taken)))
         had = runner.choose(self.data, 'mote')
         gateway_bridge.GRACE_SECONDS = 60
         try:
@@ -581,9 +625,9 @@ class Check:
         status, text = loop.status(self.data), io.StringIO()
         with contextlib.redirect_stdout(text):
             loop.main(['status', '--data-dir', str(self.data)])
-        self.say('existing Mac: after a lost record, the service and `status` say that `use mote` is the way out',
+        self.say('existing Mac: after a lost record, the service and `status` say that `use mote --take-over` is the way out',
                  self.bridge.unsure(str(self.home)) and status.get('note') == gateway_bridge.UNSURE
-                 and '`use mote`' in gateway_bridge.UNSURE and status['homes'][0]['unsure'] is True
+                 and '`coconut agent use mote --take-over`' in gateway_bridge.UNSURE and status['homes'][0]['unsure'] is True
                  and f'{self.home}: Coconut lost its record' in text.getvalue()
                  and gateway_bridge.UNSURE in text.getvalue(), text.getvalue().splitlines()[1])
 

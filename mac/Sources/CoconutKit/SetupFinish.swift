@@ -169,7 +169,7 @@ extension Launch {
 
     /// Run the program, wait at most `seconds`, and return its status and what it printed. Nil when it did not start
     /// or did not end in time: then it is stopped.
-    func output(seconds: Int = 5) -> (status: Int32, text: String)? {
+    func output(seconds: Int = 8) -> (status: Int32, text: String)? {
         let process = Process(), output = Pipe()
         process.executableURL = executable
         process.arguments = Array(arguments.dropFirst())
@@ -328,7 +328,7 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
         }
         var directory: ObjCBool = false
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &directory), directory.boolValue else {
-            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconut setup space first, or give --folder.")
+            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconut setup space first.")
         }
         var fields = ProcessFiles.jsonObject(at: file(folder: folder)) ?? [:]
         fields["repository"] = repository
@@ -468,9 +468,10 @@ public enum SetupGuide {
     }
 
     /// The commands of the `coconut` tool that the guide runs, each as it is written there. Claude Code asks the
-    /// person before each other command, also before another command of the tool. `--take-over` is in none.
+    /// person before each other command, also before another command of the tool. `--take-over` is in none, and
+    /// `setup space` is alone: with a name or a folder of the person's choice, Claude Code asks.
     public static let commands = [
-        "setup *", "skills install", "skills list", "skills list --json", "agent folder", "agent status",
+        "setup --json", "setup --json --github", "setup space", "skills install", "skills list", "skills list --json", "agent folder", "agent status",
         "agent status --json", "agent key --stdin", "agent use claude-code", "github status", "github status --json",
         "github use *",
     ]
@@ -489,8 +490,9 @@ public enum SetupGuide {
         return ([
             "#!/bin/sh",
             "# Coconut wrote this file. It starts Claude Code with the guide that finishes the set-up of this Mac.",
-            // The process ID and its start: an ID alone can name another program later.
-            "printf '%s\\t%s\\n' \"$$\" \"$(/bin/ps -o lstart= -p $$)\" > \(word(processFile(install).path))",
+            // The process ID and its start: an ID alone can name another program later. `ps` writes the start in
+            // the language of its environment, so both reads of it are in the C locale (runs).
+            "printf '%s\\t%s\\n' \"$$\" \"$(LC_ALL=C /bin/ps -o lstart= -p $$)\" > \(word(processFile(install).path))",
         ] + (standard ? [] : ["export COCONUT_INSTALL_DIR=\(word(install.root.path))"]) + [
             "cd \(word(folder(install).path)) || exit 1",
             "exec \(word(claude.path)) \(word(prompt(install: install, tool: tool))) --setting-sources user "
@@ -527,7 +529,7 @@ public enum SetupGuide {
         let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\t", maxSplits: 1).map(String.init)
         guard parts.count == 2, let pid = Int32(parts[0]), ProcessFiles.alive(pid) else { return false }
         let launch = Launch(executable: URL(fileURLWithPath: "/bin/ps"), arguments: ["ps", "-o", "lstart=", "-p", "\(pid)"],
-                            environment: [:], directory: URL(fileURLWithPath: "/"))
+                            environment: ["LC_ALL": "C"], directory: URL(fileURLWithPath: "/"))
         guard let answer = launch.output(seconds: 3), answer.status == 0 else { return false }
         return answer.text.trimmingCharacters(in: .whitespacesAndNewlines) == parts[1].trimmingCharacters(in: .whitespaces)
     }

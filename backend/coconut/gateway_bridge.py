@@ -62,8 +62,8 @@ MAX_TEXT = 200_000
 GRACE_SECONDS = 90
 # What a person does for a home that counts as one of an outside adapter only because the record was lost
 # (Homes.unsure). The log, `status` of the runner and the chat of the home say it.
-UNSURE = ('Run `use mote` if this Mac has no program of its own for this agent: '
-          'python -m coconut.runner use mote --data-dir <data folder>.')
+UNSURE = ('If this Mac has no program of its own for this agent, run `coconut agent use mote --take-over` '
+          '(python -m coconut.runner use mote --take-over --data-dir <data folder>).')
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
 
@@ -93,7 +93,7 @@ class Homes:
 
     - `outside`: the homes for which an outside adapter ever polled. The runner of Coconut never takes a turn there.
     - `bundled`: the homes of which the runner of Coconut took a turn.
-    - `chosen`: a person chose a harness with `python -m coconut.runner use <name>` (claim). No home has a wait then.
+    - `chosen`: a person chose a harness with `python -m coconut.runner use <name>` (claim; with `--take-over` on a Mac that has `outside` homes). No home has a wait then.
     - `unsure`: the homes that a start wrote as `outside` after it lost the record (below), until an outside adapter
       polls for them. Nobody knows whether such a home has an outside adapter, so the log, `status` of the runner and
       the chat of the home name the way out (UNSURE).

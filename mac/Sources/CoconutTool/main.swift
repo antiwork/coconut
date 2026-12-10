@@ -172,7 +172,7 @@ let commands = [
                     the work of the space. Coconut signs nobody in: run gh auth login yourself.
           github use <owner>/<name> [--folder <agent folder>]
                     Write the repository of the work of the space into github.json of the agent folder, where
-                    the agent reads it.
+                    the agent reads it. --folder can name only the folder of the agent of this Mac.
         """, example: "coconut github use ada/engine", flags: nil),
     Command(name: "confine", text: """
           confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
@@ -661,14 +661,17 @@ func finishWords(_ command: Command, _ words: [String], options: Set<String> = [
 }
 
 /// The agent folder of a command: `--folder`, else the folder of the agent of this Mac, which the service names.
-func agentFolder(_ option: String?) -> URL {
+func agentFolder(_ option: String?, canGive: Bool = true) -> URL {
     if let option {
         return URL(fileURLWithPath: NSString(string: option).expandingTildeInPath).standardizedFileURL
     }
     let status = readSetup(account: false)
-    if let unread = status.unread { fail("Coconut could not read the agent of this Mac: \(unread) Give --folder.") }
+    if let unread = status.unread {
+        fail("Coconut could not read the agent of this Mac: \(unread)" + (canGive ? " Give --folder." : ""))
+    }
     guard let folder = status.agentFolder else {
-        fail("This Mac has no agent yet. Run coconut setup space first, or give --folder <agent folder>.")
+        fail("This Mac has no agent yet. Run coconut setup space first"
+             + (canGive ? ", or give --folder <agent folder>." : "."))
     }
     return URL(fileURLWithPath: folder, isDirectory: true)
 }
@@ -914,7 +917,12 @@ case "github":
             facts.lines().forEach { print($0) }
         }
     case ("use"?, 2) where words.flags.isEmpty:
-        let folder = agentFolder(words.options["--folder"])
+        // The file goes only into the folder of the agent of this Mac: --folder can name that folder, and no other.
+        let folder = agentFolder(nil, canGive: false)
+        if let given = words.options["--folder"],
+           agentFolder(given).resolvingSymlinksInPath().path != folder.resolvingSymlinksInPath().path {
+            fail("\(agentFolder(given).path) is not the folder of the agent of this Mac (\(folder.path)). Nothing changed.")
+        }
         do {
             try GitHubFacts.use(words.positional[1], folder: folder)
         } catch let failure as TeamFailure {

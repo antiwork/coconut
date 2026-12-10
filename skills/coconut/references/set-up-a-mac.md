@@ -117,7 +117,7 @@ It writes the setting and starts the service again when its turns have ended. Ea
 **If it fails.**
 
 - "This is not a key of a model" or "does not know this key by its shape": the clipboard held something else, or a key that needs its name. Tell the person the line, ask them to copy again, one time, then go on without it.
-- "A program of your own answers for the agent": an outside adapter runs an agent of this Mac. The command changed nothing, and that is right. Do not add `--take-over`. Go on, and tell the person the line in the summary.
+- "A program of your own answers for the agent", or "Coconut has no record of which program answers": an outside adapter runs an agent of this Mac, or Coconut cannot rule that out. The command changed nothing, and that is right. Do not add `--take-over`. Go on, and tell the person the line in the summary.
 - The person answers neither A nor B: go on.
 
 When `finish.model` stays `false`, the summary says: "The agent cannot answer yet: it has no model."

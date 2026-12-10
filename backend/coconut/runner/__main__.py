@@ -8,8 +8,9 @@
     python -m coconut.runner key --data-dir <dir>              keep the key of the model, read from standard input
     python -m coconut.runner key --remove --data-dir <dir>     remove that key
 
-`use <harness>` and `key` refuse on a Mac where an outside adapter answers for an agent (the record of the homes):
-`use` would hand that agent to this runner. `--take-over` is the word of a person who wants that.
+`use <harness>` and `key` refuse on a Mac where an outside adapter answers for an agent (the record of the homes), and
+on a Mac without that record while an agent has its chat on: `use` would hand that agent to this runner.
+`--take-over` is the word of a person who wants that (outside_refusal).
 
 `run` is one adapter of the gateway bridge (gateway_bridge.py), with the standard library only. It reads the address
 and the token of the service in `<data>/gateway/bridge.json` at each call, because the service writes new ones at each
@@ -56,7 +57,9 @@ from . import NAMES, OFF, SERVICE, choose, chosen, harness, setting
 log = logging.getLogger('coconut.runner')
 
 # `status --brief` asks a harness whether it is signed in at most once in BRIEF_SECONDS, for at most BRIEF_WAIT seconds.
+# An ask without an answer ("nobody knows") is asked again after BRIEF_UNKNOWN seconds.
 BRIEF_SECONDS = 60
+BRIEF_UNKNOWN = 10
 BRIEF_WAIT = 4
 # The service ends a turn whose adapter is silent for 90 seconds (gateway_bridge.SILENT_SECONDS).
 BEAT = 20
@@ -561,10 +564,11 @@ def brief(data: Path, home: Path | None) -> dict:
     agent folder. `key` is true or false, never the key, and null for a harness that takes none. `signed_in` of a
     harness that signs in by itself is asked at most once in BRIEF_SECONDS, for at most BRIEF_WAIT seconds, and kept
     in `<data>/runner/signed-in.json`; null says that nobody knows. Else it reads files only. `outside` names the
-    homes for which an outside adapter answers: the runner takes no turn there."""
+    homes for which an outside adapter answers: the runner takes no turn there. The record of the homes is a read
+    only: this makes no lock file and moves no file."""
     from ..gateway_bridge import Homes
     name, was_set = setting(data)
-    outside = sorted(Homes(data).outside)
+    outside = sorted(Homes(data, read_only=True).outside)
     if chosen(data) is None:
         return {'harness': None, 'default': not was_set, 'outside': outside}
     tool = harness(name, data)
@@ -581,8 +585,9 @@ def signed_in(data: Path, tool) -> bool | None:
     path = data / 'runner' / 'signed-in.json'
     try:
         kept = json.loads(path.read_text())
-        if kept['harness'] == tool.name and 0 <= time.time() - kept['at'] < BRIEF_SECONDS:
-            return kept['signed_in'] if isinstance(kept['signed_in'], bool) else None
+        known = isinstance(kept['signed_in'], bool)
+        if kept['harness'] == tool.name and 0 <= time.time() - kept['at'] < (BRIEF_SECONDS if known else BRIEF_UNKNOWN):
+            return kept['signed_in'] if known else None
     except (OSError, ValueError, KeyError, TypeError):
         pass
     answer = tool.signed_in(BRIEF_WAIT)
@@ -596,15 +601,39 @@ def signed_in(data: Path, tool) -> bool | None:
     return answer
 
 
-def outside_refusal(data: Path) -> str | None:
-    """Why `use <harness>` and `key` stop on this Mac, or None: an outside adapter answers for an agent."""
-    from ..gateway_bridge import Homes
-    homes = sorted(Homes(data).outside)
-    if not homes:
+def chats_on(data: Path) -> bool | None:
+    """Whether an agent of this Mac has its chat on, from the store of the service, as a read. None when the store is
+    there and does not say."""
+    import sqlite3
+    store = data / 'coconut.sqlite3'
+    if not store.is_file():
+        return False
+    try:
+        db = sqlite3.connect(f'{store.as_uri()}?mode=ro', uri=True, timeout=5)
+        try:
+            return any(json.loads(row[0]).get('chat') is True for row in db.execute('SELECT data FROM bots'))
+        finally:
+            db.close()
+    except (sqlite3.Error, ValueError, AttributeError):
         return None
-    return ('A program of your own answers for the agent in ' + ', '.join(homes) + ', not the runner of Coconut. '
-            'This command would hand that agent to the runner, so it changed nothing. To do that on purpose, stop '
-            'your program, then run the command again with --take-over.')
+
+
+def outside_refusal(data: Path) -> str | None:
+    """Why `use <harness>` and `key` stop on this Mac, or None. It is the rule of the service (GatewayBridge.seed and
+    _outside): an outside adapter answers for a home of the record, or there is no record that can be read while an
+    agent of this Mac has its chat on, and such an agent got its chat from an outside adapter. A store that does not
+    say counts as a chat that is on. The record is a read only: no lock file, and no file moves."""
+    from ..gateway_bridge import Homes
+    record = Homes(data, read_only=True)
+    homes = sorted(record.outside | record.unsure)
+    end = ('This command would hand that agent to the runner, so it changed nothing. To do that on purpose, stop '
+           'your program if there is one, then run the command again with --take-over.')
+    if homes:
+        return f'A program of your own answers for the agent in {", ".join(homes)}, not the runner of Coconut. {end}'
+    if record.new and chats_on(data) is not False:
+        return ('Coconut has no record of which program answers for the agents of this Mac, and an agent has its chat '
+                f'on: a program of your own can answer for it. {end}')
+    return None
 
 
 def read_key() -> str:
@@ -618,7 +647,7 @@ def read_key() -> str:
 def keep_key(data: Path, remove: bool) -> int:
     name = chosen(data) or setting(data)[0]
     if name == OFF:
-        print('The runner of Coconut is off. Choose a harness first: use <name>.', file=sys.stderr)
+        print('The runner of Coconut is off. Choose a harness first: coconut agent use <harness>.', file=sys.stderr)
         return 1
     tool = harness(name, data)
     if remove:
