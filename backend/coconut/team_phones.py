@@ -346,6 +346,9 @@ class TeamPhones:
             if row is None or row['state'] != ACTIVE:
                 raise ServiceError(409, NOT_ACTIVE)
             return decide(self, data, member)
+        if (method, path) == ('POST', '/v1/issues/act'):
+            checked_key(repeat)
+            return self._phone_issue_act(space, member, data, repeat)
         if (method, path) == ('GET', '/v1/issues/comments'):
             return self._phone_issue_comments(space, member, data)
         if (method, path) == ('GET', '/v1/team/rooms'):

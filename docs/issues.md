@@ -10,7 +10,7 @@ The inbox of a member is its GitHub issues and pull requests, shown as they are 
 | Closed | Done: the item leaves the inbox |
 | Assignee, labels | The same, as text |
 
-This replaces the blocker (docs/blockers.md) in steps. This step only reads: the service lists the items and their comments. The blockers still work as before, and an app that knows nothing of `issues` is not changed.
+This replaces the blocker (docs/blockers.md) in steps. The service lists the items and their comments and takes the acts of the member. The blockers still work as before, and an app that knows nothing of `issues` is not changed.
 
 ## The setting
 
@@ -35,3 +35,17 @@ The Mac reads GitHub with its own `gh`, as the login of `gh auth status`. The ph
 One item: `id` (`<owner>/<repo>#<number>`), `repo`, `number`, `url`, `pull_request`, `title`, `body`, `tasks` (each checkbox of the body: `index`, `text`, `checked`), `state`, `labels`, `assignees`, `author`, `comments` (the count), `created_at`, `updated_at`.
 
 The service reads the search of a member once a minute while a phone of the member asked in the last 15 minutes, at most 50 items.
+
+## What the member does
+
+`POST /v1/issues/act` with `id` and `act`, on an item of the member's own list:
+
+| `act` | Fields | On GitHub |
+|---|---|---|
+| `comment` | `body` | One comment in the member's words |
+| `tick` | `index`, `checked`, `text` (the words of the checkbox as the phone showed them) | The checkbox of the body is ticked or cleared. Refused with 409 when the issue changed since the phone read it, or when two checkboxes have the same words |
+| `close` | | The issue is closed as completed. A pull request is refused: it is merged or closed on GitHub |
+
+GitHub records each write as the login of the Mac's `gh`. So each write names the member: a comment ends with `— <name>, in Coconut`, and a tick or a close adds one comment of that form. The answer is the item as it is after the write (`item`, or `closed: true`). A request with an `Idempotency-Key` writes once.
+
+Not here yet: a change of the assignee, and a merge of a pull request.
