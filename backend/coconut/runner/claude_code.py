@@ -39,7 +39,7 @@ class ClaudeCode(Harness):
         return find_command('COCONUT_CLAUDE', 'claude', Path.home() / '.local' / 'bin' / 'claude',
                             Path('/opt/homebrew/bin/claude'), Path('/usr/local/bin/claude'))
 
-    def account(self) -> dict:
+    def account(self, home: Path | None = None) -> dict:
         answer = {'signed_in': False, 'account': None, 'sign_in': self.sign_in}
         program = self.binary()
         if program is None:
@@ -106,7 +106,12 @@ class ClaudeCode(Harness):
                      for key, field in MODEL_USAGE.items()},
                     model=str(next(iter(models)))[:200], provider='anthropic',
                     cost_usd=cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None)
-            if event.get('subtype') == 'success' and not event.get('is_error'):
+            if event.get('startup_failure_reason') == 'resume_target_not_found' or (
+                    event.get('is_error') and event.get('num_turns') == 0 and event.get('errors')):
+                # Nothing ran. With `--resume`, Claude Code no longer has the session: the runner starts a new one.
+                yield 'note', ' '.join('; '.join(str(error) for error in event.get('errors') or []).split())
+                yield ('lost',)
+            elif event.get('subtype') == 'success' and not event.get('is_error'):
                 yield 'end', 'success'
             elif str(event.get('terminal_reason') or '').startswith('aborted'):
                 yield 'end', 'cancelled'

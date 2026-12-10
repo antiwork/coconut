@@ -16,7 +16,11 @@ The rules, the same for each harness:
 - `<data>/runner/sessions.json` keeps the session of each chat, by harness, so the next turn continues it. A session
   that the harness no longer has starts a new one.
 - A stop from the bridge stops the turn with the stop line of the harness. A process that still runs STOP_SECONDS
-  later is killed, with the commands that it started.
+  later is killed, with the commands that it started. Each process leads a process group of its own, and
+  `<data>/runner/running.json` names the groups that run: a runner that starts ends the groups that a killed runner
+  left, so a session never has two processes.
+- A call to the service that fails is tried again some times. Only the answer of the service that it no longer runs a
+  turn stops the turn.
 - A harness that is missing or signed out makes one message in the chat, which says what the person does. The turn
   ends there, so the chat shows only that message.
 - The runner polls for no home that has an outside adapter (`outside` of an agent in GET /v1/team/bots).
@@ -47,6 +51,10 @@ log = logging.getLogger('coconut.runner')
 BEAT = 20
 POLL_SECONDS = 25
 STOP_SECONDS = 15
+# A call for an event that gets no answer is tried this often, one second apart.
+TRIES = 4
+# A log of the harness over this size becomes harness.log.1, and the older one goes.
+LOG_BYTES = 5_000_000
 # How often the runner reads the agents of this Mac again.
 AGENTS_SECONDS = 10
 # The fields of the usage of a `done` (usage.GATEWAY_USAGE), without `harness`, `session` and `resumed`.
@@ -82,13 +90,35 @@ class Bridge:
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise Unreachable(f'Coconut did not answer {route} ({type(error).__name__})') from None
 
-    def event(self, turn: str, kind: str, **fields) -> bool:
-        """Report one event of a turn. False when the service no longer runs the turn, or does not answer."""
-        try:
-            return self.call('/v1/gateway/events', dict(fields, turn_id=turn, kind=kind)).get('ok') is True
-        except Unreachable as error:
-            log.warning('%s', error)
-            return False
+    def event(self, turn: str, kind: str, **fields) -> bool | None:
+        """Report one event of a turn. False when the service no longer runs the turn, and None when the service
+        did not answer in TRIES tries: that says nothing about the turn."""
+        for attempt in range(TRIES):
+            try:
+                return self.call('/v1/gateway/events', dict(fields, turn_id=turn, kind=kind)).get('ok') is True
+            except Unreachable as error:
+                log.warning('%s', error)
+                if attempt + 1 < TRIES:
+                    time.sleep(1)
+        return None
+
+
+def rotate(path: Path) -> None:
+    """Keep a log under LOG_BYTES: a larger one becomes `<name>.1`."""
+    try:
+        if path.stat().st_size > LOG_BYTES:
+            os.replace(path, path.with_name(path.name + '.1'))
+    except OSError:
+        pass
+
+
+def started(pid: int) -> str:
+    """When a process started, as `ps` says it, or '' for no such process."""
+    try:
+        return subprocess.run(['ps', '-o', 'lstart=', '-p', str(pid)], capture_output=True, text=True,
+                              timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ''
 
 
 def prompt(turn: dict) -> str:
@@ -138,7 +168,8 @@ class Chat:
                 self.current, self.stopped = turn['id'], False
             try:
                 # The first beat also asks whether the service still runs the turn: a stop can come while it waits.
-                if self.runner.bridge.event(turn['id'], 'typing'):
+                # Only that answer drops the turn. Each turn that runs ends with a `done`.
+                if self.runner.bridge.event(turn['id'], 'typing') is not False:
                     threading.Thread(target=self.beat, args=(turn['id'],), daemon=True).start()
                     outcome, spent = self.turn(turn)
                     self.runner.bridge.event(turn['id'], 'done', outcome=outcome, **({'usage': spent} if spent else {}))
@@ -151,7 +182,7 @@ class Chat:
 
     def beat(self, turn: str) -> None:
         while not self.runner.stopping.wait(BEAT) and self.current == turn:
-            if not self.runner.bridge.event(turn, 'typing') and self.current == turn:
+            if self.runner.bridge.event(turn, 'typing') is False and self.current == turn:
                 # The service no longer runs this turn, for example after its restart.
                 self.stop()
 
@@ -161,11 +192,11 @@ class Chat:
         with self.lock:
             waiting, current = list(self.waiting), self.current
         for turn in waiting:
-            if not self.runner.bridge.event(turn['id'], 'typing'):
+            if self.runner.bridge.event(turn['id'], 'typing') is False:
                 with self.lock:
                     if turn in self.waiting:
                         self.waiting.remove(turn)
-        if current and not self.runner.bridge.event(current, 'typing') and self.current == current:
+        if current and self.runner.bridge.event(current, 'typing') is False and self.current == current:
             self.stop()
 
     def stop(self) -> None:
@@ -189,13 +220,32 @@ class Chat:
 
     @staticmethod
     def kill(process: subprocess.Popen) -> None:
-        """Kill the process and the commands that it started: it leads a process group of its own."""
+        """Kill the process and the commands that it started: it leads a process group of its own. The group is
+        killed also when its leader ended, because a command of the turn can still run. The caller has not waited for
+        the leader yet, so its ID still names this group."""
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
         if process.poll() is None:
-            for send in (os.killpg, os.kill):
-                try:
-                    send(process.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
+            try:
+                os.kill(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+    def leave(self, process: subprocess.Popen) -> None:
+        """Wait up to STOP_SECONDS for the end of the process, then kill what is left of its group, then take its
+        status. The wait does not take the status: until then the ID of the leader names its group and no other."""
+        end = time.monotonic() + STOP_SECONDS
+        while time.monotonic() < end:
+            try:
+                if os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is not None:
+                    break
+            except OSError:
+                break
+            time.sleep(0.05)
+        self.kill(process)
+        process.wait()
 
     def _write(self, process: subprocess.Popen, line: dict) -> None:
         # One line at a time: the start of a turn and a stop come from two threads.
@@ -213,7 +263,8 @@ class Chat:
     def turn(self, turn: dict) -> tuple[str, dict | None]:
         """Run one turn. Return the outcome and the usage of its `done`."""
         tool = self.runner.harness
-        problem = tool.MISSING if not tool.installed() else None if tool.account()['signed_in'] else tool.SIGNED_OUT
+        problem = (tool.MISSING if not tool.installed() else
+                   None if tool.account(self.home)['signed_in'] else tool.SIGNED_OUT)
         if problem:
             # The message is the whole answer. A failed turn would add a second message of the service to it.
             self.say(turn, 'runner', problem)
@@ -227,6 +278,7 @@ class Chat:
         session = self.runner.session(self.id)
         outcome, spent, heard = self.run(turn, session)
         if session and not heard and not self.stopped:
+            log.warning('The harness %s no longer has the session of a chat. The chat starts a new one.', tool.name)
             # The harness no longer has the session of this chat: the chat starts a new one.
             self.runner.session(self.id, forget=True)
             outcome, spent, heard = self.run(turn, None)
@@ -237,13 +289,14 @@ class Chat:
         anything at all."""
         tool, resumed = self.runner.harness, bool(session)
         arguments, env = tool.command_line(self.home, session)
+        rotate(self.runner.data / 'logs' / 'harness.log')
         with open(self.runner.data / 'logs' / 'harness.log', 'ab') as errors:
             # A session of its own, so a kill reaches each command of the turn and a Ctrl-C at a terminal reaches none.
             process = subprocess.Popen(arguments, cwd=self.home, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=errors, text=True, bufsize=1,
                                        start_new_session=True)
         self.process = process
-        self.runner.processes.add(process)
+        self.runner.track(process)
         memory, used, outcome, heard, note = {}, {}, None, False, ''
         try:
             if self.stopped:
@@ -262,6 +315,9 @@ class Chat:
                         note = event[1]
                     elif event[0] == 'end':
                         outcome = event[1]
+                    elif event[0] == 'lost':
+                        # Nothing of the turn ran. With a session, the caller starts the turn again in a new one.
+                        outcome, heard = 'failed', False
                 if outcome:
                     break
         finally:
@@ -270,14 +326,9 @@ class Chat:
                 process.stdin.close()
             except OSError:
                 pass
-            try:
-                process.wait(timeout=STOP_SECONDS)
-            except subprocess.TimeoutExpired:
-                pass
-            self.kill(process)
-            process.wait()
+            self.leave(process)
             process.stdout.close()
-            self.runner.processes.discard(process)
+            self.runner.untrack(process)
             self.process = None
         if outcome != 'success':
             log.warning('A turn on %s ended as %s. %s', tool.name, outcome or 'a process that ended early',
@@ -306,6 +357,8 @@ class Runner:
         self.homes: dict[str, threading.Thread] = {}
         self.wanted: set[str] = set()
         self.processes: set[subprocess.Popen] = set()
+        self.running = data / 'runner' / 'running.json'
+        self.end_left()
         self.file = data / 'runner' / 'sessions.json'
         try:
             self.sessions = json.loads(self.file.read_text())
@@ -313,6 +366,62 @@ class Runner:
             self.sessions = {}
         if not isinstance(self.sessions, dict):
             self.sessions = {}
+
+    def _groups(self, change=None) -> dict:
+        """The process groups of the turns that run, by the ID of their leader, with the start of the leader. With
+        `change`, change the record and write it. The caller holds no lock."""
+        with self.lock:
+            try:
+                groups = json.loads(self.running.read_text())
+            except (OSError, ValueError):
+                groups = {}
+            groups = groups if isinstance(groups, dict) else {}
+            if change:
+                change(groups)
+                try:
+                    self.running.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    temporary = self.running.with_name(self.running.name + '.new')
+                    temporary.write_text(json.dumps(groups))
+                    os.replace(temporary, self.running)
+                except OSError:
+                    log.exception('The record of the running processes was not written.')
+            return groups
+
+    def track(self, process: subprocess.Popen) -> None:
+        self.processes.add(process)
+        self._groups(lambda groups: groups.__setitem__(str(process.pid), started(process.pid)))
+
+    def untrack(self, process: subprocess.Popen) -> None:
+        self.processes.discard(process)
+        self._groups(lambda groups: groups.pop(str(process.pid), None))
+
+    def end_left(self) -> None:
+        """End the harness processes that an earlier runner of this data folder left, for example one that was killed:
+        such a process still runs its turn, and the next turn of its chat would start a second process on its session.
+        A group is ours when its leader still has the start time of the record, or when the leader is gone and
+        processes of the group are left. An ID that another program has now, with another start time, stays."""
+        groups = self._groups()
+        if not groups:
+            return
+        try:
+            rows = subprocess.run(['ps', '-axo', 'pid=,pgid='], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return
+        members: dict[str, list[str]] = {}
+        for row in rows.splitlines():
+            fields = row.split()
+            if len(fields) == 2:
+                members.setdefault(fields[1], []).append(fields[0])
+        for leader, start in groups.items():
+            found = members.get(leader) or []
+            if not leader.isdigit() or not found or (leader in found and started(int(leader)) != start):
+                continue
+            log.warning('A harness process of an earlier runner still ran. The runner ends it.')
+            try:
+                os.killpg(int(leader), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        self._groups(lambda groups: groups.clear())
 
     def session(self, chat: str, new: str | None = None, forget: bool = False) -> str | None:
         """The session of a chat on this harness. `new` keeps one, and `forget` drops it."""
@@ -409,7 +518,11 @@ def status(data: Path) -> dict:
     name, was_set = setting(data)
     return {'harness': chosen(data), 'setting': name, 'default': not was_set, 'harnesses': found,
             # A home with `outside` has an outside adapter, and the runner takes no turn there until a person runs `use`.
-            'homes': [{'home': home, 'outside': home in homes.outside, 'bundled': home in homes.bundled}
+            # `signed_in` is of the chosen harness for that home. For mote, `key_in` says where its key is: 'home' for the
+            # `.env` of the agent folder, 'data' for the key file of the data folder.
+            'homes': [{'home': home, 'outside': home in homes.outside, 'bundled': home in homes.bundled,
+                       **({name: value for name, value in harness(chosen(data), data).account(Path(home)).items()
+                           if name in ('signed_in', 'key_in')} if chosen(data) else {})}
                       for home in sorted(homes.outside | homes.bundled)]}
 
 

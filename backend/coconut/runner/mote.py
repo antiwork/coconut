@@ -5,12 +5,17 @@ copy of it in `vendor/mote/` of its install folder (scripts/vendor_mote.py), so 
 `<python> -c "from mote.cli import main; main()" --json [--session <id>]` with that copy on PYTHONPATH and the agent
 folder as MOTE_HOME: mote makes its own files there at the first run (SOUL.md, BODY.md, config.json).
 
-The key of the model is in `<data>/mote/mote.env` (KEY=value lines, mode 0600), one file for each agent of this Mac. A
-person writes the file. The runner gives its variables to the mote process only, and mote keeps the keys of KEYS out of
-its shell commands. mote is signed in when the file has one of KEYS.
+The key of the model comes from one of two files of KEY=value lines (key_place). An agent folder that is a mote home
+already can have its own `.env` with one of KEYS: then the variables of that file go to the mote process, as the
+home's own start of mote gives them. Else the key is in `<data>/mote/mote.env` (mode 0600), the place for a new Mac.
+The runner copies no key from one file to the other. mote keeps the keys of KEYS out of its shell commands and masks
+each value of a `.env` in what the model reads; the shell of the agent can still read the files of this Mac account.
 
-mote runs no turn for a home whose config.json names no owner, and asks for one only at a terminal. So a new home gets
-the name of the account of this Mac as its owner (MOTE_OWNER), and so does a config.json that names none (fill_owner).
+A home that is a mote home already stays as it is: mote makes its files only in a folder without config.json, and the
+runner changes a config.json only when it names no owner. mote runs no turn for such a home, and asks for an owner only
+at a terminal. So a new home gets the name of the account of this Mac as its owner (MOTE_OWNER), and so does a
+config.json that names none (fill_owner). A home with `.git` in it gets one commit of mote for each turn: that is what
+mote does for each home under git (`mote git`), with or without this runner.
 
 The agent calls `mote recall` and `mote state` in its shell, so `<data>/mote/bin/mote` starts the same copy (shim).
 """
@@ -80,11 +85,21 @@ class Mote(Harness):
         except (OSError, IndexError):
             return None
 
-    def account(self) -> dict:
-        key = any(env_file(self.key_file).get(name) for name in KEYS)
-        # `key` says only whether the file has a key, never its value.
-        return {'signed_in': key, 'account': None, 'key': key, 'version': self.version(),
-                'sign_in': self.sign_in.format(file=self.key_file)}
+    def key_place(self, home: Path | None) -> tuple[str | None, dict]:
+        """Where the key of a home is, and the variables of that file: 'home' for the `.env` of the agent folder,
+        'data' for the key file of the data folder, or None."""
+        places = ([('home', home / '.env', False)] if home else []) + [('data', self.key_file, True)]
+        for place, path, private in places:
+            found = env_file(path, private)
+            if any(found.get(name) for name in KEYS):
+                return place, found
+        return None, {}
+
+    def account(self, home: Path | None = None) -> dict:
+        place = self.key_place(home)[0]
+        # `key` says only whether a file has a key, and `key_in` which file. Never the value.
+        return {'signed_in': place is not None, 'account': None, 'key': place is not None, 'key_in': place,
+                'version': self.version(), 'sign_in': self.sign_in.format(file=self.key_file)}
 
     def prepare(self, home: Path) -> None:
         fill_owner(home)
@@ -102,7 +117,7 @@ class Mote(Harness):
 
     def command_line(self, home: Path, session: str | None) -> tuple[list[str], dict]:
         env = base_env()
-        env.update(env_file(self.key_file))
+        env.update(self.key_place(home)[1])
         env.update(PYTHONPATH=str(VENDOR), MOTE_HOME=str(home), MOTE_OWNER=owner(), PYTHONDONTWRITEBYTECODE='1',
                    PATH=os.pathsep.join(filter(None, (str(self.data / 'mote' / 'bin'), env.get('PATH')))))
         return [sys.executable, '-c', START, '--json'] + (['--session', session] if session else []), env

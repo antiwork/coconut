@@ -36,11 +36,11 @@ def find_command(variable: str, name: str, *paths) -> str | None:
     return None
 
 
-def env_file(path: Path) -> dict:
-    """The variables of a file of KEY=value lines. The file holds a key, so only the person of this Mac may read it:
-    a file that others can read gets mode 0600 here."""
+def env_file(path: Path, private: bool = False) -> dict:
+    """The variables of a file of KEY=value lines. With `private`, the file is Coconut's own and holds a key, so only
+    the person of this Mac may read it: a file that others can read gets mode 0600 here."""
     try:
-        if path.stat().st_mode & 0o077:
+        if private and path.stat().st_mode & 0o077:
             os.chmod(path, 0o600)
         lines = path.read_text().splitlines()
     except (OSError, UnicodeDecodeError):
@@ -75,8 +75,8 @@ class Harness:
     def installed(self) -> bool:
         return self.binary() is not None
 
-    def account(self) -> dict:
-        """`signed_in`, `account` (the label that the harness itself reports, or None) and `sign_in` (how a person signs
+    def account(self, home: Path | None = None) -> dict:
+        """For the agent folder `home`, or for this Mac without one: `signed_in`, `account` (the label that the harness itself reports, or None) and `sign_in` (how a person signs
         it in). More keys are facts for `status`, never a secret."""
         raise NotImplementedError
 
@@ -105,5 +105,6 @@ class Harness:
         - ('usage', fields): fields of the usage of the turn (usage.GATEWAY_USAGE). A later value replaces an earlier one.
         - ('note', text): why a turn failed, for the log.
         - ('end', outcome): the end of the turn: 'success', 'cancelled' or 'failed'.
+        - ('lost',): the harness no longer has the session of the run. The runner starts the turn again in a new one.
         """
         raise NotImplementedError
