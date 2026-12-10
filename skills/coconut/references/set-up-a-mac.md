@@ -41,7 +41,7 @@ Read `outside` now. When it is `true`, a program of the person's own already run
 
 Skip this step when `outside` is `true`.
 
-The harness that Coconut brings with it runs the agent in `<agent folder>`. It needs nothing made by hand: at its first run it makes `config.json` (with the name of the Mac account as the owner), `mcp.json`, an empty `BODY.md` (the memory of the agent) and the folders `skills`, `users`, `calendar`, `connectors` and `sessions`. It writes none of these when the file is there already. Coconut itself keeps `memory/`, `calendar/`, `blockers/`, `record/` and `pages/` there.
+The harness that Coconut brings with it runs the agent in `<agent folder>`. It needs nothing made by hand: at its first run it makes `config.json` (with the name of the Mac account as the owner), `mcp.json`, an empty `BODY.md` (the memory of the agent) and the folders `skills`, `users`, `calendar`, `connectors` and `sessions`. It writes none of these when the file is there already. Coconut itself keeps `memory/`, `calendar/`, `record/` and `pages/` there.
 
 One file is better written now: the file that says who the agent is. Its name is `persona` in the JSON (for example `SOUL.md`). The harness reads it whole at each run. Without it, the harness writes a default that does not know Coconut.
 
