@@ -453,6 +453,7 @@ class TeamTurns:
                 finally:
                     # Each end of the turn: an answer, a notice, a stop or a fault. The thread writes `on` false.
                     typing.stop()
+                    self._team_draft(turn, '')
                     with reply.lock:
                         # A tool call of this attempt that still runs writes nothing after this (Reply.current).
                         reply.gateway_turn = None
@@ -530,6 +531,10 @@ class TeamTurns:
                     or self._team_person(space, message['member']) is None:
                 return None
         return share
+
+    def _team_draft(self, turn: dict, text: str) -> None:
+        """The text so far of the message that the agent writes now in a turn, '' when it writes none. Only the phone
+        of a member shows a draft (TeamPhones._team_draft): the log of a space has complete messages only."""
 
     def _team_trigger_place(self, space: str, trigger: str) -> tuple[str | None, str | None]:
         """The person of the direct chat of a trigger and its conversation: (None, None) for a message of the Team
@@ -693,6 +698,8 @@ class Reply:
     def emit(self, kind: str, payload: dict) -> None:
         if kind == 'text_delta':
             self.segment = payload.get('text') or ''
+        elif kind == 'draft':
+            self.service._team_draft(self.turn, payload.get('text') or '')
         elif kind == 'interim_seal':
             self.flush()
         elif kind == 'interim_message':

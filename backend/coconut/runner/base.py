@@ -132,6 +132,8 @@ class Harness:
 
         - ('session', id): the session of the run. The runner keeps it for the next turn of the chat.
         - ('send', key, text): one complete message of the agent. A key goes to the chat once.
+        - ('text', piece): the next piece of the message that the agent writes now. The chat shows the pieces as a
+          draft until the `send` of that message. A harness that has no pieces sends none.
         - ('usage', fields): fields of the usage of the turn (usage.GATEWAY_USAGE). A later value replaces an earlier one.
         - ('note', text): why a turn failed, for the log.
         - ('end', outcome): the end of the turn: 'success', 'cancelled' or 'failed'.

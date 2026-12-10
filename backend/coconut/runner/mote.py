@@ -242,6 +242,8 @@ class Mote(Harness):
             yield 'session', event['id']
             if isinstance(event.get('model'), str):
                 yield 'usage', {'model': event['model']}
+        elif kind == 'text' and isinstance(event.get('text'), str):
+            yield 'text', event['text']
         elif kind in ('note', 'error') and str(event.get('text') or event.get('message') or '').strip():
             yield 'note', ' '.join(str(event.get('text') or event.get('message')).split())
         if kind != 'state' or not isinstance(event.get('patch'), dict):

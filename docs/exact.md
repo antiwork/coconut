@@ -233,7 +233,10 @@ message starts where the pressed bubble stood (1.048 from its middle) and grows 
 the dim, the reactions and the menu fade in over 200 ms; Reduce Motion plays none of it. It is the app's own overlay: UIKit adds "Ask Siri" to every
 native context menu on a device, and the contract cannot remove it. A swipe to the right on a message, or Reply in its
 menu, quotes it above the field with a cancel (`chat-reply`), and the message sent next answers it: `reply_to_message_id`
-in an agent chat, `reply_to` in a chat with a space agent. The bubble follows the finger to 64 points, then with a
+in an agent chat, `reply_to` in a chat with a space agent. In a chat with a space agent a long press on a row of photos replies to it, the quote of a
+reply shows the first photo of the message that it answers (or "Photo" or the name of its file when that message has no words), and a tap on a quote brings that message to the middle of the screen.
+The reply that the agent writes now shows as the last row of the chat (`drafts=1` of the updates) until the whole message takes its place; it takes no reply and no reaction.
+The switch Streaming in Settings (on by default, kept by each app) turns this off: then the app asks for no drafts and shows whole messages only. The bubble follows the finger to 64 points, then with a
 resistance of 0.2, an arrow comes in behind it, the host plays the selection haptic at 64 points, and it springs back
 (swipe-follow). A drag of the whole chat to the left shows the short time of each message at the right edge, as
 Messages: the rows follow with a resistance that settles near 56 points, the times fade in by the square of their
@@ -476,7 +479,7 @@ an `await`: chain requests with `await`, never with a plain `.then`.
 
 Reads. The first read is the whole state, `GET /v1/state` (recent, gzip: about 150 KB on the wire for 620 KB of
 state). Each read after it is `GET /v1/updates?after=<cursor>&wait=20` (`X-Coconut-Updates: 4`, as the Swift app
-sends it), with `&viewing=<chat ID>` while the app is in front with a chat on top (the ID of `navigate`, `dm-t-<room>-<entry>[-<thread>]`), so the Mac holds the notification of a message that the chat shows: the Mac holds it until something changes or 20 seconds pass, and the app merges what changed into the state
+sends it), with `&drafts=1` while Streaming is on, and with `&viewing=<chat ID>` while the app is in front with a chat on top (the ID of `navigate`, `dm-t-<room>-<entry>[-<thread>]`), so the Mac holds the notification of a message that the chat shows: the Mac holds it until something changes or 20 seconds pass, and the app merges what changed into the state
 it keeps, as `StateUpdates.applying` does (bots whole, tasks, messages and files by id, the removed ones out, or a
 whole state in `reset` when the Mac cannot list the changes, for example after a new chat). The next read starts as the
 last one ends. The state outlives a round: the first read of a
@@ -799,7 +802,8 @@ What each part does:
   agent, as `main`: the words of a `coconut://ask` link of a page (`actOnPage`) and a typed reply in that chat.
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent with one
   plain line after them, `(The person was looking at the page "<title>", key <key>, written by <agent>.)`
-  (`aboutLine`); the person's bubble shows only the words with "About: <title>" under it (`aboutOf`). The page's own
+  (`aboutLine`); the person's bubble shows only the words with "About: <title>" under it (`aboutOf`), and a tap on that line opens the page.
+  Ask above the tab bar names the page of the tab that shows in the same way. The page's own
   bottom space decides whether its last line can scroll clear of the bar.
 - The About pill: while the field has focus on a page, one pill floats over the field,
   centred as the notice, on the surface and in the words of the bar's notice (`BarNote`), with the About line in it (`AboutLine`):

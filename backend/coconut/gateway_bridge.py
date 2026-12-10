@@ -65,7 +65,7 @@ GRACE_SECONDS = 90
 # (Homes.unsure). The log, `status` of the runner and the chat of the home say it.
 UNSURE = ('If this Mac has no program of its own for this agent, run `coconut agent use mote --take-over` '
           '(python -m coconut.runner use mote --take-over --data-dir <data folder>).')
-KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
+KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'draft', 'tool', 'tool_result', 'subagent')
 
 
 class GatewayUnavailable(RuntimeError):
@@ -594,8 +594,9 @@ class GatewayBridge:
 class TurnEvents:
     """Translate the gateway events of one turn into the events of a reply (team_turns.Reply.emit).
 
-    The phone shows each message of the agent only when it is complete. The plugin sends no partial text, and the harness
-    streams none to the platform.
+    A message of the agent is in the chat only when it is complete. A `draft` has the text so far of the message that
+    the agent writes now: the phone of the member shows it until the message comes, and nothing keeps it. A `delta` of
+    an older adapter is dropped.
     The gateway sends a reply in segments: each `send` starts one with its complete text, and `edit` replaces that text.
     The newest segment is the reply of the turn. A new segment keeps the earlier one as a complete interim message. A
     send that the gateway marks as interim, such as commentary, is a complete interim message at once. A `done` ends the
@@ -622,6 +623,8 @@ class TurnEvents:
                 self._seal()
                 self.emit('text_delta', {'text': text})
                 self.segment, self.text = event['message_id'], text
+        elif kind == 'draft':
+            self.emit('draft', {'text': text})
         elif kind == 'edit' and event['message_id'] == self.segment and text != self.text:
             self.emit('text_delta', {'text': text, 'replace': True})
             self.text = text

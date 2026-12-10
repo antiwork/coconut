@@ -21,6 +21,8 @@ The rules, the same for each harness:
 - One process of the harness runs one turn of one chat, in the agent folder. A chat runs one turn at a time, and a
   later message of the chat waits for its turn. Other chats run at the same time.
 - Each message of the agent goes to the chat at once (`send` with `interim`). A typing beat goes each BEAT seconds.
+- While the agent writes a message, the text so far goes to the service as a `draft`, at most once in DRAFT_SECONDS.
+  A draft is never a message: a draft that does not reach the service is lost, and the `send` has the whole text.
 - `<data>/runner/sessions.json` keeps the session of each chat, by harness, so the next turn continues it. A session
   that the harness no longer has starts a new one.
 - A stop from the bridge stops the turn with the stop line of the harness. A process that still runs STOP_SECONDS
@@ -63,6 +65,9 @@ BRIEF_UNKNOWN = 10
 BRIEF_WAIT = 4
 # The service ends a turn whose adapter is silent for 90 seconds (gateway_bridge.SILENT_SECONDS).
 BEAT = 20
+# The text that the agent writes now goes to the service at most this often, from DRAFT_START characters on.
+DRAFT_SECONDS = 0.3
+DRAFT_START = 12
 POLL_SECONDS = 25
 STOP_SECONDS = 15
 # A call for an event that gets no answer is tried this often, one second apart.
@@ -276,6 +281,18 @@ class Chat:
         return self.runner.bridge.event(turn['id'], 'send', message_id=f'{turn["id"]}:{key}', text=text,
                                         interim=True) is not None
 
+    def draft(self, turn: dict, written: list, piece: str) -> None:
+        """Add a piece to the message that the agent writes now, and report the text so far when it is due.
+        `written` is the text and the time of the last report. One try only: the next draft or the `send` has more."""
+        written[0] += piece
+        if len(written[0].strip()) < DRAFT_START or time.monotonic() - written[1] < DRAFT_SECONDS:
+            return
+        written[1] = time.monotonic()
+        try:
+            self.runner.bridge.call('/v1/gateway/events', {'turn_id': turn['id'], 'kind': 'draft', 'text': written[0]})
+        except Unreachable:
+            pass
+
     def turn(self, turn: dict) -> tuple[str, dict | None]:
         """Run one turn. Return the outcome and the usage of its `done`."""
         tool = self.runner.harness
@@ -319,7 +336,7 @@ class Chat:
                                        start_new_session=True)
         self.process = process
         self.runner.track(process)
-        memory, used, outcome, lost, note, sent = {}, {}, None, False, '', True
+        memory, used, outcome, lost, note, sent, written = {}, {}, None, False, '', True, ['', 0.0]
         try:
             if self.stopped:
                 return 'failure', None, False
@@ -330,6 +347,10 @@ class Chat:
                         session = self.runner.session(self.id, event[1])
                     elif event[0] == 'send':
                         sent = self.say(turn, event[1], event[2]) and sent
+                        # The message is complete: the next piece starts the draft of the next message.
+                        written[0] = ''
+                    elif event[0] == 'text':
+                        self.draft(turn, written, event[1])
                     elif event[0] == 'usage':
                         used.update(event[1])
                     elif event[0] == 'note':

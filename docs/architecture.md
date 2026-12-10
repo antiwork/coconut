@@ -78,8 +78,10 @@ the gateway bridge (`gateway_bridge.GatewayBridge.submit_turn`).
 
 - The adapter polls `POST /v1/gateway/poll` for the turns of one agent folder, with the token of
   `<data>/gateway/bridge.json`.
-- The adapter reports what the harness does with `POST /v1/gateway/events`: `typing`, `send`, `edit`, `delete`, `tool`
-  and `done`. The service writes each complete reply into the chat.
+- The adapter reports what the harness does with `POST /v1/gateway/events`: `typing`, `draft`, `send`, `edit`, `delete`, `tool`
+  and `done`. The service writes each complete reply into the chat. A `draft` is the text that the agent writes now,
+  whole so far: the service keeps it in memory for the phone of the member and writes none of it into the chat (the
+  mote harness sends its pieces; the Claude Code harness sends complete messages only).
 - A turn has no tool of Coconut: `POST /v1/gateway/tools` (`team_turns.TeamTurns.gateway_tool`) answers 409 for every
   tool since 2026-12-10, because a question for a person is a GitHub issue (`docs/issues.md`).
 - Outside a turn, the harness sends a message or a file into the chat of a member with `POST /v1/gateway/messages` and

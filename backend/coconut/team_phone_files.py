@@ -242,10 +242,15 @@ class TeamPhoneFiles:
         return dict(super()._phone_space(space, member), direct_files=True)
 
     def _phone_view(self, space, member, share, rows, threads=False):
+        """Each message with its `files`. A quote (`reply`) has the files of its message too, so the app shows what a
+        reply to a photo or a file is about."""
         views = super()._phone_view(space, member, share, rows, threads)
-        files = self._phone_files_of(member, [view['id'] for view in views]) if views else {}
+        quoted = [view['reply']['id'] for view in views if view['reply']]
+        files = self._phone_files_of(member, [view['id'] for view in views] + quoted) if views else {}
         for view in views:
             view['files'] = files.get(view['id'], [])
+            if view['reply']:
+                view['reply']['files'] = files.get(view['reply']['id'], [])
         return views
 
     def _team_take(self, space: str, agent: str, chat: str):
