@@ -30,7 +30,6 @@ routes nav
     page "/page/:id"
     file "/file/:id"
     settings "/settings"
-    notifications "/settings/notifications"
     library "/library"
     // The recent chats.
     recent "/recent"
@@ -136,14 +135,11 @@ component Coconut
   state mainPick = "" persist
   // The name in the space button at the top of Home: the name that the space gives (`space_name`), else the name of the paired Mac.
   derive spaceName = mode == "demo" ? "Demo" : (home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac"))
-  // Notifications (PushNotificationSettingsView): a screen on the stack above Settings. Each opening of Settings or of it reads
-  // the work hours of this iPhone again (`notifyRound`), and the footer says why the last choice did not go.
-  derive notifyShown = stack(nav).filter(e => e.name == "notifications").length > 0
+  // Notifications have no settings in the app: iOS manages them (the owner, 2026-12-09). Settings has only iOS's
+  // permission and the line that says when notifications do not reach this phone. Each opening of Settings reads that
+  // again (`notifyRound`).
   state notifyRound = 0
-  state notifyError = ""
   derive nowMs = time.epochAtZero + since
-  derive notifyPaused = notify.pauseEnd > nowMs
-  derive notifyDetail = notifyPaused ? notify.pauseText : notify.detail
   // The person's layout as the phone keeps it (JSON of layout.json): the app reads its text size and `oneBar`.
   state arrangementJson = "" persist
   // The bar: whether its field is in use; the agent's chat that it shows and the time
@@ -323,7 +319,7 @@ component Coconut
   mutation decided as shape Decided queue then afterDecide
   mutation demoReplied as shape DemoReply queue refreshes chat, home then afterDemoReply
   mutation demoFollowed as shape Ack queue refreshes chat, home
-  resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (settingsShown or notifyShown) and mode != "pair" as shape Notify else empty()
+  resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when settingsShown and mode != "pair" as shape Notify else empty()
   mutation pageText as shape PageWords then sharePageText
   // A photo that did not load, tapped: the open chat or the page of a blocker asks the Mac for it again.
   mutation photoRetried as shape Ack refreshes chat, inbox
@@ -972,8 +968,6 @@ component Coconut
       renameLine = why != "" ? why : "Your Mac did not take it."
     else if where == "page" and (top(nav).name == "page" or top(nav).name == "library")
       pageNote = why != "" ? why : "Your Mac did not change the page."
-    else if where == "notify"
-      notifyError = why != "" ? why : "Your Mac did not change this."
     else if where != ""
       barNote = why != "" ? why : "Your Mac did not take it."
   // A bar button of the release binary drops its `press` (Exact's BarPress sends it through the element hatches, and a
@@ -1014,26 +1008,9 @@ component Coconut
   // The present space in the space menu: a tap keeps it, on Home. (iOS shows a row of a menu only with a press.)
   action keepSpace
     nav = open(nav, "/")
-  action openNotifications
-    notifyRound = notifyRound + 1
-    notifyError = ""
-    send phonePushed = registerPhonePush(pushToken, attestState, true)
-    if top(nav).name != "notifications"
-      nav = push(nav, "/settings/notifications")
   // Try again (no route to this phone): asks the relay once more.
   action retryNotify
     send phonePushed = registerPhonePush(pushToken, attestState, true)
-  // A choice of the Notifications screen shows at once: what notifies, the pause, and the work hours of this iPhone.
-  // A refusal puts the old choice back, and the footer says why.
-  action chooseNotify(key: string, value: string)
-    notifyError = ""
-    send shown = setNotify(key, value, nowMs, time.utcOffset, time.timeZone, mode == "live")
-  action pauseNotify(choice: string)
-    chooseNotify("pause", choice)
-  action resumeNotify
-    chooseNotify("resume", "")
-  action workDay(day: string, on: bool)
-    chooseNotify("day", on ? day : `-${day}`)
   // Notifications that the person refused at iOS's prompt come back only in Settings, on the page of this app.
   action openPhoneSettings
     openURL("app-settings:")
@@ -1787,18 +1764,6 @@ component Coconut
           text "Unpair"
         button commandfor="unpair-phone" command="close" testId="unpair-phone-cancel"
           text "Cancel"
-      // Pause notifications (PushNotificationSettingsView's menu): the choice goes at once.
-      column id="pause-menu" popover="auto" role="menu" aria-label="Pause notifications"
-        button press=pauseNotify("30m") popovertarget="pause-menu" popovertargetaction="hide" testId="pause-30m"
-          text "30 minutes"
-        button press=pauseNotify("1h") popovertarget="pause-menu" popovertargetaction="hide" testId="pause-1h"
-          text "1 hour"
-        button press=pauseNotify("2h") popovertarget="pause-menu" popovertargetaction="hide" testId="pause-2h"
-          text "2 hours"
-        button press=pauseNotify("tomorrow") popovertarget="pause-menu" popovertargetaction="hide" testId="pause-tomorrow"
-          text "Until tomorrow"
-        button press=pauseNotify("week") popovertarget="pause-menu" popovertargetaction="hide" testId="pause-week"
-          text "Until next week"
       // The "..." of an agent's chat or a further chat of one.
       column id="agent-menu" popover="auto" role="menu"
         if chat.canRename
@@ -2277,13 +2242,25 @@ component Coconut
                       column gap=2 padding-top=6 padding-bottom=6
                         text (home.mac != "" ? home.mac : "Demo data") font="-exact-body" font-weight=600 line-clamp=1 testId="settings-mac"
                         text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label" testId="settings-connection"
-                      // Notifications (ProfileView's row): the pause while it lasts, else the work hours of this iPhone.
-                      button press=openNotifications testId="settings-notifications"
-                        column flex=1 min-width=0 gap=2
-                          text "Notifications"
-                          if notifyDetail != ""
-                            text notifyDetail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId="settings-notifications-detail"
-                        image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                    // Notifications: iOS's permission, its prompt while it can still ask, else iOS Settings when the person
+                    // said no. Everything else of notifications is in iOS Settings.
+                    if mode == "live" and notifyState.available and notifyState.state == "prompt"
+                      section
+                        button press=turnOnNotifications testId="notify-turn-on"
+                          text "Turn on notifications" flex=1
+                    if mode == "live" and notifyState.available and notifyState.state == "denied"
+                      section
+                        button press=openPhoneSettings testId="notify-enable"
+                          text "Enable notifications" flex=1
+                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                    if notify.noRoute
+                      section
+                        row
+                          column gap=8 align-items="flex-start" padding="4px 0px" flex=1
+                            text (notify.noRouteSure ? "Notifications do not reach this phone." : "Notifications may not reach this phone.") testId="notify-no-route"
+                            text notify.noRouteReason font="-exact-subheadline" color="-exact-secondary-label" testId="notify-no-route-reason"
+                            Control(first=false, small=true, still=still, disabled=false, pick=retryNotify, slop="4px 0px", label="Try again", test="notify-retry")
+                              text "Try again" font="-exact-subheadline" font-weight=600 color=ink()
                     // The one bar: Home and one field to ask one agent, and no tab bar. Off is the default, the tab bar
                     // with Finance, Product, Support and Chat. One tap changes it, each way.
                     section
@@ -2330,109 +2307,6 @@ component Coconut
                     section
                       footer
                         text buildLine line-clamp=1 testId="settings-build"
-              // Notifications (PushNotificationSettingsView): what notifies, when, and a pause. A choice goes at once. What
-              // notifies and the pause are the person's, on the Mac; the work hours are this iPhone's, in its zone.
-              if e.name == "notifications"
-                column navigationKey=`${e.id}` navigationScroll="notify-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="notify-sheet"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text "Notifications" role="heading" font-weight=600 aria-level=2 flex=1 testId="notify-title"
-                  list id="notify-list" appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
-                    // iOS's permission: its prompt while it can still ask, else Settings when the person said no.
-                    if mode == "live" and notifyState.available and notifyState.state == "prompt"
-                      section
-                        button press=turnOnNotifications testId="notify-turn-on"
-                          text "Turn on notifications" flex=1
-                    if mode == "live" and notifyState.available and notifyState.state == "denied"
-                      section
-                        button press=openPhoneSettings testId="notify-enable"
-                          text "Enable notifications" flex=1
-                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                    if notify.known
-                      section
-                        if notifyPaused
-                          row
-                            text notify.pauseText flex=1 testId="notify-paused"
-                            Control(first=false, small=true, still=still, disabled=false, pick=resumeNotify, slop="4px 0px", label="Resume", test="notify-resume")
-                              text "Resume" font="-exact-subheadline" font-weight=600 color=ink()
-                        else
-                          button popovertarget="pause-menu" testId="notify-pause"
-                            text "Pause notifications" flex=1
-                        footer
-                          text (notifyPaused ? "Urgent cards still notify you." : "")
-                    if notify.noRoute
-                      section
-                        row
-                          column gap=8 align-items="flex-start" padding="4px 0px" flex=1
-                            text (notify.noRouteSure ? "Notifications do not reach this phone." : "Notifications may not reach this phone.") testId="notify-no-route"
-                            text notify.noRouteReason font="-exact-subheadline" color="-exact-secondary-label" testId="notify-no-route-reason"
-                            Control(first=false, small=true, still=still, disabled=false, pick=retryNotify, slop="4px 0px", label="Try again", test="notify-retry")
-                              text "Try again" font="-exact-subheadline" font-weight=600 color=ink()
-                    if not notify.ready
-                      section
-                        row
-                          text (notify.error != "" ? notify.error : "Loading") color="-exact-secondary-label" testId="notify-loading"
-                    else if not notify.known
-                      section
-                        row
-                          text "Update Coconut on your Mac to change what notifies you." testId="notify-update"
-                    else
-                      section
-                        header
-                          text "What notifies"
-                        row
-                          text "Agents" flex=1
-                          select value=notify.agents change=chooseNotify("agents") aria-label="Agents" field-sizing="content" testId="notify-agents"
-                            option "Cards and replies" value="all"
-                            option "Cards" value="cards"
-                            option "Urgent cards only" value="urgent"
-                        if notify.people != ""
-                          row
-                            text "Notify me about" flex=1
-                            select value=notify.people change=chooseNotify("people") aria-label="Notify me about" field-sizing="content" testId="notify-people"
-                              option "All new messages" value="all"
-                              option "Direct messages, mentions and keywords" value="mentions"
-                              option "Nothing" value="nothing"
-                        if notify.github != ""
-                          row
-                            text "GitHub" flex=1
-                            select value=notify.github change=chooseNotify("github") aria-label="GitHub" field-sizing="content" testId="notify-github"
-                              option "All activity" value="all"
-                              option "Mentions and review requests" value="mentions"
-                              option "Nothing" value="nothing"
-                        if notify.mail != ""
-                          row
-                            text "Gmail" flex=1
-                            select value=notify.mail change=chooseNotify("mail") aria-label="Gmail" field-sizing="content" testId="notify-mail"
-                              option "All new mail" value="all"
-                              option "Important mail only" value="important"
-                              option "Nothing" value="nothing"
-                    section
-                      header
-                        text "When"
-                      row
-                        text "Outside work hours" flex=1
-                        select value=notify.outside change=chooseNotify("outside") disabled=(not notify.registered) aria-label="Outside work hours" field-sizing="content" testId="notify-outside"
-                          option "Only urgent" value="urgent"
-                          option "Nothing" value="nothing"
-                          option "Same as work hours" value="same"
-                      // Work hours (WorkHoursView), here in the same group. "Same as work hours" has none.
-                      if notify.outside != "same"
-                        row
-                          text "Start" flex=1
-                          select value=notify.start change=chooseNotify("start") disabled=(not notify.registered) aria-label="Work hours start" field-sizing="content" testId="notify-start"
-                            for t in notify.times key=t.value
-                              option t.title value=t.value
-                        row
-                          text "End" flex=1
-                          select value=notify.end change=chooseNotify("end") disabled=(not notify.registered) aria-label="Work hours end" field-sizing="content" testId="notify-end"
-                            for t in notify.times key=t.value
-                              option t.title value=t.value
-                        for d in notify.days key=d.value
-                          row
-                            text d.title flex=1
-                            Switch(on=d.chosen, change=workDay(d.value), label=d.title, id=`notify-day-${d.value}`)
-                      footer
-                        text (notifyError != "" ? notifyError : not notify.registered ? "Turn on notifications to choose when this iPhone notifies." : notify.outside == "same" ? "This iPhone notifies at any time." : `Work hours ${notify.hours}`) testId="notify-when-footer"
               // All pages (LibraryView, canvas v5): every page of the Library, the pinned ones first, then the newest. A row
               // opens its page.
               if e.name == "library"

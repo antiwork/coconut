@@ -379,47 +379,17 @@ test "the space menu of Home opens Settings"
   // The demo has no Mac to unpair from.
   expect tree missing "settings-unpair"
 
-// Notifications in the demo: the row of Settings says the work hours, the screen shows the demo's choices, and a choice and
-// a pause go at once, with no Save.
-test "Notifications show the demo's settings and a pause goes at once"
+// Settings has no screen for notifications: iOS manages them (the owner, 2026-12-09).
+test "Settings has no Notifications screen"
   tap "pair-demo"
   clock data
   clock settle
   tap "finance-settings"
   clock settle
   clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
-  tap "space-button"
-  clock settle
-  tap "space-settings"
-  clock settle
-  clock data
-  expect text "settings-notifications-detail" == "Work hours 9:00–18:00, every day"
-  tap "settings-notifications"
-  clock settle
-  clock data
-  expect tree has "notify-agents"
-  expect tree has "notify-github"
-  expect tree has "notify-start"
-  expect text "notify-when-footer" == "Work hours 9:00–18:00, every day"
-  type "notify-outside" "Same as work hours"
-  clock data
-  expect text "notify-when-footer" == "This iPhone notifies at any time."
-  type "notify-outside" "Only urgent"
-  clock data
-  type "notify-start" "10:00"
-  clock data
-  expect text "notify-when-footer" == "Work hours 10:00–18:00, every day"
-  tap "notify-pause"
-  clock settle
-  tap "pause-1h"
-  clock data
-  expect tree has "notify-resume"
-  tap "notify-resume"
-  clock data
-  expect tree has "notify-pause"
+  expect text "settings-title" == "Settings"
+  expect tree missing "settings-notifications"
+  expect tree missing "notify-pause"
 
 // Messages' swipe to reply: a drag to the right on a message quotes it in the composer, the x drops the quote, and a
 // message sent with it shows the quote in its bubble.
@@ -850,35 +820,19 @@ test "bigger text from the bar changes the text size, and Undo takes it back"
   clock data
   expect tree has "recent-title"
 
-// Back from Notifications comes to Settings and removes Notifications. The platform's Back reaches `goTo("/settings")`;
-// it must pop, not open a second Settings over Notifications.
-test "Back from Notifications leaves Settings, and a second Back leaves Settings"
+// Back from Settings leaves it.
+test "Back leaves Settings"
   tap "pair-demo"
   clock data
   clock settle
   tap "finance-settings"
   clock settle
   clock data
-  tap "settings-one-bar"
-  clock data
-  clock settle
-  tap "space-button"
-  clock settle
-  tap "space-settings"
-  clock settle
-  clock data
-  tap "settings-notifications"
-  clock settle
-  clock data
-  expect tree has "notify-agents"
-  back
-  clock settle
-  expect tree missing "notify-agents"
   expect text "settings-title" == "Settings"
   back
   clock settle
   expect tree missing "settings-title"
-  expect tree has "home"
+  expect text "finance-title" == "Grow"
 
 // The pull between blockers, as pull to refresh at both ends: UIKit bounces only on iOS, so the web skips these.
 test "a pull past the end of a blocker arms it, and the release opens the next" on ios
