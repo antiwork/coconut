@@ -1,0 +1,128 @@
+<style>
+html, body { background: light-dark(var(--surface), var(--bg)); }
+body { padding: 0; max-width: none; line-height: 1.294; }
+header { display: none; }
+.board-tiles { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 16px 8px; }
+.board-tiles:empty { display: none; }
+.board-tile { display: flex; flex-direction: column; align-items: flex-start; flex: 1 1 9rem; min-width: 0; gap: 2px;
+  padding: 12px 14px; border-radius: 14px; background: light-dark(var(--bg), var(--surface)); color: inherit;
+  text-decoration: none; }
+.board-label, .board-note, .board-detail { font-size: var(--size-1); line-height: 1.385; color: var(--text-2); }
+.board-value { font-size: var(--size-4); line-height: 1.25; font-weight: 500; font-variant-numeric: tabular-nums; }
+.board-one, .board-two { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; }
+.board-one { -webkit-line-clamp: 1; }
+.board-two { -webkit-line-clamp: 2; }
+.board-list { padding-bottom: 24px; }
+.board-row { display: flex; box-sizing: content-box; align-items: center; gap: 12px; padding: 10px 16px; min-height: 56px; color: inherit;
+  text-decoration: none; }
+.board-need { box-sizing: border-box; min-height: 68px; }
+.board-words { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+.board-mark { width: 1.5rem; height: 1.25rem; flex-shrink: 0; color: var(--text-2); }
+.board-agent, .board-waited { font-size: var(--size-2); line-height: 1.333; color: var(--text-2); }
+.board-waited { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.board-alert { font-weight: 500; }
+.board-late, .board-late .board-mark, .board-mark.board-late { color: var(--alert); }
+.board-face { position: relative; display: flex; align-items: center; justify-content: center; width: 36px;
+  height: 36px; flex-shrink: 0; overflow: hidden; border-radius: 9px; background: var(--c6);
+  color: var(--on-color); font-size: var(--size-4); font-weight: 600; }
+.board-face::before { content: ""; position: absolute; inset: 0; opacity: 0.3;
+  background: linear-gradient(var(--on-color), transparent); }
+.board-face-1 { background: var(--c1); }
+.board-face-2 { background: var(--c4); }
+.board-face-3 { background: var(--text); color: light-dark(var(--on-color), var(--bg)); }
+.board-chevron { width: 12px; height: 12px; flex-shrink: 0; color: var(--text-3); }
+.board-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 48px 32px;
+  text-align: center; color: var(--text-2); }
+.board-empty-title { font-weight: 500; color: var(--text); }
+</style>
+<div class="board-tiles" id="board-tiles"></div>
+<div class="board-list" id="board-list"></div>
+<script>
+(() => {
+  const SVG = "http://www.w3.org/2000/svg";
+  const SHAPES = {
+    ring: [["circle", { cx: 12, cy: 10, r: 8.6, fill: "none", stroke: "currentColor", "stroke-width": 1.7 }]],
+    alert: [["circle", { cx: 12, cy: 10, r: 9.5, fill: "currentColor" }],
+      ["rect", { x: 10.9, y: 4.6, width: 2.2, height: 7, rx: 1.1, fill: "var(--surface)" }],
+      ["circle", { cx: 12, cy: 14.4, r: 1.3, fill: "var(--surface)" }]],
+    chevron: [["path", { d: "M3.5 1 L8.5 6 L3.5 11", fill: "none", stroke: "currentColor", "stroke-width": 1.8,
+      "stroke-linecap": "round", "stroke-linejoin": "round" }]],
+  };
+  const node = (tag, name, text) => {
+    const made = document.createElement(tag);
+    made.className = name;
+    if (text !== undefined) made.textContent = text;
+    return made;
+  };
+  const mark = (shape, name, box) => {
+    const drawing = document.createElementNS(SVG, "svg");
+    drawing.setAttribute("viewBox", box);
+    drawing.setAttribute("class", name);
+    drawing.setAttribute("aria-hidden", "true");
+    for (const [tag, fields] of SHAPES[shape]) {
+      const part = document.createElementNS(SVG, tag);
+      for (const [field, value] of Object.entries(fields)) part.setAttribute(field, value);
+      drawing.append(part);
+    }
+    return drawing;
+  };
+  const entries = group => Object.keys(group || {}).sort().map(key => group[key]).filter(Boolean);
+  const holder = (entry, name) => {
+    const made = node(entry.to ? "a" : "div", name);
+    if (entry.to) made.href = entry.to;
+    return made;
+  };
+  const words = (title, lines, detail, kind) => {
+    const made = node("div", "board-words");
+    made.append(node("span", lines === 1 ? "board-one" : "board-two", title));
+    if (detail) made.append(node("span", `${kind} board-one`, detail));
+    return made;
+  };
+  const draw = display => {
+    const tiles = document.getElementById("board-tiles"), list = document.getElementById("board-list");
+    tiles.replaceChildren(...entries(display.tiles).map(tile => {
+      const made = holder(tile, "board-tile");
+      made.append(node("span", "board-label board-one", tile.label), node("span", "board-value board-one", tile.value));
+      if (tile.note) made.append(node("span", "board-note board-two", tile.note));
+      return made;
+    }));
+    const rows = [];
+    if (display.alert && display.alert.count > 0) {
+      const made = holder(display.alert, "board-row board-late");
+      made.append(mark("alert", "board-mark", "0 0 24 20"),
+        node("span", "board-alert board-two", `${display.alert.title}: ${display.alert.count}`));
+      rows.push(made);
+    }
+    for (const wait of entries(display.waiting)) {
+      const made = holder(wait, "board-row");
+      made.append(words(wait.title, 1, wait.detail, "board-detail"),
+        node("span", wait.late ? "board-waited board-late" : "board-waited", wait.waited));
+      rows.push(made);
+    }
+    for (const need of entries(display.needs)) {
+      const made = holder(need, "board-row board-need");
+      made.append(node("span", `board-face board-face-${need.face || 0}`, need.letter || ""),
+        words(need.title, 2, need.agent, "board-agent"), mark("chevron", "board-chevron", "0 0 12 12"));
+      rows.push(made);
+    }
+    for (const todo of entries(display.todos)) {
+      const made = holder(todo, "board-row");
+      made.append(mark("ring", todo.urgent ? "board-mark board-late" : "board-mark", "0 0 24 20"), words(todo.title, 2, todo.detail, "board-detail"));
+      rows.push(made);
+    }
+    if (!rows.length && display.empty) {
+      const made = node("div", "board-empty");
+      made.append(node("span", "board-empty-title", display.empty.title), node("span", "", display.empty.message));
+      rows.push(made);
+    }
+    list.replaceChildren(...rows);
+  };
+  addEventListener("message", event => {
+    const display = event.data && event.data.type === "state" && event.data.state && event.data.state.display;
+    if (display) draw(display);
+  });
+})();
+</script>
+
+<script type="application/json" id="display-state">{"key": "support", "title": "Support", "tiles": {"1": {"label": "Volume \u00b7 7 days", "value": "412"}, "2": {"label": "Open", "value": "9"}, "3": {"label": "Unassigned", "value": "2"}, "4": {"label": "Closed \u00b7 24 hours", "value": "388", "note": "Mira closed 141"}, "5": {"label": "Median resolution", "value": "42m", "note": "90th percentile 3.4h"}, "6": {"label": "CSAT \u00b7 today", "value": "4.7"}}, "alert": {"title": "Conversations past SLA", "count": 1}, "waiting": {"1": {"title": "Payout still pending after 9 days", "detail": "lee@studio.example", "waited": "11 hr", "late": true}, "2": {"title": "Refund for a duplicate order", "detail": "sam@example.com", "waited": "5 hr"}, "3": {"title": "Cannot upload a 2 GB file", "detail": "ana@example.com", "waited": "1 hr"}}, "todos": {"1": {"title": "Reply to sellers about the refund delay", "detail": "Gumclaw \u00b7 Dec 1"}, "2": {"title": "Write the help article for failed payouts", "detail": "You \u00b7 Nov 25"}}}</script>
+<script>addEventListener("DOMContentLoaded", () => { const display = JSON.parse(document.getElementById("display-state").textContent); postMessage({ type: "state", state: { display }, patch: { display } }, "*"); });</script>

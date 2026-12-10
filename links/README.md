@@ -8,6 +8,7 @@ accepts https://coconut.gumroad.com/i/<token>   → page: the team name, the exp
 accepts https://coconut.gumroad.com/i/<token>/  → the same page: a browser adds one slash at the end of a path
 accepts https://coconut.gumroad.com/.well-known/apple-app-site-association
                                                → the associated domain file, as Apple reads it
+accepts https://coconut.gumroad.com/review     → the page of App Review: a form for the password, then a pairing link
 ```
 
 A person shares the web form, because a mail or a chat keeps an https link. The page names the space, says when the
@@ -19,12 +20,33 @@ download. The token is the same bytes as in `coconut://team/<token>`, so the too
 
 The page is about one invite, and the invite is a secret. So:
 
-- The Worker decodes the token and keeps no copy. It never asks the relay for the space, so it never has the key of the space.
+- The Worker decodes the token and keeps no copy. It never asks the relay for the space, so it never has the key of the space. (Only `/review` asks the relay, see below.)
 - It writes no log: `[observability] enabled = false` in `wrangler.toml`, and no `console` call.
 - The answer has `cache-control: no-store`, `referrer-policy: no-referrer`, `x-robots-tag: noindex, nofollow, noarchive`
   and a content security policy of `default-src 'none'`. So no preview card of a chat caches the link, and the page
   loads nothing from another host.
 - An expired invite gets 410 and a token that is not an invite gets 400, as the app refuses them.
+
+## The page of App Review
+
+`/review` is for the people of App Review, who have no Mac (docs/review-instance.md). `GET` shows a form with one
+field, the password. `POST` gives the password to the review desk of the relay over the service binding `RELAY`
+(`/v1/review/links` of the Worker `coconut-push`), with the address of the person for the limit of the desk. The
+answer is a page with the button "Open Coconut" (a `coconut://pair/...` link) and the same link as text to copy.
+A wrong password, a limit, a review Mac that is offline and a desk that is off each show the form again with one
+line that says so.
+
+- The page has no script and loads nothing. Its policy is the one of the other pages, with `form-action 'self'` for
+  the form.
+- The Worker checks no password and keeps none: only the relay has its hash. `REVIEW_PAGE` allows 5 posts a minute
+  for each IP.
+- The link is a secret of the review Mac. The Worker passes it on and keeps no copy, and it writes no log, as for an
+  invite. This is the documented exception of docs/review-instance.md.
+- Without the binding, the page says that the review is closed.
+
+```sh
+npm test     # the tests of the page
+```
 
 ## The associated domain file
 

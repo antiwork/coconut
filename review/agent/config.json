@@ -1,0 +1,11 @@
+{
+  "owner": "the Coconut team (App Review)",
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "max_tokens": 2048,
+  "tools": [],
+  "learn_after": 0,
+  "compact_at": 20000,
+  "keep_recent": 4000
+}

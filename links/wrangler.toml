@@ -16,6 +16,18 @@ APP_BUNDLE_ID = "com.gumroad.coconut"
 MAC_BUNDLE_ID = "com.gumroad.coconut.mac"
 APPLE_TEAM_ID = "66LJACJ2U7"
 
+# The page /review asks the review desk of the relay for a pairing link of the review Mac (docs/review-instance.md).
+# A service binding calls the relay Worker directly, so the desk sees the address of the person.
+[[services]]
+binding = "RELAY"
+service = "coconut-push"
+
+# The password form of /review, for each IP. The desk of the relay has the same limit and the limits of all.
+[[ratelimits]]
+name = "REVIEW_PAGE"
+namespace_id = "11"
+simple = { limit = 5, period = 60 }
+
 # A page about an invite holds a secret, so this Worker keeps no log of a request.
 [observability]
 enabled = false

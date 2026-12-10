@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check src/worker.js && node --check src/device.js && node --check src/apns.js && node --check src/attest.js && node --check src/tunnel.js && node --check src/rendezvous.js && node --check src/room.js",
+    "check": "node --check src/worker.js && node --check src/device.js && node --check src/apns.js && node --check src/attest.js && node --check src/tunnel.js && node --check src/rendezvous.js && node --check src/room.js && node --check src/review.js",
+    "test": "node --test test/*.test.mjs",
     "deploy": "wrangler deploy"
   },
   "dependencies": {

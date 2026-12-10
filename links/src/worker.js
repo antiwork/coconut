@@ -2,6 +2,9 @@
 // into `coconut team join` on the Mac that joins (docs/team-log.md, "Invite and join"). The associated domain file
 // is unchanged. The secret of the invite is in the token: this Worker decodes it and keeps no
 // copy, so it never logs a link and never asks the relay for one.
+//
+// It also serves https://coconut.gumroad.com/review, the page where an App Review person gets a pairing link of the
+// review Mac (docs/review-instance.md). That page asks the review desk of the relay, and keeps no copy either.
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const DOWNLOAD = 'https://coconut-updates.gumroad.workers.dev/mac/download';
@@ -59,9 +62,13 @@ background:#fafafa;color:#111}
 main{max-width:420px;width:100%}
 h1{font-size:24px;line-height:1.25;margin:0 0 8px}
 p{margin:0 0 20px;opacity:.75}
-a.btn{display:block;text-align:center;text-decoration:none;padding:14px 20px;border-radius:999px;
-font-weight:600;background:#111;color:#fff}
-@media (prefers-color-scheme:dark){a.btn{background:#fff;color:#111}}
+a.btn,button{display:block;width:100%;text-align:center;text-decoration:none;padding:14px 20px;border-radius:999px;
+font:inherit;font-weight:600;background:#111;color:#fff;border:0;-webkit-appearance:none}
+@media (prefers-color-scheme:dark){a.btn,button{background:#fff;color:#111}}
+label{display:block;font-weight:600;margin:0 0 8px}
+input,textarea{display:block;width:100%;margin:0 0 20px;padding:12px 14px;border-radius:12px;border:1px solid #8888;
+font:inherit;background:transparent;color:inherit;-webkit-appearance:none}
+textarea{font:13px/1.4 ui-monospace,Menlo,monospace;height:9em;resize:none;word-break:break-all}
 .small{font-size:14px;opacity:.6;margin-top:24px}
 .small a{color:inherit}
 </style></head><body><main>${body}</main></body></html>`;
@@ -77,8 +84,98 @@ const pageHeaders = {
   'x-content-type-options': 'nosniff',
 };
 
-function page({ title, body }, status = 200) {
-  return new Response(document({ title, body }), { status, headers: pageHeaders });
+function page({ title, body }, status = 200, headers = pageHeaders) {
+  return new Response(document({ title, body }), { status, headers });
+}
+
+// The review page posts its form to itself, so its policy allows that one form target and nothing more.
+const reviewHeaders = {
+  ...pageHeaders,
+  'content-security-policy': pageHeaders['content-security-policy'].replace("form-action 'none'", "form-action 'self'"),
+};
+
+const reviewForm = (note) => `<h1>Coconut for App Review</h1>
+<p>Enter the password from the sign-in information of the submission. You get a link that pairs this iPhone with
+our review Mac.</p>
+${note ? `<p role="alert"><strong>${escape(note)}</strong></p>` : ''}
+<form method="post" action="/review">
+<label for="password">Password</label>
+<input id="password" name="password" type="password" required maxlength="200" autocomplete="off" autocapitalize="none"
+autocorrect="off" spellcheck="false">
+<button type="submit">Continue</button>
+</form>`;
+
+// What the page says for each answer of the review desk that is no link (relay/src/review.js).
+const REVIEW_NOTES = {
+  401: 'This password is not right. Check the sign-in information of the submission.',
+  429: 'Too many requests came in. Wait a minute, then try again.',
+  off: 'The review is closed now. Please write to the review contact.',
+  offline: 'The review Mac is offline now. Try again in a minute. If it stays offline, please write to the review contact.',
+};
+
+/// The body of a form as text, or null when it is over the limit. It stops reading at the limit, also for a body
+/// that names no length.
+async function formText(request, limit) {
+  if (Number(request.headers.get('content-length') || 0) > limit) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
+/// The page of App Review: a form for the password, then a fresh pairing link of the review Mac. The Worker gives the
+/// password to the review desk of the relay over the service binding `RELAY`, with the address of the person for the
+/// limit of the desk. It stores nothing and logs nothing, and without the binding the page says that it is closed.
+async function review(request, env) {
+  const respond = (body, status = 200) => page({ title: 'Coconut for App Review', body }, status, reviewHeaders);
+  if (request.method === 'GET' || request.method === 'HEAD') return respond(reviewForm(''));
+  if (request.method !== 'POST') {
+    return new Response('Method not allowed', { status: 405, headers: { allow: 'GET, HEAD, POST' } });
+  }
+  if (!env.RELAY) return respond(reviewForm(REVIEW_NOTES.off), 503);
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  if (env.REVIEW_PAGE && !(await env.REVIEW_PAGE.limit({ key: ip })).success) return respond(reviewForm(REVIEW_NOTES[429]), 429);
+  const text = await formText(request, 2048);
+  if (text === null) return respond(reviewForm(REVIEW_NOTES[401]), 413);
+  const key = (new URLSearchParams(text).get('password') || '').trim();
+  if (!key) return respond(reviewForm(REVIEW_NOTES[401]), 400);
+  let status = 503;
+  let answer = {};
+  try {
+    const response = await env.RELAY.fetch('https://relay/v1/review/links', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+      body: JSON.stringify({ key }),
+    });
+    status = response.status;
+    answer = await response.json();
+  } catch {
+    // A relay that does not answer is the same for the person as a Mac that is offline.
+  }
+  if (status !== 200 || !/^coconut:\/\/pair\/[a-z2-7]+$/.test(answer?.link || '')) {
+    const note = REVIEW_NOTES[status] || (answer?.error === 'off' ? REVIEW_NOTES.off : REVIEW_NOTES.offline);
+    return respond(reviewForm(note), [401, 429].includes(status) ? status : 503);
+  }
+  const link = escape(answer.link);
+  return respond(`<h1>Your link is ready</h1>
+<p>It works once, on one iPhone, for ten minutes.</p>
+<a class="btn" href="${link}">Open Coconut</a>
+<p class="small">If Coconut does not open: copy the link below. Open Coconut and paste it under "Or paste a link from
+your Mac".</p>
+<textarea readonly aria-label="Pairing link">${link}</textarea>
+<p class="small">For another iPhone, or after the ten minutes, <a href="/review">get a new link</a>.</p>`);
 }
 
 /// The file that Apple reads before it sends a link to the app: it names the apps of this team and the paths they own
@@ -91,6 +188,7 @@ function associatedDomains(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/review') return review(request, env);
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
     }

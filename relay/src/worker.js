@@ -6,6 +6,8 @@ import { handleRendezvous } from './rendezvous.js';
 export { Rendezvous } from './rendezvous.js';
 import { handleRoom } from './room.js';
 export { Room } from './room.js';
+import { handleReview } from './review.js';
+export { ReviewDesk } from './review.js';
 
 export default {
   async fetch(request, env) {
@@ -18,6 +20,8 @@ export default {
       if (rendezvous) return rendezvous;
       const room = await handleRoom(request, env);
       if (room) return room;
+      const review = await handleReview(request, env);
+      if (review) return review;
       // The 24 KB body cap applies to the push routes only.
       if (Number(request.headers.get('content-length') || 0) > 24000) return new Response(null, { status: 413 });
       const chunks = [];

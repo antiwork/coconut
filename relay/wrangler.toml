@@ -54,6 +54,16 @@ new_sqlite_classes = ["BudgetAccount"]
 tag = "v6"
 deleted_classes = ["BudgetAccount"]
 
+# The desk that gives an App Review person a pairing link of the review Mac (src/review.js, docs/review-instance.md).
+# It is off until the secrets REVIEW_KEY_HASH and REVIEW_HOST_TOKEN_HASH are set.
+[[durable_objects.bindings]]
+name = "REVIEW"
+class_name = "ReviewDesk"
+
+[[migrations]]
+tag = "v7"
+new_sqlite_classes = ["ReviewDesk"]
+
 [[ratelimits]]
 name = "REGISTRATION_LIMIT"
 namespace_id = "1"
@@ -98,6 +108,19 @@ simple = { limit = 10, period = 60 }
 name = "ROOM_LIMIT"
 namespace_id = "8"
 simple = { limit = 3000, period = 60 }
+
+# A request for a review link, right or wrong key, for each IP. The ReviewDesk Durable Object also allows 30 links an
+# hour and 200 a day in all (REVIEW_HOURLY and REVIEW_DAILY change them), and 8 open requests.
+[[ratelimits]]
+name = "REVIEW_LINKS"
+namespace_id = "9"
+simple = { limit = 5, period = 60 }
+
+# The long poll and the answers of the review Mac, and the health read.
+[[ratelimits]]
+name = "REVIEW_LIMIT"
+namespace_id = "10"
+simple = { limit = 60, period = 60 }
 
 [observability]
 enabled = false
