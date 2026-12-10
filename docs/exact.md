@@ -104,7 +104,7 @@ phone keeps one pairing, and the state of the app, its cache and its files are n
 not a small change. The row is 54 points high under the 8-point lead of the list, so "Needs you" is as far under the capsule as "Recent" is under its Back.
 
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
-works for this phone: the paired Mac and whether the app reads it now, Notifications (with no icon), and the build line on one line ("0.1.0 (1) · update 0": the update number names the
+works for this phone: the paired Mac and whether the app reads it now, the permission of notifications when iOS has not given it, and the build line on one line ("0.1.0 (1) · update 0": the update number names the
 content, so there is no content stamp). It also shows Deleted chats, as they have no other place, and the main agent in the demo. A deleted chat with a space agent comes from the
 list of its chats (`GET .../threads?archived=include`, each with `archived: true`); a Mac that ignores the query lists
 none, and the phone keeps the chats that it deleted itself.
@@ -115,16 +115,14 @@ A page shows its own large title (34 pt, in the weight of the page kit) and the 
 scrolled under the bar, the bar names the page, as Health does (2026-12-02). The change is instant: Exact sets the
 UIKit title with no animation. A page whose Mac never says (an older Mac) names itself in the bar only when a link of
 another page pushed it.
-The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
-screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). What notifies and the pause are
-the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
-which answers all of them. "Notify me about" shows when `people` is not null. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
-`connected: false`; Gmail only when `GET /v1/settings/google` says `connected: true`. The work hours are this
-iPhone's, in its zone (no picker): a change sends the last registration again with `schedule` and
-`outside_work_hours` (`PUT /v1/device/push`), and `GET /v1/device/push` reads them back; a registration without
-them keeps them. Before the phone sent its token, the When rows say "Turn on notifications to choose when this iPhone
-notifies." A Mac without the settings gets "Update Coconut on your Mac to change what notifies you." Keywords, the
-"Notify my iPhone" delay, Delivery and "What counts as urgent?" are not in this app yet. There is no second pairing
+Notifications have no settings in the app (the owner, 2026-12-09: "remove notification settings from coconut. that is
+managed at OS level these days"). Settings has only iOS's permission ("Turn on notifications" while iOS can still ask,
+"Enable notifications" to iOS Settings after a no) and the line that says when notifications do not reach this phone,
+with Try again. The Mac sends every notification: `notifies` of `notification_settings.py` is always true, and
+`of_device` of `push_schedule.py` gives every device the schedule with no work hours. A pause, a choice of what
+notifies and the work hours that an older app saved stay stored and do nothing; the routes
+(`PUT /v1/settings/notifications`, `schedule` of `PUT /v1/device/push`) still answer an older app. Focus and the
+app's notification settings of iOS do the rest. There is no second pairing
 yet. The last row of a paired phone, "Unpair this iPhone", asks once, sends `DELETE /v1/device/push` (it waits at
 most 2 seconds and ignores a failure), and then forgets the pairing as a revoked phone does: the phone shows a new
 code. The Mac keeps its row of the phone, but the phone no longer has the key. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
@@ -1033,7 +1031,7 @@ What follows the id, and what does not:
 - A Mac sends nothing to a token without a route. Since 2026-12-05 a Mac has no path to Apple of its own (no APNs key,
   no `apns-provider`). A cable build has a development token and no route, so no notification reaches it. The Mac
   keeps the token. The Mac logs one line when the phone registers, and its `GET /v1/push/config` adds `route`
-  and `direct` (both false), so the Notifications screen says that notifications do not reach the phone. Use a
+  and `direct` (both false), so Settings says that notifications do not reach the phone. Use a
   build that the relay admits.
 
 The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs mac` builds the same app for a Mac

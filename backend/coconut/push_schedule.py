@@ -79,10 +79,11 @@ def stored(data):
 
 
 def of_device(db, device_id):
-    """The schedule of a device in `push_schedules`, or the legacy one: every time is work hours."""
-    import json
-    row = db.execute('SELECT data FROM push_schedules WHERE device_id=?', (device_id,)).fetchone()
-    return stored(json.loads(row[0])) if row else dict(LEGACY_SCHEDULE)
+    """The legacy schedule for every device: every time is work hours. A schedule that an older app saved in
+    `push_schedules` no longer counts: the phone's own settings manage notifications (the owner, 2026-12-09), and the
+    app has no screen that changes the work hours. The rows stay, and a PUT /v1/device/push of an older app still
+    writes one, to no effect."""
+    return dict(LEGACY_SCHEDULE)
 
 
 def registered(current, data):

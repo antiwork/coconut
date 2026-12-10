@@ -73,19 +73,10 @@ def paused(settings: dict, current: float | None = None) -> bool:
 
 
 def notifies(settings: dict, kind: str, urgent=False, current: float | None = None) -> bool:
-    """Whether the settings let an item of this kind notify (push.PushDelivery.record). A blocker that needs attention
-    now always does."""
-    if kind == 'decision' and urgent:
-        return True
-    if paused(settings, current):
-        return False
-    if kind in CHAT_KINDS:
-        return settings['people'] != 'nothing'
-    if kind in SOURCE_KINDS:
-        return settings[kind] != 'nothing'
-    if kind == 'decision':
-        return settings['agents'] != 'urgent'
-    return settings['agents'] == 'all'
+    """Every item notifies (push.PushDelivery.record). The saved settings (the pause and what notifies) no longer count:
+    the phone's own settings manage notifications (the owner, 2026-12-09), and the app has no screen that changes these.
+    The routes still read and write them for an older app, to no effect."""
+    return True
 
 
 def changed(settings: dict, data, keys=tuple(DEFAULTS)) -> dict:
