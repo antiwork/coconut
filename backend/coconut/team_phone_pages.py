@@ -23,6 +23,7 @@ The routes have the paths and the answers that the app knows (Documents.document
 from __future__ import annotations
 
 from .service_base import ServiceError, instant, now
+from .public_pages import public_url
 from .team_pages import team_id
 from .team_store import ACTIVE, APP_PAGES
 
@@ -63,9 +64,10 @@ class TeamPhonePages:
         """The pins of the member (pins_of). A file that cannot be read pins nothing."""
         return pins_of(self._phone_layout(member, 'GET', {}, '').get('arrangement'))
 
-    def _phone_shown(self, space: str, scope: tuple[dict, dict, dict], page: dict, pins=()) -> dict | None:
+    def _phone_shown(self, space: str, scope: tuple[dict, dict, dict], page: dict, pins=(), public=()) -> dict | None:
         """One page record as the phone shows it, or None when the space does not show it. A record that cannot be
-        read as a page is not shown, and it keeps the other pages. `pins` are the keys of the pinned pages."""
+        read as a page is not shown, and it keeps the other pages. `pins` are the keys of the pinned pages, and `public`
+        the keys that a member made public (public_pages.py)."""
         row, by_bot, entries = scope
         try:
             ended = page.get('expires_at')
@@ -75,7 +77,9 @@ class TeamPhonePages:
                 return None
             return {name: value for name, value in page.items() if name not in ('audience', 'task_id')} | {
                 'id': team_id(space, entries[page['id']]), 'bot_id': by_bot[page['bot_id']]['id'],
-                'pinned': page['key'] in pins, 'team': {'room': space, 'name': row['name']}}
+                'pinned': page['key'] in pins, 'team': {'room': space, 'name': row['name']},
+                'public': page['key'] in public,
+                'public_url': public_url(row['name'], page['key']) if page['key'] in public else None}
         except (KeyError, TypeError, ValueError):
             return None
 
@@ -84,7 +88,8 @@ class TeamPhonePages:
         then the newest, and the agents of the space (also the author of a page that the list hides, TeamStore.library)."""
         with self.lock:
             scope, pins = self._phone_scope(space), self._phone_pins(member)
-            shown = [view for page in self._pages.all() if (view := self._phone_shown(space, scope, page, pins))
+            public = self._public_keys(space)
+            shown = [view for page in self._pages.all() if (view := self._phone_shown(space, scope, page, pins, public))
                      and not view['key'].startswith(APP_PAGES)]
         shown.sort(key=lambda page: (page['pinned'], page['updated_at'], page['id']), reverse=True)
         from .page_index import kit_hash
@@ -98,7 +103,9 @@ class TeamPhonePages:
         does not take the lock, so the page is read again after the content: a change gives None."""
         with self.lock:
             scope, pins = self._phone_scope(space), self._phone_pins(member)
-            found = [(view, page) for page in self._pages.all() if (view := self._phone_shown(space, scope, page, pins))
+            public = self._public_keys(space)
+            found = [(view, page) for page in self._pages.all()
+                     if (view := self._phone_shown(space, scope, page, pins, public))
                      and value in (view['id'], view['key'])]
             for view, page in sorted(found, key=lambda pair: pair[0]['updated_at'], reverse=True):
                 content = self._pages.content(page)
@@ -138,6 +145,9 @@ class TeamPhonePages:
         the other answers are objects. A pin goes once for each Idempotency-Key (TeamPhones._phone_replay)."""
         if parts[:2] != ['v1', 'documents'] or not 2 <= len(parts) <= 4 or (len(parts) == 4 and parts[3] != 'page'):
             return None
+        if method == 'PATCH' and len(parts) == 3 and 'public' in data:
+            return self._phone_replay(member, repeat, method, '/'.join(parts), data,
+                                      lambda: self._phone_set_public(space, member, parts[2], data))
         if method == 'PATCH' and len(parts) == 3:
             return self._phone_replay(member, repeat, method, '/'.join(parts), data,
                                       lambda: self._phone_pin(space, member, parts[2], data))

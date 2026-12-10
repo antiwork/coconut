@@ -2289,7 +2289,7 @@ const findMessages = async (s: State, zero: number, query: string, words: string
 // `team` is a page that an agent of another Mac shares; `teams` the spaces this Mac shares the page with (an older Mac
 // sends none, and then the page has no share items).
 interface LvDocument {
-  id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null;
+  id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null; public?: boolean | null; public_url?: string | null;
   team?: { room?: string; name?: string } | null; teams?: { room: string; name: string }[] | null;
 }
 // The pages of the fixture (BotDocument.previews), which page_index.py wrote into assets/fixture/pages.
@@ -2383,7 +2383,7 @@ const pageListFor = (opens: number): Promise<string> => {
 // `author`, its name), else the space of a page of another Mac.
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, author: writerOf(s, d)?.name ?? d.team?.name ?? '', writer: writerOf(s, d)?.id ?? '',
-  pinned: d.pinned === true, fromSpace: d.team != null, space: d.team?.room ?? '', shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
+  pinned: d.pinned === true, public: d.public === true, publicUrl: d.public_url ?? '', fromSpace: d.team != null, space: d.team?.room ?? '', shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
   sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
 
@@ -3605,6 +3605,7 @@ const sources: Sources = {
   // back and says why, in the Mac's words, on the page.
   changePage: ([op, id, space, on]) => {
     const edit = op === 'pin' ? (d: LvDocument): LvDocument | null => ({ ...d, pinned: on })
+      : op === 'public' ? (d: LvDocument): LvDocument | null => ({ ...d, public: on, public_url: on ? `https://acme.workcoconut.com/${d.key ?? d.id}` : null })
       : op === 'delete' ? (): LvDocument | null => null
       : op === 'share' ? (d: LvDocument): LvDocument | null => {
         const name = spacesNow().find((r) => r.room === space)?.name ?? space;
@@ -3617,7 +3618,7 @@ const sources: Sources = {
       fixturePages = fixturePages.flatMap((d) => (d.id !== id ? [d] : [edit(d)].filter((x): x is LvDocument => x !== null)));
       return done;
     }
-    if (op !== 'pin') return refused('');
+    if (op !== 'pin' && op !== 'public') return refused('');
     // Each request owns its edit, in the order of the taps: a refusal takes back only its own.
     pageEditCount += 1;
     const key = `page-${pageEditCount}`;
@@ -3626,7 +3627,7 @@ const sources: Sources = {
     withEdits();
     return later('page', async () => {
       try {
-        await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
+        await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, op === 'pin' ? { pinned: on } : { public: on });
         // The next read of the list that starts now has the change, and takes the edit off.
         entry.read = listReads;
         pageListOpens = -1;

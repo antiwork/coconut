@@ -446,6 +446,9 @@ shape FoundPage
   at: number
   summary: string
   pinned: bool
+  // A member made the page public: anyone with `publicUrl` can open it. Empty `publicUrl` when it is private.
+  public: bool
+  publicUrl: string
   // A page that an agent of another Mac shares: only that Mac can delete it, and it has no share items.
   fromSpace: bool
   // The space of that page, by its ID; empty for a page of this Mac.
