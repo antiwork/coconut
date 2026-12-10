@@ -189,12 +189,14 @@ keeps only the home screen families, so the Mac app has no widget and no App Gro
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a file, a page of the Library, a background process of the harness that ended and an activity
 line, laid out as Messages (the owner, 2026-11-30 and 2026-12-04: "more like imessage"): the bubble of the person
-is the system blue with white words on the right, at most 75% of the width, round at 18, and only the last bubble of
+is the soft black of a control with white words on the right (in dark mode the raised level, #2c2c2e, with near white
+words, never the near white of a control: `bubbleFill`), at most 75% of the width, round at 18, and only the last bubble of
 a group has the small corner (`Message.tail`). The agent's words have no bubble (the owner, 2026-12-04: "a more
 editorial feel with richer formatting"): plain text on the ground at the full width between the margins, as the
-chat of Home shows them, with the same part (`Bubble`). The person's rows sit 2 points apart and 10 from
-the other side; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
-message and the long one read as one text. Rows are 16 points from the edges. A code
+chat of Home shows them, with the same part (`Bubble`). The person's bubbles of a group sit 6 points apart, and a bubble sits 16 points
+under the agent's words; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
+message and the long one read as one text. Each space is the same wherever it comes: the foot of a row depends on
+the row after it (`tail`) and its head on the row before it (`follows`). Rows are 24 points from the edges. A code
 block shows as a page shows it: a quiet surface round at 10 that scrolls sideways; a code line never wraps. A table
 (GitHub's form) has no box: a 13 gray header, a hairline above each row, and each column as wide as its longest cell (72
 to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points among its columns, `Cells.span` is the width of its columns, and its rows are as wide as the text, so the hairlines end at its right edge. A table that is wider than the screen scrolls sideways to the
