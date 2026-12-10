@@ -41,6 +41,10 @@ name: Exact updates
 # ~/.config/exact, where the signing key is, and the job saves the cache only after it removes the key. Only runs on
 # main restore or save it: GitHub gives a cache only to the ref that saved it and to runs on the default branch.
 #
+# build reads and saves a second cache, the one of exact-testflight.yml: both build the same iPhone binary from the
+# same Exact, so one key serves both (the comment at the top of that file says what it holds and why it is safe).
+# With it, build also skips setup when the check passes.
+#
 # A push to main that changes exact/ runs push by itself, so an installed app follows main without a person: such a
 # run has no inputs, and the steps then take the path of push. A change that needs a new binary fails its run, and the
 # apps keep what they have until the next build. Runs wait in the concurrency group, and GitHub keeps only the newest
@@ -85,8 +89,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # The key names every input of what the cache holds. Change "v1" to drop the cache by hand.
-      - name: Name the cache
+      # Each key names every input of what its cache holds. Change "v1" to drop a cache by hand. `ios` is the key of
+      # "Name the cache" of exact-testflight.yml: keep the two the same.
+      - name: Name the caches
         id: key
         env:
           PATCHES: ${{ hashFiles('.github/exact-patches/*.patch') }}
@@ -94,6 +99,8 @@ jobs:
           set -euo pipefail
           xcode=$(xcodebuild -version | tr -cs 'A-Za-z0-9.' '-')
           echo "key=exact-updates-v1-$RUNNER_OS-$RUNNER_ARCH-$xcode-bun$BUN_VERSION-$EXACT_COMMIT-$PATCHES" >> "$GITHUB_OUTPUT"
+          host=$(jq -cS '.host.ios' exact/app.json | shasum -a 256 | cut -c1-16)
+          echo "ios=exact-ios-release-v1-$RUNNER_OS-$RUNNER_ARCH-$xcode-$EXACT_COMMIT-$PATCHES-$host" >> "$GITHUB_OUTPUT"
 
       # The same paths as "Save the cache of Exact".
       - name: Restore the cache of Exact
@@ -112,7 +119,9 @@ jobs:
             exact/target/push-tools
 
       # A cache hit holds this checkout with the patches applied and with its file times, so Cargo finds its builds
-      # current. A miss fetches the one commit, not the whole history.
+      # current. A miss fetches the one commit, not the whole history, and sets every file time to the fixed time of
+      # exact-testflight.yml, before anything is built: the cache of the iPhone build is then current for this
+      # checkout whichever of the two caches was saved first.
       - name: Check out Exact at the pinned commit
         env:
           CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
@@ -125,9 +134,29 @@ jobs:
             git -C "$RUNNER_TEMP/exact" checkout --quiet --detach FETCH_HEAD
             # Written for this commit: a patch that no longer applies after a bump fails here, so check it upstream.
             git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE"/.github/exact-patches/*.patch
+            find "$RUNNER_TEMP/exact" -path "$RUNNER_TEMP/exact/.git" -prune -o -exec env TZ=UTC touch -h -t 200001010000 {} +
           fi
           test "$(git -C "$RUNNER_TEMP/exact" rev-parse HEAD)" = "$EXACT_COMMIT"
           echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
+
+      # After the checkout, because target/ is inside it. Only the exact key. The same paths, in the same order, as
+      # exact-testflight.yml and as "Save the cache of the iPhone build": GitHub finds a cache by its key and its paths.
+      - name: Restore the cache of the iPhone build
+        id: ios
+        if: inputs.action == 'build'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.ios }}
+          path: |
+            ${{ runner.temp }}/exact/target
+            exact/target/aarch64-apple-ios
+            exact/target/balanced
+            exact/target/apple-swift
+            exact/target/exact-filesystem-tool
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
 
       - name: Install Bun and rustup
         run: |
@@ -139,17 +168,15 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           xcodebuild -version
 
-      # A full setup takes about 9 minutes. push and check skip it when the check passes, as it does after a cache hit.
-      # build always runs it, because a release binary can need a tool that the cache does not keep.
+      # A full setup takes about 9 minutes. Each action skips it when the check passes, as it does after a cache hit.
+      # The check reads what an iPhone build needs (Exact's platformRowNames), and Exact's `ios` asks for no more.
       - name: Set up Exact for iPhones
         id: setup
         working-directory: ${{ runner.temp }}/exact
-        env:
-          ACTION: ${{ inputs.action }}
         run: |
           set -euo pipefail
           check() { bun scripts/exact.mjs setup --check --platform ios --device; }
-          if [ "$ACTION" = build ] || ! check; then
+          if ! check; then
             bun scripts/exact.mjs setup
             check
           fi
@@ -165,6 +192,7 @@ jobs:
           printf '%s\n' "$EXACT_SIGNING_KEY" > ~/.config/exact/keys/coconut.pem
 
       - name: Build the release binary
+        id: build
         if: inputs.action == 'build'
         working-directory: exact
         run: |
@@ -268,3 +296,27 @@ jobs:
             ~/.cargo/hermes-lean-sys
             ~/.rustup/toolchains/1.*
             exact/target/push-tools
+
+      # After the key is removed, once for a key, after a build that passed. Cargo's incremental folders are large
+      # and no later build needs them. No cached path holds the IPA or the built app.
+      - name: Drop what the cache of the iPhone build does not need
+        if: ${{ !cancelled() && inputs.action == 'build' && steps.build.outcome == 'success' && steps.ios.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          find "$RUNNER_TEMP/exact/target" exact/target -type d -name incremental -prune -exec rm -rf {} +
+
+      - name: Save the cache of the iPhone build
+        if: ${{ !cancelled() && inputs.action == 'build' && steps.build.outcome == 'success' && steps.ios.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.ios }}
+          path: |
+            ${{ runner.temp }}/exact/target
+            exact/target/aarch64-apple-ios
+            exact/target/balanced
+            exact/target/apple-swift
+            exact/target/exact-filesystem-tool
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
