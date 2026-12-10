@@ -80,6 +80,22 @@ public struct PreviewRequest: Equatable, Sendable {
         if !isMarked(install) { try Data("A preview of Coconut.app made this folder.\n".utf8).write(to: file) }
     }
 
+    /// True for the address of a relay on this Mac: http://127.0.0.1:<port>.
+    public static func isLocal(relay: String?) -> Bool {
+        guard let relay, let url = URLComponents(string: relay) else { return false }
+        return url.scheme == "http" && url.host == "127.0.0.1" && url.port != nil
+    }
+
+    /// The one rule for the relay of a preview: on a folder with the mark, each work that contacts a relay goes only
+    /// to a relay on this Mac. `relay` is the relay that the work would use, nil for the relay of Coconut. The relay
+    /// of Coconut limits the new spaces and routes of one network, and a preview must never count there.
+    public static func checkRelay(install: Install, relay: String?) throws {
+        if isMarked(install), !isLocal(relay: relay) { throw TeamFailure(relayRefusal) }
+    }
+
+    public static let relayRefusal = "This folder is a preview, and a preview uses only a relay on this Mac. Give one: "
+        + "--relay http://127.0.0.1:<port> for the tool, --preview-relay http://127.0.0.1:<port> for the app."
+
     /// The variables that only a preview may give to a program of Coconut. Outside a preview they go away, so a stale
     /// variable of the session (`launchctl setenv`) never moves the ports of the service or stops an update.
     public static let variables = [environmentKey, "COCONUT_PORT", "COCONUT_TUNNEL_PORT"]
@@ -238,9 +254,12 @@ extension TeamPhones {
         case turnsRunning
         case noRestart(job: Int32)
         case notServed(String)
+        /// A preview without a relay on this Mac (PreviewRequest.checkRelay).
+        case previewRelay
 
         public var description: String {
             switch self {
+            case .previewRelay: PreviewRequest.relayRefusal
             case .notInstalled(let path): "Coconut is not installed in \(path)."
             case .otherInstall(let job):
                 "The login item \(Agent.service.rawValue) runs the service of another installation of Coconut (process "
@@ -300,6 +319,8 @@ extension TeamPhones {
             return .already
         }
         if on {
+            // The route of the phones comes from a relay.
+            do { try PreviewRequest.checkRelay(install: install, relay: relay) } catch { throw Failure.previewRelay }
             var environment = PreviewRequest.environment(LoginEnvironment.make(base: environment, loginPath: nil),
                                                          base: environment, install: install)
             guard let python = PythonLocator(environment: environment).locate() else { throw Failure.noPython }
@@ -592,6 +613,12 @@ public enum SpaceSetup {
         }
     }
 
+    /// Turn the chat of an agent of this Mac on: the change of the last step of `run`, for an agent whose chat is off.
+    public static func connectChat(agent id: String, transport: TeamTransport) async throws {
+        let tool = TeamTool(transport: transport)
+        _ = try await tool.call("PATCH", "/v1/team/bots/\(tool.path(id))", ["chat": true])
+    }
+
     /// Make the space, declare the agent for its folder, add the agent to the space, and connect its chat. A second
     /// run after a failure is safe, and a run never takes a thing that the person did not make here:
     /// - the space: only an active space with exactly this name of which this Mac is the admin is used again. Else the
@@ -601,6 +628,7 @@ public enum SpaceSetup {
     /// - the chat: the same change as `coconut team connect-chat <agent> --confirm` (scripts/team_chat.py), only for
     ///   an agent that this run declared. An agent that was there keeps its chat as it is.
     /// `progress` gets each step before it starts. A failure is a TeamFailure with the text of the service.
+    /// A caller with a preview folder checks the relay first (PreviewRequest.checkRelay).
     public static func run(_ names: Names, transport: TeamTransport, relay: String? = nil,
                            fileManager: FileManager = .default,
                            progress: @Sendable (Step) -> Void = { _ in }) async throws -> Result {
@@ -704,6 +732,10 @@ public enum ClaudeCode {
 public struct SetupStatus: Equatable, Sendable, Encodable {
     public enum Step: String, Sendable, Encodable {
         case install, space, phone, done
+        /// This Mac is on its way into a space: the join did not end yet.
+        case joining
+        /// The agent of this Mac has its chat off.
+        case chat
         /// The service did not answer, so nobody knows the step.
         case unknown
     }
@@ -719,8 +751,12 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
     public var member: String?
     public var memberName: String?
     public var agent: String?
+    /// The ID of the agent on this Mac, for `SpaceSetup.connectChat`.
+    public var agentID: String?
     public var agentFolder: String?
     public var chat: Bool
+    /// The state of the space: active, or joining while this Mac waits for its join.
+    public var spaceState: String?
     /// True while the agent runner of the agent takes its messages.
     public var agentRunner = false
     /// True when this Mac is the admin of the space.
@@ -753,24 +789,30 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
 
     public var pairedPhones: Int { phoneMembers.reduce(0) { $0 + $1.phones } }
 
-    /// The first step that is not complete. A Mac in a space without an agent of its own is complete: it is a member
-    /// of the space of another person, and its own space is a choice (`coconut setup space`), not a missing step.
+    /// The first step that is not complete. Only an active space counts. A Mac in the space of another person, with
+    /// no agent of its own, is complete: its own space is a choice (`coconut setup space`), not a missing step. A Mac
+    /// that is the admin of its space and has no agent in it is not: a set-up stopped there.
     public var step: Step {
         if !installed || service == .notInstalled || service == .stopped { return .install }
         if unread != nil { return .unknown }
         if space == nil { return .space }
-        if agent != nil && pairedPhones == 0 { return .phone }
+        if spaceState == "joining" { return .joining }
+        guard agent != nil else { return admin ? .space : .done }
+        if !chat { return .chat }
+        if pairedPhones == 0 { return .phone }
         return .done
     }
 
-    /// The word of `coconut setup` for the step: install, space, phone, none after the set-up, or unknown.
+    /// The word of `coconut setup` for the step: install, space, joining, chat, phone, none after the set-up, or
+    /// unknown.
     public var nextStep: String { step == .done ? "none" : step.rawValue }
 
     enum CodingKeys: String, CodingKey {
         case python, install, installed, service, space, room, member, agent, chat
         case memberName = "member_name", agentFolder = "agent_folder", phonesOn = "phones_on"
         case phoneMembers = "phone_members", claudeCode = "claude_code", pairedPhones = "paired_phones"
-        case step = "next_step", agentRunner = "agent_runner", admin, unread
+        case step = "next_step", agentRunner = "agent_runner", admin, unread, spaceState = "space_state"
+        case agentID = "agent_id"
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -784,6 +826,8 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         try container.encode(member, forKey: .member)
         try container.encode(memberName, forKey: .memberName)
         try container.encode(agent, forKey: .agent)
+        try container.encode(agentID, forKey: .agentID)
+        try container.encode(spaceState, forKey: .spaceState)
         try container.encode(agentFolder, forKey: .agentFolder)
         try container.encode(chat, forKey: .chat)
         try container.encode(agentRunner, forKey: .agentRunner)
@@ -818,9 +862,13 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
             status.unread = (error as? TeamFailure)?.lines.first ?? "The service gave an answer that this tool cannot read."
             return status
         }
-        // The space that has an agent of this Mac, else the first space.
-        let room = rooms.first { $0.bots.contains(where: \.thisMac) } ?? rooms.first
+        // Only an active space counts: the one with an agent of this Mac, else the one of which this Mac is the admin,
+        // else the first. A space that is removed or gone is no space. Without an active one, a join that runs shows.
+        let active = rooms.filter { $0.state == "active" }
+        let room = active.first { $0.bots.contains(where: \.thisMac) } ?? active.first(where: \.isAdmin) ?? active.first
+            ?? rooms.first { $0.state == "joining" }
         status.space = room?.name
+        status.spaceState = room?.state
         status.room = room?.room
         status.member = room?.member
         status.admin = room?.isAdmin ?? false
@@ -828,6 +876,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         let shared = room?.bots.first(where: \.thisMac)
         if let bot = bots.first(where: { $0.id != nil && $0.id == shared?.botId }) {
             status.agent = bot.name
+            status.agentID = bot.id
             status.agentFolder = bot.home
             status.chat = bot.chat ?? false
             status.agentRunner = bot.adapter ?? false
@@ -846,14 +895,20 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
             installed ? "Coconut: installed in \(install)"
                 : "Coconut: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)",
             "Service: \(service.rawValue.replacingOccurrences(of: "_", with: " "))",
-            unread != nil ? "Space: unknown" : space.map { "Space: \($0)" } ?? "Space: none. Run: coconut setup space",
+            unread != nil ? "Space: unknown" : space.map {
+                spaceState == "joining" ? "Space: \($0). This Mac is joining it. Run coconut setup again in a minute."
+                    : "Space: \($0)" } ?? "Space: none. Run: coconut setup space",
             unread != nil ? "Agent: unknown" : agent.map { "Agent: \($0) (\(agentFolder ?? "no folder"))" }
                 ?? (space == nil ? "Agent: none. Run: coconut setup space"
+                    : spaceState == "joining" ? "Agent: none"
+                    : admin ? "Agent: none. Run: coconut setup space --space \(word(space ?? ""))"
                     : "Agent: none. To make a space of your own with an agent, run: coconut setup space"),
-            "Chat of the agent: " + (unread != nil ? "unknown" : chat ? "on" : agent.map {
-                "off. Run: coconut team connect-chat \(word($0)) --confirm" } ?? "off"),
-            "Agent runner: " + (unread != nil ? "unknown" : agentRunner ? "connected"
-                                : "not connected. Nothing answers a chat yet."),
+            "Chat of the agent: " + (unread != nil ? "unknown" : agent == nil ? "none. This Mac has no agent."
+                : chat ? "on" : "off. Run: coconut team connect-chat \(word(agent ?? "")) --confirm"),
+            "Agent runner: " + (unread != nil ? "unknown" : agent == nil ? "none. This Mac has no agent."
+                : agentRunner ? "connected"
+                : chat ? "not connected. Nothing on this Mac answers a chat of the agent."
+                : "not connected, and the chat of the agent is off. Nothing on this Mac answers a chat of the agent."),
             "Phones: " + (phonesOn ? "on" : "off. Run: coconut settings team-phones on"),
             pairedPhones > 0 ? "Paired phones: \(pairedPhones)" : "Paired phones: none. Run: coconut pair-link <your name>",
             claudeCode.map { "\(ClaudeCode.found): \($0)" } ?? "\(ClaudeCode.missing).",
