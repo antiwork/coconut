@@ -211,10 +211,13 @@ class Check:
 
     def start(self, name: str) -> None:
         runner.choose(self.data, name)
+        with self.bridge.lock:
+            # The poll of a runner that the check stopped before does not count for this one.
+            self.bridge.adapters.clear()
         self.child = runner.RunnerChild(self.data, name)
         self.child.start()
         self.say(f'{name}: the runner polls for the agent folder', self.until(
-            lambda: self.bridge.connected(str(self.home))))
+            lambda: self.child.process is not None and self.bridge.connected(str(self.home))))
 
     def harness(self, name: str, resumed: str, sign_out, sign_in, signed_out: str) -> None:
         self.start(name)

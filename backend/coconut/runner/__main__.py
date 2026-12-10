@@ -112,6 +112,7 @@ class Chat:
         self.current: str | None = None
         self.process: subprocess.Popen | None = None
         self.stopped = False
+        self.writing = threading.Lock()
 
     def put(self, turn: dict) -> None:
         with self.lock:
@@ -171,10 +172,18 @@ class Chat:
             process, again = self.process, self.stopped
             # A stop that comes before the process starts ends the turn at its start (run).
             self.stopped = True
-        if process is None or again:
-            return
-        self._write(process, self.runner.harness.stop())
-        threading.Timer(STOP_SECONDS, self.kill, args=(process,)).start()
+        if process is not None and not again:
+            threading.Thread(target=self._stop, args=(process,), daemon=True).start()
+
+    def _stop(self, process: subprocess.Popen) -> None:
+        # A harness that has not read the start of the turn yet drops a stop line, so the line goes each second until
+        # the turn ends.
+        for _ in range(STOP_SECONDS):
+            if process.poll() is not None or self.process is not process:
+                return
+            self._write(process, self.runner.harness.stop())
+            time.sleep(1)
+        self.kill(process)
 
     @staticmethod
     def kill(process: subprocess.Popen) -> None:
@@ -186,13 +195,14 @@ class Chat:
                 except (ProcessLookupError, PermissionError):
                     pass
 
-    @staticmethod
-    def _write(process: subprocess.Popen, line: dict) -> None:
-        try:
-            process.stdin.write(json.dumps(line) + '\n')
-            process.stdin.flush()
-        except (OSError, ValueError):
-            pass
+    def _write(self, process: subprocess.Popen, line: dict) -> None:
+        # One line at a time: the start of a turn and a stop come from two threads.
+        with self.writing:
+            try:
+                process.stdin.write(json.dumps(line) + '\n')
+                process.stdin.flush()
+            except (OSError, ValueError):
+                pass
 
     def say(self, turn: dict, key: str, text: str) -> None:
         # `interim` marks a complete message: the service shows it at once.
