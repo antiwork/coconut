@@ -76,7 +76,7 @@ def take_data_folder(data_dir: str | Path) -> tuple[Path, IO]:
         fcntl.flock(process_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         process_lock.close()
-        raise ServiceError(409, 'Another Coconut service already owns this data directory.')
+        raise ServiceError(409, 'Another Coconuts service already owns this data directory.')
     return root, process_lock
 
 
@@ -87,7 +87,7 @@ MODE_MARK = '''CREATE TABLE IF NOT EXISTS service_mode (mode TEXT PRIMARY KEY);
 INSERT OR IGNORE INTO service_mode (mode) VALUES ('team');'''
 # The tables that only an old full install fills.
 FULL_INSTALL_TABLES = ('devices', 'tasks', 'messages', 'profiles', 'bots')
-WRONG_FOLDER = ('This data folder belongs to an old full Coconut install, so Coconut does not start here. Use another '
+WRONG_FOLDER = ('This data folder belongs to an old full Coconuts install, so Coconuts does not start here. Use another '
                 'data folder.')
 
 

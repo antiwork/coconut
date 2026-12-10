@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Check the runner of Coconut (backend/coconut/runner/) against a service of its own, with no real model and no key.
+"""Check the runner of Coconuts (backend/coconut/runner/) against a service of its own, with no real model and no key.
 
     python3 scripts/runner_check.py
 
 It makes a scratch data folder under /tmp, starts the service of this checkout in this process on a free port of
 127.0.0.1, declares one agent, and starts the runner as the service does (runner.RunnerChild). A turn goes in with
 GatewayBridge.submit_turn, as team_turns.py gives one, and the check reads what the chat would get (follow). It never
-uses the data folder, the bridge file or the port of an installed Coconut.
+uses the data folder, the bridge file or the port of an installed Coconuts.
 
 The harnesses are real code with a stand-in at the far end:
 - mote is the copy in vendor/mote, and its model is a small server here that speaks the Messages API (ModelServer). The
@@ -456,7 +456,7 @@ class Check:
         return turn, state == 'pending' and not turn['events'] and not self.bridge.connected(str(home or self.home))
 
     def existing_mac(self, key) -> None:
-        """A Mac from before the runner of Coconut: an agent that answers in its chats through an outside adapter, no
+        """A Mac from before the runner of Coconuts: an agent that answers in its chats through an outside adapter, no
         file `harness`, and no record of the answerers. The model has a key, so a turn that the runner took would show
         as "pong", and without a key as the message of the set-up."""
         self.shut()
@@ -628,7 +628,7 @@ class Check:
         self.say('existing Mac: after a lost record, the service and `status` say that `use mote --take-over` is the way out',
                  self.bridge.unsure(str(self.home)) and status.get('note') == gateway_bridge.UNSURE
                  and '`coconut agent use mote --take-over`' in gateway_bridge.UNSURE and status['homes'][0]['unsure'] is True
-                 and f'{self.home}: Coconut lost its record' in text.getvalue()
+                 and f'{self.home}: Coconuts lost its record' in text.getvalue()
                  and gateway_bridge.UNSURE in text.getvalue(), text.getvalue().splitlines()[1])
 
         # An agent whose chat goes on after the update, before its outside adapter polled: a mote home with a key.

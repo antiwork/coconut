@@ -14,7 +14,7 @@ of an app, a `coconut://` link asks the app for one action (skills/coconut/refer
 says where the person scrolled and when a new file has its height, so the app keeps the place at a reload, and
 whether the large title has scrolled out of sight, so the app shows the title in its bar.
 
-index.html is derived output. Coconut never reads it as content, and it is not a version. page_files writes it at each
+index.html is derived output. Coconuts never reads it as content, and it is not a version. page_files writes it at each
 save and adoption, and at a read when it is missing or older than the kit. It goes with the page.
 """
 from __future__ import annotations
@@ -185,7 +185,7 @@ def _kit(name: str) -> str:
 @cache
 def kit_time() -> int:
     """The latest change time of the kit, in nanoseconds: an index.html older than it is written again. An update of
-    Coconut starts a new service, which reads it again."""
+    Coconuts starts a new service, which reads it again."""
     return max(path.stat().st_mtime_ns for path in KIT.iterdir() if path.suffix in ('.js', '.css'))
 
 
@@ -272,7 +272,7 @@ def page(fields: dict, content: str, photo=None, app: bool = False) -> str:
             f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{POLICY}">\n'
             f'<meta name="referrer" content="no-referrer">\n<title>{title}</title>\n<style>{STYLE}</style>\n'
-            f'</head><body>\n<!-- Coconut writes this file from page.json and the content file. Do not edit it.\n'
+            f'</head><body>\n<!-- Coconuts writes this file from page.json and the content file. Do not edit it.\n'
             f'The libraries in this file and their licenses:\n{_kit("Library-LICENSE.txt").replace("--", "- -")}-->\n'
             f'<iframe sandbox="allow-scripts" title="{html.escape(fields["title"])}" '
             f"srcdoc='{framed}'></iframe>\n"

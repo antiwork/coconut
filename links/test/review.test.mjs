@@ -52,7 +52,7 @@ test('the right password gives the link, as a button and as text', async () => {
   assert.equal(response.status, 200);
   checkHeaders(response);
   const html = await response.text();
-  assert.ok(html.includes(`<a class="btn" href="${LINK}">Open Coconut</a>`));
+  assert.ok(html.includes(`<a class="btn" href="${LINK}">Open Coconuts</a>`));
   assert.ok(html.includes(`>${LINK}</textarea>`));
   assert.ok(html.includes('Or paste a link from'));
   assert.ok(!html.includes('<script'));

@@ -1,4 +1,4 @@
-# Changing the Coconut app, the tool or the service
+# Changing the Coconuts app, the tool or the service
 
 The source is the repository `antiwork/coconut`. The install folder `~/Coconut` is not the place to edit.
 
@@ -29,7 +29,7 @@ The person sees the installed service, not `main`. Before you write a fix:
 
 ## The requested feature is already on main
 
-A short request ("Coconut needs to be X") is often for something that landed on `main` but has not reached the devices of the person. Grep `origin/main` for the words of the feature, and read `docs/`. Then build nothing, and answer what the person needs: is it on their Mac and their phone?
+A short request ("Coconuts needs to be X") is often for something that landed on `main` but has not reached the devices of the person. Grep `origin/main` for the words of the feature, and read `docs/`. Then build nothing, and answer what the person needs: is it on their Mac and their phone?
 
 1. Find the commit and its build number. A build number is the commit count: `git rev-list --count <sha>`.
 2. Mac: compare with the `Coconut.app` line of `coconut status` (the build is in parentheses).

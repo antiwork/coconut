@@ -503,7 +503,7 @@ shape FoundMessage
   runs: Run[]
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
-// page of the fixture under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
+// page of the fixture under assets/. `error` says why it did not open, and `old` is a Mac whose Coconuts has no such route.
 shape PageFile
   id: string
   key: string

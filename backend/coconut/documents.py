@@ -2,12 +2,12 @@
 
 A page belongs to the agent that saved it, under a key that the agent chooses. A save with the same key replaces the
 content and adds a version, so an agent updates one page and never makes a copy of it. A page is Markdown, which
-the phone draws natively, or HTML, which the phone shows in a closed web view with the design tokens of Coconut.
+the phone draws natively, or HTML, which the phone shows in a closed web view with the design tokens of Coconuts.
 
 An HTML page owns its look: its own fonts, colors, CSS and scripts, as any web page. The kit (kit/page.css) is only
 its default. A save of HTML fails only when the page loads a file or uses the network, because a page is a closed
 snapshot. The reason goes back to the agent, which then fixes the page. A save of Markdown always works, and its answer can have notes: what the page
-can do better, for the rules that Coconut can check exactly (page_notes). A page can end on a date. After that
+can do better, for the rules that Coconuts can check exactly (page_notes). A page can end on a date. After that
 date the Library no longer shows it. The person can pin a page, and the Library shows the pinned pages first.
 
 This module imports only the standard library at its top, so the gateway plugin can load its schemas
@@ -43,9 +43,9 @@ AUDIENCES = ('private', 'team')
 # HTML page is its own (fonts, colors, classes, any CSS and any script). The text of
 # the page can say anything, for example "PR #377", "Last fetch: 10:00" or 'style="color:red"'. The content security
 # policy of the phone is the real guard against loads. These rules tell the agent what to fix.
-_UNREADABLE = ('The page has HTML that Coconut cannot read. Write plain HTML: give each tag its end, and remove '
+_UNREADABLE = ('The page has HTML that Coconuts cannot read. Write plain HTML: give each tag its end, and remove '
                'sections such as <![...]>.')
-_FILE = 'The page loads another file. Coconut gives d3 and Plot to each page. Put everything else in the page.'
+_FILE = 'The page loads another file. Coconuts gives d3 and Plot to each page. Put everything else in the page.'
 _NETWORK = 'The page loads something from the network. Pages have no network access. Put the data in the page.'
 _FILE_TAGS = {'link', 'iframe', 'object', 'embed', 'base', 'frame', 'applet'}
 _LOAD_ATTRIBUTES = {'src', 'srcset', 'poster', 'action', 'data', 'href', 'xlink:href', 'background'}
@@ -441,7 +441,7 @@ def page_to_save(arguments: dict, agent: bool = False) -> tuple[str, str, str, s
     if page_format == 'html':
         problems = page_problems(content, kit=agent)
         if problems:
-            raise ServiceError(400, 'Coconut did not save the page. ' + ' '.join(problems))
+            raise ServiceError(400, 'Coconuts did not save the page. ' + ' '.join(problems))
     return key, title, page_format, content, summary
 
 
@@ -512,7 +512,7 @@ class Documents:
     @property
     def _pages(self):
         """The one place that chooses the store of the pages: the files when this Mac has the setting
-        `pages_in_files` (page_files.py), else the rows. The setting changes only while Coconut is stopped, so the
+        `pages_in_files` (page_files.py), else the rows. The setting changes only while Coconuts is stopped, so the
         service reads it once. A read view is a copy of the service, so it keeps the answer."""
         from .page_files import FilePages, enabled
         if '_pages_in_files' not in self.__dict__:
@@ -570,7 +570,7 @@ class Documents:
             problem = payload_problem(page_entry(
                 dict(WIDEST, key=key, title=title, format=page_format, summary=summary), content, WIDEST_BOT))
             if problem:
-                raise ServiceError(413, f'Coconut did not save the page for the team. {problem}')
+                raise ServiceError(413, f'Coconuts did not save the page for the team. {problem}')
         return audience
 
     def _page_is_like(self, page: dict, title: str, page_format: str, content: str, summary: str | None,

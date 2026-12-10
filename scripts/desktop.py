@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start or remove the local Coconut service from Finder."""
+"""Start or remove the local Coconuts service from Finder."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def start() -> None:
 
 
 def uninstall(confirmed: bool = False) -> None:
-    """Remove the data of Coconut. `confirmed` skips the question: `Coconut.app --remove` runs this without a person."""
+    """Remove the data of Coconuts. `confirmed` skips the question: `Coconut.app --remove` runs this without a person."""
     if host.login_item_loaded():
         # The login item would start the service again on an empty data folder.
         raise SystemExit("Coconut.app runs this service. Remove it with: pkill -x Coconut; "
@@ -59,7 +59,7 @@ def main() -> None:
         else:
             start()
     except subprocess.CalledProcessError as error:
-        raise SystemExit(f"The Coconut command stopped with exit code {error.returncode}.") from None
+        raise SystemExit(f"The Coconuts command stopped with exit code {error.returncode}.") from None
 
 
 if __name__ == "__main__":

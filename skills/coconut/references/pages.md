@@ -1,15 +1,15 @@
 # Pages of the Library
 
-An agent saves a page with `coconut page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. A page is Markdown or HTML. Coconut sets the font, the colors and the space of a Markdown page: the agent writes the words, the numbers and the blocks, and the rules below make it look right. An HTML page is a screen that the agent designs itself ("An HTML page").
+An agent saves a page with `coconut page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. A page is Markdown or HTML. Coconuts sets the font, the colors and the space of a Markdown page: the agent writes the words, the numbers and the blocks, and the rules below make it look right. An HTML page is a screen that the agent designs itself ("An HTML page").
 
 ## Save a page
 
-- `key`: 1 to 64 lowercase letters, digits and hyphens, for example `signups-daily`. A save with the same key replaces the page and adds a version. Coconut keeps the newest 10 versions.
+- `key`: 1 to 64 lowercase letters, digits and hyphens, for example `signups-daily`. A save with the same key replaces the page and adds a version. Coconuts keeps the newest 10 versions.
 - `title`: at most 120 characters, in sentence case. The Library shows it above the page, so do not start the content with it.
 - `format`: `markdown` or `html`. The content: at most 512 KB. `summary`: one line of at most 200 characters, for example "412 signups today, up 9%".
 - `audience`: always `team`. Each page of an agent is for its spaces.
 - The command cannot set or clear the end date of a page. A save keeps the end date that the page has.
-- `coconut page delete` deletes a page with all its versions. Never read the bridge file of Coconut yourself.
+- `coconut page delete` deletes a page with all its versions. Never read the bridge file of Coconuts yourself.
 
 ## The blocks of a Markdown page
 
@@ -70,7 +70,7 @@ flowchart LR
 
 ## How a page looks
 
-A page looks like a screen of the app, and Coconut draws it so: one Swiss grid with a margin of 24 px, ink and gray on one ground, rows between hairlines and no boxes, a title of 28 px, the system font in two weights and the text size of the person, light and dark. You get that look only from the blocks. Build a page from top to bottom as: the lead, the tiles, then sections, each a `##` heading over one block (a table, a chart, a callout or a paragraph of buttons). Text between the blocks is a plain line that the next block needs, not a second lead. A model page:
+A page looks like a screen of the app, and Coconuts draws it so: one Swiss grid with a margin of 24 px, ink and gray on one ground, rows between hairlines and no boxes, a title of 28 px, the system font in two weights and the text size of the person, light and dark. You get that look only from the blocks. Build a page from top to bottom as: the lead, the tiles, then sections, each a `##` heading over one block (a table, a chart, a callout or a paragraph of buttons). Text between the blocks is a plain line that the next block needs, not a second lead. A model page:
 
 ````
 From Nov 26 to Dec 2, the usage with a price cost $140.71. 86% of the tokens had no price.
@@ -121,15 +121,15 @@ The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one mess
 
 ## An HTML page
 
-Use HTML when the page is a screen of its own: a dashboard, an interactive view, a game, a custom drawing. An HTML page owns its look. It can set its own fonts (a font of the device by name, or a font in the page as a `data:` address in `@font-face`), colors, layout, animation and scripts, as any web page does, and Coconut refuses none of that. Design it well: a page that a person opens each day deserves real design, with its own hierarchy, charts and color, in light and in dark mode (`prefers-color-scheme`).
+Use HTML when the page is a screen of its own: a dashboard, an interactive view, a game, a custom drawing. An HTML page owns its look. It can set its own fonts (a font of the device by name, or a font in the page as a `data:` address in `@font-face`), colors, layout, animation and scripts, as any web page does, and Coconuts refuses none of that. Design it well: a page that a person opens each day deserves real design, with its own hierarchy, charts and color, in light and in dark mode (`prefers-color-scheme`).
 
-Two limits stay, because a page is a closed snapshot. It cannot load another file (a `<link>`, an `<iframe>`, a script with `src`, an image at a web address), and it cannot use the network (`fetch`, a web socket). Put the styles, the scripts and the data in the page. Coconut refuses a save that breaks one of the two, and names the reason.
+Two limits stay, because a page is a closed snapshot. It cannot load another file (a `<link>`, an `<iframe>`, a script with `src`, an image at a web address), and it cannot use the network (`fetch`, a web socket). Put the styles, the scripts and the data in the page. Coconuts refuses a save that breaks one of the two, and names the reason.
 
 The kit is there when you want it, and it is only a default. The page has d3 and Plot (Observable Plot), the tokens of the app (`var(--bg)`, `var(--text)`, `var(--text-2)`, `var(--line)`, `var(--c1)` to `var(--c6)`, `var(--alert)`, and `coconut.palette` in a script), and the same blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. A rule of the page wins over a rule of the kit.
 
 ## The rules of every page
 
-1. **Blocks first, in Markdown.** A Markdown page is made of the blocks above, and Coconut sets its font, colors and space. An HTML page sets its own (see "An HTML page"); rules 5, 7, 8 and 9 are about Markdown blocks and do not bind it.
+1. **Blocks first, in Markdown.** A Markdown page is made of the blocks above, and Coconuts sets its font, colors and space. An HTML page sets its own (see "An HTML page"); rules 5, 7, 8 and 9 are about Markdown blocks and do not bind it.
 2. **The lead says the one thing.** It names the period or the scope, and it is true for all the data. When part of the data is missing or has no value, the lead says so. Wrong: "Your agents spent $5.26 this week." when 99% of the tokens have no price. Right: "From Nov 23 to Nov 29, the usage with a price cost $5.26. 99% of the tokens had no price."
 3. **Only numbers from a tool or a file.** Never invent, guess or fill a number. When a tool gives a judgment, such as a status or a change, copy it. Do not compute it yourself.
 4. **One format for each kind of number.** Never write three decimals.
@@ -162,11 +162,11 @@ A save of a Markdown page always works. When the page breaks one of five rules, 
 
 ## Pages as files
 
-On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`: `page.json` (the title, the format, the version and the other fields) and `page.md` or `page.html` (the content). The folder is in the folder of the space that a person set for your agent, else in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with `coconut page save`.
+On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`: `page.json` (the title, the format, the version and the other fields) and `page.md` or `page.html` (the content). The folder is in the folder of the space that a person set for your agent, else in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconuts next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with `coconut page save`.
 
 ## A guide for one kind of page
 
-When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the command that gives the data, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard. A question for the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
+When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the command that gives the data, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard. A question for the person follows "What an agent does through Coconuts" in `SKILL.md`, and a note from the person follows `references/memory.md`.
 
 ## What the person was looking at
 

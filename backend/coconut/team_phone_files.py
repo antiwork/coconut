@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS team_phone_files (member TEXT NOT NULL, id TEXT NOT N
 CREATE INDEX IF NOT EXISTS team_phone_files_entry ON team_phone_files (member, entry);
 '''
 FIELDS = ('id', 'name', 'type', 'size', 'width', 'height')
-NO_FILES = 'Coconut sends files in team chats only.'
+NO_FILES = 'Coconuts sends files in team chats only.'
 REPEATED = 'This idempotency key belongs to a different request.'
 
 
@@ -102,7 +102,7 @@ class TeamPhoneFiles:
             except FileExistsError:
                 pass
             if folder.is_symlink() or not folder.is_dir():
-                raise ServiceError(409, 'A folder of this member is a symbolic link or no folder. Coconut keeps no '
+                raise ServiceError(409, 'A folder of this member is a symbolic link or no folder. Coconuts keeps no '
                                         'file there.')
         # A new name that no link can hold: the open refuses an existing path and a link. The writes use paths, not
         # directory descriptors, by decision: the agent runs as this account with no sandbox and can write anywhere.
@@ -312,7 +312,7 @@ class TeamPhoneFiles:
                         raise ServiceError(409, 'The request for this file has stopped.')
                 share = self._team_share(space, bot_id, request, direct)
                 if share is None:
-                    raise ServiceError(409, 'Coconut could not send the file to this team chat.')
+                    raise ServiceError(409, 'Coconuts could not send the file to this team chat.')
                 self._phone_file_keep(space, direct, item, content, entry)
                 # The file goes into the conversation of the chat ID (team_turns.chat_id).
                 self._phone_write(space, entry, self.team_store.room(space)['member'], direct, share, text, thread=thread)

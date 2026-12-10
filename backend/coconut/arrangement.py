@@ -3,7 +3,7 @@
 The one service of a Mac (the service of the spaces) keeps the layout of each member in the member's own folder,
 `<data>/members/<member ID>/layout.json`. The member owns it, and an agent can change it with its own file tools
 (skills/coconut/references/layout.md has the format). The app reads it with GET /v1/arrangement and writes it whole
-with PUT /v1/arrangement, the routes of a paired phone (team_phone_files.py). Coconut checks that it is a JSON object of
+with PUT /v1/arrangement, the routes of a paired phone (team_phone_files.py). Coconuts checks that it is a JSON object of
 at most 16 KB; the app reads each field it knows and keeps its default for the rest. No other Mac sees the file.
 
 The GET also answers `space`, the space's file `layout.json` in the folder of the space (of its own agent); the app

@@ -18,7 +18,7 @@ def stop_for_cleanup() -> Path:
     host.stop_for_update()
     path, loaded = host.owned_agent()
     if loaded:
-        raise SystemExit("Coconut's LaunchAgent restarted during cleanup. Cleanup kept its files intact.")
+        raise SystemExit("Coconuts' LaunchAgent restarted during cleanup. Cleanup kept its files intact.")
     return path
 
 
@@ -56,7 +56,7 @@ def main() -> None:
                 shutil.rmtree(target)
             else:
                 target.unlink()
-    print("Removed the local Coconut data. The source files and the folders of your agents remain.")
+    print("Removed the local Coconuts data. The source files and the folders of your agents remain.")
     if args.keep_deployment:
         print("Kept the old deployment files.")
 

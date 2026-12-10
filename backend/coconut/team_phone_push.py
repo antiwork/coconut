@@ -209,7 +209,7 @@ class TeamPhonePush:
                                 'data=excluded.data', (device, json.dumps(schedule)))
             if route is not None:
                 if not validate_route(route) or not self._push_relay.configured:
-                    raise ServiceError(400, 'Register this iPhone with Coconut notifications first.')
+                    raise ServiceError(400, 'Register this iPhone with Coconuts notifications first.')
                 self.db.execute('INSERT INTO push_routes VALUES (?,?) ON CONFLICT(device_id) DO UPDATE SET '
                                 'data=excluded.data', (device, json.dumps(route)))
             elif self.db.execute('SELECT 1 FROM push_routes WHERE device_id=?', (device,)).fetchone():
@@ -231,7 +231,7 @@ class TeamPhonePush:
                 heapq.heapify(self._push_due)
                 self._push_wake.notify()
         if route is None:
-            logging.getLogger(__name__).warning('Coconut has no path to the phone %s (%s). Its notifications stop here.',
+            logging.getLogger(__name__).warning('Coconuts has no path to the phone %s (%s). Its notifications stop here.',
                                                 device[:8], environment)
         return {'registered': True, 'configured': self._push_configured()}
 
@@ -285,7 +285,7 @@ class TeamPhonePush:
                 self._push_send(*item)
             except Exception as error:
                 # A failed notification never stops the service, and the log names no text.
-                logging.getLogger(__name__).warning('Coconut could not notify a phone: %s', type(error).__name__)
+                logging.getLogger(__name__).warning('Coconuts could not notify a phone: %s', type(error).__name__)
 
     def _push_send(self, space, member, share, entry, device, tries, kept=None) -> None:
         """Notify each device of the member of one message of an agent, or the one device of a retry. A retry sends

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw Coconut's app icon as vector art: a flat coconut (MARK), or a whole coconut in its hairy husk.
+"""Draw Coconuts' app icon as vector art: a flat coconut (MARK), or a whole coconut in its hairy husk.
 
 The flat mark is a coconut seen up close: the brown of its shell fills the icon, and its three eyes are dark circles.
 With an outline, such as Gianfranco's round shell (SHELL), it is a whole shell on a ground instead, with or without a

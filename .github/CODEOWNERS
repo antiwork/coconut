@@ -1,0 +1,6 @@
+# The direction of Coconuts is the owner's (VISION.md). The ruleset of `main` asks for the review of a code owner,
+# so no change to these files merges without the owner.
+/VISION.md @slavingia
+/scripts/vision_check.py @slavingia
+/.github/workflows/vision.yml @slavingia
+/.github/CODEOWNERS @slavingia

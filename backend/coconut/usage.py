@@ -1,9 +1,9 @@
 """Usage of each agent by day, read from the rows of TURN_USAGE.
 
 Each row is one turn or one model call: the `usage` of a `done` event of the gateway (record_gateway_usage), a run that
-`coconut usage record` reports (record_outside_run), or a model call of Coconut (decide.MODEL_CALLS). It has the tokens,
+`coconut usage record` reports (record_outside_run), or a model call of Coconuts (decide.MODEL_CALLS). It has the tokens,
 the model, and the cost when the harness gives one (an estimate). A row without a cost gets an estimate from the price
-file (PRICES) when a report reads it. Coconut opens no session store of a harness: the store of a harness is a copy.
+file (PRICES) when a report reads it. Coconuts opens no session store of a harness: the store of a harness is a copy.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ COUNT_FIELDS = ('turns', 'model_calls', 'tool_calls', 'working_seconds')
 # One row for each turn of the bridge that a runner ran. A NULL cost is a cost that the harness did not give. `totals`
 # holds the totals of the harness session (`session`) after the turn, for a harness that reports those
 # (record_turn_usage). `starter` is the member ID of the person whose message started the run, `system` for a run
-# that no person started (a routine, a small model call of Coconut), and '' when it is unknown.
+# that no person started (a routine, a small model call of Coconuts), and '' when it is unknown.
 TURN_USAGE = '''
 CREATE TABLE IF NOT EXISTS turn_usage (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, chat_id TEXT NOT NULL,
     harness TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, input_tokens INTEGER NOT NULL,
@@ -78,7 +78,7 @@ def _price_file(path: Path) -> dict:
                 {field: _rate(entry[name]) for field, name in PRICE_NAMES.items()},
                 reasoning_tokens=_rate(entry.get('reasoning', entry['output']))) for entry in data['models']}
     except (OSError, ValueError, OverflowError, KeyError, TypeError, AttributeError, ProfileError):
-        LOG.warning('The price file %s cannot be read. Coconut uses the prices of the default file.', path)
+        LOG.warning('The price file %s cannot be read. Coconuts uses the prices of the default file.', path)
         prices = {}
     _PRICES[path] = (key, prices)
     return prices
@@ -86,8 +86,8 @@ def _price_file(path: Path) -> dict:
 
 def priced(runs: list[dict], root) -> list[dict]:
     """The rows of turn_usage, each one without a cost with the cost of its tokens at the prices of today when its model
-    has a price. The report marks that cost as an estimate. Coconut stores no such cost, so a new price changes the
-    cost of past days too. A row without tokens (a turn that Coconut could not measure) keeps an unknown cost. The
+    has a price. The report marks that cost as an estimate. Coconuts stores no such cost, so a new price changes the
+    cost of past days too. A row without tokens (a turn that Coconuts could not measure) keeps an unknown cost. The
     report of the projects keeps its answer CACHE_SECONDS, so a price edit shows there within one minute."""
     prices = {**_price_file(PRICES), **_price_file(Path(root) / PRICES.name)}
     for run in runs:
@@ -244,7 +244,7 @@ GATEWAY_USAGE = {'harness', 'model', 'provider', 'session', 'total', 'resumed', 
 
 
 def checked_usage(data, known: set) -> dict:
-    """The token counts of a usage report from outside Coconut, with only the fields `known`. Each name is null or
+    """The token counts of a usage report from outside Coconuts, with only the fields `known`. Each name is null or
     has at most 200 characters, a cost is null or a number from 0 to MAX_COST, and a token count is a whole number
     from 0 to MAX_TOKENS. Raises ValueError with the reason."""
     if not isinstance(data, dict) or set(data) - known:
@@ -267,7 +267,7 @@ def checked_usage(data, known: set) -> dict:
 
 class UsageRecord:
     """The rows of turn_usage: `record_turn_usage`, `record_gateway_usage` and `record_outside_run`. A model call of
-    Coconut writes its own row (decide.record)."""
+    Coconuts writes its own row (decide.record)."""
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
                           ended_at: float | None = None, starter: str = '') -> bool:
@@ -276,8 +276,8 @@ class UsageRecord:
         turn. `starter` is the starter of the run (TURN_USAGE).
 
         With `total`, the harness reported the totals of its session `session`, not of the turn. The row then keeps
-        those totals, and its numbers are the change since the last row of that session. A session that Coconut started
-        has no earlier usage. A resumed session without such a row began before Coconut kept its usage, so what its turn
+        those totals, and its numbers are the change since the last row of that session. A session that Coconuts started
+        has no earlier usage. A resumed session without such a row began before Coconuts kept its usage, so what its turn
         added is unknown: the row keeps the totals as the base of the next turn and counts no tokens and no cost. A
         total below the last one (a session that lost its totals) counts zero and becomes the new base. The model of the
         turn is the model that added the most cost, then the most tokens, in the turn. True when this call wrote the row."""
@@ -373,8 +373,8 @@ class UsageRecord:
         return found[0]
 
     def record_outside_run(self, ref: str, data) -> dict:
-        """`POST /v1/agents/<name or ID>/usage` (`coconut usage record`): the usage of one run that Coconut did not
-        start, for example a helper `mote` that a script of the agent starts. It is a bridge: when Coconut starts helpers through
+        """`POST /v1/agents/<name or ID>/usage` (`coconut usage record`): the usage of one run that Coconuts did not
+        start, for example a helper `mote` that a script of the agent starts. It is a bridge: when Coconuts starts helpers through
         its runner, the runner records them, and this route goes.
 
         The row goes through record_turn_usage, so the prices, the report and coconut_read_usage count it as any turn.
@@ -414,7 +414,7 @@ class UsageRecord:
             row = self.db.execute('SELECT bot_id, model, provider, started_at, ended_at, harness, session, totals, '
                                  + ', '.join(TOKEN_FIELDS) + ' FROM turn_usage WHERE turn_id=?', (turn_id,)).fetchone()
         if row is None:
-            raise ServiceError(503, 'Coconut could not keep the usage of this run. Try again with the same run.')
+            raise ServiceError(503, 'Coconuts could not keep the usage of this run. Try again with the same run.')
         stored = json.loads(row[7]) if row[7] else dict(zip(TOKEN_FIELDS, row[8:]))
         if (tuple(row[:7]) != (bot_id, model, data.get('provider') or '', float(times[0]), float(times[1]), harness,
                                data.get('session')) or bool(row[7]) != bool(data.get('total'))
@@ -444,7 +444,7 @@ class Usage(UsageRecord):
             since = current - (days + 1) * 86400
             with self._read_view() as view, view._read_transaction():
                 # The rows of each agent (turn_usage), from a day before the window, as a day is local time. A model
-                # call of Coconut (the Decisions call, a chat title) is no turn of an agent: the rows of each kind of
+                # call of Coconuts (the Decisions call, a chat title) is no turn of an agent: the rows of each kind of
                 # call count as one agent.
                 runs = {agent['id']: priced(runs_of(view.db, agent['id'], since=since), self.root)
                         for agent in view._all('bots') if not agent.get('_deleted') and not agent.get('chat_of')}

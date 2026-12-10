@@ -778,7 +778,7 @@ def read_entry(opened: dict) -> dict:
             shown = check(payload[1])
         except Exception:
             # A check that fails is the rule of an entry that does not fit: the entry stays in the store and shows
-            # nothing, and its bytes stay for a later version of Coconut.
+            # nothing, and its bytes stay for a later version of Coconuts.
             log.exception('coconut.team_log: the check of a %s entry failed, so the entry shows nothing.',
                           payload[1]['kind'])
     return dict(opened, read=payload, shown=shown)
@@ -1040,7 +1040,7 @@ class TeamStore:
         entry, and the reason when the entry did not go into the store.
         """
         error = opened.get('error')
-        # Rule 1. A later version can have another form, so the Mac keeps the bytes until an update of Coconut.
+        # Rule 1. A later version can have another form, so the Mac keeps the bytes until an update of Coconuts.
         if error == 'unknown_version':
             return self._keep(room, entry, 'version')
         if error == 'unknown_epoch':

@@ -1,11 +1,11 @@
-// Coconut on Exact. The app opens on a tab bar with four tabs: Finance, Product and Support, each the page of the Library with
+// Coconuts on Exact. The app opens on a tab bar with four tabs: Finance, Product and Support, each the page of the Library with
 // the key `grow`, `support` or `ship` that an agent writes, and Chat, the chats; Ask is above the tab bar. One bar
 // (docs/exact.md, One bar) is the other layout, a switch of Settings: Home shows the inbox of the member (its GitHub
 // issues) and the work in progress; an issue opens as a page of its own; the pins open the pages of the Library, All pages and
 // Recent; and one field at the foot of every screen asks one agent. A chat, a page and a photo
 // open on the stack of the tab that shows. A chat: its messages with Markdown under the day they came, the New line, photos and their viewer,
 // the working line, and the composer. Paired with a Mac, app.ts answers it from
-// the Mac's Coconut through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
+// the Mac's Coconuts through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
 // socket, `deliver` lets the answers that wait for it go on, and `live` is the handshake and the sync.
 // Before a pairing the app shows a pairing code and nothing else. The tests have no Mac: a build for them answers
 // from preview.json, a copy of a preview fixture (`fixture`). The colours are black and white (app.forma) with the tokens of the one bar
@@ -27,7 +27,7 @@ use getSupportedFormats, detectedBarcodes, BarcodeFormats, BarcodeScan from "@ex
 routes nav
   tab home "/"
     chat "/chat/:id"
-    // What another app shared to Coconut (app.json share_target): the note, the agent and Send.
+    // What another app shared to Coconuts (app.json share_target): the note, the agent and Send.
     share "/share"
     photo "/photo"
     page "/page/:id"
@@ -397,7 +397,7 @@ component Coconut
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
   // What Copy and Share carry: a whole instruction that an agent can act on in any chat, with the code in it. The person
   // puts their own name in place of `<my name>`. The bare command sits inside it, so one sentence serves both.
-  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconut on this Mac: run \`coconut pair ${code.code} <my name>\`, with my name in place of <my name>.`
+  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconuts on this Mac: run \`coconut pair ${code.code} <my name>\`, with my name in place of <my name>.`
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code ended." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
@@ -738,7 +738,7 @@ component Coconut
   // The system share sheet, with the same sentence: Telegram, Messages or a Coconut chat.
   action shareCode
     if pairPrompt != ""
-      share(title="Pair my iPhone with Coconut", text=pairPrompt)
+      share(title="Pair my iPhone with Coconuts", text=pairPrompt)
   // A code that ended gets a new one by itself; "This code ended." shows only while the new one comes.
   task renewing when mode == "pair" and pairing.status == "expired" key=code.id
     after(1, newCode)
@@ -1705,7 +1705,7 @@ component Coconut
               text "Delete…"
       // Delete asks first.
       dialog id="delete-page" role="alertdialog" aria-label="Delete this page?" testId="delete-page"
-        text (deletingShared ? "Coconut removes each version, also for the other members. You cannot undo this." : "Coconut removes each version. You cannot undo this.")
+        text (deletingShared ? "Coconuts removes each version, also for the other members. You cannot undo this." : "Coconuts removes each version. You cannot undo this.")
         button press=deletePage destructive=true commandfor="delete-page" command="close" testId="delete-page-confirm"
           text "Delete"
         button commandfor="delete-page" command="close" testId="delete-page-cancel"
@@ -2116,7 +2116,7 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" testId="page-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
                   else if pageFile.id == e.params.id and pageFile.old
-                    EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
+                    EmptyState(symbol="symbol:document", title="Update Coconuts on your Mac to open pages here", message="The Coconuts on your Mac is older than this app.")
                   else if pageFile.id == e.params.id and pageFile.error != ""
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-error"
                       text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
@@ -2364,7 +2364,7 @@ component Coconut
                     column flex=1 min-height=0 testId="tab-page-missing"
                       EmptyState(symbol="symbol:document", title=`There is no ${tabName(e.name)} page yet`, message=`An agent writes it: a page of the Library with the key “${tabKey(e.name)}”. Ask for it in the field below.`)
                   else if pageFile.id == tabPageId and pageFile.old
-                    EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
+                    EmptyState(symbol="symbol:document", title="Update Coconuts on your Mac to open pages here", message="The Coconuts on your Mac is older than this app.")
                   else if pageFile.id == tabPageId and pageFile.error != ""
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="tab-page-error"
                       text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
@@ -2465,14 +2465,14 @@ component Coconut
       if mode == "pair" and not noPairing
         column position="absolute" inset=0 z-index=10 align-items="center" justify-content="center" background-color=ground() testId="launch"
           if savedTries > 0
-            progress aria-label="Opening Coconut" testId="launch-wait"
+            progress aria-label="Opening Coconuts" testId="launch-wait"
       if noPairing
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
               text "Pair with your Mac" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28)
               column gap=24 margin-top=32
-                PairRow(title="Open Coconut on your Mac")
+                PairRow(title="Open Coconuts on your Mac")
                   text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
                 PairRow(title="Send this command")
                   if pairText != ""

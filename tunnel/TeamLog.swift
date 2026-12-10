@@ -35,7 +35,7 @@ enum TeamLog {
     enum Failure: Error, Equatable, Sendable {
         /// The bytes or the text do not have the form that the contract gives.
         case malformed
-        /// A newer Coconut made this body, welcome or link. A Mac keeps such a body and tries again after an update.
+        /// A newer Coconuts made this body, welcome or link. A Mac keeps such a body and tries again after an update.
         case unknownVersion
         /// The caller has no room key for the epoch of the body.
         case unknownEpoch

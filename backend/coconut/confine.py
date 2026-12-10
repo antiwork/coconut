@@ -7,14 +7,14 @@ other members own (docs/install-and-update.md, "Confined runs of a team agent").
 The command builds a sandbox profile and replaces itself with `sandbox-exec` and the command, so the process ID stays
 the same. The profile allows everything, then denies:
 
-- reads and writes of Coconut's whole data folder (the store, the logs, the folders of the members, the bridge). A
+- reads and writes of Coconuts' whole data folder (the store, the logs, the folders of the members, the bridge). A
   confined run has no bridge,
 - Apple Events and Launch Services (`open`), so the run cannot ask a program outside the sandbox to read for it,
 - reads and writes of each `--store`: a folder of the harness that keeps the data of every member. Only a stat of the
   folder itself stays, because a harness makes it with mkdir(exist_ok=True). A store must be an existing folder, must
   not overlap the data folder in any spelling, and its path must not go through a symbolic link that root does not
   own. The path as given is kept too,
-- writes of the whole install of Coconut, of the Python that runs Coconut with its site folders, and of each
+- writes of the whole install of Coconuts, of the Python that runs Coconuts with its site folders, and of each
   `--read-only` path. A symbolic link and the path that it names are both kept,
 - writes of the folders above each denied path, so that a run cannot move such a folder away and read it at its new
   path.
@@ -30,10 +30,10 @@ It allows again:
 
 With `--member`, the sandbox runs HISTORY first, then the command with exec: the folder keeps its own git with no
 remote, and one commit at the start of each run keeps what the earlier run changed. A run can write `.git/config` and
-`.git/hooks` of that folder, so a git command on it outside the sandbox would run code of the run: Coconut runs none.
+`.git/hooks` of that folder, so a git command on it outside the sandbox would run code of the run: Coconuts runs none.
 
 The promise is no direct read: a run cannot read the private folder or the sessions of another member, or the data of
-Coconut. It is not a guard against a run that leaves code or text for a later process to use. The docs list these
+Coconuts. It is not a guard against a run that leaves code or text for a later process to use. The docs list these
 limits. The data folder must have coconut.sqlite3, and no database file may be a symbolic link. A member ID must be
 a member of an active space of this Mac. The tool closes each open descriptor above 2 before the run, and refuses a
 readable descriptor 0, 1 or 2 on a file in the data folder or a store. A folder grant must not hold a store, and two
@@ -76,7 +76,7 @@ HISTORY = r'''(
   { [ -e .git ] || [ -L .git ] || g init -q; } && [ -d .git ] && [ ! -L .git ] && [ ! -e .git/MERGE_HEAD ] &&
   [ ! -e .git/CHERRY_PICK_HEAD ] && [ ! -e .git/REVERT_HEAD ] && [ ! -d .git/rebase-merge ] &&
   [ ! -d .git/rebase-apply ] && [ ! -e .git/sequencer ] && [ -z "$(g ls-files -u)" ] && g add -A &&
-  { g diff --cached --quiet --no-ext-diff || g -c commit.gpgsign=false -c user.name=Coconut \
+  { g diff --cached --quiet --no-ext-diff || g -c commit.gpgsign=false -c user.name=Coconuts \
     -c user.email=coconut@localhost commit -q --no-verify -m "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
 ) </dev/null >/dev/null 2>&1
 shift
@@ -99,7 +99,7 @@ def members(root: Path) -> set[str]:
                     found.update(row[0] for row in db.execute(f"SELECT t.member FROM {table} t JOIN team_rooms r "
                                                               "ON r.room=t.room WHERE r.state='active'"))
     except sqlite3.Error as error:
-        raise Refusal(f'Coconut could not read the members of this Mac: {error}.') from None
+        raise Refusal(f'Coconuts could not read the members of this Mac: {error}.') from None
     return found
 
 
@@ -159,7 +159,7 @@ def owned(value: str, stores: list[str]) -> Path:
 
 
 def python_paths() -> list[str]:
-    """The Python that runs Coconut and the folders that its start reads: a run that adds a .pth file there runs code
+    """The Python that runs Coconuts and the folders that its start reads: a run that adds a .pth file there runs code
     outside the sandbox. Homebrew adds `<prefix>/lib/pythonX.Y/site-packages` beside the ones of `site`."""
     version = f'python{sys.version_info[0]}.{sys.version_info[1]}'
     return [sys.base_prefix, sys.prefix, sys.executable, *site.getsitepackages(), site.getusersitepackages(),
@@ -171,7 +171,7 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
     root = real(options['--data-dir'][0])
     # A missing data folder means that the service keeps its data elsewhere, which this profile would leave open.
     if not (root / 'coconut.sqlite3').is_file():
-        raise Refusal(f'{root} is not the data folder of Coconut (it has no coconut.sqlite3), so the run is refused.')
+        raise Refusal(f'{root} is not the data folder of Coconuts (it has no coconut.sqlite3), so the run is refused.')
     # The profile keeps only the data folder: a database file that links to another place stays readable there.
     for path in root.glob('coconut.sqlite3*'):
         if path.is_symlink():
@@ -198,7 +198,7 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
             os.chmod(path, 0o700)
     cwd = folded(real(os.getcwd()))
     if inside(cwd, folded(root)) and not (options['--member'] and inside(cwd, folded(folder))):
-        raise Refusal(f'The folder of the run, {os.getcwd()}, is inside the data folder of Coconut, which the run '
+        raise Refusal(f'The folder of the run, {os.getcwd()}, is inside the data folder of Coconuts, which the run '
                       'cannot read.')
     for number, value in enumerate(options['--store']):
         # A run could replace a symbolic link on the path, and the next call would then keep the wrong folder.
@@ -210,7 +210,7 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
         if not store.is_dir():
             raise Refusal(f'--store {value} is not an existing folder.')
         if inside(folded(store), folded(root)) or inside(folded(root), folded(store)):
-            raise Refusal(f'--store {value} overlaps the data folder of Coconut.')
+            raise Refusal(f'--store {value} overlaps the data folder of Coconuts.')
         # On a volume that respects case, a grant could match the wrong one of two such stores.
         if folded(store) in map(folded, denied[1:]):
             raise Refusal(f'--store {value} differs from another --store only in case.')
@@ -250,7 +250,7 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
             rules.append(f'(deny file-write* (subpath {param(f"{prefix}{number}", path)}))')
             denied.append(path)
 
-    # The whole install of Coconut (its source, its scripts) and its Python run outside the sandbox.
+    # The whole install of Coconuts (its source, its scripts) and its Python run outside the sandbox.
     keep('KEEP', [str(Path(__file__).resolve().parents[2]), *python_paths()])
     # The folder of the member is inside the install, so its grant comes after the install rule.
     if options['--member']:

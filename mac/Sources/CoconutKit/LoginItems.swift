@@ -28,7 +28,7 @@ public enum LoginItem: Hashable, CaseIterable, Sendable {
     }
 }
 
-/// The part of `SMAppService` that Coconut uses. Tests give a stand-in.
+/// The part of `SMAppService` that Coconuts uses. Tests give a stand-in.
 public protocol LoginItemService {
     var status: SMAppService.Status { get }
     func register() throws
@@ -59,7 +59,7 @@ public struct LoginItems {
             do {
                 try service.register()
             } catch {
-                failure = "Coconut could not add its login item \(item.name): \(error.localizedDescription)"
+                failure = "Coconuts could not add its login item \(item.name): \(error.localizedDescription)"
             }
         }
         return failure
@@ -75,7 +75,7 @@ public struct LoginItems {
             do {
                 try service.unregister()
             } catch {
-                failure = "Coconut could not remove its login item \(item.name): \(error.localizedDescription)"
+                failure = "Coconuts could not remove its login item \(item.name): \(error.localizedDescription)"
             }
         }
         return failure

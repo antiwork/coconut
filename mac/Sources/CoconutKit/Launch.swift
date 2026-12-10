@@ -39,14 +39,14 @@ public struct Launch: Equatable {
     /// optionally, the space (backend/coconut/team_phones.py). The backend's refusal of a member is the line that the
     /// tool prints.
     /// With `link`, the output is `{"setup": <the setup>, "link": "coconut://pair/<token>"}`: the same setup as a link
-    /// that opens Coconut on the phone (scripts/pairing.py, `link`), for `coconut pair-link`.
+    /// that opens Coconuts on the phone (scripts/pairing.py, `link`), for `coconut pair-link`.
     public static func pairingSetup(install: Install, python: URL, environment: [String: String],
                                     member: [String] = [], link: Bool = false) -> Launch {
         let script = """
             import json, subprocess, sys
             sys.path.insert(0, sys.argv[1])
             import pairing
-            failed = 'Coconut could not create a setup. Check that the service runs, then try again.'
+            failed = 'Coconuts could not create a setup. Check that the service runs, then try again.'
             try:
                 words = sys.argv[2:]
                 of, words = (words[1], words[2:]) if words[:1] == ['--of'] else (None, words)

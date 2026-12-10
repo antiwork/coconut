@@ -11,7 +11,7 @@ final class MemoryPreferences: PreferenceStore {
 }
 
 /// The service of a preview (`Coconut.app --preview <folder>`): a child of the app on its own two ports, which stops
-/// when the app quits. No login item and no launchd job runs it, so it never meets the Coconut of this Mac.
+/// when the app quits. No login item and no launchd job runs it, so it never meets the Coconuts of this Mac.
 final class PreviewService: @unchecked Sendable {
     let install: Install
     let helpers: URL
@@ -20,7 +20,7 @@ final class PreviewService: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
 
-    /// Nil when this Mac gives no two free ports: a preview never falls back to the ports of the Coconut of this Mac.
+    /// Nil when this Mac gives no two free ports: a preview never falls back to the ports of the Coconuts of this Mac.
     init?(install: Install, helpers: URL) {
         guard let ports = Self.freePorts() else { return nil }
         self.install = install
@@ -79,7 +79,7 @@ final class PreviewService: @unchecked Sendable {
             }
             try child.run()
         } catch {
-            return "Coconut could not start: \(error.localizedDescription)"
+            return "Coconuts could not start: \(error.localizedDescription)"
         }
         lock.withLock { process = child }
         return nil

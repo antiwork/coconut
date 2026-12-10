@@ -32,7 +32,7 @@ The page is about one invite, and the invite is a secret. So:
 `/review` is for the people of App Review, who have no Mac (docs/review-instance.md). `GET` shows a form with one
 field, the password. `POST` gives the password to the review desk of the relay over the service binding `RELAY`
 (`/v1/review/links` of the Worker `coconut-push`), with the address of the person for the limit of the desk. The
-answer is a page with the button "Open Coconut" (a `coconut://pair/...` link) and the same link as text to copy.
+answer is a page with the button "Open Coconuts" (a `coconut://pair/...` link) and the same link as text to copy.
 A wrong password, a limit, a review Mac that is offline and a desk that is off each show the form again with one
 line that says so.
 

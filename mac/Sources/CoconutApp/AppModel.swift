@@ -69,7 +69,7 @@ final class AppModel {
     }
 
     func start() {
-        // A test run hosts the app, and it must not register login items, install or update the person's Coconut.
+        // A test run hosts the app, and it must not register login items, install or update the person's Coconuts.
         // A preview does none of this work either: its window starts each step.
         guard timer == nil, !TestIsolation.active, preview == nil else { return }
         if RemoveRequest.asked(arguments: CommandLine.arguments) {
@@ -107,7 +107,7 @@ final class AppModel {
         let healthy = await StatusReader.checkHealth(url: StatusReader.healthURL(install: install))
         status = StatusReader(install: install).read(healthy: healthy)
         legacyAgents = LegacyAgents.present()
-        // Coconut can be installed, or `coconut migrate` can remove the earlier LaunchAgents, while the app runs.
+        // Coconuts can be installed, or `coconut migrate` can remove the earlier LaunchAgents, while the app runs.
         // Register then.
         let canRegister = legacyAgents.isEmpty && status.service != .notInstalled
         if canRegister && !couldRegister { registerIfNeeded() }
@@ -116,7 +116,7 @@ final class AppModel {
         return await Task.detached(priority: .utility) { LoginItems().statuses() }.value
     }
 
-    /// Register the login items (the app and its agent) when the person wants them, Coconut is installed
+    /// Register the login items (the app and its agent) when the person wants them, Coconuts is installed
     /// and no old LaunchAgent runs it. Each launch registers them again when one is missing.
     /// A first install registers them before the source exists: the tool of the agents waits, and the install starts it.
     /// Return the failure line, or nil.
@@ -127,7 +127,7 @@ final class AppModel {
         return LoginItems().register()
     }
 
-    /// Install Coconut in the install folder, with the source of this app.
+    /// Install Coconuts in the install folder, with the source of this app.
     /// The service of the app runs only as its login item, so a first install turns on Start at Login. The install
     /// starts the login item, which must be registered and allowed first.
     func setUp() async {
@@ -137,9 +137,9 @@ final class AppModel {
         let loginItems = await refresh()
         guard loginItems[.agent(.service)] == .enabled else {
             return fail(loginItems.values.contains(.requiresApproval)
-                ? "Allow Coconut in System Settings > General > Login Items. Then run: pkill -x Coconut; "
+                ? "Allow Coconuts in System Settings > General > Login Items. Then run: pkill -x Coconut; "
                     + "open -g \(Bundle.main.bundleURL.path) --args \(SetUpRequest.argument)"
-                : loginError ?? "Coconut could not add its login items.")
+                : loginError ?? "Coconuts could not add its login items.")
         }
         await update(ifNeeded: false, setUp: true)
     }
@@ -220,7 +220,7 @@ final class AppModel {
         do {
             try process.run()
         } catch {
-            return "Coconut could not start Python: \(error.localizedDescription)"
+            return "Coconuts could not start Python: \(error.localizedDescription)"
         }
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
@@ -230,7 +230,7 @@ final class AppModel {
         do {
             try FileManager.default.trashItem(at: install.root, resultingItemURL: nil)
         } catch {
-            return "Coconut removed its data, but it could not move \(install.root.path) to the Trash: "
+            return "Coconuts removed its data, but it could not move \(install.root.path) to the Trash: "
                 + error.localizedDescription
         }
         return nil

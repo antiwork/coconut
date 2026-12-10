@@ -4,12 +4,12 @@ Before 2026-12-07, a team-only Mac kept the notification settings of each phone 
 `notifications:<member ID>`. Now the file `<data>/members/<member ID>/notifications.json` is the source, and the
 service reads no row. Until the move, a member without a file has the default settings.
 
-The person moves the settings once, with Coconut stopped: `python3 -m coconut.notification_files --data-dir <dir>` lists
+The person moves the settings once, with Coconuts stopped: `python3 -m coconut.notification_files --data-dir <dir>` lists
 what `--move` does and changes nothing. `--move` writes the file of each member that has a row and no file, with the
 safe write of layout.json (TeamPhoneFiles._phone_member_write). A file that exists stays: the member changed the
 settings after this version, and that file is newer than the row. `--back` deletes the file of each member that still
 holds what `--move` wrote from its row. A file that differs stays, because it holds a later choice of the member. The
-rows stay as they are, so an older Coconut reads them again.
+rows stay as they are, so an older Coconuts reads them again.
 
 After every Mac has moved, delete this module and the `notifications:<member ID>` rows.
 """
@@ -39,12 +39,12 @@ class _Members(TeamPhoneFiles):
 def run(data_dir, action=None) -> tuple[str, bool]:
     """The text of the command, and False when it could not finish: the service runs, or it skipped a row. Without
     `action`, list what `--move` does and change nothing. `move` and `back` take the lock of the service
-    (service_base.take_data_folder) for the whole command, so they refuse while Coconut runs."""
+    (service_base.take_data_folder) for the whole command, so they refuse while Coconuts runs."""
     from .arrangement import read
     root = Path(data_dir).expanduser().resolve()
     store = root / 'coconut.sqlite3'
     if not store.is_file():
-        return f'No Coconut store in {root}.', False
+        return f'No Coconuts store in {root}.', False
     lock = None
     try:
         if action:
@@ -52,15 +52,15 @@ def run(data_dir, action=None) -> tuple[str, bool]:
             try:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return ('Quit Coconut on this Mac first (its service runs for this data folder). Run this again, then '
-                        'open Coconut.', False)
+                return ('Quit Coconuts on this Mac first (its service runs for this data folder). Run this again, then '
+                        'open Coconuts.', False)
         db = sqlite3.connect(f'{store.as_uri()}?mode=ro', uri=True)
         try:
             rows = db.execute('SELECT key, value FROM settings WHERE key LIKE ?', (f'{KEY}:%',)).fetchall()
         except sqlite3.Error as error:
             # Only a store without the settings table has no rows. Each other error stops the command.
             if 'no such table' not in str(error):
-                return f'Coconut could not read the store {store}: {error}', False
+                return f'Coconuts could not read the store {store}: {error}', False
             rows = []
         finally:
             db.close()
@@ -109,8 +109,8 @@ def run(data_dir, action=None) -> tuple[str, bool]:
 
 def main(arguments=None) -> int:
     parser = argparse.ArgumentParser(prog='python -m coconut.notification_files',
-                                     description='Copy the notification settings of each phone member from the Coconut '
-                                                 'store into its file notifications.json, once, with Coconut stopped. '
+                                     description='Copy the notification settings of each phone member from the Coconuts '
+                                                 'store into its file notifications.json, once, with Coconuts stopped. '
                                                  'Without a flag, list what --move does.')
     parser.add_argument('--data-dir', required=True)
     group = parser.add_mutually_exclusive_group()

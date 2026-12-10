@@ -94,7 +94,7 @@ const reviewHeaders = {
   'content-security-policy': pageHeaders['content-security-policy'].replace("form-action 'none'", "form-action 'self'"),
 };
 
-const reviewForm = (note) => `<h1>Coconut for App Review</h1>
+const reviewForm = (note) => `<h1>Coconuts for App Review</h1>
 <p>Enter the password from the sign-in information of the submission. You get a link that pairs this iPhone with
 our review Mac.</p>
 ${note ? `<p role="alert"><strong>${escape(note)}</strong></p>` : ''}
@@ -139,7 +139,7 @@ async function formText(request, limit) {
 /// password to the review desk of the relay over the service binding `RELAY`, with the address of the person for the
 /// limit of the desk. It stores nothing and logs nothing, and without the binding the page says that it is closed.
 async function review(request, env) {
-  const respond = (body, status = 200) => page({ title: 'Coconut for App Review', body }, status, reviewHeaders);
+  const respond = (body, status = 200) => page({ title: 'Coconuts for App Review', body }, status, reviewHeaders);
   if (request.method === 'GET' || request.method === 'HEAD') return respond(reviewForm(''));
   if (request.method !== 'POST') {
     return new Response('Method not allowed', { status: 405, headers: { allow: 'GET, HEAD, POST' } });
@@ -171,8 +171,8 @@ async function review(request, env) {
   const link = escape(answer.link);
   return respond(`<h1>Your link is ready</h1>
 <p>It works once, on one iPhone, for ten minutes.</p>
-<a class="btn" href="${link}">Open Coconut</a>
-<p class="small">If Coconut does not open: copy the link below. Open Coconut and paste it under "Or paste a link from
+<a class="btn" href="${link}">Open Coconuts</a>
+<p class="small">If Coconuts does not open: copy the link below. Open Coconuts and paste it under "Or paste a link from
 your Mac".</p>
 <textarea readonly aria-label="Pairing link">${link}</textarea>
 <p class="small">For another iPhone, or after the ten minutes, <a href="/review">get a new link</a>.</p>`);
@@ -200,9 +200,9 @@ export default {
 
     const match = url.pathname.match(/^\/i\/(.+)$/);
     if (!match) {
-      const body = `<h1>Coconut</h1><p>An invite link looks like <code>coconut.gumroad.com/i/&lt;token&gt;</code>.</p>
-<p class="small"><a href="${DOWNLOAD}">Download Coconut for Mac</a></p>`;
-      return page({ title: 'Coconut', body }, url.pathname === '/' ? 200 : 404);
+      const body = `<h1>Coconuts</h1><p>An invite link looks like <code>coconut.gumroad.com/i/&lt;token&gt;</code>.</p>
+<p class="small"><a href="${DOWNLOAD}">Download Coconuts for Mac</a></p>`;
+      return page({ title: 'Coconuts', body }, url.pathname === '/' ? 200 : 404);
     }
 
     // A browser adds one slash at the end of a path, and the app takes that form too. A path with a broken percent
@@ -228,13 +228,13 @@ Ask an admin of the team for a new link.</p>`,
       }, 410);
     }
     return page({
-      title: `Join ${found.name} on Coconut`,
-      body: `<h1>Join ${escape(found.name)} on Coconut</h1>
+      title: `Join ${found.name} on Coconuts`,
+      body: `<h1>Join ${escape(found.name)} on Coconuts</h1>
 <p>This invite ends ${escape(new Date(found.expires * 1000).toUTCString())}.</p>
 <p>On the Mac that joins, copy the address of this page. Run this command in Terminal, and paste the address when
 it asks for the invite link:</p>
 <p><code>/Applications/Coconut.app/Contents/Helpers/coconut team join</code></p>
-<p class="small">No Coconut on that Mac? <a href="${DOWNLOAD}">Download Coconut for Mac</a>, open it, and choose Set Up
+<p class="small">No Coconuts on that Mac? <a href="${DOWNLOAD}">Download Coconuts for Mac</a>, open it, and choose Set Up
 first.</p>`,
     });
   },

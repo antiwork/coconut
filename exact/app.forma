@@ -1,4 +1,4 @@
-// Coconut's palette is black and white (the owner, 2026-11-30: "change color scheme to black and white, doesn't need
+// Coconuts' palette is black and white (the owner, 2026-11-30: "change color scheme to black and white, doesn't need
 // to be pure black though"). The page, the cards, the separators and the labels are the platform's roles
 // (`-exact-background`, `-exact-secondary-background`, `-exact-separator`, `-exact-label`). What has no role is written
 // here: the ink of every control and of the bubble of the person (a soft black in light mode, a near white in

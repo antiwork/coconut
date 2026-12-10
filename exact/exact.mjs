@@ -100,13 +100,13 @@ if (process.env.EXACT_REFRESH_FILE_DEPENDENCIES === EXACT) {
   const { installedFileDependencies } = await import(resolve(EXACT, 'scripts/file-dependencies.mjs'));
   installedFileDependencies(import.meta.dir);
 }
-// Coconut: the notification service is for iOS only, and this Exact refuses a Mac build of an app that has one
+// Coconuts: the notification service is for iOS only, and this Exact refuses a Mac build of an app that has one
 // (docs/exact.md). Its source is notification-service/: a Mac verb removes the copy in modules/apple, every other
 // verb writes it afresh. `bun exact.mjs update` rewrites this file, so put these lines back after it.
 const service = resolve(import.meta.dir, 'modules/apple/notification-service'), [verb, host] = process.argv.slice(2);
 rmSync(service, { recursive: true, force: true });
 if (!['mac', 'release'].includes(verb) && !['mac', 'macos'].includes(host)) cpSync(resolve(import.meta.dir, 'notification-service'), service, { recursive: true });
-// Coconut: the tests have no Mac, so `test` and `verify` build the app with the fixture (COCONUT_FIXTURE of app.json's
+// Coconuts: the tests have no Mac, so `test` and `verify` build the app with the fixture (COCONUT_FIXTURE of app.json's
 // `env`, docs/exact.md "The fixture of the tests"). No other verb sets it: a build for a person has no fixture. Put
 // these lines back after `bun exact.mjs update` too.
 if (['test', 'verify'].includes(verb)) process.env.COCONUT_FIXTURE ??= '1';

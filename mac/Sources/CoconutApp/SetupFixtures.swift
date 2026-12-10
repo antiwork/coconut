@@ -22,9 +22,9 @@ extension SetupModel {
                                        folder: "/Users/ada/Coconut Spaces/Ada\u{2019}s space")
         var rows = [
             CheckRow(id: "python", title: "Python", detail: "Python is on this Mac.", phase: .done),
-            CheckRow(id: "login", title: "Open at login", detail: "Coconut opens by itself when you log in.", phase: .waiting),
-            CheckRow(id: "source", title: "Copy Coconut to this Mac", detail: "Coconut goes into \(folder).", phase: .waiting),
-            CheckRow(id: "service", title: "Start Coconut", detail: "Coconut runs in the background.", phase: .waiting),
+            CheckRow(id: "login", title: "Open at login", detail: "Coconuts opens by itself when you log in.", phase: .waiting),
+            CheckRow(id: "source", title: "Copy Coconuts to this Mac", detail: "Coconuts goes into \(folder).", phase: .waiting),
+            CheckRow(id: "service", title: "Start Coconuts", detail: "Coconuts runs in the background.", phase: .waiting),
         ]
         var status = SetupStatus(python: "/opt/homebrew/bin/python3", install: folder, installed: true, service: .running,
                                  chat: false, phonesOn: false, phoneMembers: [], claudeCode: nil)
@@ -34,33 +34,33 @@ extension SetupModel {
             model.installOffered = state.isEmpty
             switch state {
             case "python":
-                rows[0].detail = "Coconut needs Python 3.11 or later, and this Mac does not have it. Install Python, then check again."
+                rows[0].detail = "Coconuts needs Python 3.11 or later, and this Mac does not have it. Install Python, then check again."
                 rows[0].phase = .failed
                 rows[0].actions = [.getPython, .checkAgain]
             case "login":
-                rows[1].detail = "macOS waits for you. Turn Coconut on in Login Items. This window goes on by itself."
+                rows[1].detail = "macOS waits for you. Turn Coconuts on in Login Items. This window goes on by itself."
                 rows[1].phase = .failed
                 rows[1].actions = [.openLoginItems]
             case "working":
                 rows[1].phase = .done
-                rows[2].detail = "Copying Coconut to \(folder). This takes a minute or two."
+                rows[2].detail = "Copying Coconuts to \(folder). This takes a minute or two."
                 rows[2].phase = .working
             case "failed":
                 rows[1].phase = .done
-                rows[2].detail = "Coconut could not finish the install. Try again."
+                rows[2].detail = "Coconuts could not finish the install. Try again."
                 rows[2].technical = "The update failed. Previous source and mode were restored; runtime data was not "
                     + "rewound. The service did not pass its loopback health check."
                 rows[2].phase = .failed
                 rows[2].actions = [.tryAgain]
             case "unread":
                 rows = rows.map { CheckRow(id: $0.id, title: $0.title, detail: $0.detail, phase: .done) }
-                rows[3].detail = "Coconut runs, but it could not read your space."
-                rows[3].technical = "The Coconut service does not answer. Run coconut status, then try again."
+                rows[3].detail = "Coconuts runs, but it could not read your space."
+                rows[3].technical = "The Coconuts service does not answer. Run coconut status, then try again."
                 rows[3].phase = .failed
                 rows[3].actions = [.checkAgain]
             case "noanswer":
                 rows = rows.map { CheckRow(id: $0.id, title: $0.title, detail: $0.detail, phase: .done) }
-                rows[3].detail = "Coconut started, but it does not answer. Another program may use its port. Its log is "
+                rows[3].detail = "Coconuts started, but it does not answer. Another program may use its port. Its log is "
                     + "in \(folder)/.runtime/host/logs."
                 rows[3].phase = .failed
                 rows[3].actions = [.checkAgain]
@@ -82,7 +82,7 @@ extension SetupModel {
             model.step = .space
             if state == "working" {
                 model.spacePhase = .working
-                model.spaceLine = "Adding Coconut to your space."
+                model.spaceLine = "Adding Coconuts to your space."
             } else if state == "failed" {
                 model.spacePhase = .failed
                 model.spaceLine = "This network made too many spaces. Try again in an hour."
@@ -120,7 +120,7 @@ extension SetupModel {
                                                 signedIn: state == "harness")
                     status.runner?.signIn = "Run `claude auth login` in Terminal on this Mac."
                 } else if state == "outside" {
-                    // A program of the person answers for the agent: no key of Coconut, no file of Coconut.
+                    // A program of the person answers for the agent: no key of Coconuts, no file of Coconuts.
                     status.runner = RunnerFacts(harness: "mote", label: "mote", installed: true, takesKey: true, key: false,
                                                 persona: "SOUL.md", personaThere: false)
                     status.outsideAdapter = true
@@ -152,7 +152,7 @@ extension SetupModel {
                                         expires: Date().addingTimeInterval(590))
                 case "paired": model.phone = .paired
                 case "failed":
-                    model.phone = .failed("Coconut could not reach its server. Check the internet connection, then try again.")
+                    model.phone = .failed("Coconuts could not reach its server. Check the internet connection, then try again.")
                 default: model.phone = .getApp
                 }
             }

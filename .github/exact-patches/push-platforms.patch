@@ -7,7 +7,7 @@ index 1268e5223..4084e8843 100644
      requireReleasePins(app);
      const started = performance.now();
 -    const found = await streams(origin, app, channel, { builds: readBuilds(app, env) });
-+    // Coconut's patch (.github/exact-patches in antiwork/coconut): EXACT_PUSH_PLATFORMS=macos pushes only to the
++    // Coconuts' patch (.github/exact-patches in antiwork/coconut): EXACT_PUSH_PLATFORMS=macos pushes only to the
 +    // streams of the platforms it names, as `deploy --platform` does. The workflow's Mac push uses it.
 +    const platforms = (process.env.EXACT_PUSH_PLATFORMS ?? '').split(',').filter(Boolean);
 +    const found = await streams(origin, app, channel, { platforms, builds: readBuilds(app, env) });

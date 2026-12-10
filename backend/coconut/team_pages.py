@@ -230,7 +230,7 @@ class TeamPages:
         current = self._now()
         store = self._pages
         pages = store.all()
-        # The entries of an agent with a page that Coconut cannot read now stay in this pass (FilePages.all).
+        # The entries of an agent with a page that Coconuts cannot read now stay in this pass (FilePages.all).
         kept = {shares[bot_id] for bot_id in getattr(store, 'failed', ()) if bot_id in shares}
         documents = [page for page in pages if page['bot_id'] in agents and page.get('audience') == 'team'
                      and not expired(page, current)]
