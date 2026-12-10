@@ -8,13 +8,16 @@
   appstore.py public-testflight --key AuthKey.p8 --key-id KEY --issuer ISSUER [--build 315]
   appstore.py processed         --key AuthKey.p8 --key-id KEY --issuer ISSUER --build 315
   appstore.py rename            --key AuthKey.p8 --key-id KEY --issuer ISSUER --name Coconut
+  appstore.py listing           --key AuthKey.p8 --key-id KEY --issuer ISSUER
 
 status only reads App Store Connect: the listing, the build, the age rating, the price, the availability, the review
 details, the TestFlight groups with their public link and beta review, and the submissions. screenshots puts the
 images of app-store/screenshots into the listing, in place of the ones it has. submit gives the iOS version its build
 (the newest one that App Review takes, unless --build names one),
-keeps the app out of China mainland, and sends the version to App Review. Apple releases it after approval. The rest
-of the listing (text, review notes, age rating) lives in App Store Connect. submit-when-ready does the same, but ends
+keeps the app out of China mainland, and sends the version to App Review. Apple releases it after approval. listing
+puts the text of app-store/listing.json into the listing and into TestFlight: the subtitle, the promotional text, the
+keywords, the description, the notes for App Review, and the description and the review notes of TestFlight. The rest
+of the listing (the contact of the review, the age rating) lives in App Store Connect. submit-when-ready does the same, but ends
 without an error while the App Privacy answers are unpublished, so a routine can run it until they are.
 public-testflight waits until Apple has processed the build, puts it into the public TestFlight group, and sends it
 to TestFlight App Review. The TestFlight workflow runs it after each public upload.
@@ -238,6 +241,7 @@ def status(api: Api) -> None:
         values = localization['attributes']
         print('  ', values.get('locale'), filled(values, ['description', 'feedbackEmail', 'privacyPolicyUrl',
                                                           'marketingUrl']))
+        print(f"      description ({len(values.get('description') or '')}):", values.get('description'))
 
     print('\nTestFlight groups:')
     link = ['publicLinkEnabled', 'publicLink', 'publicLinkLimitEnabled', 'publicLinkLimit']
@@ -609,10 +613,73 @@ def rename(api: Api, name: str) -> None:
             print(f"  {values.get('locale')}: {before!r} is now {document['data']['attributes'].get('name')!r}.")
 
 
+# The text of the listing, and the most characters that App Store Connect takes for each part.
+LISTING = ROOT / 'app-store' / 'listing.json'
+LISTING_LIMITS = {'subtitle': 30, 'promotionalText': 170, 'keywords': 100, 'description': 4000, 'reviewNotes': 4000,
+                  'testflightDescription': 4000, 'testflightReviewNotes': 4000}
+
+
+def change(api: Api, what: str, kind: str, item: dict, wanted: dict) -> None:
+    """Write the attributes of `wanted` that differ from the ones of the item, and say what changed."""
+    values = item['attributes']
+    different = {key: value for key, value in wanted.items() if (values.get(key) or '') != value}
+    if not different:
+        print(f'  {what}: the same already.')
+        return
+    status, _ = api.call('PATCH', f"/{kind}/{item['id']}", {'data': {
+        'type': kind, 'id': item['id'], 'attributes': different}})
+    if status != 200:
+        sys.exit(f'{what}: App Store Connect kept the old text. Read the error above.')
+    print(f"  {what}: wrote {', '.join(sorted(different))}.")
+
+
+def listing(api: Api) -> None:
+    """Puts the text of app-store/listing.json into the en-US listing of the version that can still change, and into
+    TestFlight. A part that the file does not have stays as it is. Review notes are no personal data: the contact of
+    the review stays in App Store Connect, and this never reads or writes it."""
+    text = json.loads(LISTING.read_text())
+    for key, value in text.items():
+        if key not in LISTING_LIMITS or not isinstance(value, str) or not value.strip():
+            sys.exit(f'{LISTING.name}: {key!r} is not a part of the listing with text.')
+        if len(value) > LISTING_LIMITS[key]:
+            sys.exit(f'{LISTING.name}: {key} has {len(value)} characters, and App Store Connect takes '
+                     f'{LISTING_LIMITS[key]}.')
+    if 'subtitle' in text:
+        for info in api.all(f'/apps/{APP_ID}/appInfos'):
+            state = info['attributes'].get('state') or info['attributes'].get('appStoreState')
+            if state in LIVE_INFO:
+                print(f'  The live version keeps its subtitle until the next version ({state}).')
+                continue
+            for localization in api.all(f"/appInfos/{info['id']}/appInfoLocalizations"):
+                if localization['attributes'].get('locale') == 'en-US':
+                    change(api, 'subtitle', 'appInfoLocalizations', localization, {'subtitle': text['subtitle']})
+    version = editable_version(api)
+    words = {key: text[key] for key in ('promotionalText', 'keywords', 'description') if key in text}
+    for localization in api.all(f"/appStoreVersions/{version['id']}/appStoreVersionLocalizations"):
+        if words and localization['attributes'].get('locale') == 'en-US':
+            change(api, 'version text', 'appStoreVersionLocalizations', localization, words)
+    if 'reviewNotes' in text:
+        detail = api.get(f"/appStoreVersions/{version['id']}/appStoreReviewDetail", quiet=True).get('data')
+        if not detail:
+            sys.exit('The version has no review details yet. Add the contact in App Store Connect first.')
+        change(api, 'review notes', 'appStoreReviewDetails', detail, {'notes': text['reviewNotes']})
+    if 'testflightDescription' in text:
+        for localization in api.all(f'/apps/{APP_ID}/betaAppLocalizations'):
+            if localization['attributes'].get('locale') == 'en-US':
+                change(api, 'TestFlight description', 'betaAppLocalizations', localization,
+                       {'description': text['testflightDescription']})
+    if 'testflightReviewNotes' in text:
+        detail = api.get(f'/apps/{APP_ID}/betaAppReviewDetail', quiet=True).get('data')
+        if not detail:
+            sys.exit('TestFlight has no review details yet. Add the contact in App Store Connect first.')
+        change(api, 'TestFlight review notes', 'betaAppReviewDetails', detail,
+               {'notes': text['testflightReviewNotes']})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('action', choices=['status', 'screenshots', 'submit', 'submit-when-ready', 'public-testflight',
-                                           'processed', 'rename'])
+                                           'processed', 'rename', 'listing'])
     parser.add_argument('--key', type=Path, required=True)
     parser.add_argument('--key-id', required=True)
     parser.add_argument('--issuer', required=True)
@@ -637,6 +704,8 @@ def main() -> None:
         print(f'App Store Connect processed build {args.build}.')
     elif args.action == 'rename':
         rename(api, args.name)
+    elif args.action == 'listing':
+        listing(api)
 
 
 if __name__ == '__main__':
