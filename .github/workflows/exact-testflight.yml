@@ -31,6 +31,7 @@ name: Exact TestFlight
 #   IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD     an Apple Distribution identity of team 66LJACJ2U7, base64 .p12
 #   EXACT_IOS_PROFILE                                       the App Store profile of com.gumroad.coconut, base64
 #   EXACT_IOS_NOTIFICATIONS_PROFILE                         the profile of com.gumroad.coconut.notifications, base64
+#   EXACT_IOS_SHARE_PROFILE                                 the profile of com.gumroad.coconut.share, base64: the share sheet
 #   EXACT_IOS_WIDGETS_PROFILE                               the profile of com.gumroad.coconut.widgets, base64; unused
 #                                                           while the app has no widget, and Exact ignores it
 #
@@ -180,11 +181,12 @@ jobs:
           PROFILE: ${{ secrets.EXACT_IOS_PROFILE }}
           NOTIFICATIONS_PROFILE: ${{ secrets.EXACT_IOS_NOTIFICATIONS_PROFILE }}
           WIDGETS_PROFILE: ${{ secrets.EXACT_IOS_WIDGETS_PROFILE }}
+          SHARE_PROFILE: ${{ secrets.EXACT_IOS_SHARE_PROFILE }}
         run: |
           set -euo pipefail
           if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ] || [ -z "$PROFILE" ] || [ -z "$NOTIFICATIONS_PROFILE" ] \
-            || [ -z "$WIDGETS_PROFILE" ]; then
-            echo "::error::The environment mac-release needs IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD, EXACT_IOS_PROFILE, EXACT_IOS_NOTIFICATIONS_PROFILE and EXACT_IOS_WIDGETS_PROFILE."
+            || [ -z "$WIDGETS_PROFILE" ] || [ -z "$SHARE_PROFILE" ]; then
+            echo "::error::The environment mac-release needs IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD, EXACT_IOS_PROFILE, EXACT_IOS_NOTIFICATIONS_PROFILE, EXACT_IOS_WIDGETS_PROFILE and EXACT_IOS_SHARE_PROFILE."
             exit 1
           fi
           keychain="$RUNNER_TEMP/coconut-signing.keychain-db"
@@ -200,6 +202,7 @@ jobs:
             mkdir -p "$profiles"
             printf '%s' "$NOTIFICATIONS_PROFILE" | base64 --decode > "$profiles/notifications.mobileprovision"
             printf '%s' "$WIDGETS_PROFILE" | base64 --decode > "$profiles/widgets.mobileprovision"
+            printf '%s' "$SHARE_PROFILE" | base64 --decode > "$profiles/share.mobileprovision"
           )
           echo "EXACT_PROFILE_DIR=$profiles" >> "$GITHUB_ENV"
           (umask 077; printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/identity.p12")
@@ -238,6 +241,12 @@ jobs:
             | grep -Ec '^Payload/[^/]+\.app/PlugIns/ExactNotificationService\.appex/ExactNotificationService$' || true)
           if [ "$found" != 1 ]; then
             echo "::error::The IPA has no notification service (PlugIns/ExactNotificationService.appex)."
+            exit 1
+          fi
+          # The share sheet destination (app.json share_target) is PlugIns/ExactShare.appex.
+          found=$(unzip -Z1 .exact/app.ipa | grep -Ec '^Payload/[^/]+\.app/PlugIns/ExactShare\.appex/ExactShare$' || true)
+          if [ "$found" != 1 ]; then
+            echo "::error::The IPA has no share extension (PlugIns/ExactShare.appex)."
             exit 1
           fi
           unzip -p .exact/app.ipa 'Payload/*.app/receipt.json' > "$RUNNER_TEMP/receipt.json"

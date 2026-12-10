@@ -1082,6 +1082,18 @@ the iPhone app does (Hot reload). The build starts its own stream, and the artif
 its receipt. Native code and a new grant need a new build. The workflow keeps a cache of what depends only on Exact
 (Numbers). Not checked yet on a Mac: the first build with a store and its first update.
 
+### Share sheet (iPhone)
+
+`share_target` in `exact/app.json` lists Coconut in the iOS share sheet. Text, links, pictures, videos, audio, PDFs, text
+files, zip, JSON and CSV from any app land at the route `/share`. The share extension (`PlugIns/ExactShare.appex`, id
+`com.gumroad.coconut.share`) links no Exact runtime: it writes the share into an inbox in the App Group and the app claims
+it. The route shows the words to edit, the files, and a picker when the space has more than one agent; Send starts a new
+chat with the files, as the Send of the bar does. The extension needs the App ID `com.gumroad.coconut.share` with the App
+Group `group.com.gumroad.coconut`, a profile for it (`EXACT_IOS_SHARE_PROFILE`), and a new TestFlight binary (a new
+extension cannot ship as an update). The app gains the App Group, so its files and kept states change place (see the
+notification service above). Words that did not go wait in `shareKept`; the files do not, because their tokens end with
+the launch.
+
 ### TestFlight for the Exact app
 
 The workflow `Exact TestFlight` (`.github/workflows/exact-testflight.yml`) builds the iPhone app under
@@ -1159,7 +1171,7 @@ What such a build has, and what to expect on a phone:
 
 What does not work yet:
 
-- No Live Activity, no Home Screen widget and no share extension.
+- No Live Activity and no Home Screen widget.
 - Apple has not checked the IPA: the iPad layout, the privacy manifest and the processing can each refuse the upload.
 
 ## Hot reload
