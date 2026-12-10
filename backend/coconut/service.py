@@ -65,7 +65,6 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_store import ACTIVE, BOT_DIRECTS_EVENT, unicode_text
 from .team_phone_cards import TeamPhoneCards
-from .team_issues import TeamPhoneIssues
 from .team_phone_files import TeamPhoneFiles
 from .team_phone_pages import TeamPhonePages
 from .team_phone_people import TeamPhonePeople, pick
@@ -144,7 +143,7 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhoneIssues, TeamPhonePages, TeamPhonePeople,
+class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople,
               TeamPhones, TeamTurns, Documents, Team, Usage):
     """The one service object. server.Handler serves it with Handler._service_routes."""
 

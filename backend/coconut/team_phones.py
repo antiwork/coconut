@@ -223,11 +223,6 @@ class TeamPhones:
         self._phones_changed: dict[tuple[str, str], int] = {}
         self._phones_decides: dict[str, list[float]] = {}
         self._phones_expiry: dict[str, float] = {}
-        # The GitHub issues of each member with a search in the setting (team_issues.py). A changed list is a change
-        # of the member, so the long poll of its phone ends.
-        from .team_issues import Issues
-        self._phones_issues = Issues(self.root, tell=lambda key: self._phones_tell(member=key[1]))
-        self._phones_listed: dict[str, bool] = {}
         # One title call at a time for the service (_phone_model_title). A busy call keeps the first-line title.
         self._phones_titling = threading.Lock()
 
@@ -321,14 +316,9 @@ class TeamPhones:
             with self.lock:
                 blockers = self._phone_cards(space, member)
                 row = self.team_store.room(space)
-            # The inbox of the member: its GitHub issues and pull requests (team_issues.py). `has.issues` is true
-            # when the setting gives the member a search, also while the list is empty.
-            inbox = self._phone_issues(space, member)
-            self._phones_listed[member] = inbox is not None
             # `has` and `space_name` tell the app what this space has and the name that it shows (Service.has).
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
-                    'decisions': blockers, 'artifacts': [], 'has': {**self.has, 'issues': inbox is not None},
-                    'issues': inbox['items'] if inbox else [], 'issues_fault': inbox['fault'] if inbox else '',
+                    'decisions': blockers, 'artifacts': [], 'has': self.has,
                     'space_name': row['name'] if row and row['state'] == ACTIVE else ''}
         if (method, path) == ('GET', '/v1/updates'):
             return self._phone_updates(space, member, data)
@@ -346,11 +336,6 @@ class TeamPhones:
             if row is None or row['state'] != ACTIVE:
                 raise ServiceError(409, NOT_ACTIVE)
             return decide(self, data, member)
-        if (method, path) == ('POST', '/v1/issues/act'):
-            checked_key(repeat)
-            return self._phone_issue_act(space, member, data, repeat)
-        if (method, path) == ('GET', '/v1/issues/comments'):
-            return self._phone_issue_comments(space, member, data)
         if (method, path) == ('GET', '/v1/team/rooms'):
             with self.lock:
                 row = self.team_store.room(space)
@@ -873,12 +858,6 @@ class TeamPhones:
             after, wait = int(data.get('after', '0')), float(data.get('wait', '0'))
         except ValueError:
             raise ServiceError(400, 'after and wait must contain numbers.')
-        # A phone that waits here keeps its inbox read (team_issues.WATCH). A search that the setting gave or took
-        # from the member since its last poll is a change of the member.
-        listed = self._phone_issues(space, member) is not None
-        if self._phones_listed.get(member, listed) != listed:
-            self._phones_tell(member=member)
-        self._phones_listed[member] = listed
         # A blocker ends after ASK_SECONDS, and no write marks it: the end of the nearest blocker is a change of the member.
         # The poll stops at it, and the first poll after it, also of a phone that was away, moves the cursor.
         if time.time() >= self._phones_expiry.pop(member, math.inf):
@@ -901,8 +880,4 @@ class TeamPhones:
             # The blockers of the member, as a whole list (team_phone_cards.py): the app takes it in place of its own.
             with self.lock:
                 page.update(collection_deltas=False, decisions=self._phone_cards(space, member))
-            # The whole inbox too, as `decisions`. `has_issues` is `has.issues` of GET /v1/state as it is now.
-            inbox = self._phone_issues(space, member)
-            page.update(has_issues=inbox is not None, issues=inbox['items'] if inbox else [],
-                        issues_fault=inbox['fault'] if inbox else '')
         return page

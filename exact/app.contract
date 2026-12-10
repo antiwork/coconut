@@ -13,7 +13,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -34,6 +34,8 @@ routes nav
     recent "/recent"
     // An issue or a pull request of the inbox, as a page of its own (`id` is its `key`).
     issue "/issue/:id"
+    // The sign-in to GitHub of the inbox: the code to type on github.com, or who is signed in, with Sign out.
+    github "/github"
     // A pairing link of the Mac (`coconut://pair/<token>`), which the camera or a tap opened.
     pair "/pair/:token"
   tab finance "/finance"
@@ -113,13 +115,20 @@ component Coconut
   state oneBarAt = 0
   // The visit of Home, Recent or All pages where the person typed the words of the bar, so they search there (leftSearch).
   state searchAt = -1
-  // The page of an issue: the words of its comment field, the comment that goes to the Mac now, why the last act did
+  // The page of an issue: the words of its comment field, the comment that goes to GitHub now, why the last act did
   // not go, each Try again of the comments, and the issue that Close issue closes (its `key`).
   state commentDraft = ""
   state commentSent = ""
   state issueNote = ""
   state issueRound = 0
   state closingIssue = ""
+  // The sign-in to GitHub (docs/issues.md): why the last one ended, the seconds between two asks whether the person
+  // typed the code, the time of the next ask, and "Copied" for two seconds after Copy.
+  state githubNote = ""
+  state githubInterval = 5
+  state githubNextAt = 0
+  state githubCopied = false
+  state githubCopiedRound = 0
   // Settings: whether its screen is on the stack, and the main agent that the person chose on this phone (empty: the one
   // that the Mac marks).
   derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
@@ -266,18 +275,33 @@ component Coconut
   action afterPush
     notifyRound = notifyRound + 1
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
-  // The inbox of the member: its GitHub issues and pull requests, as the Mac reads them (docs/issues.md). The page of
+  // The sign-in to GitHub of this phone (docs/issues.md): the token is in the Keychain, and the screens know only
+  // whether there is one and the login name. `githubCode` is the code of a sign-in that waits, `githubPolled` one ask
+  // whether the person typed it on github.com, `githubLeft` a sign-out and `githubDropped` a code that the person left.
+  resource github = loadGithub(mode == "live") when mode != "pair" as shape GitHub else empty()
+  mutation githubCode as shape GitHubCode then afterGithubCode
+  mutation githubPolled as shape GitHubPoll refreshes github, issues then afterGithubPoll
+  mutation githubLeft as shape Ack refreshes github, issues
+  mutation githubDropped as shape Ack
+  // The code of the last answer. While a new code is asked for, the old one does not show.
+  derive githubUserCode = pending(githubCode) ? "" : (match githubCode { case some(c) => c.code, case none => "" })
+  derive githubAddress = match githubCode { case some(c) => c.address, case none => "" }
+  derive githubCodeError = pending(githubCode) ? "" : (match githubCode { case some(c) => c.error, case none => "" })
+  // The inbox of the person: the issues and pull requests that GitHub has assigned to them, as the phone reads them
+  // from GitHub (docs/issues.md). `issuesFetched` is one read of GitHub, and `issues` shows the last one. The page of
   // one (`issue`) reads its comments, again when their count changes and at Try again (`issueRound`).
-  resource issues = loadIssues(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Issues else empty()
+  resource issues = loadIssues(mode == "live", github.signedIn) with time.epochAtZero when mode != "pair" as shape Issues else empty()
+  mutation issuesFetched as shape Ack refreshes issues, github
   derive issueOpen = match stack(nav).filter(e => e.name == "issue").at(-1) { case some(e) => issues.items.filter(i => i.key == e.params.id), case none => [] }
   derive issueId = match issueOpen.at(0) { case some(i) => i.id, case none => "" }
   derive issueCount = match issueOpen.at(0) { case some(i) => i.comments, case none => 0 }
   resource issueTalk = loadIssueComments(issueId, mode == "live", issueCount, issueRound) with time.epochAtZero when issueId != "" as shape IssueComments else empty()
-  // A tick shows at once (`issueShown`), and each act goes to the Mac in its turn (`issueActed`).
+  // A tick shows at once (`issueShown`), and each act goes to GitHub in its turn (`issueActed`).
   mutation issueShown as shape Ack queue refreshes issues
-  mutation issueActed as shape IssueActed queue refreshes issues then afterIssueAct
-  // The section Inbox shows for a member with an inbox that has an item, or a reason why the Mac could not read GitHub.
-  derive inboxShown = issues.enabled and (issues.items.length > 0 or issues.fault != "")
+  mutation issueActed as shape IssueActed queue refreshes issues, github then afterIssueAct
+  // The section Inbox shows once the phone knows whether it is signed in to GitHub: the row that offers the sign-in, a
+  // reason why the last read of GitHub failed, or the list. Signed in with nothing assigned, it does not show.
+  derive inboxShown = issues.loaded and (not issues.signedIn or issues.items.length > 0 or issues.fault != "")
   // The count of the widget is the number of issues of the inbox, once they have loaded: a cold launch keeps the last. An
   // unpaired phone (also after the demo) shows none.
   resource inboxShared = shareInbox(mode == "pair" ? 0 : issues.items.length) when (mode == "pair" and not pending(saved)) or issues.loaded as shape number else empty()
@@ -1161,7 +1185,7 @@ component Coconut
   action pasteComment(e: ClipboardEvent)
     if e.files.length > 0
       preventDefault()
-  // A checkbox of the task list: it shows ticked or cleared at once, and the Mac ticks it on GitHub.
+  // A checkbox of the task list: it shows ticked or cleared at once, and the phone ticks it on GitHub.
   action tickIssue(id: string, index: number, words: string, on: bool)
     issueNote = ""
     send issueShown = showIssueTick(id, index, on)
@@ -1178,8 +1202,8 @@ component Coconut
       send issueActed = actIssue(issueId, "close", "", 0, false, "", now)
   action retryComments
     issueRound = issueRound + 1
-  // The Mac answered an act: a comment that went leaves the field, a closed issue leaves its page, and an act that
-  // did not go says why over the field (a tick goes back by itself).
+  // GitHub answered an act: a comment that went leaves the field, a closed issue leaves its page, and an act that
+  // did not go says why over the field (a tick goes back by itself). The list is read again.
   action afterIssueAct
     match issueActed
       case some(a)
@@ -1191,6 +1215,90 @@ component Coconut
           nav = back(nav)
       case none
         issueNote = ""
+    fetchIssues()
+  // One read of the inbox from GitHub: once the phone is signed in, when the Chat tab or Home of the one bar shows,
+  // once a minute while it shows, and after each act. The demo reads nothing.
+  derive issuesWatched = mode == "live" and github.signedIn and (oneBar or nav.tab == "chats") and page.visibilityState == "visible"
+  action fetchIssues
+    if mode == "live" and github.signedIn and not pending(issuesFetched)
+      send issuesFetched = readIssues(true, time.epochAtZero + performanceNow())
+  task issuesFirst when mode == "live" and github.signedIn
+    after(1, fetchIssues)
+  task issuesShown when issuesWatched
+    after(1, fetchIssues)
+  task issuesTimed when issuesWatched
+    every(60000, fetchIssues)
+  // The sign-in to GitHub opens as a screen: from the row of the inbox and from Settings. A phone that is not signed in
+  // asks GitHub for a code at once.
+  action openGithub
+    githubNote = ""
+    if top(nav).name != "github"
+      nav = push(nav, "/github")
+    if not github.signedIn and githubUserCode == "" and not pending(githubCode)
+      startGithub()
+  action startGithub
+    githubNote = ""
+    send githubCode = startGithub(mode == "live")
+  action afterGithubCode
+    match githubCode
+      case some(c)
+        githubInterval = c.interval
+        githubNextAt = time.epochAtZero + performanceNow() + c.interval * 1000
+      case none
+        githubInterval = 5
+  // While a code waits on the sign-in screen, the phone asks GitHub whether the person typed it: not before
+  // `githubNextAt`, and one ask at a time. A phone that comes back from the browser asks at its next second.
+  task githubWaiting when githubUserCode != "" and top(nav).name == "github"
+    every(1000, githubTick)
+  action githubTick
+    if not pending(githubPolled) and time.epochAtZero + performanceNow() >= githubNextAt
+      githubNextAt = time.epochAtZero + performanceNow() + githubInterval * 1000
+      send githubPolled = pollGithub(mode == "live")
+  // GitHub answered an ask: it waits on (the seconds may have grown), the person is signed in (the screen closes and
+  // the inbox is read), or the sign-in ended and the screen says why.
+  action afterGithubPoll
+    match githubPolled
+      case some(p)
+        if p.status == "pending"
+          githubInterval = p.interval
+          githubNextAt = time.epochAtZero + performanceNow() + p.interval * 1000
+        else if p.status == "done"
+          githubCode = none
+          if top(nav).name == "github"
+            nav = back(nav)
+        else if p.status == "ended"
+          githubCode = none
+          githubNote = p.error
+      case none
+        githubInterval = 5
+  // A code that the person left (Back) is dropped: the next sign-in gets a new one.
+  task githubGone when githubUserCode != "" and top(nav).name != "github"
+    after(1, dropGithub)
+  action dropGithub
+    githubCode = none
+    send githubDropped = dropGithubAsk()
+  action copyGithubCode
+    copyText(githubUserCode)
+    githubCopied = true
+    githubCopiedRound = githubCopiedRound + 1
+  task githubCopying when githubCopied key=githubCopiedRound
+    after(2000, endGithubCopied)
+  action endGithubCopied
+    githubCopied = false
+  // Open GitHub: the page of github.com that takes the code, in the browser.
+  action openGithubSite
+    if githubAddress != ""
+      openURL(githubAddress)
+  // Sign out: the phone forgets the token, and the inbox offers the sign-in again.
+  action signOutGithub
+    githubNote = ""
+    githubCode = none
+    send githubLeft = signOutGithub(mode == "live")
+  // A 401 of GitHub signed the phone out while a screen read it: Settings and the inbox say so.
+  task githubEnded when github.signedIn and issues.loaded and not issues.signedIn and not pending(issues)
+    after(1, readGithub)
+  action readGithub
+    refresh github
   action openRecent
     leaveBar()
     nav = push(nav, path("recent"))
@@ -1585,14 +1693,17 @@ component Coconut
                       // The gap of the toolbar, so the first heading starts under it.
                       if mode != "pair"
                         view height=54 aria-hidden=true
-                      // The inbox of the member (docs/issues.md), as the Chat tab shows it, then the work in progress.
-                      // With no item, the words of the Mac say why it could not read GitHub.
+                      // The inbox of the person (docs/issues.md), as the Chat tab shows it, then the work in progress: the
+                      // row that offers the sign-in to GitHub, or why the last read failed over the last list.
                       column padding="8px 0px 0px" position="relative"
                         if inboxShown
                           HomeSection(title="Inbox", more="", open=openRecent, still=still)
                           column testId="home-issues"
-                            if issues.items.length == 0
-                              text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px" class=Breaks testId="home-issues-fault"
+                            if not issues.signedIn
+                              button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="home-issues-sign-in"
+                                text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks
+                            else if issues.fault != ""
+                              text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="home-issues-fault"
                             for it in issues.items key=it.id
                               IssueLine(item=it, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`home-issue-${it.key}`)
                         else if not issues.loaded
@@ -1678,6 +1789,34 @@ component Coconut
                       else
                         column align-items="center" gap=8 padding="120px 16px 0px" testId="issue-waiting"
                           CoconutLoader(coconut=12, still=still, label="Loading")
+              // GitHub (`github`): the sign-in of the inbox. Signed in, it says as whom, with Sign out. Else it gets a
+              // code from GitHub and shows it large, with Open GitHub (the page of github.com that takes the code) and
+              // Copy; the screen closes by itself once GitHub has the code. A sign-in that ended says why, with a new code.
+              if e.name == "github"
+                column navigationKey=`${e.id}` navigationScroll="github-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="github-screen"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "GitHub" role="heading" font-weight=600 aria-level=2 flex=1 testId="github-title"
+                  scroll id="github-scroll" flex=1 min-height=0 testId="github-scroll"
+                    column gap=16 padding="16px 24px 24px"
+                      if github.signedIn
+                        text (github.login != "" ? `Signed in as ${github.login}` : "Signed in") font="-exact-body" class=Breaks testId="github-login"
+                        text "Chat shows the issues and pull requests assigned to you. A comment, a checkbox and a close go to GitHub as you." font="-exact-subheadline" color=quiet() class=Breaks
+                        row
+                          Control(first=false, small=true, still=still, disabled=pending(githubLeft), pick=signOutGithub, slop="4px 0px", label="Sign out of GitHub", test="github-sign-out")
+                            text "Sign out" font="-exact-subheadline" font-weight=600 color=ink()
+                      else if githubUserCode != ""
+                        text "Enter this code on GitHub. This screen closes by itself when GitHub has it." font="-exact-body" color=quiet() class=Breaks testId="github-how"
+                        text githubUserCode font-size=40 font-weight=600 font-family="monospace" line-height=(48 / 40) text-align="center" white-space="nowrap" -exact-fit="shrink" padding="16px 0px" aria-label=`The code ${githubUserCode}` testId="github-code"
+                        Control(first=true, small=false, still=still, disabled=false, pick=openGithubSite, slop="0px", label="Open GitHub, opens in the browser", test="github-open")
+                          text "Open GitHub" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+                        Control(first=false, small=false, still=still, disabled=false, pick=copyGithubCode, slop="0px", label="Copy the code", test="github-copy")
+                          text (githubCopied ? "Copied" : "Copy") font="-exact-body" font-weight=600 color=ink() text-align="center"
+                        text "Waiting for GitHub…" font="-exact-footnote" color=quiet() text-align="center" testId="github-waiting"
+                      else
+                        text (githubNote != "" ? githubNote : githubCodeError != "" ? githubCodeError : pending(githubCode) ? "Getting a code from GitHub…" : "Sign in to see the issues and pull requests assigned to you, and to comment, tick a checkbox or close an issue as yourself.") font="-exact-body" color=quiet() class=Breaks testId="github-note"
+                        if not pending(githubCode)
+                          Control(first=true, small=false, still=still, disabled=false, pick=startGithub, slop="0px", label=(githubNote != "" or githubCodeError != "" ? "Get a new code" : "Sign in to GitHub"), test="github-start")
+                            text (githubNote != "" or githubCodeError != "" ? "Get a new code" : "Sign in to GitHub") font="-exact-body" font-weight=600 color=onInk() text-align="center"
               // The pages that the person opened, newest first, as a band of tiles that scrolls sideways (no band before the
               // first page); then the recent chats, newest first, as an inset grouped list under a large title; a dot
               // marks an unread one.
@@ -1880,6 +2019,12 @@ component Coconut
                       column gap=2 padding-top=6 padding-bottom=6
                         text (home.mac != "" ? home.mac : "Demo data") font="-exact-body" font-weight=600 line-clamp=1 testId="settings-mac"
                         text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label" testId="settings-connection"
+                    // GitHub: the login name of the person there, or Sign in. The row opens the sign-in (`github`).
+                    section
+                      button press=openGithub testId="settings-github"
+                        text "GitHub" flex=1
+                        text (github.signedIn ? (github.login != "" ? github.login : "Signed in") : "Sign in") color="-exact-secondary-label" line-clamp=1 testId="settings-github-state"
+                        image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                     // Notifications: iOS's permission, its prompt while it can still ask, else iOS Settings when the person
                     // said no. Everything else of notifications is in iOS Settings.
                     if mode == "live" and notifyState.available and notifyState.state == "prompt"
@@ -2071,14 +2216,18 @@ component Coconut
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="chats-banner"
                   scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
-                    // The inbox of the member: its GitHub issues and pull requests (docs/issues.md). A tap opens the page
-                    // of one. With no item, the words of the Mac say why it could not read GitHub. A member without an
-                    // inbox has no such section.
-                    if issues.enabled and (issues.items.length > 0 or issues.fault != "")
+                    // The inbox of the person: the issues and pull requests that GitHub has assigned to them
+                    // (docs/issues.md). A tap opens the page of one. A phone that is not signed in to GitHub has one
+                    // quiet row that opens the sign-in. A read that failed says why over the last list. Signed in
+                    // with nothing assigned, there is no such section.
+                    if inboxShown
                       column padding="8px 0px 16px" testId="chats-issues"
                         text "Inbox" role="heading" aria-level=3 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px"
-                        if issues.items.length == 0
-                          text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px" class=Breaks testId="issues-fault"
+                        if not issues.signedIn
+                          button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="issues-sign-in"
+                            text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
+                        else if issues.fault != ""
+                          text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
                         for it in issues.items key=it.id
                           IssueLine(item=it, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
                     if home.chats.filter(c => not c.empty).length == 0

@@ -360,29 +360,42 @@ archived stays out of Deleted chats.
 
 ## Inbox
 
-The inbox of a member is its GitHub issues and pull requests, shown as they are on GitHub ([issues.md](issues.md)).
-The app asks only the Mac for them, never GitHub.
+The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub
+([issues.md](issues.md)). The phone signs in to GitHub and asks GitHub itself, as that person. The Mac is not involved.
+
+The sign-in (`github`). Settings has one row, GitHub, with the login name of the person or "Sign in". It opens a screen.
+A phone that is not signed in gets a code from GitHub there and shows it large, with Open GitHub (the page of
+github.com that takes the code, in the browser) and Copy. The screen closes by itself once GitHub has the code. A code
+that ended, or a sign-in that the person cancelled on GitHub, says so, with "Get a new code". A phone that is signed in
+sees "Signed in as <login>" and Sign out, which forgets the token.
 
 The list. The Chat tab starts with the section Inbox, above its chats. Each row has the title (up to three lines), its
 age at the right, and one gray line: "Pull request" for a pull request, the repository and the number, and the ticked
-checkboxes of its task list ("store#412 · 1 of 3"). When the Mac could not read GitHub and the list is empty, the
-section shows the words of the Mac in place of the rows. A member without an inbox has no such section, and the
-screen is as before. Home of the one bar starts with the same section (One bar).
+checkboxes of its task list ("store#412 · 1 of 3"). A phone that is not signed in has one quiet row in place of the
+list, "Sign in to GitHub to see what is assigned to you", which opens the sign-in; after a 401 of GitHub the row says
+"Sign in to GitHub again." When a read of GitHub fails, one quiet line under the heading says why, and the last list
+stays. Signed in with nothing assigned and no such line, there is no section. The list has no pull to refresh: it is
+read again when the Chat tab or Home of the one bar shows, once a minute while it shows, and after each act. Home of the one bar starts with the
+same section (One bar).
 
 The page of an issue (`issue`, `IssuePage` in `parts.contract`). A tap on a row opens it: the title, one gray line
 (the repository and the number, who opened it, its labels), the body as Markdown, and the task list as checkboxes. A
-tap ticks or clears a checkbox at once, and the Mac then ticks it on GitHub. When the Mac refuses (the issue changed on
-GitHub since the phone read it) or is out of reach, the checkbox goes back and one line over the field says why. The comments
-follow, oldest first: who wrote each, its age and its words. They load when the page opens and again when their count
-changes. The field at the foot writes a comment. Open on GitHub opens the issue in the browser. Close issue closes an
-issue at once, with no question, and the page goes back to the list; a pull request has no Close issue, because it is
-merged or closed on GitHub. An item that left the inbox while its page is open says so, with Back.
+tap ticks or clears a checkbox at once, and the phone then ticks it on GitHub. When GitHub refuses, the issue changed
+on GitHub since the phone read it, or GitHub is out of reach, the checkbox goes back and one line over the field says
+why. The comments follow, oldest first: who wrote each, its age and its words. They load when the page opens and again
+when their count changes. The field at the foot writes a comment. Open on GitHub opens the issue in the browser. Close
+issue closes an issue at once, with no question, and the page goes back to the list; a pull request has no Close issue,
+because it is merged or closed on GitHub. An item that left the inbox while its page is open says so, with Back.
 
-Data (`app.ts`, Issues). `loadIssues` reads `has.issues`, `issues` and `issues_fault` of the state of the Mac, which
-`GET /v1/updates` sends again as `has_issues`, `issues` and `issues_fault`. An older Mac sends none of them, and then
-there is no inbox. `loadIssueComments` reads `GET /v1/issues/comments`. `actIssue` sends a comment, a tick or a close
-to `POST /v1/issues/act` with an `Idempotency-Key`, tries once more with the same key after a cut, and puts the item of
-the answer into the list at once. The demo has three items, and its acts change them in memory.
+Data (`app.ts`, Issues). The token is in the secret store (`secret.keep coconut-github`), and the grants name
+`https://github.com` (the sign-in) and `https://api.github.com` (everything else). `loadGithub` says whether the phone
+is signed in and as whom. `startGithub` asks for a code, `pollGithub` asks whether the person typed it and keeps the
+token, `dropGithubAsk` drops a code that the person left, and `signOutGithub` forgets the token. `readIssues` is one
+read of the search of GitHub, and `loadIssues` gives the screens the last list with why the last read failed.
+`loadIssueComments` reads the comments of one item. `actIssue` writes a comment, a tick or a close to GitHub and puts
+the item of the answer into the list at once. No act is sent twice by itself. The app reads no key of the Mac for the
+inbox: an older Mac still sends `has.issues`, `issues` and `issues_fault`, and the app does not look at them. The demo
+is signed in as `demo` with three items; its acts, its sign-out and its sign-in change them in memory, with no network.
 
 ## Live data
 

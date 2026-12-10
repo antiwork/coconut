@@ -255,10 +255,32 @@ shape Issue
   comments: number
   at: number
 
-// The inbox of the member: its issues and pull requests, the newest change first. `enabled` is false for a member
-// without an inbox. `fault` says why the Mac could not read GitHub, or is empty. `loaded` is false until the first state of the Mac.
+// Whether this phone is signed in to GitHub, and the login name of the person there (empty when GitHub did not say).
+// The token is never in a shape.
+shape GitHub
+  signedIn: bool
+  login: string
+
+// The start of a sign-in to GitHub (startGithub): the code that the person types on github.com, the address of the
+// page that takes it, the seconds between two asks, and why GitHub gave no code.
+shape GitHubCode
+  ok: bool
+  code: string
+  address: string
+  interval: number
+  error: string
+
+// One ask whether the person typed the code (pollGithub). `status` is pending, done, ended (`error` says why) or idle.
+shape GitHubPoll
+  status: string
+  interval: number
+  error: string
+
+// The inbox of the person: the issues and pull requests that GitHub has assigned to them, the newest change first.
+// `signedIn` is whether this phone is signed in to GitHub. `fault` says why the phone could not read GitHub, or is
+// empty. `loaded` is false until the first read after a sign-in ends.
 shape Issues
-  enabled: bool
+  signedIn: bool
   items: Issue[]
   fault: string
   loaded: bool
@@ -276,7 +298,7 @@ shape IssueComments
   comments: IssueComment[]
   error: string
 
-// The reply of an act on an issue (actIssue): the issue, the act (comment, tick or close), whether the Mac took it and
+// The reply of an act on an issue (actIssue): the issue, the act (comment, tick or close), whether GitHub took it and
 // why not, and whether the issue is closed now.
 shape IssueActed
   ok: bool
