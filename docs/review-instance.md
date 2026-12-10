@@ -22,7 +22,7 @@ The owner decided this on 2026-12-10:
 | The desk of the relay | `relay/src/review.js`, routes `/v1/review/*` | Checks the password. Holds the request until the review Mac answers. Keeps the limits. |
 | The desk of the Mac | `scripts/review_desk.py` | Asks the relay for requests. Makes each link with `coconut pair-link`. Writes the first messages, removes old members, saves the sample pages. |
 | The agent folder | `review/agent/` | The template of the agent: `config.json` and `SOUL.md`. |
-| The sample pages | `review/pages/` | The pages of the Finance, Product and Support tabs, with made-up figures. |
+| The sample pages | `review/pages/` | The pages of the Finance, Product and Support tabs, with made-up figures: the boards of the App Store screenshots. `scripts/fixture_boards.py` writes them, with the pages of the fixture of the tests. Do not edit them by hand. |
 | The submission | `scripts/appstore.py` | `listing` writes the sign-in information. `submit` and `public-testflight` stop while the review Mac is offline. |
 
 The pairing itself did not change. Each reviewer iPhone gets an ordinary one-time link (`coconut://pair/<token>`,

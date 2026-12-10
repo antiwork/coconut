@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Bake the pages of the fixture of the tests that hold figures: the boards of Finance, Support and Product, and Revenue
-by category.
+by category. Write the same three boards as the sample pages of the review Mac.
 
     python3 scripts/fixture_boards.py
 
 The three boards are `skills/coconut/references/board.html` with the data below, baked by `page_index.page` into
-`exact/assets/fixture/pages` (`docs/exact.md`, "The fixture of the tests"). Every figure is made up, for a small shop
+`exact/assets/fixture/pages` (`docs/exact.md`, "The fixture of the tests"). The same boards go to `review/pages` as an
+agent writes them, with no frame of the viewer: the desk of the review Mac saves them with `coconut page save`
+(`docs/review-instance.md`), so App Review sees the pages of the screenshots. Every figure is made up, for a small shop
 that does not exist. A figure that two pages show is computed once here, so the pages agree: a headline is the sum of
 its own series, a change is that sum against the sum of the window before, and the categories of Finance are those of
 Revenue by category. The series have no random
@@ -20,9 +22,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from coconut import page_index  # noqa: E402
+from coconut import documents, page_index  # noqa: E402
 
 PAGES = ROOT / 'exact/assets/fixture/pages'
+REVIEW = ROOT / 'review/pages'
 BOARD = (ROOT / 'skills/coconut/references/board.html').read_text()
 END = date(2026, 11, 30)
 UPDATED = '2026-11-30T12:00:00Z'
@@ -183,9 +186,31 @@ def revenue():
     bake('preview-revenue', 'Revenue by category', content)
 
 
-for name, data in [('preview-grow', FINANCE), ('preview-support', SUPPORT), ('preview-ship', PRODUCT)]:
+def board(data):
+    """A board as its agent writes it: the template, then its data."""
     block = json.dumps(data, ensure_ascii=True).replace('<', '\\u003c')
-    bake(name, data['title'], BOARD + '\n<script type="application/json" id="display-state">' + block + '</script>\n')
+    return BOARD + '\n<script type="application/json" id="display-state">' + block + '</script>\n'
+
+
+def review(data):
+    """The board as a sample page of the review Mac, under its key. A row there opens no chat: the review space has
+    one agent, and not the agents that the rows name."""
+    tiles = [{**tile, 'rows': [{key: value for key, value in row.items()
+                                if key != 'to' or not value.startswith('coconut://chat/')} for row in tile['rows']]}
+             if 'rows' in tile else tile for tile in data['tiles']]
+    content = board({**data, 'tiles': tiles})
+    # The rules of a save (`coconut page save`): the size, and no load of a file and no use of the network.
+    try:
+        documents.page_to_save({'key': data['key'], 'title': data['title'], 'format': 'html', 'content': content}, agent=True)
+    except Exception as refused:
+        raise SystemExit(f"review/pages/{data['key']}.html: {refused}") from None
+    (REVIEW / f"{data['key']}.html").write_text(content)
+    print('review', data['key'], len(content))
+
+
+for name, data in [('preview-grow', FINANCE), ('preview-support', SUPPORT), ('preview-ship', PRODUCT)]:
+    bake(name, data['title'], board(data))
+    review(data)
 revenue()
 print('sales', total(SALES), change(SALES, SALES_BEFORE), 'orders', total(ORDERS), change(ORDERS, ORDERS_BEFORE),
       'conversations', total(TALKS), change(TALKS, TALKS_BEFORE), 'categories', CATEGORIES, 'topics', TOPICS, 'weeks', SALES_WEEKS)
