@@ -9,7 +9,7 @@
 forma coconut
 
 theme
-  // Controls, links, selection, the bubble of the person, the unread badge and the mark of Needs you.
+  // Controls, links, selection, the bubble of the person and the unread badge.
   ink.control = light-dark(#1c1c1e, #f2f2f7)
   // Words and symbols on ink.control: 17:1 in light mode, 16:1 in dark mode.
   ink.on-control = light-dark(#ffffff, #1c1c1e)

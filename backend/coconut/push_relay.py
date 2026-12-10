@@ -104,7 +104,7 @@ def direct_target(room, chat):
 
 def chat_location(chat, **params):
     """The `navigate` of a payload for the Exact app: its chat screen `/chat/<id>` with the chat ID of exact/app.ts, and
-    `from=push`, `card` and `row`, which the app reads to mark the chat read and show the blocker or reply of the tap."""
+    `from=push`, which the app reads to mark the chat read. A caller can add other parameters."""
     return '/chat/' + quote(chat, safe='') + '?' + urlencode({'from': 'push', **{k: v for k, v in params.items() if v}})
 
 

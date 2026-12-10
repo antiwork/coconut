@@ -638,8 +638,9 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     ignores `page` in a box without `bot` and in a message of the Mac of the agent, so a person's Mac reads it only in
     an own message. `preview` is the link preview of preview_fields, or None. `ask` is the question of an agent for
     the person of the chat (team_asks.py), only in a box with `bot`, or None. `thread` is the conversation of a message
-    with `bot` (an entry ID), and `answer` the option of a blocker that a message of the person answers, or None. `by` is
-    "coconut" in a box with `bot` that the Coconut agent of the writer's Mac wrote for its person (an older Mac), or None.
+    with `bot` (an entry ID), and `answer` the option of an old question (before 2026-12-10) that a message of the
+    person answers, or None. `by` is "coconut" in a box with `bot` that the Coconut agent of the writer's Mac wrote for
+    its person (an older Mac), or None.
     """
     fields = box_fields(plaintext, to)
     if fields is None:

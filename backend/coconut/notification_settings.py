@@ -2,10 +2,10 @@
 
 One JSON object in the settings table, under `notifications`:
 
-- `paused_until`: a time in UTC, or null. Until then nothing notifies, except a blocker that needs attention now. What
-  arrives during a pause never notifies later.
+- `paused_until`: a time in UTC, or null. It decides nothing now (`notifies`): an older app still reads and writes it.
 - `people`: `all` (each message of the space), `mentions` (direct messages, notices, mentions and keywords), `nothing`.
-- `agents`: `all` (blockers and replies), `cards`, `urgent` (blockers that need attention now).
+- `agents`: `all`, `cards` or `urgent`. Each named a kind of question to the person, which is a GitHub issue since
+  2026-12-10 (docs/issues.md). The three values stay for an older app and decide nothing.
 - `keywords`: words that notified in a team chat as a mention did. A space has no chat of people since 2026-12-04,
   so the list is kept for an older app and decides nothing.
 - `github`: `all` (each unread notification of the GitHub inbox), `mentions` (mentions, review requests and
@@ -20,7 +20,6 @@ replies, as before, and the apps show the settings that match the newest iPhone.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-import time
 
 KEY = 'notifications'
 PEOPLE = ('all', 'mentions', 'nothing')
@@ -65,11 +64,6 @@ def normalized(value) -> dict:
     if isinstance(words, list):
         result['keywords'] = [w for w in words if isinstance(w, str) and 0 < len(w) <= KEYWORD_LENGTH][:KEYWORDS]
     return result
-
-
-def paused(settings: dict, current: float | None = None) -> bool:
-    until = instant(settings.get('paused_until')) if settings.get('paused_until') else None
-    return until is not None and until.timestamp() > (time.time() if current is None else current)
 
 
 def notifies(settings: dict, kind: str, urgent=False, current: float | None = None) -> bool:

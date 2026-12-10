@@ -23,7 +23,7 @@ reaches the service through an end-to-end encrypted relay tunnel. It never reads
 | Spaces, their members and the copy of each team log | Coconut SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
 | Keys and member tokens of the spaces | One private file for each space in `<data>/team` |
 | Phones of the members | Only with the setting `team-phones`: the tables `devices` and `team_phones`. See [Phones of a Mac with no person](team-log.md#phones-of-a-mac-with-no-person). |
-| Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar`, `blockers` and `pages` that `team_turns.member_rules` makes. The `blockers` folder stays for the history of an older Mac and holds nothing new |
+| Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar` and `pages` that `team_turns.member_rules` makes. A member of before 2026-12-10 also has a `blockers` folder, which holds nothing new and which nothing reads |
 | Pages | The rows `documents` and `document_versions`, or files with `pages_in_files` (see [Pages as files](#pages-as-files)) |
 | Usage | The `turn_usage` table (`backend/coconut/usage.py`) |
 

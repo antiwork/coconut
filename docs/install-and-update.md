@@ -291,7 +291,7 @@ tool calls, and Coconut fails its task at the next start, so that it never repea
 itself after the wait, so a failed update cannot leave the service paused. A service without this support is stopped at once.
 The stop also ends the background processes of the agents' turns, such as a build. After the start, each chat with such
 a process that waited for its result gets a turn that names it, so the agent runs it again or tells the person.
-It retains agent profiles, decisions, events, receipts, artifacts, and credentials.
+It retains the data folder: the agents, their chats and pages, the paired phones and the credentials.
 Normal updates do not require another iPhone pairing.
 
 The updater checks the service's health on loopback.
@@ -307,7 +307,7 @@ An iPhone interface change ships with the Exact app. Backend changes do not inst
 2. Open Coconut and check for a fresh synchronization time.
 3. Send a short task, then close the app.
 4. Reopen the app and inspect the result.
-5. Check that a pending decision survives a backend restart.
+5. Check that the chat still shows its messages after a backend restart.
 
 The Mac sends encrypted notifications through Coconut's shared relay and APNs.
 
