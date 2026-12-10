@@ -4,7 +4,7 @@ A board is a dashboard with more to see: a grid of tiles with charts, a change b
 
 ## Save a board
 
-`board.html`, beside this guide, is the whole page. It draws its data from the script `display-state`, as the plain dashboard does. The command needs `jq`.
+`board.html`, beside this guide, is the whole page. It draws its data from the script `display-state`, as the plain dashboard does. The command needs `jq`. Its path of `board.html` starts at the install folder of Coconut: give the full path of the file on your Mac.
 
 ```
 jq -n --rawfile html skills/coconut/references/board.html '{
@@ -31,23 +31,24 @@ Save it with `coconut page save`, as `dashboard-page.md` shows. Each save replac
 | Field | What it does |
 |---|---|
 | `kind` | `hero` (full width, a large number), `stat`, or `list` |
-| `half` | Two such tiles share a row on a phone |
+| `half`, `wide` | `half`: two such tiles share a row on a phone. `wide`: the tile takes the full width on a wide screen |
 | `label`, `aside` | The name of the tile, and a short word at its right |
 | `to` | A `coconut://` link that the tile opens at a tap (`pages.md`, Buttons) |
 | `value`, `unit` | The number, as text, and a small unit after it |
-| `delta` | `{text, up, rise, label}`: the change as a pill. `up` is whether it is good, `rise` is where the arrow points |
+| `delta` | `{text, up, rise, label}`: the change as a pill. `up` is whether it is good, `rise` is where the arrow points (without it: as `up`) |
 | `note`, `note_tone` | One line under the number; `good` or `bad` colors it |
 | `tone`, `wash` | `good`, `bad`, `calm`, `alt` or `warm`: the color of the marks of the tile; `wash` lays the tone under the tile |
-| `series`, `prev` | `[[day, value], ...]`: a line chart, and the window before it as a dashed line. `unit_of` is `"$"` (the default) or `""`. `series_name` and `prev_name` name the two lines |
-| `bars` | `[{l, v, tone}]`: a bar for each entry. `tall` shows the labels, `counts` the value over each bar, `even` draws the past bars as strong as the last |
+| `series`, `prev` | `[[day, value], ...]`: a line chart, and the window before it as a dashed line. A chart needs two points or more. `series_name` and `prev_name` name the two lines |
+| `unit_of` | The unit of the values of `series` and `bars`: `"$"` (the default) or `""` |
+| `bars` | `[{l, v, tone}]`: a bar for each entry; the tone `bad` makes a bar red. `tall` shows the labels, `counts` the value over each bar, `even` draws the past bars as strong as the last |
 | `parts` | `[{name, value}]`: one bar split into its parts |
-| `rows` | `[{title, detail, trail, mark, letter, urgent, late}]`: the rows of a list tile. `mark` is `ring` (a thing to do) or `face` (the square of an agent, with its `letter`) |
+| `rows` | `[{title, detail, trail, mark, letter, urgent, late}]`: the rows of a list tile. `mark` is `ring` (a thing to do) or `face` (the square of an agent, with its `letter`). A row with `to` opens that link. `most` on the tile is how many rows show before "Show all" (6 without it) |
 | `foot` | `[[label, value], ...]`: small figures at the foot of the tile |
 | `empty` | `{title, message}`: shown while a list has no row |
 
 ## The board of a session
 
-A board can be the display of one session of the agent (mote: `mote state display`, `mote state diff`). Then a script brings the numbers with no call of a model, and the session draws: a member writes "put the open orders first" in a chat, and the agent changes the display.
+A board can be the display of one session of the agent, when its harness keeps a display for a session and can change it with a patch. Then a script brings the numbers with no call of a model, and the session draws: a member writes "put the open orders first" in a chat, and the agent changes the display.
 
 The display of such a session holds the board and its data:
 
@@ -57,10 +58,10 @@ The display of such a session holds the board and its data:
 | `key`, `title`, `accent` | The page of the Library that shows the board | Set once |
 | `tiles` | `{id: tile}` | The script writes its tiles; the session adds tiles of its own |
 | `order` | `[id, ...]`: which tiles show, and where | The session. The script only adds a new id at the end |
-| `edits` | `{id: {field: value}}`: what the session changes of a tile of the script. It stays over each refresh | The session |
+| `edits` | `{id: {field: value}}`: what the session changes of a tile of the script. It stays over each refresh. A `null` takes the field away | The session |
 | `hide` | `{id: true}` | The session |
 
-`board.html` draws this form from a `state` message of a client of mote, and a script that saves the page sends the tiles as the list that shows: each id of `order` that is not in `hide`, with its `edits` laid over the tile.
+`board.html` draws this form too, from the data block of a saved page and from a `state` message of a client that shows the display. Always write `order`: without it the tiles show in the order of their keys.
 
 A diff replaces a list whole, so `tiles` is an object, and a script changes one tile with a patch of that tile. A script never takes back `order`, `edits`, `hide` or `html`.
 
