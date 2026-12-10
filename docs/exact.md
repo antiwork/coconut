@@ -375,6 +375,32 @@ draft has them, To, Subject and the message. Save waits for a To and a message. 
 and the demo changes it in memory; it refuses an edit of a blocker that changed since the sheet opened. A blocker of a
 space has no draft. While a choice waits for its Undo, the blocker has no Edit.
 
+## Inbox
+
+The inbox of a member is its GitHub issues and pull requests, shown as they are on GitHub ([issues.md](issues.md)).
+The app asks only the Mac for them, never GitHub.
+
+The list. The Chat tab starts with the section Inbox, above Needs you. Each row has the title (up to three lines), its
+age at the right, and one gray line: "Pull request" for a pull request, the repository and the number, and the ticked
+checkboxes of its task list ("store#412 · 1 of 3"). When the Mac could not read GitHub and the list is empty, the
+section shows the words of the Mac in place of the rows. A member without an inbox has no such section, and the
+screen is as before. Home of the one bar does not show the inbox yet.
+
+The page of an issue (`issue`, `IssuePage` in `parts.contract`). A tap on a row opens it: the title, one gray line
+(the repository and the number, who opened it, its labels), the body as Markdown, and the task list as checkboxes. A
+tap ticks or clears a checkbox at once, and the Mac then ticks it on GitHub. When the Mac refuses (the issue changed on
+GitHub since the phone read it) or is out of reach, the checkbox goes back and one line over the field says why. The comments
+follow, oldest first: who wrote each, its age and its words. They load when the page opens and again when their count
+changes. The field at the foot writes a comment. Open on GitHub opens the issue in the browser. Close issue closes an
+issue at once, with no question, and the page goes back to the list; a pull request has no Close issue, because it is
+merged or closed on GitHub. An item that left the inbox while its page is open says so, with Back.
+
+Data (`app.ts`, Issues). `loadIssues` reads `has.issues`, `issues` and `issues_fault` of the state of the Mac, which
+`GET /v1/updates` sends again as `has_issues`, `issues` and `issues_fault`. An older Mac sends none of them, and then
+there is no inbox. `loadIssueComments` reads `GET /v1/issues/comments`. `actIssue` sends a comment, a tick or a close
+to `POST /v1/issues/act` with an `Idempotency-Key`, tries once more with the same key after a cut, and puts the item of
+the answer into the list at once. The demo has three items, and its acts change them in memory.
+
 ## Live data
 
 Pairing. Without a pairing the app shows `pair <code>`, a one-time code of 16 random bytes, and makes the rendezvous box

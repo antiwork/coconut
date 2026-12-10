@@ -957,7 +957,16 @@ interface LvDecision extends RawDecision {
   inbox_swipe_id?: string | null;
 }
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string }
+// An issue or a pull request of the inbox of the member, as GitHub has it (docs/issues.md), a checkbox of the task list
+// of its body, and a comment.
+interface LvIssueTask { index: number; text: string; checked: boolean }
+interface LvIssue {
+  id: string; repo: string; number: number; url: string; pull_request: boolean; title: string; body: string; tasks: LvIssueTask[]; state: string;
+  labels: string[]; assignees: string[]; author: string; comments: number; created_at: string; updated_at: string;
+}
+interface LvIssueComment { id: number | string; author: string; body: string; url: string; created_at: string }
+// `has.issues`, `issues` and `issues_fault`: the inbox of the member (docs/issues.md). An older Mac sends none of them.
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string; has?: { issues?: boolean }; issues?: LvIssue[]; issues_fault?: string }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -982,6 +991,10 @@ interface Page {
   team_directs_changed?: unknown[];
   team_bot_directs_changed?: unknown[];
   team_typing_changed?: string[];
+  // The whole inbox of the member, when the cursor moved (docs/issues.md).
+  has_issues?: boolean;
+  issues?: LvIssue[];
+  issues_fault?: string;
 }
 
 // MARK: Spaces
@@ -1348,6 +1361,9 @@ const applying = (page: Page, snap: Snapshot): Snapshot | null => {
     if (page.decisions) next.decisions = page.decisions;
     if (page.artifacts) next.artifacts = page.artifacts;
   }
+  if (page.has_issues !== undefined) next.has = { ...snap.has, issues: page.has_issues };
+  if (page.issues) next.issues = page.issues;
+  if (page.issues_fault !== undefined) next.issues_fault = page.issues_fault;
   return next;
 };
 
@@ -1725,6 +1741,9 @@ const forget = (store: Store, storage: Storage): void => {
   pageEdits.clear();
   showing.clear();
   toSend.clear();
+  issueActs.clear();
+  issueTicks.clear();
+  issueKeys.clear();
   notifyPending.clear();
   schedulePending.clear();
   pageListOpens = -1;
@@ -3454,6 +3473,100 @@ const pushNow = async (subscription: PushSubscription, environment: 'development
   if (!route && lastPush) lastPush.config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
 };
 
+// MARK: Issues
+
+// The inbox of the member (docs/issues.md): the open issues and pull requests that the search of the member finds on
+// GitHub, as the Mac reads them. The phone asks only the Mac, never GitHub. A Mac that sends no `issues` has no inbox.
+type Issues = Result<'loadIssues'>;
+type Issue = Issues['items'][number];
+type IssueComments = Result<'loadIssueComments'>;
+// An item with its time: an ISO time of the Mac (`updated_at`, `created_at`), or in the demo `at`, milliseconds from the launch.
+type IssueRow = LvIssue & { at?: number };
+type IssueSaid = LvIssueComment & { at?: number };
+// The item of each act that the Mac took (null: closed), until a list of the Mac shows the same, or three lists after it.
+const issueActs = new Map<string, { item: LvIssue | null; left: number }>();
+// A checkbox that the person ticked or cleared, by `<id> <index>`, until the Mac answers each of its acts (`n`).
+const issueTicks = new Map<string, { checked: boolean; n: number }>();
+// The Idempotency-Key of an act, by its request, until the Mac answers it: the same act again after a cut writes once.
+const issueKeys = new Map<string, string>();
+// The answer of POST /v1/issues/act: the item after the write, or `closed`.
+type IssueAnswer = { id?: string; closed?: boolean; item?: LvIssue | null };
+// One act on an issue, and the one try that follows a cut, with the same `Idempotency-Key` (as answerSent).
+const issueActSent = async (body: Record<string, unknown>, key: string): Promise<IssueAnswer> => {
+  try {
+    return (await write('POST', '/v1/issues/act', body, key)) as IssueAnswer;
+  } catch (error) {
+    if (!cut(error)) throw error;
+    return (await write('POST', '/v1/issues/act', body, key)) as IssueAnswer;
+  }
+};
+// A list of the Mac came: an act whose item the list shows as the act left it is done.
+const issuesRead = (snap: Snapshot): void => {
+  for (const [id, act] of issueActs) {
+    const now = (snap.issues ?? []).find((i) => i.id === id);
+    act.left -= 1;
+    if (act.left <= 0 || (act.item === null ? !now : !!now && now.updated_at >= act.item.updated_at)) issueActs.delete(id);
+  }
+};
+// The demo's inbox: an issue with a task list, a pull request, and an issue with a comment. Its acts change it in memory.
+let demoInbox: { items: IssueRow[]; said: Map<string, IssueSaid[]>; count: number } | null = null;
+const demoIssues = (): NonNullable<typeof demoInbox> => {
+  if (demoInbox) return demoInbox;
+  const issue = (number: number, at: number, title: string, body: string, extra: Partial<IssueRow> = {}): IssueRow => ({
+    id: `example/store#${number}`, repo: 'example/store', number, url: `https://example.com/store/issues/${number}`, pull_request: false, title, body,
+    tasks: issueTasks(body), state: 'open', labels: [], assignees: [], author: 'gumclaw', comments: 0, created_at: '', updated_at: '', at, ...extra,
+  });
+  const items = [
+    issue(412, -40 * MINUTE, 'Choose what goes out with the refund email',
+      'Two sellers got the Friday refund twice. I reversed the second refund of each and wrote the email to both.\n\nTick what I should do with it:\n\n'
+      + '- [x] Send the email to both sellers\n- [ ] Add the date of the next payout\n- [ ] Post a note on the status page', { labels: ['support'] }),
+    issue(408, -3 * HOUR, 'Keep the idempotency key on a payout retry',
+      'A retry after a timeout made a new key, so a payout could go twice. This keeps the first key.\n\nAll 212 payout specs pass. Merge it on GitHub when you have read it.',
+      { pull_request: true, url: 'https://example.com/store/pull/408', labels: ['payouts'] }),
+    issue(397, -26 * HOUR, 'Which day should the weekly sales report go out?',
+      'The report goes out on **Monday at 09:00 UTC** now.\n\nComment with the day you want, or close this issue to keep Monday.', { comments: 1 }),
+  ];
+  const said = new Map<string, IssueSaid[]>([['example/store#397', [
+    { id: 'demo-1', author: 'gumclaw', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
+  ]]]);
+  demoInbox = { items, said, count: 0 };
+  return demoInbox;
+};
+// The checkboxes of a body, as the Mac counts them (team_issues.py, `tasks`): a checkbox inside a code block is text.
+const ISSUE_TASK = /^\s*[-*+] \[([ xX])\] (.*)$/;
+const issueLines = (body: string): { line: string; task: RegExpExecArray | null }[] => {
+  let fenced = false;
+  return body.replace(/\r\n?/g, '\n').split('\n').map((line) => {
+    if (/^(```|~~~)/.test(line.trimStart())) {
+      fenced = !fenced;
+      return { line, task: null };
+    }
+    return { line, task: fenced ? null : ISSUE_TASK.exec(line) };
+  });
+};
+const issueTasks = (body: string): LvIssueTask[] => issueLines(body).filter((l) => l.task)
+  .map((l, index) => ({ index, text: (l.task as RegExpExecArray)[2].trim(), checked: (l.task as RegExpExecArray)[1] !== ' ' }));
+// The body without its task list: the page draws the checkboxes themselves, under the words.
+const issueWords = (body: string): string => issueLines(body).filter((l) => !l.task).map((l) => l.line).join('\n').trim();
+// The items that the screens show now: the Mac's list with the acts that it does not show yet, or the demo's.
+const issueRows = (): IssueRow[] => {
+  if (!useLive) return demoIssues().items;
+  return ((latest ?? keptSnap)?.issues ?? []).flatMap((i) => {
+    const act = issueActs.get(i.id);
+    return !act ? [i] : act.item ? [act.item] : [];
+  });
+};
+// The name of an item in a route and in a testId: its ID without the `/` and the `#`.
+const issueKey = (id: string): string => id.replace(/[/#]/g, '--');
+const issueView = (i: IssueRow, zero: number): Issue => {
+  const tasks = (i.tasks ?? []).map((t) => ({ index: t.index, text: t.text, checked: issueTicks.get(`${i.id} ${t.index}`)?.checked ?? t.checked }));
+  return {
+    id: i.id, key: issueKey(i.id), repo: i.repo.slice(i.repo.indexOf('/') + 1), number: i.number, url: i.url, pullRequest: i.pull_request === true, title: i.title,
+    body: parasOf(issueWords(i.body ?? '')), tasks, done: tasks.filter((t) => t.checked).length, labels: i.labels ?? [], author: i.author ?? '',
+    comments: i.comments ?? 0, at: i.at !== undefined ? zero + i.at : parse(i.updated_at || i.created_at),
+  };
+};
+
 const sources: Sources = {
   // The kept state is read here, before the first screen, so a launch shows the last Home while the Mac connects.
   loadSaved: async (_args, store, storage) => {
@@ -3727,6 +3840,7 @@ const sources: Sources = {
       // A `forget` during the read made the answer one of another pairing: it is dropped.
       if (pairing !== started) return status(key);
       latest = next;
+      if (next && (!page || page.reset || page.issues)) issuesRead(next);
       if (!base && next) takeSpaceName(next);
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
@@ -4640,6 +4754,84 @@ const sources: Sources = {
     launchAt = zero;
     const s = ensure();
     return { items: inboxItems(s, zeroOf(s, zero)), loaded: !live || liveState !== undefined };
+  },
+
+  // The inbox of the member: its issues and pull requests in the order of the Mac (the newest change first). `enabled`
+  // is false for a member without a search, and for a Mac that knows no inbox. `fault` is why the Mac could not read GitHub.
+  loadIssues: ([live, _version, zero]): Issues => {
+    useLive = live;
+    const snap = latest ?? keptSnap;
+    return {
+      enabled: !live || snap?.has?.issues === true, items: issueRows().map((i) => issueView(i, zero)),
+      fault: live ? snap?.issues_fault ?? '' : '', loaded: !live || snap !== null,
+    };
+  },
+
+  // The comments of one item, oldest first (GET /v1/issues/comments). It reads again when the count of the item changes.
+  loadIssueComments: async ([id, live, _count, _round, zero]): Promise<IssueComments> => {
+    const view = (c: IssueSaid, i: number): IssueComments['comments'][number] => ({
+      key: `${c.id ?? i}`, author: c.author, at: c.at !== undefined ? zero + c.at : parse(c.created_at), body: parasOf(c.body ?? ''),
+    });
+    if (!live) return { id, comments: (demoIssues().said.get(id) ?? []).map(view), error: '' };
+    try {
+      const answer = (await write('GET', `/v1/issues/comments?id=${encodeURIComponent(id)}`, new Uint8Array())) as { comments?: LvIssueComment[] };
+      return { id, comments: (answer.comments ?? []).map(view), error: '' };
+    } catch (error) {
+      return { id, comments: [], error: cut(error) ? 'The comments did not load. Your Mac was out of reach.' : failed(error) };
+    }
+  },
+
+  // A checkbox that the person ticked or cleared shows so at once; `actIssue` then sends it.
+  showIssueTick: ([id, index, checked]) => {
+    const key = `${id} ${index}`;
+    issueTicks.set(key, { checked, n: (issueTicks.get(key)?.n ?? 0) + 1 });
+    return { ok: true };
+  },
+
+  // One act of the member on an item of the inbox (POST /v1/issues/act): `comment` with the words, `tick` with the
+  // number of the checkbox, whether it is ticked and its words as the phone showed them, or `close`. `at` is the time of
+  // the act, for the demo. The list shows the item of the answer at once. A refusal (409: the issue changed on GitHub) and a cut say why, and a tick goes back.
+  actIssue: async ([id, act, words, index, checked, text, at]) => {
+    const tick = `${id} ${index}`;
+    const ended = (): void => {
+      const held = issueTicks.get(tick);
+      if (act !== 'tick' || !held) return;
+      held.n -= 1;
+      if (held.n <= 0) issueTicks.delete(tick);
+    };
+    if (!useLive) {
+      ended();
+      const demo = demoIssues();
+      const item = demo.items.find((i) => i.id === id);
+      if (!item) return { ok: false, error: 'This issue is not in your inbox.', id, act, closed: false };
+      const say = (body: string): void => {
+        demo.count += 1;
+        demo.said.set(id, [...(demo.said.get(id) ?? []), { id: `demo-said-${demo.count}`, author: 'you', body, url: '', created_at: '', at: at - launchAt }]);
+        item.comments += 1;
+      };
+      if (act === 'comment') say(words.trim());
+      else if (act === 'tick') {
+        item.tasks = item.tasks.map((t) => (t.index === index ? { ...t, checked } : t));
+        say(`${checked ? 'Ticked' : 'Cleared'} “${text}”.`);
+      } else demo.items = demo.items.filter((i) => i.id !== id);
+      item.at = at - launchAt;
+      return { ok: true, error: '', id, act, closed: act === 'close' };
+    }
+    const body: Record<string, unknown> = act === 'comment' ? { id, act, body: words.trim() } : act === 'tick' ? { id, act, index, checked, text } : { id, act };
+    const said = JSON.stringify(body);
+    const key = issueKeys.get(said) ?? crypto.randomUUID();
+    issueKeys.set(said, key);
+    try {
+      const answer = await issueActSent(body, key);
+      issueKeys.delete(said);
+      if (answer.closed || answer.item) issueActs.set(id, { item: answer.closed ? null : answer.item ?? null, left: 3 });
+      ended();
+      return { ok: true, error: '', id, act, closed: answer.closed === true };
+    } catch (error) {
+      if (!cut(error)) issueKeys.delete(said);
+      ended();
+      return { ok: false, error: cut(error) ? 'This did not go. Your Mac was out of reach. Try again.' : failed(error), id, act, closed: false };
+    }
   },
 
   // The chat on the screen, or an empty text: the next read of updates names it (`sync`).
