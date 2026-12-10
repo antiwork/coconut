@@ -233,7 +233,10 @@ class GatewayBridge:
         started = time.monotonic()
         deadline = started + wait
         with self.lock:
-            if lacking:
+            if bundled:
+                # What the harness of the outside adapter lacks stays: the runner of Coconut says nothing about it.
+                lacking = None
+            elif lacking:
                 self.lacking[home] = lacking
             else:
                 self.lacking.pop(home, None)
