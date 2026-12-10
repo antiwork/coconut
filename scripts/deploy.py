@@ -39,6 +39,9 @@ SERVICE_MODES = ('managed', 'manual', 'stopped', 'app')
 # LaunchAgent.
 APP_MANAGED = 'COCONUT_APP_MANAGED'
 APP_SERVICE_LABEL = 'com.gumroad.coconut.service'
+# A preview of Coconut.app (`Coconut.app --preview <folder>`) sets this variable. The install then starts and stops no
+# service and touches no login item: the preview runs the service as its own child. It installs only into a new folder.
+PREVIEW = 'COCONUT_PREVIEW'
 # The service answers its health check after startup finishes.
 HEALTH_WAIT_SECONDS = 300
 # A probe whose failure is expected, such as the check for an already restored service, waits only this long.
@@ -276,10 +279,23 @@ def destination(directory, home):
     return safe_path(home.joinpath(*relative.parts), home)
 
 
+def is_new(root):
+    """True for a destination with nothing in it. In a preview, the mark that Coconut.app wrote does not count."""
+    if not root.exists():
+        return True
+    names = [item.name for item in root.iterdir()]
+    if os.environ.get(PREVIEW) == '1' and names == ['.runtime']:
+        runtime = root / '.runtime'
+        mark = runtime / 'preview'
+        return (runtime.is_dir() and not runtime.is_symlink() and [item.name for item in runtime.iterdir()] == ['preview']
+                and mark.is_file() and not mark.is_symlink())
+    return not names
+
+
 def read_marker(root):
     path = safe_path(root / MARKER_PATH, root)
     if not path.exists():
-        if root.exists() and any(root.iterdir()):
+        if not is_new(root):
             raise DeployError('This directory is not an owned Coconut deployment. Choose an empty directory.')
         return None
     try:
@@ -471,6 +487,8 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
 
     def install(self, root):
         """Start the service of a first install. Return its mode."""
+        if os.environ.get(PREVIEW) == '1':
+            return 'stopped'
         if os.environ.get(APP_MANAGED) == '1':
             # The app registered its login item before the install. Its tool waits for the source, so start it again now.
             self.command(['/bin/launchctl', 'kickstart', '-k', f'gui/{os.getuid()}/{APP_SERVICE_LABEL}'], root,
@@ -778,8 +796,11 @@ def install_package(root, package, *, operations=None):
     marker = read_marker(root)
     runtime_receipt, runtime_present = check_runtime_receipt(root, marker)
     operations = operations or Operations()
+    if os.environ.get(PREVIEW) == '1' and marker is not None:
+        # An update stops and starts the service with launchd, which a preview must never touch.
+        raise DeployError('A preview folder is installed once. Use a new folder for a new source.')
     operations.preflight(root, package)
-    if marker is None and root.exists() and any(root.iterdir()):
+    if marker is None and not is_new(root):
         raise DeployError('This destination is no longer empty.')
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     root.chmod(0o700)

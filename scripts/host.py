@@ -23,10 +23,26 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA = ROOT / ".runtime/host"
 LABEL = "local.coconut.agent"
+
+
+def port_setting(name: str, default: int) -> int:
+    """The port that the environment names, else the default. A preview of Coconut.app (`--preview`) gives its
+    service its own ports, so it never takes the ports of the Coconut of this Mac."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    # A value that is set and wrong never falls back to the default: that is the port of the Coconut of this Mac.
+    if not re.fullmatch(r"[0-9]{1,5}", value, re.ASCII) or not 1 <= int(value) <= 65535:
+        raise SystemExit(f"{name} must be a port from 1 through 65535.")
+    return int(value)
+
+
 # Both listeners use plain HTTP on 127.0.0.1. The main listener serves the tools on this Mac.
-PORT = 8960
+PORT = port_setting("COCONUT_PORT", 8960)
 # The tunnel sidecar (scripts/tunnel.py) forwards phone requests to this listener.
-TUNNEL_PORT = 8961
+TUNNEL_PORT = port_setting("COCONUT_TUNNEL_PORT", 8961)
+if PORT == TUNNEL_PORT:
+    raise SystemExit("COCONUT_PORT and COCONUT_TUNNEL_PORT must be two ports.")
 MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY")
 
 

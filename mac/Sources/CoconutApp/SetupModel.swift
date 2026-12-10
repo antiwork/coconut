@@ -1,0 +1,512 @@
+import AppKit
+import CoconutKit
+import Foundation
+import Observation
+import ServiceManagement
+
+/// The state of one part of the set-up.
+enum Phase: Equatable {
+    case waiting, working, done, failed
+}
+
+/// What a person can do about a line of the install step.
+enum RowAction: String, Equatable {
+    case getPython = "Get Python"
+    case checkAgain = "Check Again"
+    case openLoginItems = "Open Login Items"
+    case tryAgain = "Try Again"
+}
+
+/// One line of the install step.
+struct CheckRow: Identifiable, Equatable {
+    let id: String
+    var title: String
+    var detail: String
+    /// The line of the program behind a failure, under the plain words.
+    var technical = ""
+    var phase: Phase
+    var actions: [RowAction] = []
+}
+
+/// The part of the iPhone step that shows.
+enum PhoneStage: Equatable {
+    /// The code that opens the page of the iPhone app.
+    case getApp
+    case working(String)
+    /// The pairing code, and when it ends.
+    case link(String, expires: Date)
+    case paired
+    case failed(String)
+}
+
+/// The setup window: what it shows, and the work behind each button. The steps are the functions of CoconutKit that
+/// `coconut setup`, `coconut settings team-phones` and `coconut pair-link` run too. Nothing stores how far the set-up
+/// is: each refresh reads it from the Mac (SetupStatus).
+@MainActor
+@Observable
+final class SetupModel {
+    /// Where a person gets the iPhone app (README.md).
+    static let iPhoneApp = "https://testflight.apple.com/join/BftxmcBQ"
+    static let pythonPage = URL(string: "https://www.python.org/downloads/macos/")!
+
+    var step: SetupStatus.Step = .install
+    var rows: [CheckRow] = []
+    /// The install step offers its button: nothing runs, and Python is there.
+    var installOffered = false
+    var installed = false
+    var names: SpaceSetup.Names
+    var spacePhase: Phase = .waiting
+    var spaceLine = ""
+    var phone: PhoneStage = .getApp
+    var status: SetupStatus?
+    var claudeFound = false
+    /// The person chose a space of their own on a Mac that is already in a space. The form can be closed again.
+    var ownSpace = false
+    let isPreview: Bool
+    let installFolder: String
+
+    @ObservationIgnored private let app: AppModel?
+    @ObservationIgnored private var python: URL?
+    @ObservationIgnored private var lookedForPython = false
+    @ObservationIgnored private var loginItems: [LoginItem: SMAppService.Status] = [:]
+    @ObservationIgnored private var installing = false
+    /// True from a press of the install button to the end of its work, so a second press does nothing.
+    @ObservationIgnored private var runsInstall = false
+    @ObservationIgnored private var service = Status.Service.notInstalled
+    /// The number of the newest refresh. An older read that ends later changes nothing.
+    @ObservationIgnored private var refreshes = 0
+    @ObservationIgnored private var installFailure: String?
+    @ObservationIgnored private var loginFailure: String?
+    @ObservationIgnored private var serviceFailure: String?
+    /// The install waits until the person allows the login items.
+    @ObservationIgnored private var waitsForApproval = false
+    @ObservationIgnored private var startedService: Date?
+    @ObservationIgnored private var folderEdited = false
+    @ObservationIgnored private let spacesHome: URL
+    @ObservationIgnored private var pairsAnother = false
+    @ObservationIgnored private var link: PairLink?
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var pairing: Task<Void, Never>?
+
+    /// The window of the app. `app` nil is a fixture: the state is set by hand, and no button does work.
+    init(app: AppModel?) {
+        self.app = app
+        isPreview = app?.preview != nil || app == nil
+        let home = app?.previewService.map { $0.install.root.appendingPathComponent(".runtime/preview-home") }
+            ?? Install.homeFolder()
+        spacesHome = home
+        names = .suggested(fullName: NSFullUserName(), home: home)
+        installFolder = Self.short(app?.install.root.path ?? Install.homeFolder().appendingPathComponent("Coconut").path)
+        rows = makeRows()
+    }
+
+    /// A path with `~` for the home folder, as a person reads it.
+    static func short(_ path: String) -> String {
+        (path as NSString).abbreviatingWithTildeInPath
+    }
+
+    private var install: Install? { app?.install }
+    private var helpers: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers") }
+    private var environment: [String: String] {
+        app?.previewService?.environment
+            ?? LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: nil)
+    }
+    private var control: ServiceControl { app?.previewService?.control ?? .loginItem }
+
+    // The refresh
+
+    /// Read the Mac every two seconds while the window shows.
+    func appear() {
+        guard app != nil, loop == nil else { return }
+        loop = Task { [weak self] in
+            await self?.findClaude()
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    func disappear() {
+        loop?.cancel()
+        loop = nil
+        pairing?.cancel()
+        pairing = nil
+        link = nil
+        // A code with no watcher must not show at the next open.
+        phone = .getApp
+        pairsAnother = false
+        ownSpace = false
+    }
+
+    private func findClaude() async {
+        let found = await Task.detached(priority: .utility) {
+            ClaudeCode.locate(loginPath: LoginEnvironment.loginPath())
+        }.value
+        claudeFound = found != nil
+    }
+
+    func refresh() async {
+        guard let app, let install else { return }
+        refreshes += 1
+        let mine = refreshes
+        if python == nil {
+            let environment = environment
+            let found = await Task.detached { PythonLocator(environment: environment).locate() }.value
+            if python == nil { python = found }
+            lookedForPython = true
+        }
+        var items = loginItems
+        if app.preview == nil {
+            items = await Task.detached(priority: .utility) { LoginItems().statuses() }.value
+        }
+        let read = await SetupStatus.read(install: install, python: python, claudeCode: nil)
+        guard mine == refreshes else { return }
+        loginItems = items
+        service = read.service
+        installed = read.installed
+        // A read that the service did not answer says nothing about the space: the window keeps what it knew.
+        if read.unread == nil || status == nil { status = read }
+        if read.service == .running {
+            serviceFailure = nil
+            startedService = nil
+        } else if let startedService, Date().timeIntervalSince(startedService) > 90, !installing {
+            serviceFailure = "Coconut did not start. Its log is in \(Self.short(install.logs.path))."
+        }
+        if waitsForApproval, loginItems[.agent(.service)] == .enabled {
+            waitsForApproval = false
+            Task { await runInstall() }
+        }
+        show()
+    }
+
+    /// Work out the step and the lines from what the last refresh read.
+    private func show() {
+        rows = makeRows()
+        let busy = runsInstall || installing || waitsForApproval || (startedService != nil && serviceFailure == nil)
+        // A service that starts is not offered a second start.
+        installOffered = python != nil && !busy && status?.step == .install && service != .starting
+        if spacePhase == .working || spacePhase == .failed || ownSpace {
+            step = .space
+        } else if pairsAnother {
+            step = .phone
+        } else if let known = status?.step, known != .unknown {
+            step = known
+        } else {
+            // Nothing is known yet: the first step shows what the window waits for.
+            step = .install
+        }
+        if app?.preview?.auto == true {
+            // `--preview-auto`: press the main button of the step.
+            if step == .install, installOffered {
+                startInstall()
+            } else if step == .space, spacePhase == .waiting {
+                createSpace()
+            } else if step == .phone, phone == .getApp, pairing == nil {
+                startPairing()
+            }
+        }
+    }
+
+    private func makeRows() -> [CheckRow] {
+        var python = CheckRow(id: "python", title: "Python", detail: "Looking for Python on this Mac.", phase: .working)
+        if self.python != nil {
+            python.detail = "Python is on this Mac."
+            python.phase = .done
+        } else if lookedForPython {
+            python.detail = "Coconut needs Python 3.11 or later, and this Mac does not have it. Install Python, then check again."
+            python.phase = .failed
+            python.actions = [.getPython, .checkAgain]
+        }
+        var login = CheckRow(id: "login", title: "Open at login",
+                             detail: "Coconut opens by itself when you log in.", phase: .waiting)
+        if app?.preview != nil {
+            login.detail = "A preview adds no login item."
+            login.phase = .done
+        } else if !LegacyAgents.present().isEmpty {
+            login.detail = "An earlier set-up opens Coconut when you log in."
+            login.phase = .done
+        } else if loginItems[.agent(.service)] == .enabled {
+            login.phase = .done
+        } else if loginItems.values.contains(.requiresApproval) {
+            login.detail = "macOS waits for you. Turn Coconut on in Login Items. This window goes on by itself."
+            login.phase = .failed
+            login.actions = [.openLoginItems]
+        } else if let loginFailure {
+            login.detail = loginFailure
+            login.phase = .failed
+            login.actions = [.tryAgain]
+        }
+        var source = CheckRow(id: "source", title: "Copy Coconut to this Mac",
+                              detail: "Coconut goes into \(installFolder).", phase: .waiting)
+        if installed {
+            source.detail = "Coconut is in \(installFolder)."
+            source.phase = .done
+        } else if installing {
+            source.detail = "Copying Coconut to \(installFolder). This takes a minute or two."
+            source.phase = .working
+        } else if let installFailure {
+            source.detail = "Coconut could not finish the install. Try again."
+            source.technical = installFailure
+            source.phase = .failed
+            source.actions = [.tryAgain]
+        }
+        var run = CheckRow(id: "service", title: "Start Coconut",
+                           detail: "Coconut runs in the background.", phase: .waiting)
+        if service == .running {
+            run.detail = "Coconut runs."
+            run.phase = .done
+        } else if let serviceFailure {
+            run.detail = serviceFailure
+            run.phase = .failed
+            run.actions = [.tryAgain]
+        } else if installed, startedService != nil || installing || service == .starting {
+            run.detail = "Starting Coconut."
+            run.phase = .working
+        }
+        return [python, login, source, run]
+    }
+
+    // The install
+
+    func act(_ action: RowAction) {
+        guard app != nil else { return }
+        switch action {
+        case .getPython:
+            NSWorkspace.shared.open(Self.pythonPage)
+        case .checkAgain:
+            lookedForPython = false
+            show()
+            Task { await refresh() }
+        case .openLoginItems:
+            SMAppService.openSystemSettingsLoginItems()
+        case .tryAgain:
+            startInstall()
+        }
+    }
+
+    func startInstall() {
+        Task { await runInstall() }
+    }
+
+    /// Add the login items, copy Coconut to the install folder, and start it. A preview adds no login item, and runs
+    /// the service as a child of the app.
+    private func runInstall() async {
+        guard let app, let install, !runsInstall, !installing, python != nil else { return }
+        runsInstall = true
+        defer {
+            runsInstall = false
+            show()
+        }
+        installFailure = nil
+        loginFailure = nil
+        serviceFailure = nil
+        if app.preview == nil, LegacyAgents.present().isEmpty {
+            UserDefaults.standard.set(true, forKey: AppModel.startAtLoginKey)
+            loginFailure = app.registerIfNeeded(beforeInstall: true)
+            loginItems = await Task.detached(priority: .utility) { LoginItems().statuses() }.value
+            guard loginItems[.agent(.service)] == .enabled else {
+                // The refresh goes on when the person allowed the login items.
+                waitsForApproval = loginItems.values.contains(.requiresApproval)
+                if !waitsForApproval, loginFailure == nil { loginFailure = "Coconut could not add its login items." }
+                return
+            }
+            loginFailure = nil
+        }
+        if !install.isInstalled() {
+            installing = true
+            show()
+            installFailure = await app.update(ifNeeded: false, setUp: true)
+            installing = false
+            guard installFailure == nil else { return }
+        } else if app.preview == nil, LegacyAgents.present().isEmpty {
+            // The files are there. Start the login item again only when no process of the service is alive: a
+            // service that starts, or that is slow to answer, keeps its running turns.
+            let control = control
+            _ = await Task.detached {
+                StatusReader(install: install).read(healthy: false).service == .stopped ? control.restart() : true
+            }.value
+        }
+        startedService = Date()
+        if let service = app.previewService {
+            serviceFailure = await Task.detached { service.start() }.value
+        }
+        await refresh()
+    }
+
+    // The space
+
+    /// A space of their own, for a person whose Mac is already in the space of another person.
+    func makeOwnSpace() {
+        guard app != nil else { return }
+        spacePhase = .waiting
+        spaceLine = ""
+        ownSpace = true
+        step = .space
+    }
+
+    func cancelOwnSpace() {
+        guard spacePhase != .working else { return }
+        ownSpace = false
+        spacePhase = .waiting
+        show()
+    }
+
+    // The space
+
+    /// The folder follows the name of the space until the person chooses a folder.
+    func spaceNameChanged() {
+        if !folderEdited { names.folder = SpaceSetup.Names.folder(space: names.space, home: spacesHome) }
+    }
+
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Choose the folder of the agent."
+        if panel.runModal() == .OK, let url = panel.url {
+            names.folder = url.path
+            folderEdited = true
+        }
+    }
+
+    func createSpace() {
+        guard let app, let install, spacePhase != .working else { return }
+        if let problem = names.problem {
+            spacePhase = .failed
+            spaceLine = problem
+            return
+        }
+        spacePhase = .working
+        spaceLine = "Making your space."
+        step = .space
+        let names = names, relay = app.preview?.relay
+        Task {
+            do {
+                _ = try await SpaceSetup.run(names, transport: BridgeTransport(install: install, timeout: 180),
+                                             relay: relay) { [weak self] step in
+                    Task { @MainActor in self?.spaceLine = Self.line(step, names) }
+                }
+                spacePhase = .done
+                spaceLine = ""
+                ownSpace = false
+            } catch let failure as TeamFailure {
+                spacePhase = .failed
+                spaceLine = [TeamFailure.noAnswer, .notStarted].contains(failure)
+                    ? "Coconut does not answer. Wait a moment, then try again." : failure.lines.joined(separator: " ")
+            } catch {
+                spacePhase = .failed
+                spaceLine = "Coconut could not make the space. Try again."
+            }
+            await refresh()
+        }
+    }
+
+    private static func line(_ step: SpaceSetup.Step, _ names: SpaceSetup.Names) -> String {
+        switch step {
+        case .space: "Making your space."
+        case .agent: "Making the folder of \(names.agent)."
+        case .add: "Adding \(names.agent) to your space."
+        case .chat: "Turning on the chat with \(names.agent)."
+        }
+    }
+
+    // The iPhone
+
+    func pairAnother() {
+        pairsAnother = true
+        phone = .getApp
+        step = .phone
+    }
+
+    /// Turn the phones on, then show a pairing code and wait for the iPhone.
+    func startPairing() {
+        guard let install, app != nil else { return }
+        pairing?.cancel()
+        phone = .working("Getting this Mac ready for your iPhone.")
+        let helpers = helpers, control = control, environment = environment, relay = app?.preview?.relay
+        pairing = Task {
+            let failure = await Task.detached { () -> String? in
+                do {
+                    try TeamPhones.set(true, install: install, helpers: helpers, control: control,
+                                       environment: environment, relay: relay) { _ in }
+                    return nil
+                } catch let failure as TeamPhones.Failure {
+                    return Self.plain(failure)
+                } catch {
+                    return "Coconut could not get ready for your iPhone. Try again."
+                }
+            }.value
+            // The window closed while the service started again.
+            if Task.isCancelled { return }
+            if let failure {
+                phone = .failed(failure)
+                return
+            }
+            await watchLinks()
+        }
+    }
+
+    /// Words for a person. The lines of the tool name parts that a person never sees.
+    nonisolated private static func plain(_ failure: TeamPhones.Failure) -> String {
+        switch failure {
+        case .noRoute: "Coconut could not reach its server. Check the internet connection, then try again."
+        case .noPython: "Coconut needs Python 3.11 or later, and this Mac does not have it."
+        case .turnsRunning: "Your agent is still at work. Try again in a few minutes."
+        case .notInstalled, .otherInstall, .outsideLoginItem, .noWrite, .noRemove, .noRestart, .notServed:
+            "Coconut could not get ready for your iPhone. Try again."
+        }
+    }
+
+    /// Show a code, look each second whether the iPhone used it, and make a new code when one ends.
+    private func watchLinks() async {
+        guard let install else { return }
+        while !Task.isCancelled {
+            await refresh()
+            guard let python, let status, let room = status.room else {
+                phone = .failed("Coconut could not make a pairing code. Try again.")
+                return
+            }
+            let words = PairLink.memberWords(name: status.memberName ?? names.you, room: room,
+                                             phoneMembers: status.phoneMembers)
+            let launch = Launch.pairingSetup(install: install, python: python, environment: environment, member: words,
+                                             link: true)
+            let made = await Task.detached { () -> Result<PairLink, PairLink.Failure> in
+                do {
+                    return .success(try PairLink.make(launch: launch, keepErrors: true))
+                } catch let failure as PairLink.Failure {
+                    return .failure(failure)
+                } catch {
+                    return .failure(.refused(nil))
+                }
+            }.value
+            // The window closed while Python made the code: a code that nobody watches must not show.
+            if Task.isCancelled { return }
+            guard case .success(let link) = made else {
+                if case .failure(.refused(let line?)) = made {
+                    phone = .failed(line)
+                } else {
+                    phone = .failed("Coconut could not make a pairing code. Try again.")
+                }
+                return
+            }
+            self.link = link
+            phone = .link(link.link, expires: Date(timeIntervalSince1970: link.expires))
+            while !Task.isCancelled, !link.isOver() {
+                if await Task.detached(operation: { link.isUsed(install: install) }).value {
+                    phone = .paired
+                    await refresh()
+                    try? await Task.sleep(for: .seconds(2))
+                    pairsAnother = false
+                    await refresh()
+                    return
+                }
+                // The iPhone paired in another way, for example with coconut pair: the set-up is complete.
+                if !pairsAnother, self.status?.step == .done { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+}

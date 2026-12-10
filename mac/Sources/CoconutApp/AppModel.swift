@@ -4,15 +4,20 @@ import Foundation
 import ServiceManagement
 
 /// The work of the app on this Mac: the login items, the set-up, the install of the source after a Sparkle update, and
-/// the removal of the install. The app has no window, so each failure goes to the last update error, which
-/// `coconut status` prints.
+/// the removal of the install. Each failure goes to the last update error, which `coconut status` prints. The setup
+/// window (SetupModel) shows the same work to a person.
 @MainActor
 final class AppModel {
     static let startAtLoginKey = "startAtLogin"
 
     // The login items start without the environment of the app, so the app ignores COCONUT_INSTALL_DIR too. Both
     // read the same preference.
-    let install = Install.standard(environment: [:])
+    let install: Install
+    /// `Coconut.app --preview`: the app touches no login item, no preference and no service of this Mac.
+    let preview: PreviewRequest?
+    /// The service of a preview with a folder: a child of the app.
+    let previewService: PreviewService?
+    let preferences: UpdatePreferences
     private var status: Status
     private var legacyAgents: [String] = []
     private var timer: Timer?
@@ -20,7 +25,31 @@ final class AppModel {
     /// True while an install, an update or a removal runs.
     private var busy = false
 
-    init() {
+    init(preview: PreviewRequest? = nil) {
+        self.preview = preview
+        let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
+        if let preview {
+            // A fixture has no folder: it reads and writes nothing.
+            install = Install(root: preview.folder ?? FileManager.default.temporaryDirectory
+                .appendingPathComponent("coconut-fixture-\(getpid())", isDirectory: true))
+            previewService = preview.folder == nil ? nil : PreviewService(install: install, helpers: helpers)
+            if preview.folder != nil {
+                // The mark comes before anything else goes into the folder: only a folder with it is a preview.
+                do {
+                    guard previewService != nil else { throw CocoaError(.fileWriteUnknown) }
+                    try PreviewRequest.writeMark(install)
+                } catch {
+                    FileHandle.standardError.write(Data(("The preview could not start: it found no two free ports, or it "
+                        + "could not write \(PreviewRequest.mark(install).path).\n").utf8))
+                    exit(1)
+                }
+            }
+            preferences = UpdatePreferences(store: MemoryPreferences())
+        } else {
+            install = Install.standard(environment: [:])
+            previewService = nil
+            preferences = UpdatePreferences()
+        }
         UserDefaults.standard.register(defaults: [Self.startAtLoginKey: true])
         status = StatusReader(install: install).read(healthy: false)
         start()
@@ -36,12 +65,13 @@ final class AppModel {
     var startAtLogin: Bool { UserDefaults.standard.bool(forKey: Self.startAtLoginKey) }
 
     private func fail(_ line: String) {
-        UpdatePreferences().record(UpdateResult(time: Date(), outcome: .failed, message: line))
+        preferences.record(UpdateResult(time: Date(), outcome: .failed, message: line))
     }
 
     func start() {
         // A test run hosts the app, and it must not register login items, install or update the person's Coconut.
-        guard timer == nil, !TestIsolation.active else { return }
+        // A preview does none of this work either: its window starts each step.
+        guard timer == nil, !TestIsolation.active, preview == nil else { return }
         if RemoveRequest.asked(arguments: CommandLine.arguments) {
             // No registration and no update: the app removes what it installed, then quits.
             Task { await remove() }
@@ -57,10 +87,10 @@ final class AppModel {
             } else if legacyAgents.isEmpty && install.isInstalled() && !install.isCheckout() {
                 // After Sparkle installs a new app, the new app updates the source that it carries.
                 await update(ifNeeded: true)
-            } else if !install.isInstalled() && UpdatePreferences().pendingInstall != nil {
+            } else if !install.isInstalled() && preferences.pendingInstall != nil {
                 // No service to update: the new app is the whole update. While an earlier LaunchAgent runs the old
                 // source, the install stays pending.
-                UpdatePreferences().record(UpdateResult(time: Date(), outcome: .installed, version: version))
+                preferences.record(UpdateResult(time: Date(), outcome: .installed, version: version))
             }
         }
         // The common modes keep the timer running while the alert of a Finder open shows.
@@ -74,7 +104,7 @@ final class AppModel {
     /// Read the status again, and return the login item status of this read.
     @discardableResult
     func refresh() async -> [LoginItem: SMAppService.Status] {
-        let healthy = await StatusReader.checkHealth()
+        let healthy = await StatusReader.checkHealth(url: StatusReader.healthURL(install: install))
         status = StatusReader(install: install).read(healthy: healthy)
         legacyAgents = LegacyAgents.present()
         // Coconut can be installed, or `coconut migrate` can remove the earlier LaunchAgents, while the app runs.
@@ -93,7 +123,7 @@ final class AppModel {
     @discardableResult
     func registerIfNeeded(beforeInstall: Bool = false) -> String? {
         legacyAgents = LegacyAgents.present()
-        guard startAtLogin, legacyAgents.isEmpty, beforeInstall || install.isInstalled() else { return nil }
+        guard preview == nil, startAtLogin, legacyAgents.isEmpty, beforeInstall || install.isInstalled() else { return nil }
         return LoginItems().register()
     }
 
@@ -101,7 +131,7 @@ final class AppModel {
     /// The service of the app runs only as its login item, so a first install turns on Start at Login. The install
     /// starts the login item, which must be registered and allowed first.
     func setUp() async {
-        guard !busy else { return }
+        guard !busy, preview == nil else { return }
         UserDefaults.standard.set(true, forKey: Self.startAtLoginKey)
         let loginError = registerIfNeeded(beforeInstall: true)
         let loginItems = await refresh()
@@ -114,22 +144,26 @@ final class AppModel {
         await update(ifNeeded: false, setUp: true)
     }
 
-    /// Install the source of this app when it is newer. deploy.py lets the running turns finish first.
-    func update(ifNeeded: Bool, setUp: Bool = false) async {
-        guard !busy else { return }
+    /// Install the source of this app when it is newer. deploy.py lets the running turns finish first. Return the line
+    /// of a failure, or nil.
+    @discardableResult
+    func update(ifNeeded: Bool, setUp: Bool = false) async -> String? {
+        guard !busy else { return nil }
         busy = true
         let result = await runTool(SetUpRequest.installSourceArguments(ifNeeded: ifNeeded))
         busy = false
-        let preferences = UpdatePreferences()
+        var failure: String?
         if result.0 != 0 {
             // `coconut update --wait` and `coconut status` report this step after an app update.
-            fail("The service update failed: \(DeployResult.failureLine(output: result.1))")
+            failure = DeployResult.failureLine(output: result.1)
+            fail("The service update failed: \(failure ?? "")")
         } else if preferences.pendingInstall != nil || setUp {
             // The new app runs, and the service has its source. The app update is complete. A set-up that works after
             // an approval of the login items also replaces the earlier failure line.
             preferences.record(UpdateResult(time: Date(), outcome: .installed, version: version))
         }
         await refresh()
+        return failure
     }
 
     /// `Coconut.app --remove`: remove the login items of the app, which needs no approval, run the uninstaller of the
@@ -137,6 +171,7 @@ final class AppModel {
     /// one of the preference (Install.standard ignores COCONUT_INSTALL_DIR), so the app never removes another folder.
     /// A failure goes to the last update error, which coconut status prints.
     func remove() async {
+        guard preview == nil else { return }
         let install = install
         let key = Self.startAtLoginKey
         busy = true
@@ -205,7 +240,8 @@ final class AppModel {
     func runTool(_ arguments: [String]) async -> (Int32, String) {
         let tool = tool
         // The tool must use the install folder of the app, also when the app inherited another COCONUT_INSTALL_DIR.
-        var environment = ProcessInfo.processInfo.environment
+        // In a preview, the install starts no service and the tools use the ports of the preview.
+        var environment = previewService?.environment ?? PreviewRequest.stripped(ProcessInfo.processInfo.environment)
         environment["COCONUT_INSTALL_DIR"] = install.root.path
         return await Task.detached { () -> (Int32, String) in
             let process = Process()

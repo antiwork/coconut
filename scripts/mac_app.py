@@ -92,7 +92,7 @@ def info_plist(version: str, build: str) -> dict:
         'CFBundleVersion': build,
         'LSApplicationCategoryType': 'public.app-category.productivity',
         'LSMinimumSystemVersion': MINIMUM_SYSTEM,
-        # The app has no window, no Dock icon and no main menu. The `coconut` tool is its interface.
+        # The app has no Dock icon and no menu bar. It has one window, for the set-up. The `coconut` tool does the rest.
         'LSUIElement': True,
         'NSHighResolutionCapable': True,
         'SUFeedURL': FEED_URL,

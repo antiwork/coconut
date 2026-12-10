@@ -3,7 +3,7 @@ import Foundation
 /// What Settings shows about this Mac. The service writes the files that this reads; see backend/coconut/server.py
 /// (process.json), and scripts/tunnel-sidecar.swift (status.json).
 public struct Status: Codable, Equatable {
-    public enum Service: String, Codable {
+    public enum Service: String, Codable, Sendable {
         /// No Coconut folder at the install path.
         case notInstalled = "not_installed"
         case stopped

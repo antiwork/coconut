@@ -98,6 +98,8 @@ let commands = [
           team [--json]
                     Print the teams of this Mac: the name, the state, the admin, the members, the agents and the sync
                     error. --json prints the answer of the service as JSON.
+          team create <name> [--member-name <text>]
+                    Make a space. This Mac is its admin. --member-name is your name in the member list.
           team join [--name <text>]
                     Join a team with the invite link on standard input. The link is a secret: pipe it to the command.
                     --name is the name of this Mac in the member list.
@@ -119,6 +121,21 @@ let commands = [
           team disconnect-chat <agent>
                     Take away what connect-chat added. Then restart the agent runner of the agent yourself.
         """, example: "printf '%s\\n' '<the invite link>' | coconut team join", flags: nil),
+    Command(name: "setup", text: """
+          setup [--json]
+                    Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
+                    service, the space, the agent, its chat, the phones, the paired phones and Claude Code. A line
+                    that needs an action says what to run. The last line names the next step: install, space,
+                    phone or none. --json prints the same facts as JSON. When the service does not answer, the
+                    space and the agent are "unknown", the next step is unknown, and the command exits with 1.
+          setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
+                    Make a space of your own, declare its agent for its folder, add the agent to the space and
+                    connect its chat, as the setup window of Coconut.app does. Without an option, the names are the
+                    name of your account, "<first name>'s space" and "Coconut", and the folder is
+                    ~/Coconut Spaces/<space>. A second run is safe: it uses again only an active space with this
+                    name that this Mac made, and only the agent of this folder. It never changes a space of
+                    another person, and it leaves the chat of an agent that was there as it is.
+        """, example: "coconut setup space --you \"Ada Lovelace\"", flags: nil),
     Command(name: "confine", text: """
           confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                   -- <command> [<argument>]...
@@ -156,10 +173,10 @@ let usage = """
     For the app only:
     \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
-    Coconut.app has no window. Coconut.app --set-up sets up Coconut without a click. The install script opens the
-    app with it. Coconut keeps the teams of this Mac and the pages of its agents, and touches nothing of the harness
-    until coconut team connect-chat --confirm. Coconut.app --remove removes the install. See
-    docs/install-and-update.md.
+    Coconut.app has one window, for the set-up: open the app to see it. Coconut.app --set-up sets up Coconut without
+    a click. The install script opens the app with it. Coconut keeps the teams of this Mac and the pages of its
+    agents, and touches nothing of the harness until coconut team connect-chat --confirm or coconut setup space.
+    Coconut.app --remove removes the install. See docs/install-and-update.md.
     """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
@@ -376,7 +393,7 @@ func readStatus() -> Status {
     var healthy = false
     // Detached: this top-level code runs on the main thread, which waits below.
     Task.detached {
-        healthy = await StatusReader.checkHealth()
+        healthy = await StatusReader.checkHealth(url: StatusReader.healthURL(install: install))
         semaphore.signal()
     }
     semaphore.wait()
@@ -406,35 +423,19 @@ struct PairLinkReport: Encodable {
 /// Make a pairing link, show it as a QR code, and wait until a phone pairs with it. The camera of the phone opens
 /// Coconut with the link. The lines are plain progress for an agent that runs the command.
 func pairLink(launch: Launch, json: Bool) -> Never {
-    let process = Process()
-    process.executableURL = launch.executable
-    process.arguments = Array(launch.arguments.dropFirst())
-    process.environment = launch.environment
-    process.currentDirectoryURL = launch.directory
-    let output = Pipe()
-    process.standardOutput = output
+    let made: PairLink
     do {
-        try process.run()
+        made = try PairLink.make(launch: launch)
+    } catch PairLink.Failure.start(let message) {
+        fail("Coconut could not start Python: \(message)")
     } catch {
-        fail("Coconut could not start Python: \(error.localizedDescription)")
+        // Python printed the reason.
+        exit(1)
     }
-    let answer = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    guard process.terminationStatus == 0,
-          let fields = try? JSONSerialization.jsonObject(with: answer) as? [String: Any],
-          let link = fields["link"] as? String,
-          let setup = fields["setup"] as? [String: Any],
-          let expires = setup["expires"] as? Double,
-          let secret = setup["secret"] as? String else { exit(1) }
-    let code = PairingQR(link)
+    let link = made.link, expires = made.expires
+    let code = made.code
     // The PNG is for a chat or a page that shows pictures. Only this user reads it: the link in it pairs a phone.
-    var png: String?
-    if let data = code?.png() {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("coconut-pair-\(Int(expires)).png")
-        if FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600]) {
-            png = file.path
-        }
-    }
+    let png = made.savePNG(code)
     if json {
         printJSON(PairLinkReport(link: link, png: png, expires: Int(expires)))
         exit(0)
@@ -448,8 +449,8 @@ func pairLink(launch: Launch, json: Bool) -> Never {
     let minutes = max(1, Int((expires - Date().timeIntervalSince1970) / 60))
     print("The link works once, for \(minutes) minutes. Waiting for the phone to pair.")
     fflush(stdout)
-    while Date().timeIntervalSince1970 < expires + 5 {
-        if pairingSecretUsed(install: install, secret: secret) == true {
+    while !made.isOver() {
+        if made.isUsed(install: install) {
             print("The phone is paired with this Mac.")
             exit(0)
         }
@@ -505,173 +506,14 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
     fail("The iPhone did not pair before the code expired. Make a new code on the iPhone, then try again.")
 }
 
-/// `coconut settings team-phones on|off`: the phones of the members of the teams of this Mac
-/// (backend/coconut/team_phones.py). On registers a relay route once (scripts/tunnel.py route), then writes the file of
-/// the setting (TeamPhones). Off removes the file. The service reads the setting only when it starts, so the command
-/// starts it again with launchd and waits until the new process serves the setting: its process.json says `phones`,
-/// and with the phones on its relay sidecar child runs (backend/coconut/team_phone_relay.py). A failure exits with 1.
-/// The login item must run the service of this installation (COCONUT_INSTALL_DIR), else nothing changes.
+/// `coconut settings team-phones on|off`: see TeamPhones.set in CoconutKit. A failure exits with 1.
 func setTeamPhones(_ on: Bool) -> Never {
-    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    let file = TeamPhones.file(install: install)
-    let record = install.data.appendingPathComponent("process.json")
-    let status = install.tunnel.appendingPathComponent("status.json")
-    let running = pid(in: record).flatMap { alive($0) ? $0 : nil }
-    let job = serviceJob()
-    if let job, job != running {
-        fail("The login item \(Agent.service.rawValue) runs the service of another installation of Coconut (process "
-             + "\(job)). Coconut changed nothing.")
-    }
-    if job == nil, let running {
-        fail("The service of this installation runs outside its login item (process \(running)). Stop it, then try "
-             + "again. Coconut changed nothing.")
-    }
-    // The running service serves the setting already: a restart would only stop the turns of the agents. With the
-    // phones on, that needs the relay route and a live sidecar of this data folder (its tunnel/status.json), as below.
-    let served = jsonObject(at: record)?["phones"] as? Bool == on && FileManager.default.fileExists(atPath: file.path) == on
-    if job != nil, served, !on || install.hasRelayRoute() && pid(in: status).map(alive) == true {
-        print("The phones of the members are already \(on ? "on" : "off"). Coconut did not start the service again.")
-        exit(0)
-    }
-    if on {
-        var environment = commandEnvironment(loginPath: nil)
-        guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
-        // tunnel.py uses the sidecar of this bundle, as in an update (Launch.update), and compiles no sidecar. It can
-        // still build another helper, such as the helper of the notifications.
-        environment["COCONUT_SIDECAR"] = helpers.appendingPathComponent("tunnel-sidecar").path
-        let script = install.root.appendingPathComponent("scripts/tunnel.py").path
-        guard wait(python, [script, "route", "--data-dir", install.data.path], environment: environment) == 0 else {
-            fail("Coconut could not register a relay route. Check the network, then try again.")
-        }
-        guard FileManager.default.createFile(atPath: file.path, contents: Data(),
-                                             attributes: [.posixPermissions: 0o600]) else {
-            fail("Coconut could not write \(file.path).")
-        }
-    } else if FileManager.default.fileExists(atPath: file.path) {
-        do {
-            try FileManager.default.removeItem(at: file)
-        } catch {
-            fail("Coconut could not remove \(file.path): \(error.localizedDescription)")
-        }
-    }
-    print("The phones of the members are \(on ? "on" : "off").")
-    guard let job else {
-        print("The service does not run now. It reads the setting when it starts.")
-        exit(0)
-    }
-    guard drain(record: record) else {
-        fail("The turns of the agents did not end, so Coconut did not start the service again. The setting takes "
-             + "effect at the next start of the service. Run the command again later.")
-    }
-    let oldSidecar = pid(in: status).flatMap { alive($0) ? $0 : nil }
-    let started = Date()
-    // The service stops its relay sidecar on SIGTERM (server.py), and launchd starts the service again.
-    guard wait(URL(fileURLWithPath: "/bin/launchctl"),
-               ["kickstart", "-k", "gui/\(getuid())/\(Agent.service.rawValue)"], quiet: true) == 0 else {
-        fail("launchctl did not start the service again, so the running service (process \(job)) serves the phones as "
-             + "before. Run the command again.")
-    }
-    let logs = install.logs.path
-    var problem = "The service did not start again in 30 seconds. Look in \(logs)/error.log."
-    for _ in 0..<30 {
-        sleep(1)
-        guard let now = serviceJob(), now != job, pid(in: record) == now,
-              let served = jsonObject(at: record)?["phones"] as? Bool else { continue }
-        guard served == on else {
-            problem = "The service started again, but it \(on ? "does not serve" : "still serves") the phones."
-            continue
-        }
-        if on {
-            let state = jsonObject(at: status)
-            guard let sidecar = pid(in: status), sidecar != oldSidecar, alive(sidecar),
-                  let updated = (state?["updated"] as? String).flatMap({ ISO8601DateFormatter().date(from: $0) }),
-                  updated >= started.addingTimeInterval(-1) else {
-                problem = "The service started again, but its relay sidecar does not run. Look in \(logs)/service.log "
-                    + "and \(logs)/tunnel-error.log."
-                continue
-            }
-            print("Coconut started the service again. Its relay sidecar runs (\(state?["state"] as? String ?? "starting")).")
-            print("Pair the phone of a member with coconut pair <code> <member> [<team>].")
-        } else {
-            if let oldSidecar, alive(oldSidecar) {
-                problem = "The service started again, but the relay sidecar \(oldSidecar) still runs."
-                continue
-            }
-            print("Coconut started the service again. It serves no phone, and no relay sidecar runs.")
-        }
-        exit(0)
-    }
-    fail(problem)
-}
-
-/// Before a restart, ask the service to let its running turns end, as an update does (scripts/host.py
-/// drain_for_update), and wait until it says that none runs, at most `seconds`. Return whether it said so. A service
-/// that does not say `drain` restarts at once, so it gives true. The request ends by itself, so a command that stops
-/// early never leaves the service paused, and a drain that does not end takes its request back at once.
-func drain(record: URL, seconds: Int = 600) -> Bool {
-    guard jsonObject(at: record)?["drain"] as? Bool == true else { return true }
-    let request = install.data.appendingPathComponent("drain-request")
-    let drained = install.data.appendingPathComponent("drained")
-    try? FileManager.default.removeItem(at: drained)
-    let until = Date().timeIntervalSince1970 + Double(seconds + 60)
-    guard (try? Data(String(until).utf8).write(to: request, options: .atomic)) != nil else { return false }
-    print("Coconut waits until the running turns of the agents end.")
-    var waited = 0
-    while waited < seconds, !FileManager.default.fileExists(atPath: drained.path) {
-        sleep(1)
-        waited += 1
-    }
-    if FileManager.default.fileExists(atPath: drained.path) { return true }
-    try? FileManager.default.removeItem(at: request)
-    return false
-}
-
-/// The process ID of the login item of the service, or nil while it does not run.
-func serviceJob() -> Int32? {
-    let process = Process()
-    let output = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-    process.arguments = ["print", "gui/\(getuid())/\(Agent.service.rawValue)"]
-    process.standardOutput = output
-    process.standardError = FileHandle.nullDevice
-    guard (try? process.run()) != nil else { return nil }
-    let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    process.waitUntilExit()
-    guard process.terminationStatus == 0 else { return nil }
-    return text.split(separator: "\n").lazy.compactMap { line -> Int32? in
-        let parts = line.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
-        return parts.count == 2 && parts[0] == "pid" ? Int32(parts[1]) : nil
-    }.first
-}
-
-func jsonObject(at url: URL) -> [String: Any]? {
-    guard let data = try? Data(contentsOf: url) else { return nil }
-    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-}
-
-/// The `pid` of a JSON file of a process: process.json of the service, status.json of the sidecar.
-func pid(in url: URL) -> Int32? { (jsonObject(at: url)?["pid"] as? NSNumber)?.int32Value }
-
-func alive(_ pid: Int32) -> Bool { pid > 0 && (kill(pid, 0) == 0 || errno == EPERM) }
-
-/// Run a program, wait for it, and return its exit status, or -1 when it did not start. Its output goes to the terminal,
-/// or nowhere when `quiet`.
-func wait(_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, quiet: Bool = false) -> Int32 {
-    let process = Process()
-    process.executableURL = executable
-    process.arguments = arguments
-    if let environment { process.environment = environment }
-    if quiet {
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-    }
     do {
-        try process.run()
+        try TeamPhones.set(on, install: install, helpers: helpers) { print($0) }
     } catch {
-        return -1
+        fail("\(error)")
     }
-    process.waitUntilExit()
-    return process.terminationStatus
+    exit(0)
 }
 
 /// The invite link from standard input. A terminal does not show it.
@@ -722,8 +564,10 @@ func team(_ arguments: [String]) -> Never {
 }
 
 /// The environment of a command that starts Python.
+/// The variables of a preview (COCONUT_PREVIEW and the two ports) stay only for a folder that a preview made.
 func commandEnvironment(loginPath: String?) -> [String: String] {
-    LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: loginPath)
+    let base = ProcessInfo.processInfo.environment
+    return PreviewRequest.environment(LoginEnvironment.make(base: base, loginPath: loginPath), base: base, install: install)
 }
 
 /// What the tool says when it finds no Python.
@@ -837,6 +681,65 @@ case "status":
         StatusText.lines(version: appVersion(), preferences: UpdatePreferences(), status: status, team: team)
             .forEach { print($0) }
     }
+case "setup":
+    let command: SetupCommand
+    do {
+        command = try SetupCommand.parse(rest)
+    } catch let failure as TeamFailure {
+        fail(failure.lines.joined(separator: "\n"), code: failure.status)
+    } catch {
+        fail(SetupCommand.usage, code: 64)
+    }
+    switch command {
+    case .show(let json):
+        let python = PythonLocator(environment: commandEnvironment(loginPath: nil)).locate()
+        let claude = ClaudeCode.locate(loginPath: LoginEnvironment.loginPath())
+        let semaphore = DispatchSemaphore(value: 0)
+        var status: SetupStatus?
+        // Detached: this top-level code runs on the main thread, which waits below.
+        Task.detached {
+            status = await SetupStatus.read(install: install, python: python, claudeCode: claude)
+            semaphore.signal()
+        }
+        semaphore.wait()
+        guard let status else { fail("Coconut could not read the set-up.") }
+        if json {
+            printJSON(status)
+        } else {
+            status.lines(app: helpers.deletingLastPathComponent().deletingLastPathComponent().path).forEach { print($0) }
+        }
+        if let unread = status.unread {
+            // Not "no space": the service did not say. An agent must not start a set-up on this answer.
+            fail("Coconut could not read the space and the agent: \(unread)")
+        }
+    case .space(let you, let space, let agent, let folder, let relay):
+        var names = SpaceSetup.Names.suggested(fullName: NSFullUserName())
+        if let you { names.you = you }
+        if let space {
+            names.space = space
+            names.folder = SpaceSetup.Names.folder(space: space)
+        }
+        if let agent { names.agent = agent }
+        if let folder {
+            names.folder = URL(fileURLWithPath: NSString(string: folder).expandingTildeInPath).standardizedFileURL.path
+        }
+        if PreviewRequest.isMarked(install), relay?.hasPrefix("http://127.0.0.1:") != true {
+            // A space of a preview never goes to the relay of Coconut, which limits the new spaces of one network.
+            fail("This folder is a preview. Give the relay on this Mac: --relay http://127.0.0.1:<port>")
+        }
+        let transport = BridgeTransport(install: install, timeout: 180)
+        let chosen = names
+        serve {
+            do {
+                return TeamOutput(lines: try await SpaceSetup.run(chosen, transport: transport, relay: relay).lines)
+            } catch let failure as TeamFailure {
+                return TeamOutput(lines: failure.lines, status: failure.status)
+            } catch {
+                return TeamOutput(lines: ["The Coconut service gave an answer that this tool cannot read. Run coconut "
+                                          + "update, then try again."], status: 1)
+            }
+        }
+    }
 case "update":
     exit(checkForUpdates(wait: flags.contains("--wait"), json: flags.contains("--json")))
 case "team":
@@ -894,7 +797,8 @@ case "confine":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
     guard let python = PythonLocator(environment: commandEnvironment(loginPath: nil)).locate() else { fail(noPython) }
     // The run keeps the environment of its starter, not the login environment of the service.
-    run(.confine(install: install, python: python, environment: ProcessInfo.processInfo.environment,
+    run(.confine(install: install, python: python,
+                 environment: PreviewRequest.stripped(ProcessInfo.processInfo.environment),
                  bundle: helpers.deletingLastPathComponent().deletingLastPathComponent(), arguments: rest))
 case "version":
     let info = appInfo()

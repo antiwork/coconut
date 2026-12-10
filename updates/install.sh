@@ -223,7 +223,7 @@ main() {
     say "Opening Coconut.app. It sets up Coconut, which can take a few minutes."
     quit_app
     open -g "$app" --args --set-up
-    wait_for service running 900 || fail "The Coconut service did not start. Open Coconut in the menu bar to see why."
+    wait_for service running 900 || fail "The Coconut service did not start. Open $app to see why."
   elif ! pgrep -qx Coconut; then
     # The service runs apart from the app, but the automatic updates run in the app.
     open -g "$app"
@@ -236,6 +236,7 @@ main() {
     say "Automatic updates are on."
   fi
 
+  say "To make your space and pair your iPhone, open $app."
   tool="$(printf '%q' "$TOOL")"
   say "Note for the agent:"
   if [ "$automatic" = yes ]; then
@@ -243,7 +244,7 @@ main() {
   else
     say "Coconut is installed. This Coconut.app cannot change its update settings yet. It still checks for updates by itself."
   fi
-  say "No phone is paired. To pair the phone of a member, turn the phones on: $tool settings team-phones on. Then run: $tool pair ${code:-<code>} <member>."
+  say "No phone is paired. The person opens Coconut, which shows each step. In a terminal: $tool setup shows where the set-up stands. To pair the phone of a member, turn the phones on: $tool settings team-phones on. Then run: $tool pair ${code:-<code>} <member>."
 }
 
 # The whole script is read before it runs, so a command that reads standard input cannot take the rest of the script.

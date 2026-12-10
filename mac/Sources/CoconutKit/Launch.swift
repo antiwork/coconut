@@ -110,7 +110,8 @@ public enum LoginEnvironment {
 
     /// The environment of a command: the base and the PATH of the login shell.
     public static func make(base: [String: String], loginPath: String?) -> [String: String] {
-        var environment = base
+        // Only a preview gives its variables to a program, and it adds them after this (PreviewRequest.variables).
+        var environment = PreviewRequest.stripped(base)
         if let loginPath, !loginPath.isEmpty {
             environment["PATH"] = loginPath
         } else if (environment["PATH"] ?? "").isEmpty || environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin" {

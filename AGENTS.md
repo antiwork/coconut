@@ -25,7 +25,8 @@ forward. In your report, say what you checked by hand and what you did not.
 GitHub runs `mac-release.yml` only when the release agent starts it twice a day. Do not start it yourself.
 
 The Swift apps are gone (the owner, 2026-12-04). Build each feature and each change of an app in `exact/` only
-(`docs/exact.md`). `mac/` keeps Coconut.app without a window: the login items, the updates and the `coconut` tool.
+(`docs/exact.md`). `mac/` keeps Coconut.app with one window, for the set-up of a Mac (the owner, 2026-12-10): the
+login items, the updates, the `coconut` tool and that window. Add no other window, no menu and no other screen to it.
 
 # Words
 

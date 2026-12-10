@@ -1,5 +1,5 @@
 // swift-tools-version:5.9
-// Coconut.app on this Mac: the app (CoconutApp, without a window), CoconutKit and the `coconut` tool.
+// Coconut.app on this Mac: the app (CoconutApp, with one window for the set-up), CoconutKit and the `coconut` tool.
 // scripts/mac_app.py builds the products and makes the bundle.
 import PackageDescription
 

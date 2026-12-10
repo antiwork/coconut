@@ -1,0 +1,892 @@
+import Foundation
+import SQLite3
+
+/// The set-up of Coconut on a Mac, as the setup window of Coconut.app and `coconut setup` both do it: the install, the
+/// space with its agent, and the iPhone. Each step is a function here, so a person in the window and an agent in a
+/// terminal take the same path.
+
+// The service of a preview
+
+/// `Coconut.app --preview <folder>`: the setup window on a scratch folder, for work on the window. A preview registers
+/// no login item, starts no Sparkle, writes no preference of the app, and runs the service as its own child on its own
+/// ports. `--preview-fixture <step>[:<state>]` draws one step in one state with no service at all.
+public struct PreviewRequest: Equatable, Sendable {
+    public static let folderArgument = "--preview"
+    public static let fixtureArgument = "--preview-fixture"
+    public static let relayArgument = "--preview-relay"
+    public static let appearanceArgument = "--preview-appearance"
+    public static let snapshotArgument = "--preview-snapshot"
+    public static let autoArgument = "--preview-auto"
+    /// scripts/deploy.py reads it: the install starts and stops no service.
+    public static let environmentKey = "COCONUT_PREVIEW"
+
+    public var folder: URL?
+    public var fixture: String?
+    /// A relay on this Mac (`http://127.0.0.1:<port>`), so a preview makes no space on the relay of Coconut.
+    public var relay: String?
+    /// "light" or "dark", for a screenshot.
+    public var appearance: String?
+    /// The path of a PNG: the app writes a picture of its window there, then quits.
+    public var snapshot: String?
+    /// The window presses the main button of each step by itself, so the whole set-up runs with no click.
+    public var auto = false
+
+    public enum Failure: Error, Equatable, CustomStringConvertible {
+        case noFolder, outsideHome(String), installFolder(String), notNew(String), relay
+
+        public var description: String {
+            switch self {
+            case .noFolder: "Give a folder after --preview, or a step after --preview-fixture."
+            case .outsideHome(let path): "The preview folder \(path) must be inside your home folder."
+            case .installFolder(let path): "\(path) is the install folder of Coconut on this Mac. Give another folder."
+            case .notNew(let path):
+                "\(path) is not a folder of a preview. Give a folder that does not exist yet, or one that a preview made."
+            case .relay: "The relay of a preview is on this Mac: http://127.0.0.1:<port>."
+            }
+        }
+    }
+
+    /// The real path of a folder: `..` and each symbolic link resolved, also when its last parts do not exist yet.
+    static func real(_ url: URL) -> String {
+        var current = url.standardizedFileURL
+        var rest: [String] = []
+        while current.path != "/", !FileManager.default.fileExists(atPath: current.path) {
+            rest.insert(current.lastPathComponent, at: 0)
+            current = current.deletingLastPathComponent()
+        }
+        var base = current.path
+        if let resolved = realpath(current.path, nil) {
+            base = String(cString: resolved)
+            free(resolved)
+        }
+        return ([base == "/" ? "" : base] + rest).joined(separator: "/")
+    }
+
+    /// The mark of a folder that a preview made. The app writes it before anything else goes into the folder.
+    public static func mark(_ install: Install) -> URL { install.root.appendingPathComponent(".runtime/preview") }
+
+    public static func isMarked(_ install: Install) -> Bool {
+        var directory: ObjCBool = false
+        let path = mark(install).path
+        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue
+            && (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) == nil
+    }
+
+    /// Write the mark into a folder that `parse` accepted. Throws when the folder cannot take it.
+    public static func writeMark(_ install: Install) throws {
+        let file = mark(install)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        if !isMarked(install) { try Data("A preview of Coconut.app made this folder.\n".utf8).write(to: file) }
+    }
+
+    /// The variables that only a preview may give to a program of Coconut. Outside a preview they go away, so a stale
+    /// variable of the session (`launchctl setenv`) never moves the ports of the service or stops an update.
+    public static let variables = [environmentKey, "COCONUT_PORT", "COCONUT_TUNNEL_PORT"]
+
+    /// The environment without the variables of a preview.
+    public static func stripped(_ environment: [String: String]) -> [String: String] {
+        environment.filter { !variables.contains($0.key) }
+    }
+
+    /// The environment of a program of this install: the variables of a preview stay only for a folder with the mark.
+    public static func environment(_ environment: [String: String], base: [String: String], install: Install) -> [String: String] {
+        var environment = stripped(environment)
+        if isMarked(install) {
+            for key in variables { environment[key] = base[key] }
+        }
+        return environment
+    }
+
+    /// Nil when the arguments ask for no preview. `standard` is the install folder of this Mac, which a preview refuses.
+    public static func parse(arguments: [String], standard: Install, home: URL = Install.homeFolder()) throws -> PreviewRequest? {
+        func value(_ name: String) -> String? {
+            guard let index = arguments.firstIndex(of: name) else { return nil }
+            return index + 1 < arguments.count ? arguments[index + 1] : ""
+        }
+        let folder = value(folderArgument), fixture = value(fixtureArgument)
+        guard folder != nil || fixture != nil else { return nil }
+        var request = PreviewRequest(fixture: fixture, relay: value(relayArgument), appearance: value(appearanceArgument),
+                                     snapshot: value(snapshotArgument))
+        request.auto = arguments.contains(autoArgument)
+        if fixture == "" || folder == "" { throw Failure.noFolder }
+        if let relay = request.relay, relay.range(of: #"^http://127\.0\.0\.1:[0-9]+$"#, options: .regularExpression) == nil {
+            throw Failure.relay
+        }
+        if let folder {
+            // The real folders: each symbolic link and each `..` resolved. The file system does not tell `Coconut`
+            // from `coconut`, so the paths are compared without case.
+            let root = URL(fileURLWithPath: real(URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)),
+                           isDirectory: true)
+            let path = root.path.lowercased(), taken = real(standard.root).lowercased(), base = real(home).lowercased()
+            guard path.hasPrefix(base + "/") else { throw Failure.outsideHome(root.path) }
+            guard path != taken, !path.hasPrefix(taken + "/"), !taken.hasPrefix(path + "/") else {
+                throw Failure.installFolder(root.path)
+            }
+            // A preview runs only on a folder that a preview made: a new or empty folder, or one with its mark. So it
+            // never meets an install or the data of a service, whatever the path looks like.
+            let found = try? FileManager.default.contentsOfDirectory(atPath: root.path)
+            let exists = FileManager.default.fileExists(atPath: root.path)
+            guard !exists || found?.isEmpty == true || isMarked(Install(root: root)) else { throw Failure.notNew(root.path) }
+            request.folder = root
+        }
+        return request
+    }
+}
+
+extension StatusReader {
+    /// The `/health` address of the service of an install: the address of the main listener that the service wrote to
+    /// `gateway/bridge.json` at its start, else the default port (host.PORT). So a service on another port
+    /// (`COCONUT_PORT`) reads as running too.
+    public static func healthURL(install: Install) -> URL {
+        let file = install.data.appendingPathComponent("gateway/bridge.json")
+        if let data = try? Data(contentsOf: file),
+           let fields = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let address = fields["url"] as? String, let url = URL(string: address + "/health") {
+            return url
+        }
+        return healthURL
+    }
+}
+
+// The files of a process
+
+/// The process files of the service and its relay sidecar, and the programs that a command waits for.
+public enum ProcessFiles {
+    public static func jsonObject(at url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// The `pid` of a JSON file of a process: process.json of the service, status.json of the sidecar.
+    public static func pid(in url: URL) -> Int32? { (jsonObject(at: url)?["pid"] as? NSNumber)?.int32Value }
+
+    public static func alive(_ pid: Int32) -> Bool { pid > 0 && (kill(pid, 0) == 0 || errno == EPERM) }
+
+    /// Run a program, wait for it, and return its exit status, or -1 when it did not start. Its output goes to the
+    /// terminal, or nowhere when `quiet`.
+    public static func wait(_ executable: URL, _ arguments: [String], environment: [String: String]? = nil,
+                            quiet: Bool = false) -> Int32 {
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        if let environment { process.environment = environment }
+        if quiet {
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+        }
+        do {
+            try process.run()
+        } catch {
+            return -1
+        }
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    /// The process ID of the login item of the service, or nil while it does not run.
+    public static func serviceJob() -> Int32? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["print", "gui/\(getuid())/\(Agent.service.rawValue)"]
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return text.split(separator: "\n").lazy.compactMap { line -> Int32? in
+            let parts = line.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
+            return parts.count == 2 && parts[0] == "pid" ? Int32(parts[1]) : nil
+        }.first
+    }
+}
+
+/// Who runs the service of an install, and how to start it again. The login item of Coconut.app runs it on a Mac with
+/// Coconut. A preview of the app runs it as its own child.
+public struct ServiceControl: Sendable {
+    /// The process ID of the service that this control runs, or nil while it does not run.
+    public var job: @Sendable () -> Int32?
+    /// Stop the service and start it again. False when that did not work.
+    public var restart: @Sendable () -> Bool
+
+    public init(job: @escaping @Sendable () -> Int32?, restart: @escaping @Sendable () -> Bool) {
+        self.job = job
+        self.restart = restart
+    }
+
+    /// The service stops its relay sidecar on SIGTERM (server.py), and launchd starts the service again.
+    public static let loginItem = ServiceControl(job: { ProcessFiles.serviceJob() }, restart: {
+        ProcessFiles.wait(URL(fileURLWithPath: "/bin/launchctl"),
+                          ["kickstart", "-k", "gui/\(getuid())/\(Agent.service.rawValue)"], quiet: true) == 0
+    })
+}
+
+// The phones
+
+extension TeamPhones {
+    /// Why `set` stopped. The text is the line of `coconut settings team-phones`.
+    public enum Failure: Error, Equatable, CustomStringConvertible {
+        case notInstalled(String)
+        case otherInstall(job: Int32)
+        case outsideLoginItem(running: Int32)
+        case noPython
+        case noRoute
+        case noWrite(String)
+        case noRemove(String, String)
+        case turnsRunning
+        case noRestart(job: Int32)
+        case notServed(String)
+
+        public var description: String {
+            switch self {
+            case .notInstalled(let path): "Coconut is not installed in \(path)."
+            case .otherInstall(let job):
+                "The login item \(Agent.service.rawValue) runs the service of another installation of Coconut (process "
+                    + "\(job)). Coconut changed nothing."
+            case .outsideLoginItem(let running):
+                "The service of this installation runs outside its login item (process \(running)). Stop it, then try "
+                    + "again. Coconut changed nothing."
+            case .noPython: PythonLocator.missingLine
+            case .noRoute: "Coconut could not register a relay route. Check the network, then try again."
+            case .noWrite(let path): "Coconut could not write \(path)."
+            case .noRemove(let path, let reason): "Coconut could not remove \(path): \(reason)"
+            case .turnsRunning:
+                "The turns of the agents did not end, so Coconut did not start the service again. The setting takes "
+                    + "effect at the next start of the service. Run the command again later."
+            case .noRestart(let job):
+                "launchctl did not start the service again, so the running service (process \(job)) serves the phones as "
+                    + "before. Run the command again."
+            case .notServed(let problem): problem
+            }
+        }
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        /// The running service serves the setting already. Nothing changed.
+        case already
+        /// The setting is written, and no service runs. It reads the setting when it starts.
+        case notRunning
+        /// The service started again and serves the setting.
+        case restarted
+    }
+
+    /// `coconut settings team-phones on|off`: the phones of the members of the spaces of this Mac
+    /// (backend/coconut/team_phones.py). On registers a relay route once (scripts/tunnel.py route), then writes the file
+    /// of the setting. Off removes the file. The service reads the setting only when it starts, so this starts it again
+    /// (`control`) and waits until the new process serves the setting: its process.json says `phones`, and with the
+    /// phones on its relay sidecar child runs (backend/coconut/team_phone_relay.py). `control` must run the service of
+    /// this install, else nothing changes. `say` gets each line of progress. `relay` is a relay on this Mac, for a
+    /// preview.
+    @discardableResult
+    public static func set(_ on: Bool, install: Install, helpers: URL, control: ServiceControl = .loginItem,
+                           environment: [String: String] = ProcessInfo.processInfo.environment, relay: String? = nil,
+                           say: (String) -> Void) throws -> Outcome {
+        guard install.isInstalled() else { throw Failure.notInstalled(install.root.path) }
+        let file = TeamPhones.file(install: install)
+        let record = install.data.appendingPathComponent("process.json")
+        let status = install.tunnel.appendingPathComponent("status.json")
+        let pid = ProcessFiles.pid(in:), alive = ProcessFiles.alive, jsonObject = ProcessFiles.jsonObject(at:)
+        let running = pid(record).flatMap { alive($0) ? $0 : nil }
+        let job = control.job()
+        if let job, job != running { throw Failure.otherInstall(job: job) }
+        if job == nil, let running { throw Failure.outsideLoginItem(running: running) }
+        // The running service serves the setting already: a restart would only stop the turns of the agents. With the
+        // phones on, that needs the relay route and a live sidecar of this data folder (its tunnel/status.json), as below.
+        let served = jsonObject(record)?["phones"] as? Bool == on && FileManager.default.fileExists(atPath: file.path) == on
+        if job != nil, served, !on || install.hasRelayRoute() && pid(status).map(alive) == true {
+            say("The phones of the members are already \(on ? "on" : "off"). Coconut did not start the service again.")
+            return .already
+        }
+        if on {
+            var environment = PreviewRequest.environment(LoginEnvironment.make(base: environment, loginPath: nil),
+                                                         base: environment, install: install)
+            guard let python = PythonLocator(environment: environment).locate() else { throw Failure.noPython }
+            // tunnel.py uses the sidecar of this bundle, as in an update (Launch.update), and compiles no sidecar. It can
+            // still build another helper, such as the helper of the notifications.
+            environment["COCONUT_SIDECAR"] = helpers.appendingPathComponent("tunnel-sidecar").path
+            let script = install.root.appendingPathComponent("scripts/tunnel.py").path
+            let arguments = [script, "route", "--data-dir", install.data.path] + (relay.map { ["--relay", $0] } ?? [])
+            guard ProcessFiles.wait(python, arguments, environment: environment) == 0 else { throw Failure.noRoute }
+            guard FileManager.default.createFile(atPath: file.path, contents: Data(),
+                                                 attributes: [.posixPermissions: 0o600]) else {
+                throw Failure.noWrite(file.path)
+            }
+        } else if FileManager.default.fileExists(atPath: file.path) {
+            do {
+                try FileManager.default.removeItem(at: file)
+            } catch {
+                throw Failure.noRemove(file.path, error.localizedDescription)
+            }
+        }
+        say("The phones of the members are \(on ? "on" : "off").")
+        guard let job else {
+            say("The service does not run now. It reads the setting when it starts.")
+            return .notRunning
+        }
+        guard drain(install: install, record: record, say: say) else { throw Failure.turnsRunning }
+        let oldSidecar = pid(status).flatMap { alive($0) ? $0 : nil }
+        let started = Date()
+        guard control.restart() else { throw Failure.noRestart(job: job) }
+        let logs = install.logs.path
+        var problem = "The service did not start again in 30 seconds. Look in \(logs)/error.log."
+        for _ in 0..<30 {
+            sleep(1)
+            guard let now = control.job(), now != job, pid(record) == now,
+                  let served = jsonObject(record)?["phones"] as? Bool else { continue }
+            guard served == on else {
+                problem = "The service started again, but it \(on ? "does not serve" : "still serves") the phones."
+                continue
+            }
+            if on {
+                let state = jsonObject(status)
+                guard let sidecar = pid(status), sidecar != oldSidecar, alive(sidecar),
+                      let updated = (state?["updated"] as? String).flatMap({ ISO8601DateFormatter().date(from: $0) }),
+                      updated >= started.addingTimeInterval(-1) else {
+                    problem = "The service started again, but its relay sidecar does not run. Look in \(logs)/service.log "
+                        + "and \(logs)/tunnel-error.log."
+                    continue
+                }
+                say("Coconut started the service again. Its relay sidecar runs (\(state?["state"] as? String ?? "starting")).")
+                say("Pair the phone of a member with coconut pair <code> <member> [<team>].")
+            } else {
+                if let oldSidecar, alive(oldSidecar) {
+                    problem = "The service started again, but the relay sidecar \(oldSidecar) still runs."
+                    continue
+                }
+                say("Coconut started the service again. It serves no phone, and no relay sidecar runs.")
+            }
+            return .restarted
+        }
+        throw Failure.notServed(problem)
+    }
+
+    /// Before a restart, ask the service to let its running turns end, as an update does (scripts/host.py
+    /// drain_for_update), and wait until it says that none runs, at most `seconds`. Return whether it said so. A service
+    /// that does not say `drain` restarts at once, so it gives true. The request ends by itself, so a command that stops
+    /// early never leaves the service paused, and a drain that does not end takes its request back at once.
+    static func drain(install: Install, record: URL, seconds: Int = 600, say: (String) -> Void) -> Bool {
+        guard ProcessFiles.jsonObject(at: record)?["drain"] as? Bool == true else { return true }
+        let request = install.data.appendingPathComponent("drain-request")
+        let drained = install.data.appendingPathComponent("drained")
+        try? FileManager.default.removeItem(at: drained)
+        let until = Date().timeIntervalSince1970 + Double(seconds + 60)
+        guard (try? Data(String(until).utf8).write(to: request, options: .atomic)) != nil else { return false }
+        say("Coconut waits until the running turns of the agents end.")
+        var waited = 0
+        while waited < seconds, !FileManager.default.fileExists(atPath: drained.path) {
+            sleep(1)
+            waited += 1
+        }
+        if FileManager.default.fileExists(atPath: drained.path) { return true }
+        try? FileManager.default.removeItem(at: request)
+        return false
+    }
+
+    /// A member of a space who has a phone, and the count of the paired phones (backend/coconut/team_phone_admin.py).
+    public struct Member: Equatable, Sendable, Encodable {
+        public var member: String
+        public var name: String
+        public var room: String
+        public var phones: Int
+
+        public init(member: String, name: String, room: String, phones: Int) {
+            self.member = member
+            self.name = name
+            self.room = room
+            self.phones = phones
+        }
+    }
+
+    /// The phone members of this Mac, oldest first, read from the store. Empty without a store or without a phone.
+    public static func members(install: Install) -> [Member] {
+        let path = install.data.appendingPathComponent("coconut.sqlite3").path
+        guard FileManager.default.fileExists(atPath: path) else { return [] }
+        let query = "SELECT p.member || char(9) || p.room || char(9) || "
+            + "(SELECT COUNT(*) FROM devices d WHERE d.member = p.member) || char(9) || p.name "
+            + "FROM team_phones p ORDER BY p.created_at, p.member"
+        // First read-only. A store in WAL mode with no running service does not open read-only, so the second try
+        // opens it for writing, without creating a file, as RemoveRequest.refusal does. The query changes no row.
+        let answers = [SQLITE_OPEN_READONLY, SQLITE_OPEN_READWRITE].lazy.compactMap { flags -> [String]? in
+            guard case .success(let rows) = RemoveRequest.rows(path: path, flags: flags, query: query) else { return nil }
+            return rows
+        }
+        return (answers.first ?? []).compactMap { row in
+            let parts = row.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 4, let phones = Int(parts[2]) else { return nil }
+            return Member(member: parts[0], name: parts[3], room: parts[1], phones: phones)
+        }
+    }
+}
+
+// The pairing link
+
+/// A one-time pairing link for a phone (`coconut pair-link`, scripts/pairing.py `link`): the camera of the phone reads
+/// its QR code and opens Coconut, which pairs.
+public struct PairLink: Equatable, Sendable {
+    public let link: String
+    public let secret: String
+    /// Unix seconds. The link works once, until then.
+    public let expires: Double
+
+    public enum Failure: Error, Equatable {
+        /// Python did not start.
+        case start(String)
+        /// The backend refused the member, or gave no setup. The text is its last line, when `make` kept the errors.
+        case refused(String?)
+    }
+
+    /// Run `Launch.pairingSetup(link: true)` and read the link. Without `keepErrors`, the error text of Python goes to
+    /// the terminal, as `coconut pair-link` shows it.
+    public static func make(launch: Launch, keepErrors: Bool = false) throws -> PairLink {
+        let process = Process()
+        process.executableURL = launch.executable
+        process.arguments = Array(launch.arguments.dropFirst())
+        process.environment = launch.environment
+        process.currentDirectoryURL = launch.directory
+        let output = Pipe(), errors = Pipe()
+        process.standardOutput = output
+        if keepErrors { process.standardError = errors }
+        do {
+            try process.run()
+        } catch {
+            throw Failure.start(error.localizedDescription)
+        }
+        let answer = output.fileHandleForReading.readDataToEndOfFile()
+        let said = keepErrors ? String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) : ""
+        process.waitUntilExit()
+        guard process.terminationStatus == 0,
+              let fields = try? JSONSerialization.jsonObject(with: answer) as? [String: Any],
+              let link = fields["link"] as? String,
+              let setup = fields["setup"] as? [String: Any],
+              let expires = setup["expires"] as? Double,
+              let secret = setup["secret"] as? String else {
+            throw Failure.refused(said.split(whereSeparator: \.isNewline).last.map(String.init))
+        }
+        return PairLink(link: link, secret: secret, expires: expires)
+    }
+
+    public var code: PairingQR? { PairingQR(link) }
+
+    /// Write a PNG of the code for a chat or a page that shows pictures, and return its path. Only this user reads it:
+    /// the link in it pairs a phone.
+    public func savePNG(_ code: PairingQR?) -> String? {
+        guard let data = code?.png() else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("coconut-pair-\(Int(expires)).png")
+        guard FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            return nil
+        }
+        return file.path
+    }
+
+    /// The service refuses the secret after the expiry, so a few seconds more cover a pairing that started just before.
+    public func isOver(now: Date = Date()) -> Bool { now.timeIntervalSince1970 >= expires + 5 }
+
+    /// True when the phone that got this link paired.
+    public func isUsed(install: Install) -> Bool { pairingSecretUsed(install: install, secret: secret) == true }
+
+    /// The words of `coconut pair-link` for the phone of the person at this Mac: a new phone member with the name of
+    /// the person, in the space. After the first phone, a phone member with this name exists: then its member ID
+    /// pairs one more phone (backend/coconut/team_phones.py, phone_pairing).
+    public static func memberWords(name: String, room: String, phoneMembers: [TeamPhones.Member]) -> [String] {
+        if let known = phoneMembers.first(where: { $0.room == room && $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            return [known.member]
+        }
+        return [name, room]
+    }
+}
+
+// The space
+
+extension TeamTool {
+    /// `coconut team create <name>`: make a space. This Mac is its admin. It replaces `python3 scripts/team.py create`
+    /// for a person and an agent. `relay` is a relay on this Mac, for a test or a preview.
+    func create(name: String, memberName: String?, relay: String?) async throws -> TeamOutput {
+        let room = try await makeSpace(name: name, memberName: memberName, relay: relay)
+        return TeamOutput(lines: ["This Mac made the space \(room.name).", "ID: \(room.room)",
+                                  "To add an agent, run: coconut team new-agent <name> --home <agent folder>"])
+    }
+
+    func makeSpace(name: String, memberName: String?, relay: String?) async throws -> TeamRoom {
+        if try decode(try await call("GET", "/v1/team/rooms")).helper == false { throw TeamFailure.noHelper }
+        var body: [String: Any] = ["name": name]
+        if let memberName { body["member_name"] = memberName }
+        if let relay { body["relay"] = relay }
+        return try JSONDecoder.team.decode(Answer.self, from: try await call("POST", "/v1/team/rooms", body)).room
+    }
+}
+
+/// The space of a person at this Mac, with its agent: `coconut setup space`, and the second step of the setup window.
+public enum SpaceSetup {
+    public struct Names: Equatable, Sendable {
+        /// The name of the person, as the member list shows it.
+        public var you: String
+        public var space: String
+        public var agent: String
+        /// The folder of the agent: a full path.
+        public var folder: String
+
+        public init(you: String, space: String, agent: String, folder: String) {
+            self.you = you
+            self.space = space
+            self.agent = agent
+            self.folder = folder
+        }
+
+        /// What the form shows first: the name of the account, "<first name>'s space", the agent "Coconut", and a
+        /// folder of the space in `~/Coconut Spaces`.
+        public static func suggested(fullName: String, home: URL = Install.homeFolder()) -> Names {
+            let you = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let first = you.split(separator: " ").first.map(String.init) ?? ""
+            let space = first.isEmpty ? "My space" : "\(first)\u{2019}s space"
+            return Names(you: you, space: space, agent: "Coconut", folder: folder(space: space, home: home))
+        }
+
+        /// `~/Coconut Spaces/<space>`. A character that a folder name cannot have becomes a hyphen.
+        public static func folder(space: String, home: URL = Install.homeFolder()) -> String {
+            let name = space.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            return home.appendingPathComponent("Coconut Spaces", isDirectory: true)
+                .appendingPathComponent(name.isEmpty || name.hasPrefix(".") ? "Space" : name, isDirectory: true).path
+        }
+
+        /// The line of the first field that is not filled in, or nil.
+        public var problem: String? {
+            if you.trimmingCharacters(in: .whitespaces).isEmpty { return "Give your name." }
+            if space.trimmingCharacters(in: .whitespaces).isEmpty { return "Give the name of the space." }
+            if agent.trimmingCharacters(in: .whitespaces).isEmpty { return "Give the name of the agent." }
+            if !(folder as NSString).expandingTildeInPath.hasPrefix("/") { return "Give the full path of the folder of the agent." }
+            return nil
+        }
+    }
+
+    public enum Step: String, CaseIterable, Sendable {
+        case space, agent, add, chat
+    }
+
+    public struct Result: Equatable, Sendable {
+        public var space: String
+        public var room: String
+        public var agent: String
+        public var folder: String
+        /// The steps that this run did. A step that found its thing already is not in it.
+        public var made: [Step]
+        /// True when the chat of the agent is on now.
+        public var chat = true
+
+        /// The lines of `coconut setup space`: one for each step, with "already" for a step that had nothing to do.
+        public var lines: [String] {
+            func line(_ step: Step, _ new: String, _ old: String) -> String { made.contains(step) ? new : old }
+            return [
+                line(.space, "This Mac made the space \(space).", "The space \(space) is already on this Mac."),
+                line(.agent, "This Mac declared the agent \(agent) for the folder \(folder).",
+                     "The agent \(agent) is already declared for the folder \(folder)."),
+                line(.add, "The agent \(agent) is in the space \(space) now.",
+                     "The agent \(agent) is already in the space \(space)."),
+                made.contains(.chat) ? "The chat of \(agent) is connected."
+                    : chat ? "The chat of \(agent) is already connected."
+                    : "The chat of \(agent) is off, and this command left it off. To turn it on, run: coconut team "
+                        + "connect-chat \(TeamTool.shellWord(agent)) --confirm",
+            ]
+        }
+    }
+
+    /// Make the space, declare the agent for its folder, add the agent to the space, and connect its chat. A second
+    /// run after a failure is safe, and a run never takes a thing that the person did not make here:
+    /// - the space: only an active space with exactly this name of which this Mac is the admin is used again. Else the
+    ///   run makes a new space, also on a Mac that is a member of the space of another person;
+    /// - the agent: only the agent of this folder is used again. An agent with this name for another folder stops the
+    ///   run before it changes anything;
+    /// - the chat: the same change as `coconut team connect-chat <agent> --confirm` (scripts/team_chat.py), only for
+    ///   an agent that this run declared. An agent that was there keeps its chat as it is.
+    /// `progress` gets each step before it starts. A failure is a TeamFailure with the text of the service.
+    public static func run(_ names: Names, transport: TeamTransport, relay: String? = nil,
+                           fileManager: FileManager = .default,
+                           progress: @Sendable (Step) -> Void = { _ in }) async throws -> Result {
+        if let problem = names.problem { throw TeamFailure(lines: [problem], status: 64) }
+        let tool = TeamTool(transport: transport)
+        let you = names.you.trimmingCharacters(in: .whitespaces), agentName = names.agent.trimmingCharacters(in: .whitespaces)
+        let spaceName = names.space.trimmingCharacters(in: .whitespaces)
+        let folder = URL(fileURLWithPath: (names.folder as NSString).expandingTildeInPath).standardizedFileURL
+        var made: [Step] = []
+
+        func bots() async throws -> [TeamServiceStatus.Bots.Bot] {
+            try JSONDecoder.team.decode(TeamServiceStatus.Bots.self, from: try await tool.call("GET", "/v1/team/bots")).bots
+        }
+        // The service keeps the real path of a folder.
+        let real = folder.resolvingSymlinksInPath().path
+        func ours(_ bot: TeamServiceStatus.Bots.Bot) -> Bool { bot.home == real || bot.home == folder.path }
+        // Each check comes before the first change.
+        let rooms = try tool.decode(try await tool.call("GET", "/v1/team/rooms")).rooms
+        var listed = try await bots()
+        if let other = listed.first(where: { !ours($0) && $0.name.caseInsensitiveCompare(agentName) == .orderedSame }) {
+            throw TeamFailure("This Mac already has an agent with the name \(other.name), for the folder "
+                              + "\(other.home ?? "of another agent"). Give the agent another name, or use that folder. "
+                              + "Nothing changed.")
+        }
+
+        progress(.space)
+        var room: TeamRoom
+        if let found = rooms.first(where: { $0.name == spaceName && $0.isAdmin && $0.state == "active" }) {
+            room = found
+        } else {
+            room = try await tool.makeSpace(name: spaceName, memberName: you, relay: relay)
+            made.append(.space)
+        }
+
+        progress(.agent)
+        var bot = listed.first(where: ours)
+        if bot == nil {
+            do {
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            } catch {
+                throw TeamFailure("Coconut could not make the folder \(folder.path): \(error.localizedDescription)")
+            }
+            _ = try await tool.call("POST", "/v1/team/bots", ["name": agentName, "home": folder.path])
+            made.append(.agent)
+            listed = try await bots()
+            bot = listed.first(where: ours)
+        }
+        guard let bot, let id = bot.id else {
+            throw TeamFailure("The service answered, but this Mac has no agent \(agentName). Try again.")
+        }
+
+        progress(.add)
+        if !room.bots.contains(where: { $0.thisMac && $0.botId == id }) {
+            _ = try await tool.call("POST", "/v1/team/rooms/\(tool.path(room.room))/bots", ["bot_id": id])
+            guard try await tool.shares(.init(id: id, name: bot.name), in: room) else {
+                throw TeamFailure("The service answered, but the agent \(bot.name) is not in the space \(room.name). Try again.")
+            }
+            made.append(.add)
+        }
+
+        progress(.chat)
+        // Only an agent that this run declared gets its chat. A person turned the chat of an earlier agent off.
+        if made.contains(.agent), bot.chat != true {
+            _ = try await tool.call("PATCH", "/v1/team/bots/\(tool.path(id))", ["chat": true])
+            made.append(.chat)
+        }
+        room.name = room.name.isEmpty ? spaceName : room.name
+        return Result(space: room.name, room: room.room, agent: bot.name, folder: bot.home ?? folder.path, made: made,
+                      chat: bot.chat == true || made.contains(.chat))
+    }
+}
+
+// Claude Code
+
+/// Whether the `claude` command of Claude Code is on this Mac. Coconut only looks: it runs nothing and installs nothing.
+public enum ClaudeCode {
+    /// The places to look, in order: each folder of the PATH of the login shell, then the places where its installers
+    /// put the command.
+    public static func candidates(loginPath: String?, home: URL = Install.homeFolder()) -> [URL] {
+        let folders = (loginPath ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+        return folders.map { URL(fileURLWithPath: $0).appendingPathComponent("claude") } + [
+            home.appendingPathComponent(".local/bin/claude"),
+            URL(fileURLWithPath: "/opt/homebrew/bin/claude"), URL(fileURLWithPath: "/usr/local/bin/claude"),
+        ]
+    }
+
+    /// The first place that holds a program, or nil.
+    public static func locate(loginPath: String?, home: URL = Install.homeFolder(),
+                              fileManager: FileManager = .default) -> URL? {
+        candidates(loginPath: loginPath, home: home).first { fileManager.isExecutableFile(atPath: $0.path) }
+    }
+
+    public static let found = "Claude Code is on this Mac"
+    public static let missing = "Claude Code is not on this Mac yet"
+}
+
+// The state of the set-up
+
+/// Where the set-up of this Mac stands: what `coconut setup` prints and what the setup window shows. Nothing stores
+/// it: each read looks at the install, the service and the store.
+public struct SetupStatus: Equatable, Sendable, Encodable {
+    public enum Step: String, Sendable, Encodable {
+        case install, space, phone, done
+        /// The service did not answer, so nobody knows the step.
+        case unknown
+    }
+
+    /// The path of the Python that runs Coconut, or nil when the Mac has none.
+    public var python: String?
+    public var install: String
+    public var installed: Bool
+    public var service: Status.Service
+    public var space: String?
+    public var room: String?
+    /// The member ID of this Mac in the space, and the name of that member.
+    public var member: String?
+    public var memberName: String?
+    public var agent: String?
+    public var agentFolder: String?
+    public var chat: Bool
+    /// True while the agent runner of the agent takes its messages.
+    public var agentRunner = false
+    /// True when this Mac is the admin of the space.
+    public var admin = false
+    /// Why the space and the agent are not known: the service did not answer. Nil after a full read.
+    public var unread: String?
+    public var phonesOn: Bool
+    public var phoneMembers: [TeamPhones.Member]
+    public var claudeCode: String?
+
+    public init(python: String?, install: String, installed: Bool, service: Status.Service, space: String? = nil,
+                room: String? = nil, member: String? = nil, memberName: String? = nil, agent: String? = nil,
+                agentFolder: String? = nil, chat: Bool, phonesOn: Bool, phoneMembers: [TeamPhones.Member],
+                claudeCode: String?) {
+        self.python = python
+        self.install = install
+        self.installed = installed
+        self.service = service
+        self.space = space
+        self.room = room
+        self.member = member
+        self.memberName = memberName
+        self.agent = agent
+        self.agentFolder = agentFolder
+        self.chat = chat
+        self.phonesOn = phonesOn
+        self.phoneMembers = phoneMembers
+        self.claudeCode = claudeCode
+    }
+
+    public var pairedPhones: Int { phoneMembers.reduce(0) { $0 + $1.phones } }
+
+    /// The first step that is not complete. A Mac in a space without an agent of its own is complete: it is a member
+    /// of the space of another person, and its own space is a choice (`coconut setup space`), not a missing step.
+    public var step: Step {
+        if !installed || service == .notInstalled || service == .stopped { return .install }
+        if unread != nil { return .unknown }
+        if space == nil { return .space }
+        if agent != nil && pairedPhones == 0 { return .phone }
+        return .done
+    }
+
+    /// The word of `coconut setup` for the step: install, space, phone, none after the set-up, or unknown.
+    public var nextStep: String { step == .done ? "none" : step.rawValue }
+
+    enum CodingKeys: String, CodingKey {
+        case python, install, installed, service, space, room, member, agent, chat
+        case memberName = "member_name", agentFolder = "agent_folder", phonesOn = "phones_on"
+        case phoneMembers = "phone_members", claudeCode = "claude_code", pairedPhones = "paired_phones"
+        case step = "next_step", agentRunner = "agent_runner", admin, unread
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(python, forKey: .python)
+        try container.encode(install, forKey: .install)
+        try container.encode(installed, forKey: .installed)
+        try container.encode(service, forKey: .service)
+        try container.encode(space, forKey: .space)
+        try container.encode(room, forKey: .room)
+        try container.encode(member, forKey: .member)
+        try container.encode(memberName, forKey: .memberName)
+        try container.encode(agent, forKey: .agent)
+        try container.encode(agentFolder, forKey: .agentFolder)
+        try container.encode(chat, forKey: .chat)
+        try container.encode(agentRunner, forKey: .agentRunner)
+        try container.encode(admin, forKey: .admin)
+        try container.encode(unread, forKey: .unread)
+        try container.encode(phonesOn, forKey: .phonesOn)
+        try container.encode(phoneMembers, forKey: .phoneMembers)
+        try container.encode(claudeCode, forKey: .claudeCode)
+        try container.encode(pairedPhones, forKey: .pairedPhones)
+        try container.encode(nextStep, forKey: .step)
+    }
+
+    /// Read the state. `python` and `claudeCode` come from the caller, because finding them runs a program.
+    public static func read(install: Install, python: URL?, claudeCode: URL?) async -> SetupStatus {
+        let healthy = await StatusReader.checkHealth(url: StatusReader.healthURL(install: install))
+        let service = StatusReader(install: install).read(healthy: healthy).service
+        var status = SetupStatus(python: python?.path, install: install.root.path, installed: install.isInstalled(),
+                                 service: service, chat: false, phonesOn: TeamPhones.isOn(install: install),
+                                 phoneMembers: TeamPhones.members(install: install), claudeCode: claudeCode?.path)
+        if service == .starting {
+            status.unread = "The service runs, but it does not answer yet."
+        }
+        guard service == .running else { return status }
+        let tool = TeamTool(transport: BridgeTransport(install: install, timeout: BridgeTransport.listTimeout))
+        let rooms: [TeamRoom], bots: [TeamServiceStatus.Bots.Bot]
+        do {
+            rooms = try tool.decode(try await tool.call("GET", "/v1/team/rooms")).rooms
+            bots = try JSONDecoder.team.decode(TeamServiceStatus.Bots.self,
+                                               from: try await tool.call("GET", "/v1/team/bots")).bots
+        } catch {
+            // A read that failed is not a Mac without a space.
+            status.unread = (error as? TeamFailure)?.lines.first ?? "The service gave an answer that this tool cannot read."
+            return status
+        }
+        // The space that has an agent of this Mac, else the first space.
+        let room = rooms.first { $0.bots.contains(where: \.thisMac) } ?? rooms.first
+        status.space = room?.name
+        status.room = room?.room
+        status.member = room?.member
+        status.admin = room?.isAdmin ?? false
+        status.memberName = room?.members.first(where: \.thisMac)?.name
+        let shared = room?.bots.first(where: \.thisMac)
+        if let bot = bots.first(where: { $0.id != nil && $0.id == shared?.botId }) {
+            status.agent = bot.name
+            status.agentFolder = bot.home
+            status.chat = bot.chat ?? false
+            status.agentRunner = bot.adapter ?? false
+        }
+        // Only the phones of this space count.
+        status.phoneMembers = status.phoneMembers.filter { room == nil || $0.room == room?.room }
+        return status
+    }
+
+    /// The lines of `coconut setup`: one fact on each line, and a line that needs an action says what to run. `app` is
+    /// the path of Coconut.app.
+    public func lines(app: String) -> [String] {
+        let word = TeamTool.shellWord
+        return [
+            python.map { "Python: \($0)" } ?? "Python: not found. \(PythonLocator.missingLine)",
+            installed ? "Coconut: installed in \(install)"
+                : "Coconut: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)",
+            "Service: \(service.rawValue.replacingOccurrences(of: "_", with: " "))",
+            unread != nil ? "Space: unknown" : space.map { "Space: \($0)" } ?? "Space: none. Run: coconut setup space",
+            unread != nil ? "Agent: unknown" : agent.map { "Agent: \($0) (\(agentFolder ?? "no folder"))" }
+                ?? (space == nil ? "Agent: none. Run: coconut setup space"
+                    : "Agent: none. To make a space of your own with an agent, run: coconut setup space"),
+            "Chat of the agent: " + (unread != nil ? "unknown" : chat ? "on" : agent.map {
+                "off. Run: coconut team connect-chat \(word($0)) --confirm" } ?? "off"),
+            "Agent runner: " + (unread != nil ? "unknown" : agentRunner ? "connected"
+                                : "not connected. Nothing answers a chat yet."),
+            "Phones: " + (phonesOn ? "on" : "off. Run: coconut settings team-phones on"),
+            pairedPhones > 0 ? "Paired phones: \(pairedPhones)" : "Paired phones: none. Run: coconut pair-link <your name>",
+            claudeCode.map { "\(ClaudeCode.found): \($0)" } ?? "\(ClaudeCode.missing).",
+            "Next step: \(nextStep)",
+        ]
+    }
+}
+
+/// The words of `coconut setup`.
+public enum SetupCommand: Equatable, Sendable {
+    case show(json: Bool)
+    case space(you: String?, space: String?, agent: String?, folder: String?, relay: String?)
+
+    public static let usage = """
+        Usage: coconut setup [--json]
+               coconut setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
+        """
+
+    public static func parse(_ arguments: [String]) throws -> SetupCommand {
+        guard arguments.first == "space" else {
+            guard arguments.isEmpty || arguments == ["--json"] else { throw TeamFailure(lines: [usage], status: 64) }
+            return .show(json: !arguments.isEmpty)
+        }
+        var options: [String: String] = [:]
+        var index = 1
+        while index < arguments.count {
+            let name = arguments[index]
+            guard ["--you", "--space", "--agent", "--folder", "--relay"].contains(name), index + 1 < arguments.count,
+                  options[name] == nil else { throw TeamFailure(lines: [usage], status: 64) }
+            options[name] = arguments[index + 1]
+            index += 2
+        }
+        return .space(you: options["--you"], space: options["--space"], agent: options["--agent"],
+                      folder: options["--folder"], relay: options["--relay"])
+    }
+}
