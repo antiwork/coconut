@@ -126,7 +126,7 @@ let commands = [
                     Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
                     service, the space, the agent, its chat, the phones, the paired phones and Claude Code. A line
                     that needs an action says what to run. The last line names the next step: install, space,
-                    phone or none. --json prints the same facts as JSON. When the service does not answer, the
+                    joining, chat, phone or none. --json prints the same facts as JSON. When the service does not answer, the
                     space and the agent are "unknown", the next step is unknown, and the command exits with 1.
           setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
                     Make a space of your own, declare its agent for its folder, add the agent to the space and
@@ -481,6 +481,7 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
           let relay = (fields["relay"] as? String).flatMap(URL.init(string:)),
           let expires = fields["expires"] as? Double,
           let secret = fields["secret"] as? String else { exit(1) }
+    previewRelay(relay.absoluteString)
     print("Sending the setup to the iPhone.")
     fflush(stdout)
     let semaphore = DispatchSemaphore(value: 0)
@@ -514,6 +515,15 @@ func setTeamPhones(_ on: Bool) -> Never {
         fail("\(error)")
     }
     exit(0)
+}
+
+/// The rule of PreviewRequest.checkRelay, before a command contacts a relay. A failure exits with 1.
+func previewRelay(_ relay: String?) {
+    do {
+        try PreviewRequest.checkRelay(install: install, relay: relay)
+    } catch {
+        fail(PreviewRequest.relayRefusal)
+    }
 }
 
 /// The invite link from standard input. A terminal does not show it.
@@ -558,6 +568,11 @@ func team(_ arguments: [String]) -> Never {
         let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
         guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
         run(.teamChat(install: install, python: python, environment: environment, arguments: arguments))
+    }
+    if case .create(_, _, let relay) = command { previewRelay(relay) }
+    if case .join = command, PreviewRequest.isMarked(install) {
+        // The link names its relay, and the tool cannot hold it to this Mac.
+        fail("This folder is a preview. A preview does not join a space with an invite link.")
     }
     let tool = TeamTool(transport: BridgeTransport(install: install, timeout: command.timeout), readLink: readInviteLink)
     serve { await tool.run(command) }
@@ -723,10 +738,7 @@ case "setup":
         if let folder {
             names.folder = URL(fileURLWithPath: NSString(string: folder).expandingTildeInPath).standardizedFileURL.path
         }
-        if PreviewRequest.isMarked(install), relay?.hasPrefix("http://127.0.0.1:") != true {
-            // A space of a preview never goes to the relay of Coconut, which limits the new spaces of one network.
-            fail("This folder is a preview. Give the relay on this Mac: --relay http://127.0.0.1:<port>")
-        }
+        previewRelay(relay)
         let transport = BridgeTransport(install: install, timeout: 180)
         let chosen = names
         serve {
