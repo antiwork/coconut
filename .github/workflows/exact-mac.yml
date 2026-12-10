@@ -16,6 +16,12 @@ name: Exact Mac app
 #
 #   MAC_DEVELOPER_ID_P12, MAC_DEVELOPER_ID_P12_PASSWORD   the Developer ID Application identity, base64 .p12
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8                  an App Store Connect API key for notarytool
+#
+# One cache keeps what the build compiles and what depends only on the pinned Exact, its patch, Xcode and host.macos
+# of app.json, as the cache of exact-testflight.yml does for the iPhone: Exact's own tools and modules, the Rust
+# crates under the app, the Swift host, the Cargo registry and the Hermes bundles. Exact comes from GitHub on each
+# run, with every file time set to one fixed time. The app's crate, the archive, the plan, the link, the signature
+# and the notarization are made again on each run. With a hit the job skips `setup` when `setup --check` passes.
 on:
   workflow_dispatch:
 
@@ -42,19 +48,58 @@ jobs:
         with:
           persist-credentials: false
 
+      # The key names every input of the cache that Cargo and Swift do not check themselves. Change "v1" to drop the
+      # cache by hand.
+      - name: Name the cache
+        id: key
+        env:
+          PATCHES: ${{ hashFiles('.github/exact-mac/*.patch') }}
+        run: |
+          set -euo pipefail
+          xcode=$(xcodebuild -version | tr -cs 'A-Za-z0-9.' '-')
+          # host.macos has the settings that reach the compilers (minimumOS, optimize).
+          host=$(jq -cS '.host.macos' exact/app.json | shasum -a 256 | cut -c1-16)
+          echo "key=exact-mac-release-v1-$RUNNER_OS-$RUNNER_ARCH-$xcode-$EXACT_COMMIT-$PATCHES-$host" >> "$GITHUB_OUTPUT"
+
+      # Exact comes from GitHub on each run: the cache holds builds, never the source. A fresh checkout has the time
+      # of the run on each file, and Cargo would then compile each crate of Exact again. The key names the commit and
+      # the patch, so the files are the same on each run with one key, and one fixed time on all of them is true.
+      # This runs before the cache is restored and before anything writes a file here.
       - name: Check out Exact at the pinned commit
         run: |
           set -euo pipefail
-          git clone --quiet --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
-          git -C "$RUNNER_TEMP/exact" checkout --quiet "$EXACT_COMMIT"
+          git init --quiet "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" remote add origin https://github.com/expo/exact.git
+          git -C "$RUNNER_TEMP/exact" fetch --quiet --depth 1 origin "$EXACT_COMMIT"
+          git -C "$RUNNER_TEMP/exact" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/exact" rev-parse HEAD)" = "$EXACT_COMMIT"
           # Exact refuses a release whose profile lacks App Attest, and Apple puts no App Attest entitlement in a
           # macOS profile. The patch drops that need. macOS 27 attests without the entitlement. Written for this
           # commit: when it no longer applies after a bump, check whether Exact still needs it.
           git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE/.github/exact-mac/app-attest-profile.patch"
+          find "$RUNNER_TEMP/exact" -path "$RUNNER_TEMP/exact/.git" -prune -o -exec env TZ=UTC touch -h -t 200001010000 {} +
           echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
           # The Developer ID profile of com.gumroad.coconut.exact, which allows push. It is no secret: each app
           # carries its profile. It ends with the certificate, on 2029-12-07.
           echo "EXACT_MAC_PROFILE=$GITHUB_WORKSPACE/.github/exact-mac/developer-id.provisionprofile" >> "$GITHUB_ENV"
+
+      # After the checkout, because target/ is inside it. Only the exact key: a cache of another Exact would pass for
+      # current under the fixed file times. The same paths as "Save the cache of the build".
+      - name: Restore the cache of the build
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/exact/target
+            exact/target/aarch64-apple-darwin
+            exact/target/release
+            exact/target/apple-swift
+            exact/target/exact-filesystem-tool
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
 
       - name: Install Bun and rustup
         run: |
@@ -66,12 +111,22 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           xcodebuild -version
 
+      # A full setup takes about 6 minutes, and most of it is for the web, iPhones, Android and games. `setup --check`
+      # reads what a Mac build needs (Exact's platformRowNames): the pinned Rust, Bun, the packages of Exact, Xcode,
+      # the Hermes bundle of the Mac and the crates of Cargo.lock. The first two lines install what no cache holds:
+      # rustup reads the pin from rust-toolchain.toml. When the check then fails, as on a run without a cache, the
+      # full setup runs as before.
       - name: Set up Exact
         working-directory: ${{ runner.temp }}/exact
         run: |
           set -euo pipefail
-          bun install
-          bun scripts/exact.mjs setup
+          bun install --frozen-lockfile
+          rustup toolchain install
+          check() { bun scripts/exact.mjs setup --check --platform macos; }
+          if ! check; then
+            bun scripts/exact.mjs setup
+            check
+          fi
 
       - name: Import the Developer ID identity into a temporary keychain
         env:
@@ -133,6 +188,7 @@ jobs:
           bun install --frozen-lockfile
 
       - name: Build, sign and notarize Coconut.app
+        id: build
         run: |
           set -euo pipefail
           EXACT_UPDATE_GENESIS=1 EXACT_APP_DIR="$GITHUB_WORKSPACE/exact" EXACT_BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
@@ -163,6 +219,30 @@ jobs:
           path: ${{ runner.temp }}/receipt.json
           retention-days: 90
           if-no-files-found: error
+
+      # Once for a key, after a build that passed. Cargo's incremental folders are large and no later build needs
+      # them. No cached path holds a key, the signed app or the disk image. The same paths as the restore.
+      - name: Drop what the cache does not need
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          find "$RUNNER_TEMP/exact/target" exact/target -type d -name incremental -prune -exec rm -rf {} +
+
+      - name: Save the cache of the build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/exact/target
+            exact/target/aarch64-apple-darwin
+            exact/target/release
+            exact/target/apple-swift
+            exact/target/exact-filesystem-tool
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
 
       - name: Delete the temporary keychain
         if: always()

@@ -1023,8 +1023,8 @@ Application certificate, notarizes and staples it, and the artifact `coconut-exa
 Coconut of a Mac as the phone does and installs beside the Swift app, which keeps the service, the login items and
 the menu bar until phase 5. `deploy.store.macos` is `"A"`, so the Mac app takes the updates of `push` over the air, as
 the iPhone app does (Hot reload). The build starts its own stream, and the artifact `coconut-exact-mac-receipt` keeps
-its receipt. Native code and a new grant need a new build. Not checked yet on a Mac: the first build with a store and
-its first update.
+its receipt. Native code and a new grant need a new build. The workflow keeps a cache of what depends only on Exact
+(Numbers). Not checked yet on a Mac: the first build with a store and its first update.
 
 ### TestFlight for the Exact app
 
@@ -1059,6 +1059,7 @@ not run yet.
 - A limit of the updates: a new TestFlight binary starts at sequence zero, also when its stream already has a head
   from an earlier `push` (code that changes no native part keeps the compatibility id). The binary can then take that
   older head and run older code than it brought, until the next `push` publishes the current code.
+- The build keeps a cache of what depends only on Exact, so a run after the first one compiles little (Numbers).
 - `xcrun altool --upload-package` uploads the IPA with the App Store Connect API key. The job changes no TestFlight
   group and writes no "What to Test" text.
 
@@ -1158,6 +1159,49 @@ of push's own tools (`exact-bake` and `exact-js-bake`), before a bake of about 1
 then the workflow keeps those in a cache keyed by `EXACT_COMMIT`, the patches, Xcode and Bun, and skips `setup` when
 its check passes. Expected for a warm `push`: about 2 minutes from the start of the job to the publish to the phone.
 Not measured yet: the first run after a bump of `EXACT_COMMIT` is cold and saves the cache, and the run after it is warm.
+
+A build of a binary. On 2026-12-10 the TestFlight run 48488173854 took 40 minutes with no cache: 34 s for the checkout
+of Exact, 384 s for `setup`, 1,607 s for the build, 86 s for the upload and 244 s for Apple's processing. In the build,
+Exact's bake tool took 428 s (a release build that prints nothing), the Rust crates under the app 709 s, the Swift host
+722 s and Exact's two Rust modules 285 s beside those two, then the `contract` and `exact-bake` tools that find the
+Swift packages 282 s (a debug build that prints nothing), and the link of the app 107 s. All of it but the last
+minutes depends only on Exact, not on the app.
+
+Since then `exact-testflight.yml` and `exact-mac.yml` keep one cache each, and `build` of `exact-updates.yml` shares
+the cache of TestFlight:
+
+- What it holds: Exact's `target/` (the bake tool, the two tools, the modules), the Rust crates under the app
+  (`exact/target/aarch64-apple-ios` and `balanced`; `aarch64-apple-darwin` and `release` for the Mac), the Swift host
+  (`exact/target/apple-swift`), the Cargo registry and the Hermes bundles. It holds no bake, no built app and no IPA
+  (`exact/target/bake`, `bake-compiled`, `clients` and `dist` are not in it).
+- The key: the runner, Xcode, `EXACT_COMMIT`, the hash of the patches, and `host.ios` (or `host.macos`) of `app.json`.
+  A key is saved once, by the first build that passes. A bump of Exact, a new patch or a new Xcode makes a new key,
+  and its first build is cold.
+- Exact itself comes from GitHub on each run and is never in the cache. Cargo and Swift decide by file times whether a
+  kept build is current, and a fresh checkout has the time of the run on each file. So the job sets each file time of
+  Exact to 2000-01-01, before the restore and before any build. This is true because the key names the commit and
+  the patches: with one key the files are the same. For that reason the restore takes the exact key only. Do not add
+  `restore-keys`: a cache of another Exact would pass for current.
+- The files of the app get the time of the run. So each run bakes the plan, compiles the app's crate and the archive,
+  and links, signs and packages the app again. Cargo checks each kept crate by its fingerprint (the compiler, the
+  profile, the features, the crates under it) before it uses it.
+- With a hit the job skips `setup` when `setup --check` passes for the platform. The check reads what the platform's
+  build needs, and Exact's own `ios` and `mac` ask for no more. The rest of `setup` is for the web, Android and
+  games. Without a hit the full `setup` runs.
+
+Checked on a Mac on 2026-12-10 (16 cores, Xcode 27.2, the unsigned iPhone build of `build`, the caches packed and
+unpacked with tar as GitHub does, Exact cloned again for each build): 314 s cold and 118 s warm, and the warm build
+compiled one crate, `coconut-apple`. A warm build and a cold build of the same source gave the same Rust archive and
+the same frameworks, byte for byte. So did a warm build of an older `exact/` with the cache of the newest one, against
+a cold build of that older source, and its executable was the same too. Where an executable differed, it differed in
+its UUID and in the Objective-C stubs of the linker, as two cold builds do. On that Mac the cache was 1.5 GB packed;
+GitHub's has one module more (the Canvas module needs the Metal toolchain).
+
+Not measured on GitHub yet: the first run after this change is cold and saves the cache, and the run after it is warm.
+Expected for a warm TestFlight run: about 14 minutes, of which 5.5 are the upload and Apple's processing. The Mac
+build was not run with its cache anywhere. `build` gets the Swift part only after the next bump of `EXACT_COMMIT`:
+the checkout in the cache of `push` still has its old file times, and Swift takes a kept build only when the time is
+the same.
 
 On the web host a save reaches the screen in about 3 seconds (the plan rebuilt in 2.6 s, 2026-11-26). Not yet measured:
 a `push --watch` update.

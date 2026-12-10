@@ -33,6 +33,15 @@ name: Exact TestFlight
 #   EXACT_IOS_NOTIFICATIONS_PROFILE                         the profile of com.gumroad.coconut.notifications, base64
 #   EXACT_IOS_WIDGETS_PROFILE                               the profile of com.gumroad.coconut.widgets, base64; unused
 #                                                           while the app has no widget, and Exact ignores it
+#
+# One cache keeps what the build compiles and what depends only on the pinned Exact, its patches, Xcode and host.ios of
+# app.json: Exact's own tools and modules (its target/), the Rust crates under the app, the Swift host, the Cargo
+# registry and the Hermes bundles. Exact itself comes from GitHub on each run, with every file time set to one fixed
+# time, so Cargo and Swift find the kept builds current. The app's own files get the time of the run, so the app's
+# crate, the archive, the plan and the link are made again on each run. The cache holds no built app and no bake. With
+# a hit the job skips `setup` when `setup --check` passes. `build` of exact-updates.yml reads and saves the same key.
+# docs/exact.md ("Numbers") has the times.
+#
 # A person starts this workflow. It does not run on push or on a schedule.
 on:
   workflow_dispatch:
@@ -65,14 +74,53 @@ jobs:
         with:
           persist-credentials: false
 
+      # The key names every input of the cache that Cargo and Swift do not check themselves. Change "v1" to drop the
+      # cache by hand. The same key as "Name the caches" of exact-updates.yml.
+      - name: Name the cache
+        id: key
+        env:
+          PATCHES: ${{ hashFiles('.github/exact-patches/*.patch') }}
+        run: |
+          set -euo pipefail
+          xcode=$(xcodebuild -version | tr -cs 'A-Za-z0-9.' '-')
+          # host.ios has the settings that reach the compilers (minimumOS, optimize).
+          host=$(jq -cS '.host.ios' exact/app.json | shasum -a 256 | cut -c1-16)
+          echo "key=exact-ios-release-v1-$RUNNER_OS-$RUNNER_ARCH-$xcode-$EXACT_COMMIT-$PATCHES-$host" >> "$GITHUB_OUTPUT"
+
       # The same Exact, patches included, as the `build` of exact-updates.yml, so the two binaries come from one source.
+      # It comes from GitHub on each run: the cache holds builds, never the source. A fresh checkout has the time of
+      # the run on each file, and Cargo would then compile each crate of Exact again. The key names the commit and
+      # the patches, so the files are the same on each run with one key, and one fixed time on all of them is true.
+      # This runs before the cache is restored and before anything writes a file here.
       - name: Check out Exact at the pinned commit
         run: |
           set -euo pipefail
-          git clone --quiet --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
-          git -C "$RUNNER_TEMP/exact" checkout --quiet "$EXACT_COMMIT"
+          git init --quiet "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" remote add origin https://github.com/expo/exact.git
+          git -C "$RUNNER_TEMP/exact" fetch --quiet --depth 1 origin "$EXACT_COMMIT"
+          git -C "$RUNNER_TEMP/exact" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/exact" rev-parse HEAD)" = "$EXACT_COMMIT"
           git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE"/.github/exact-patches/*.patch
+          find "$RUNNER_TEMP/exact" -path "$RUNNER_TEMP/exact/.git" -prune -o -exec env TZ=UTC touch -h -t 200001010000 {} +
           echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
+
+      # After the checkout, because target/ is inside it. Only the exact key: a cache of another Exact would pass for
+      # current under the fixed file times. The same paths as "Save the cache of the build" and as exact-updates.yml.
+      - name: Restore the cache of the build
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/exact/target
+            exact/target/aarch64-apple-ios
+            exact/target/balanced
+            exact/target/apple-swift
+            exact/target/exact-filesystem-tool
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
 
       - name: Install Bun and rustup
         run: |
@@ -84,12 +132,23 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           xcodebuild -version
 
+      # A full setup takes about 6 minutes, and most of it is for the web, Android and games. `setup --check` reads
+      # what an iPhone build needs (Exact's platformRowNames): the pinned Rust with the iPhone target, Bun, the
+      # packages of Exact, Xcode, the Hermes bundle and the crates of Cargo.lock. The first three lines install what no
+      # cache holds: rustup reads the pin from rust-toolchain.toml. When the check then fails, as on a run without a
+      # cache, the full setup runs as before.
       - name: Set up Exact for iPhones
         working-directory: ${{ runner.temp }}/exact
         run: |
           set -euo pipefail
-          bun scripts/exact.mjs setup
-          bun scripts/exact.mjs setup --check --platform ios --device
+          bun install --frozen-lockfile
+          rustup toolchain install
+          rustup target add aarch64-apple-ios
+          check() { bun scripts/exact.mjs setup --check --platform ios --device; }
+          if ! check; then
+            bun scripts/exact.mjs setup
+            check
+          fi
 
       - name: Write the App Store Connect API key
         env:
@@ -163,6 +222,7 @@ jobs:
       # an identity that the profile does not name, before it compiles. The profiles of the extensions come from
       # EXACT_PROFILE_DIR. The script runs Exact in exact/ with the id of COCONUT_EXACT_BUNDLE_ID.
       - name: Build and sign the IPA
+        id: build
         working-directory: exact
         run: |
           set -euo pipefail
@@ -205,6 +265,31 @@ jobs:
           path: ${{ runner.temp }}/receipt.json
           retention-days: 90
           if-no-files-found: error
+
+      # Once for a key, after a build that passed, also when the upload failed. Cargo's incremental folders are large
+      # and no later build needs them. No cached path holds a key, a profile, the IPA or the signed app. The same
+      # paths as the restore.
+      - name: Drop what the cache does not need
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          find "$RUNNER_TEMP/exact/target" exact/target -type d -name incremental -prune -exec rm -rf {} +
+
+      - name: Save the cache of the build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/exact/target
+            exact/target/aarch64-apple-ios
+            exact/target/balanced
+            exact/target/apple-swift
+            exact/target/exact-filesystem-tool
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
 
       - name: Delete the keys, the profiles and the keychain
         if: always()
