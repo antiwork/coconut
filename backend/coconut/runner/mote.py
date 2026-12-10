@@ -101,6 +101,8 @@ class Mote(Harness):
     sign_in = 'Put the key of the model in {file}, as one line ANTHROPIC_API_KEY=... The file has mode 0600.'
     MISSING = 'Coconut on this Mac has no copy of mote. Update Coconut on the Mac.'
     SIGNED_OUT = 'I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to finish the set-up.'
+    persona = 'SOUL.md'
+    takes_key = True
     # An agent folder with a config.json of another program (fill_owner).
     NOT_A_HOME = ('I cannot answer yet: the folder of this agent holds a `config.json` of another program, so Coconut '
                   'did not write there. Choose another folder for the agent.')
@@ -138,6 +140,49 @@ class Mote(Harness):
         # `key` says only whether a file has a key, and `key_in` which file. Never the value.
         return {'signed_in': place is not None, 'account': None, 'key': place is not None, 'key_in': place,
                 'version': self.version(), 'sign_in': self.sign_in.format(file=self.key_file)}
+
+    def has_key(self, home: Path | None = None) -> bool | None:
+        return self.key_place(home)[0] is not None
+
+    def _write_key_file(self, lines: list[str]) -> None:
+        """Write the key file with mode 0600 from its first byte, in one step."""
+        self.key_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        new = self.key_file.with_name('mote.env.new')
+        new.unlink(missing_ok=True)
+        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as file:
+            file.write(''.join(line + '\n' for line in lines))
+        os.replace(new, self.key_file)
+
+    def _other_lines(self) -> list[str]:
+        """The lines of the key file that hold no key, for example the address of a server."""
+        try:
+            lines = self.key_file.read_text().splitlines()
+        except (OSError, UnicodeDecodeError):
+            return []
+        return [line for line in lines
+                if line.strip() and line.strip().removeprefix('export ').partition('=')[0].strip() not in KEYS]
+
+    def set_key(self, text: str) -> None:
+        name, mark, value = text.strip().partition('=')
+        name = name.strip().removeprefix('export ').strip()
+        if not mark or name not in KEYS:
+            # A key alone is the key of the provider that a new mote home uses (mote/home.py, DEFAULTS).
+            name, value = KEYS[0], text
+        value = value.strip().strip('"\'')
+        # No error names the value. A key is one word of printable characters.
+        if not 20 <= len(value) <= 500 or not value.isascii() or not value.isprintable() or ' ' in value:
+            raise ValueError('This is not a key of a model: a key is one word of 20 to 500 characters. Nothing changed.')
+        self._write_key_file(self._other_lines() + [f'{name}={value}'])
+
+    def remove_key(self) -> bool:
+        had = any(env_file(self.key_file).get(name) for name in KEYS)
+        if had:
+            rest = self._other_lines()
+            if rest:
+                self._write_key_file(rest)
+            else:
+                self.key_file.unlink(missing_ok=True)
+        return had
 
     def session_lost(self, home: Path, session: str) -> bool:
         # mote ends without a word for a session that it does not have, so its module looks first.

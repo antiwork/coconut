@@ -172,6 +172,12 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 - `python -m coconut.runner status --json --data-dir <data>` says for each harness whether it is installed and signed
   in, which one is chosen (`harness`, null when off), whether that is the default (`default`), and the homes of the
   record with `outside`. For mote, `key` says whether the key file has a key, never the key.
+- The set-up reads and writes through the same interface (`base.Harness`), so the `coconut` tool and the window name
+  no harness. `status --brief [--home <agent folder>]` says only the chosen harness, from files, with no program run:
+  whether it is there, whether it has the key that it takes (`has_key`), and the file of the agent folder that says
+  who the agent is (`persona`). `key` reads the key of a model from standard input and gives it to the harness
+  (`set_key`), and `key --remove` removes it (`remove_key`). `coconut setup --json`, `coconut agent key` and the
+  window call these.
 - `python3 scripts/runner_check.py` checks all of this against a service of its own in `/tmp`, with a stand-in for the
   model.
 

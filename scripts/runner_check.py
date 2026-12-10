@@ -841,6 +841,14 @@ def main() -> int:
             key('ANTHROPIC_API_KEY=no-key-of-the-check\n')
             check.say('mote: a key file that others can read gets mode 0600',
                       mote.account()['key'] is True and mote.key_file.stat().st_mode & 0o777 == 0o600)
+            # The key command of the set-up (`python -m coconut.runner key`, Harness.set_key and remove_key).
+            mote.remove_key()
+            none = mote.has_key() is False and 'ANTHROPIC_BASE_URL' in mote.key_file.read_text()
+            mote.set_key('no-key-of-the-check-0123456789\n')
+            check.say('mote: the key command keeps a key with mode 0600 beside the other lines of the file, and removes it',
+                      none and mote.has_key() is True and mote.key_file.stat().st_mode & 0o777 == 0o600
+                      and mote.key_file.read_text().count('=') == 2)
+            key('ANTHROPIC_API_KEY=no-key-of-the-check\n')
             check.harness('mote', 'turns=2', 'turns=1', lambda: key(''), lambda: key('ANTHROPIC_API_KEY=no-key-of-the-check\n'),
                           mote.SIGNED_OUT)
             config = json.loads((check.home / 'config.json').read_text())

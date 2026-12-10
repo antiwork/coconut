@@ -9,6 +9,7 @@ extension SetupModel {
         "install:noanswer", "space", "space:working", "space:failed", "space:chat", "space:joining",
         "phone", "phone:working", "phone:link", "phone:paired", "phone:failed",
         "done", "done:claude", "done:member", "done:other", "done:chat",
+        "done:running", "done:stopped", "done:finished", "done:harness",
     ]
 
     static func fixture(_ name: String) -> SetupModel? {
@@ -106,7 +107,21 @@ extension SetupModel {
                 model.step = .done
                 status.phonesOn = true
                 status.phoneMembers = [.init(member: "m", name: model.names.you, room: status.room ?? "", phones: 1)]
-                model.claudeFound = state == "claude"
+                model.claudeFound = ["claude", "running", "stopped", "finished", "harness"].contains(state)
+                // The end of the set-up: nothing of it, half of it while Claude Code runs or after it stopped, all of it.
+                let half = ["running", "stopped"].contains(state), all = ["finished", "harness"].contains(state)
+                status.agentRunner = state != ""
+                status.runner = RunnerFacts(harness: "mote", label: "mote", installed: true, takesKey: true, key: all,
+                                            persona: "SOUL.md", personaThere: half || all)
+                if state == "harness" {
+                    status.runner = RunnerFacts(harness: "claude-code", label: "Claude Code", installed: true,
+                                                takesKey: false, key: nil, persona: "CLAUDE.md", personaThere: true)
+                }
+                status.skills = [.init(name: "coconut", state: half || all ? "installed" : "missing")]
+                status.github = GitHubFacts(gh: state == "" ? nil : "/opt/homebrew/bin/gh", login: all ? "ada" : nil,
+                                            repository: all ? "ada/engine" : nil)
+                model.guideStarted = half
+                model.guideRuns = state == "running"
                 if state == "other" {
                     // The admin of a space whose agent runs on another Mac.
                     status.agent = nil

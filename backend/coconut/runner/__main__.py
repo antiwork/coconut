@@ -3,6 +3,10 @@
     python -m coconut.runner run --data-dir <dir>              run the turns, until stopped (the service starts this)
     python -m coconut.runner status --json --data-dir <dir>    each harness: installed, signed in, and the chosen one
     python -m coconut.runner use <name> --data-dir <dir>       write the setting: a harness, or off
+    python -m coconut.runner status --brief --data-dir <dir> [--home <agent folder>]
+                                                               the chosen harness only, from files: no program runs
+    python -m coconut.runner key --data-dir <dir>              keep the key of the model, read from standard input
+    python -m coconut.runner key --remove --data-dir <dir>     remove that key
 
 `run` is one adapter of the gateway bridge (gateway_bridge.py), with the standard library only. It reads the address
 and the token of the service in `<data>/gateway/bridge.json` at each call, because the service writes new ones at each
@@ -545,17 +549,67 @@ def status(data: Path) -> dict:
                       for home in sorted(homes.outside | homes.bundled)]}
 
 
+def brief(data: Path, home: Path | None) -> dict:
+    """The chosen harness for the set-up (`coconut setup --json` and the setup window, every two seconds): its name,
+    whether it is there, whether it has the key that it takes, and the persona file of the agent folder. It reads files
+    only and runs no program. `key` is true or false, never the key, and null for a harness that takes none."""
+    name, was_set = setting(data)
+    if chosen(data) is None:
+        return {'harness': None, 'default': not was_set}
+    tool = harness(name, data)
+    return {'harness': name, 'default': not was_set, 'label': tool.label, 'installed': tool.installed(),
+            'takes_key': tool.takes_key, 'key': tool.has_key(home), 'persona': tool.persona,
+            'persona_there': bool(home and tool.persona and (home / tool.persona).is_file())}
+
+
+def read_key() -> str:
+    """The key from standard input. A terminal asks for it and does not show it."""
+    if sys.stdin.isatty():
+        import getpass
+        return getpass.getpass('Key of the model (it does not show): ')
+    return sys.stdin.read(4096)
+
+
+def keep_key(data: Path, remove: bool) -> int:
+    name = chosen(data) or setting(data)[0]
+    if name == OFF:
+        print('The runner of Coconut is off. Choose a harness first: use <name>.', file=sys.stderr)
+        return 1
+    tool = harness(name, data)
+    if remove:
+        print(f'Coconut removed the key of the model of {tool.label}.' if tool.remove_key()
+              else f'Coconut keeps no key of a model for {tool.label}. Nothing changed.')
+        return 0
+    try:
+        tool.set_key(read_key())
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f'Coconut could not write the key file ({type(error).__name__}). Nothing changed.', file=sys.stderr)
+        return 1
+    # Never the key, and never a part of it.
+    print(f'Coconut keeps the key of the model for {tool.label}, in a file that only you can read. '
+          'The next message to the agent uses it.')
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='python -m coconut.runner', description='The runner of Coconut.')
     commands = parser.add_subparsers(dest='command', required=True)
     for name, about in (('run', 'Run the turns of the agents, until stopped.'),
                         ('status', 'Say which harness is installed, signed in and chosen.'),
-                        ('use', 'Choose the harness of this Mac.')):
+                        ('use', 'Choose the harness of this Mac.'),
+                        ('key', 'Keep the key of the model, read from standard input.')):
         command = commands.add_parser(name, help=about)
         if name == 'use':
             command.add_argument('name', choices=(*NAMES, OFF))
         if name == 'status':
             command.add_argument('--json', action='store_true')
+            command.add_argument('--brief', action='store_true')
+            command.add_argument('--home', type=Path)
+        if name == 'key':
+            command.add_argument('--remove', action='store_true')
         command.add_argument('--data-dir', type=Path, required=True)
     args = parser.parse_args(argv)
     data = args.data_dir.expanduser().resolve()
@@ -568,6 +622,11 @@ def main(argv=None) -> int:
         for home in had:
             print(f'An outside adapter answered for {home}. The runner answers there from the next start. Stop that '
                   'adapter: while it polls, it keeps the turns.')
+        return 0
+    if args.command == 'key':
+        return keep_key(data, args.remove)
+    if args.command == 'status' and args.brief:
+        print(json.dumps(brief(data, args.home.expanduser() if args.home else None), indent=1))
         return 0
     if args.command == 'status':
         answer = status(data)

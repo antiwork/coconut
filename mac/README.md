@@ -47,7 +47,15 @@ The window (`mac/Sources/CoconutApp/SetupView.swift`) takes a person from a new 
 2. **Your space**: one form with your name, the name of the space and the name of the agent. The folder of the agent is `~/Coconut Spaces/<space>`. One button makes the space, declares the agent for the folder, adds the agent to the space and connects its chat (`SpaceSetup.run`). A step that is done already is skipped, so a second try is safe.
 3. **Pair your iPhone**: a QR code that opens the page of the iPhone app, then the pairing code of `coconut pair-link` as a QR code. The window turns the phones on, waits until the iPhone pairs, and shows a new code when one ends.
 
-After the set-up, the window shows the space, the agent and the paired iPhones, with **Pair Another iPhone**. It also says what is not there yet: nothing answers a chat until an agent runner is connected. The row **Finish the set-up with Claude Code** is off until that part exists. It only says whether the `claude` command is on this Mac.
+After the set-up, the window shows the space, the agent and the paired iPhones, with **Pair Another iPhone**. It also says what is not there yet: the note "No one answers your chats yet" shows until the runner of Coconut has a harness that can answer (mote with its key, or Claude Code), or an outside adapter answers.
+
+The row **Finish the set-up with Claude Code** does the rest, on a Mac with an agent:
+
+- With the `claude` command on the Mac, **Start** opens Terminal with Claude Code and one message: read the guide `skills/coconut/references/set-up-a-mac.md` of the install folder, and do it from its first step to its last. The guide makes the agent folder ready, copies the skills, asks one question about the model, and sets up GitHub. Each step is a command of the `coconut` tool (below).
+- The window writes a `.command` file into `<data>/setup-guide/` and opens it, as a double click does. That needs no permission of macOS; a script that drives Terminal (`osascript`) needs the permission to control another app. Claude Code starts in the agent folder with `--permission-mode acceptEdits`, and it may run the `coconut` tool and read the skills of the install without a question (`--allowedTools`). It asks before each other command.
+- The row shows four parts, read from the Mac every two seconds with the rest of the set-up (`SetupStatus`, the facts of `coconut setup --json`): **Agent folder**, **Skills**, **Model key**, **GitHub**. The account of `gh` is asked every ten seconds while Claude Code runs, else once a minute, because that asks GitHub. While Claude Code runs (the process ID in `<data>/setup-guide/pid`), the first part that is not done shows a spinner. When it ended before the end, the button is **Start Again**: each step of the guide is safe to run twice.
+- Without the `claude` command, the row says so, with **Get Claude Code** (the install page) and **Check Again**.
+- The same set-up runs with no window: give the guide to an agent in a terminal.
 
 - The window opens when a person opens the app: on a Mac without Coconut at the first launch, and at each later open from Finder or the Dock. It never opens at a launch at login, by Sparkle or by `open -g`.
 - Nothing stores how far the set-up is. Each open reads it from the Mac (`SetupStatus`): not installed, no space, no paired iPhone, or complete.
@@ -59,6 +67,11 @@ coconut setup                                       # where the set-up stands, a
 coconut setup space --you "Ada Lovelace"            # step 2
 coconut settings team-phones on                     # step 3
 coconut pair-link "Ada Lovelace"
+coconut skills install                              # the end of the set-up: the skills of Coconut, into the agent folder
+pbpaste | coconut agent key --stdin                 # the key of a model, from standard input, never as an argument
+coconut agent use claude-code                       # or: answer with the Claude Code of this Mac
+coconut github status                               # gh, its account, the repository
+coconut github use ada/engine                       # the repository of the work of the space, into github.json
 ```
 
 `coconut setup` prints these lines, in this order. A line that needs an action ends with `Run: <command>`. `--json` prints the same facts.
@@ -74,8 +87,19 @@ Agent runner: not connected. Nothing answers a chat yet.
 Phones: on
 Paired phones: 1
 Claude Code is on this Mac: /Users/<you>/.local/bin/claude
+Agent folder: ready
+Skills: 1 of 1 installed
+Model: mote has its key
+GitHub: ada, repository ada/engine
+Guide: /Users/<you>/Coconut/skills/coconut/references/set-up-a-mac.md
 Next step: none
 ```
+
+The five lines from `Agent folder` to `Guide` show only on a Mac with an agent. In the JSON they are `harness`, `key` (true, false, or null for a harness that takes no key; never the key), `persona` (the file of the agent folder that says who the agent is), `skills`, `github` (`gh`, `login`, `repository`, `ready`), `guide`, `answers`, and `finish` with one true or false for each of `agent_folder`, `skills`, `model` and `github`. They are no step of `Next step`.
+
+- `coconut skills install` copies each skill of the install folder into `<agent folder>/skills/`. It keeps a record of what it copied (`skills/.coconut-skills.json`): a copy that nobody changed gets the newer skill of an update (`updated`), a copy that a person changed stays (`kept`), and so does each hidden file. `coconut skills list` changes nothing.
+- `coconut agent key --stdin` gives the key to the runner (`python -m coconut.runner key`), which writes it for its harness: for mote, `<data>/mote/mote.env` with mode 0600. No output and no log has the key. `--remove` removes it. `coconut agent use <harness>` writes the setting and, when the login item runs the service, starts the service again after its running turns. `coconut agent status` prints `python -m coconut.runner status`.
+- `coconut github status` asks `gh api user` who is signed in. Coconut signs nobody in and reads no token. `coconut github use <owner>/<name>` writes `<agent folder>/github.json`. The inbox of the phone needs nothing on the Mac ([issues](../docs/issues.md)).
 
 `Next step` is `install`, `space`, `joining`, `phone`, `none` or `unknown`. Only an active space counts: a space that is removed or gone is no space, and a join that still runs gives `joining`. A space of which this Mac is the admin, with no agent at all, gives `space`: a set-up stopped there, and the line of the agent names the command that goes on with it. When another Mac runs the agent of the space, the set-up is complete, and the line of the agent names that agent and the member whose Mac runs it. A chat that is off is a choice and no step: the line of the chat says `off` with the command that turns it on, and the window shows it on its last page with a Turn On button, which runs the same `scripts/team_chat.py connect --confirm`. On a Mac with no agent, the lines of the chat and of the agent runner say `none`, with the reason. When the service does not answer, the lines of the space, the agent, the chat and the agent runner say `unknown`, `Next step` is `unknown`, and the tool ends with status 1 and the reason on the standard error. A Mac that is a member of the space of another person, with no agent of its own, is complete: `Next step` is `none`, and the line of the agent names `coconut setup space` as a choice.
 
@@ -96,9 +120,9 @@ build/mac/Coconut.app/Contents/MacOS/Coconut --preview-fixture phone:link --prev
 
 - `--preview <folder>` uses a folder inside the home folder that does not exist yet, is empty, or has the mark of a preview (`<folder>/.runtime/preview`, which the app writes first). It refuses each other folder, so it never runs on an install or on the data of a service. It resolves `..` and symbolic links, and compares the paths without case. The app registers no login item, starts no Sparkle and writes no preference. It installs the source into the folder once (`COCONUT_PREVIEW=1` keeps `deploy.py` from any start or stop of a service), and runs the service as its own child on two free ports (`COCONUT_PORT` and `COCONUT_TUNNEL_PORT` of `scripts/host.py`). `host.py` refuses a value that is not a port, and the app and the tool pass these variables on only for a folder with the mark. The service stops when the app quits. The folder of the agent goes into `<folder>/.runtime/preview-home`.
 - `--preview-relay http://127.0.0.1:<port>` makes the space and the route of the phones on a relay on this Mac (`npx wrangler dev` in `relay/`). Without it, a preview uses the relay of Coconut, which limits the new spaces of one network. One rule holds for a folder with the mark of a preview (`PreviewRequest.checkRelay`): work that contacts a relay runs only with a relay on this Mac. Without `--preview-relay`, the window still installs and draws fixtures, and its space and iPhone steps refuse with one sentence. `coconut setup space` and `coconut team create` need `--relay http://127.0.0.1:<port>`; `coconut settings team-phones on`, `coconut team join` and a `coconut pair` to another relay refuse. A folder whose `tunnel/route.json` names another relay refuses too.
-- `--preview-fixture <step>[:<state>]` draws one step in one state with made-up facts and no service. The fixtures are in `SetupFixtures.swift`: `install`, `install:python`, `install:login`, `install:working`, `install:failed`, `install:unread`, `install:noanswer`, `space`, `space:working`, `space:failed`, `space:chat`, `space:joining`, `done:other`, `done:chat`, `phone`, `phone:working`, `phone:link`, `phone:paired`, `phone:failed`, `done`, `done:claude`, `done:member`.
+- `--preview-fixture <step>[:<state>]` draws one step in one state with made-up facts and no service. The fixtures are in `SetupFixtures.swift`: `install`, `install:python`, `install:login`, `install:working`, `install:failed`, `install:unread`, `install:noanswer`, `space`, `space:working`, `space:failed`, `space:chat`, `space:joining`, `done:other`, `done:chat`, `phone`, `phone:working`, `phone:link`, `phone:paired`, `phone:failed`, `done`, `done:claude`, `done:running`, `done:stopped`, `done:finished`, `done:harness`, `done:member`.
 - `--preview-appearance light|dark` sets the appearance. `--preview-snapshot <file>.png` writes a picture of a fixture and quits. With a folder, it writes the picture at each `kill -USR1` of the app. It never writes over a file that exists: it prints one line and writes nothing.
-- `--preview-auto` presses the main button of each step by itself, so the whole set-up of a preview runs with no click.
+- `--preview-auto` presses the main button of each step by itself, so the whole set-up of a preview runs with no click. On the last page it presses **Start** once. For a test, put a stand-in `claude` first on the PATH of the login shell of a scratch `HOME`: the window starts the `claude` that it finds.
 
 Do not open a local build with `open` or from Finder on a Mac that runs Coconut: without `--preview`, it is the app of that Mac, with the same preferences and login items.
 

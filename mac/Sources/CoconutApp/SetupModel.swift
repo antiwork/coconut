@@ -60,6 +60,12 @@ final class SetupModel {
     var phone: PhoneStage = .getApp
     var status: SetupStatus?
     var claudeFound = false
+    /// The Claude Code that the window started with the guide still runs in Terminal.
+    var guideRuns = false
+    /// This window started the guide, or an earlier one did and it still runs.
+    var guideStarted = false
+    /// Why the guide did not start, in plain words.
+    var guideLine = ""
     /// The person chose a space of their own on a Mac that is already in a space. The form can be closed again.
     var ownSpace = false
     /// The space step shows that the chat of the agent is off, with a button that turns it on: only right after a
@@ -101,6 +107,12 @@ final class SetupModel {
     @ObservationIgnored private var pairsAnother = false
     @ObservationIgnored private var link: PairLink?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var guideGrace = Date.distantPast
+    @ObservationIgnored private var claude: URL?
+    @ObservationIgnored private var loginPath: String?
+    /// The `gh` command and its account. Asking costs a request to GitHub, so only some refreshes ask.
+    @ObservationIgnored private var github = GitHubFacts()
+    @ObservationIgnored private var githubAge = 0
     @ObservationIgnored private var pairing: Task<Void, Never>?
 
     /// The window of the app. `app` nil is a fixture: the state is set by hand, and no button does work.
@@ -160,10 +172,48 @@ final class SetupModel {
     }
 
     private func findClaude() async {
-        let found = await Task.detached(priority: .utility) {
-            ClaudeCode.locate(loginPath: LoginEnvironment.loginPath())
+        let found = await Task.detached(priority: .utility) { () -> (String?, URL?) in
+            let path = LoginEnvironment.loginPath()
+            return (path, ClaudeCode.locate(loginPath: path))
         }.value
-        claudeFound = found != nil
+        loginPath = found.0
+        claude = found.1
+        claudeFound = claude != nil
+    }
+
+    /// The person installed Claude Code and comes back.
+    func checkClaudeAgain() {
+        guard app != nil else { return }
+        Task { await findClaude() }
+    }
+
+    /// Open Terminal with Claude Code and the guide that finishes the set-up. The window opens a `.command` file, as
+    /// a double click does, so macOS asks for no permission.
+    func startGuide() {
+        guard let app, let install, let claude, !guideRuns, let folder = status?.agentFolder else { return }
+        do {
+            let file = try SetupGuide.write(claude: claude, install: install, tool: helpers.appendingPathComponent("coconut"),
+                                            folder: URL(fileURLWithPath: folder, isDirectory: true),
+                                            standard: app.preview == nil && install == Install.standard())
+            guard NSWorkspace.shared.open(file) else {
+                guideLine = "Coconut could not open Terminal. Open \(Self.short(file.path)) yourself."
+                return
+            }
+            guideLine = ""
+            guideStarted = true
+            guideRuns = true
+            // Terminal needs a moment to start the file. Until then the row shows that it runs.
+            guideGrace = Date().addingTimeInterval(15)
+        } catch let failure as TeamFailure {
+            guideLine = failure.lines.joined(separator: " ")
+        } catch {
+            guideLine = "Coconut could not start Claude Code. Try again."
+        }
+    }
+
+    func getClaude() {
+        guard app != nil else { return }
+        NSWorkspace.shared.open(SetupGuide.installPage)
     }
 
     func refresh() async {
@@ -180,8 +230,23 @@ final class SetupModel {
         if app.preview == nil {
             items = await Task.detached(priority: .utility) { LoginItems().statuses() }.value
         }
-        let read = await SetupStatus.read(install: install, python: python, claudeCode: nil)
+        // The account of gh, on the last page only.
+        if step == .done, claudeFound || guideStarted {
+            // Every ten seconds while Claude Code works on it, else once a minute.
+            if githubAge % (guideRuns && status?.github.ready != true ? 5 : 30) == 0 {
+                let loginPath = loginPath, environment = environment
+                github = await Task.detached(priority: .utility) {
+                    GitHubFacts.account(loginPath: loginPath, environment: environment)
+                }.value
+            }
+            githubAge += 1
+        }
+        let read = await SetupStatus.read(install: install, python: python, claudeCode: claude, github: github,
+                                          environment: environment)
         guard mine == refreshes else { return }
+        let runs = SetupGuide.runs(install: install)
+        guideRuns = runs || (guideRuns && Date() < guideGrace)
+        if runs { guideStarted = true }
         loginItems = items
         service = read.service
         installed = read.installed
@@ -266,6 +331,9 @@ final class SetupModel {
                 createSpace()
             } else if step == .phone, phone == .getApp, pairing == nil {
                 startPairing()
+            } else if step == .done, claudeFound, !guideStarted, guideLine.isEmpty, status?.agentFolder != nil,
+                      status?.finished != true {
+                startGuide()
             }
         }
     }

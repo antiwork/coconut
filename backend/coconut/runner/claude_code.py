@@ -34,6 +34,7 @@ class ClaudeCode(Harness):
     sign_in = 'Run `claude auth login` in Terminal on this Mac.'
     MISSING = 'Claude Code is not installed on this Mac. Open Coconut on the Mac to install it.'
     SIGNED_OUT = 'Claude Code is signed out on this Mac. Open Coconut on the Mac to sign in.'
+    persona = 'CLAUDE.md'
 
     def binary(self) -> str | None:
         return find_command('COCONUT_CLAUDE', 'claude', Path.home() / '.local' / 'bin' / 'claude',

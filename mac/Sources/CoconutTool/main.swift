@@ -124,11 +124,12 @@ let commands = [
     Command(name: "setup", text: """
           setup [--json]
                     Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
-                    service, the space, the agent, its chat, the phones, the paired phones and Claude Code. A line
-                    that needs an action says what to run. The last line names the next step: install, space,
-                    joining, phone or none. --json prints the same facts as JSON. When the service does not
-                    answer, the space and the agent are "unknown", the next step is unknown, and the command
-                    exits with 1.
+                    service, the space, the agent, its chat, the phones, the paired phones and Claude Code. On a
+                    Mac with an agent, then the end of the set-up: the agent folder, the skills, the model, GitHub
+                    and the guide that does them. A line that needs an action says what to run. The last line
+                    names the next step: install, space, joining, phone or none. --json prints the same facts as
+                    JSON: "key" says only whether the key of the model is there. When the service does not answer,
+                    the space and the agent are "unknown", the next step is unknown, and the command exits with 1.
           setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
                     Make a space of your own, declare its agent for its folder, add the agent to the space and
                     connect its chat, as the setup window of Coconut.app does. Without an option, the names are the
@@ -137,6 +138,36 @@ let commands = [
                     name that this Mac made, and only the agent of this folder. It never changes a space of
                     another person, and it leaves the chat of an agent that was there as it is.
         """, example: "coconut setup space --you \"Ada Lovelace\"", flags: nil),
+    Command(name: "skills", text: """
+          skills list [--folder <agent folder>] [--json]
+                    Print each skill that this Coconut ships, and whether the agent folder has it.
+          skills install [--folder <agent folder>] [--json]
+                    Copy the skills that this Coconut ships into <agent folder>/skills. A skill that is not there
+                    is copied. A copy that nobody changed is updated. A copy that a person changed is kept. A
+                    second run changes nothing. Without --folder, the folder is that of the agent of this Mac.
+        """, example: "coconut skills install", flags: nil),
+    Command(name: "agent", text: """
+          agent status [--json]
+                    Print the harness that runs the agents of this Mac, and for each harness whether it is on this
+                    Mac and signed in.
+          agent key [--stdin]
+                    Keep the key of a model for the harness, in a file that only you can read. In a terminal, the
+                    command asks for the key and does not show it. --stdin reads it from standard input: pipe it,
+                    and never give a key as an argument. No output has the key.
+          agent key --remove
+                    Remove that key.
+          agent use <harness>|off
+                    Choose the harness that runs the agents of this Mac, or turn the runner off. When the login
+                    item runs the service, the command waits for the running turns and starts the service again.
+        """, example: "pbpaste | coconut agent key --stdin", flags: nil),
+    Command(name: "github", text: """
+          github status [--folder <agent folder>] [--json]
+                    Print whether gh is on this Mac, the account that it is signed in as, and the repository of
+                    the work of the space. Coconut signs nobody in: run gh auth login yourself.
+          github use <owner>/<name> [--folder <agent folder>]
+                    Write the repository of the work of the space into github.json of the agent folder, where
+                    the agent reads it.
+        """, example: "coconut github use ada/engine", flags: nil),
     Command(name: "confine", text: """
           confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                   -- <command> [<argument>]...
@@ -591,6 +622,59 @@ func commandEnvironment(loginPath: String?) -> [String: String] {
 /// What the tool says when it finds no Python.
 let noPython = PythonLocator.missingLine
 
+/// Read the set-up of this Mac. `account` asks gh who is signed in, which asks GitHub.
+func readSetup(account: Bool) -> SetupStatus {
+    let python = PythonLocator(environment: commandEnvironment(loginPath: nil)).locate()
+    let loginPath = LoginEnvironment.loginPath()
+    let claude = ClaudeCode.locate(loginPath: loginPath)
+    let environment = commandEnvironment(loginPath: loginPath)
+    let github = account ? GitHubFacts.account(loginPath: loginPath, environment: environment) : GitHubFacts()
+    let semaphore = DispatchSemaphore(value: 0)
+    var status: SetupStatus?
+    // Detached: this top-level code runs on the main thread, which waits below.
+    Task.detached {
+        status = await SetupStatus.read(install: install, python: python, claudeCode: claude, github: github,
+                                        environment: environment)
+        semaphore.signal()
+    }
+    semaphore.wait()
+    guard let status else { fail("Coconut could not read the set-up.") }
+    return status
+}
+
+/// The words of `skills`, `agent` and `github`. A wrong word prints the forms of the command and exits with 64.
+func finishWords(_ command: Command, _ words: [String], options: Set<String> = [], flags: Set<String> = []) -> FinishWords {
+    do {
+        return try FinishWords.parse(words, options: options, flags: flags,
+                                     usage: "This is not a form of coconut \(command.name). Run coconut help \(command.name).")
+    } catch let failure as TeamFailure {
+        fail(failure.lines.joined(separator: "\n"), code: failure.status)
+    } catch {
+        fail("Run coconut help \(command.name).", code: 64)
+    }
+}
+
+/// The agent folder of a command: `--folder`, else the folder of the agent of this Mac, which the service names.
+func agentFolder(_ option: String?) -> URL {
+    if let option {
+        return URL(fileURLWithPath: NSString(string: option).expandingTildeInPath).standardizedFileURL
+    }
+    let status = readSetup(account: false)
+    if let unread = status.unread { fail("Coconut could not read the agent of this Mac: \(unread) Give --folder.") }
+    guard let folder = status.agentFolder else {
+        fail("This Mac has no agent yet. Run coconut setup space first, or give --folder <agent folder>.")
+    }
+    return URL(fileURLWithPath: folder, isDirectory: true)
+}
+
+/// Run a command of the runner in Python, in place of this tool.
+func runner(_ arguments: [String]) -> Never {
+    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
+    guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
+    run(.runner(install: install, python: python, environment: environment, arguments: arguments))
+}
+
 let words = Array(CommandLine.arguments.dropFirst())
 let name = words.first ?? ""
 var rest = Array(words.dropFirst())
@@ -710,17 +794,7 @@ case "setup":
     }
     switch command {
     case .show(let json):
-        let python = PythonLocator(environment: commandEnvironment(loginPath: nil)).locate()
-        let claude = ClaudeCode.locate(loginPath: LoginEnvironment.loginPath())
-        let semaphore = DispatchSemaphore(value: 0)
-        var status: SetupStatus?
-        // Detached: this top-level code runs on the main thread, which waits below.
-        Task.detached {
-            status = await SetupStatus.read(install: install, python: python, claudeCode: claude)
-            semaphore.signal()
-        }
-        semaphore.wait()
-        guard let status else { fail("Coconut could not read the set-up.") }
+        let status = readSetup(account: true)
         if json {
             printJSON(status)
         } else {
@@ -754,6 +828,87 @@ case "setup":
                                           + "update, then try again."], status: 1)
             }
         }
+    }
+case "skills":
+    let words = finishWords(command, rest, options: ["--folder"], flags: ["--json"])
+    guard words.positional == ["list"] || words.positional == ["install"] else {
+        fail("coconut skills: the forms are coconut skills list and coconut skills install.", code: 64)
+    }
+    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    let folder = agentFolder(words.options["--folder"])
+    let items: [Skills.Item]
+    if words.positional == ["list"] {
+        items = Skills.list(install: install, folder: folder)
+    } else {
+        do {
+            items = try Skills.install(install: install, folder: folder)
+        } catch let failure as TeamFailure {
+            fail(failure.lines.joined(separator: "\n"), code: failure.status)
+        } catch {
+            fail("Coconut could not copy the skills.")
+        }
+    }
+    if words.flags.contains("--json") {
+        printJSON(items)
+    } else {
+        items.forEach { print(Skills.line($0, folder: folder)) }
+        if items.isEmpty { print("This Coconut ships no skill.") }
+    }
+case "agent":
+    let words = finishWords(command, rest, flags: ["--json", "--stdin", "--remove"])
+    switch (words.positional.first, words.positional.count) {
+    case ("status"?, 1) where words.flags.isSubset(of: ["--json"]):
+        runner(["status"] + words.flags.sorted())
+    case ("key"?, 1) where words.flags == ["--remove"]:
+        runner(["key", "--remove"])
+    case ("key"?, 1) where words.flags.isSubset(of: ["--stdin"]):
+        // A key never comes as an argument. Without --stdin, only a terminal gives it, and it does not show.
+        guard words.flags.contains("--stdin") || isatty(STDIN_FILENO) == 1 else {
+            fail("coconut agent key: pipe the key with --stdin, or run the command in a terminal.", code: 64)
+        }
+        runner(["key"])
+    case ("use"?, 2) where words.flags.isEmpty:
+        guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+        let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
+        guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
+        let launch = Launch.runner(install: install, python: python, environment: environment,
+                                   arguments: ["use", words.positional[1]])
+        let status = ProcessFiles.wait(launch.executable, Array(launch.arguments.dropFirst()), environment: launch.environment,
+                                       directory: launch.directory)
+        guard status == 0 else { exit(status == 2 ? 64 : 1) }
+        let harness = words.positional[1] == "off" ? nil : words.positional[1]
+        exit(RunnerFacts.restart(install: install, harness: harness) { print($0) } ? 0 : 1)
+    default:
+        fail("This is not a form of coconut agent. Run coconut help agent.", code: 64)
+    }
+case "github":
+    let words = finishWords(command, rest, options: ["--folder"], flags: ["--json"])
+    switch (words.positional.first, words.positional.count) {
+    case ("status"?, 1):
+        let loginPath = LoginEnvironment.loginPath()
+        var facts = GitHubFacts.account(loginPath: loginPath, environment: commandEnvironment(loginPath: loginPath))
+        // Without --folder and without an agent, the other two lines still print.
+        let folder = words.options["--folder"].map { agentFolder($0) }
+            ?? readSetup(account: false).agentFolder.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        facts.repository = folder.flatMap { GitHubFacts.repository(folder: $0) }
+        if words.flags.contains("--json") {
+            printJSON(facts)
+        } else {
+            facts.lines().forEach { print($0) }
+        }
+    case ("use"?, 2) where words.flags.isEmpty:
+        let folder = agentFolder(words.options["--folder"])
+        do {
+            try GitHubFacts.use(words.positional[1], folder: folder)
+        } catch let failure as TeamFailure {
+            fail(failure.lines.joined(separator: "\n"), code: failure.status)
+        } catch {
+            fail("Coconut could not write the repository.")
+        }
+        print("The repository of the work of the space is \(words.positional[1]). It is in "
+              + "\(GitHubFacts.file(folder: folder).path), where the agent reads it.")
+    default:
+        fail("This is not a form of coconut github. Run coconut help github.", code: 64)
     }
 case "update":
     exit(checkForUpdates(wait: flags.contains("--wait"), json: flags.contains("--json")))

@@ -1,7 +1,7 @@
 ---
 name: coconut
 description: Update, pair, repair, and join spaces with Coconut. Pages, blockers, routines and usage.
-version: 1.5.0
+version: 1.6.0
 author: Coconut
 platforms: [macos]
 metadata:
@@ -12,12 +12,13 @@ metadata:
 
 Coconut is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. The harness of each agent runs its turns and takes them from the service. The service runs no agent itself: it starts the runner of Coconut, which runs the agents on mote, unless the Mac has its own adapter for an agent or the runner is off. The phone reaches the service through an end-to-end encrypted relay.
 
-Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its blockers (`blockers/`), its record (`record/`) and, when pages are files, its pages (`pages/`). Coconut changes no file there, except the page files.
+Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its blockers (`blockers/`), its record (`record/`), its copy of the skills of Coconut (`skills/`) and, when pages are files, its pages (`pages/`). Coconut changes no file there, except the page files. Two commands that a person or the set-up starts write there: `coconut skills install` (the skills) and `coconut github use` (`github.json`, the repository on GitHub that holds the work of the space).
 
 Before you answer a detail question, read the matching reference:
 
 | Question | Reference |
 |---|---|
+| Set up a Mac from the first step to the last: the space, the agent folder, the skills, the model, GitHub | `references/set-up-a-mac.md` |
 | Update Coconut, automatic updates, "is Coconut current?" | `references/updates.md` |
 | Pair a phone, a new phone, an expired code | `references/pairing.md` |
 | "Coconut is offline", the relay, logs, data | `references/troubleshooting.md` |
@@ -60,6 +61,10 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 | Join a space with an invite link | pipe the link to `coconut team join` |
 | Add an agent to the space, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
 | Save or delete a page | `coconut page save`, `coconut page delete` |
+| Show where the set-up of this Mac stands | `coconut setup` |
+| Copy the skills of Coconut into the agent folder | `coconut skills install` |
+| Give the agent the key of a model, read from standard input | `coconut agent key --stdin` |
+| Show `gh`, its account and the repository of the space, or set the repository | `coconut github status`, `coconut github use <owner>/<name>` |
 | Read or record the usage of the agents | `coconut usage read`, `coconut usage record` |
 
 `coconut help <command>` prints the forms of one command. Most commands take `--json`. A wrong word, flag or number of arguments prints one line and exits with 64.

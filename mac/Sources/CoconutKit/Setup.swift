@@ -196,11 +196,12 @@ public enum ProcessFiles {
     /// Run a program, wait for it, and return its exit status, or -1 when it did not start. Its output goes to the
     /// terminal, or nowhere when `quiet`.
     public static func wait(_ executable: URL, _ arguments: [String], environment: [String: String]? = nil,
-                            quiet: Bool = false) -> Int32 {
+                            directory: URL? = nil, quiet: Bool = false) -> Int32 {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         if let environment { process.environment = environment }
+        if let directory { process.currentDirectoryURL = directory }
         if quiet {
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
@@ -806,6 +807,24 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
     public var phonesOn: Bool
     public var phoneMembers: [TeamPhones.Member]
     public var claudeCode: String?
+    /// True when an adapter outside Coconut answers for the agent, and the runner of Coconut does not.
+    public var outsideAdapter = false
+    /// The chosen harness of the runner, or nil when nobody read it (no Python, or an older backend).
+    public var runner: RunnerFacts?
+    /// The skills of the install, with the state of each copy in the agent folder. Empty without an agent folder.
+    public var skills: [Skills.Item] = []
+    public var github = GitHubFacts()
+    /// The guide that finishes the set-up, when the install has it.
+    public var guide: String?
+
+    /// The four parts of the end of the set-up (SetupFinish.swift), as the guide does them and the window shows them.
+    public var folderReady: Bool { agentFolder != nil && runner?.personaThere == true }
+    public var skillsReady: Bool { !skills.isEmpty && !skills.contains { $0.state == "missing" } }
+    public var modelReady: Bool { runner?.canAnswer == true }
+    public var finished: Bool { folderReady && skillsReady && modelReady && github.ready }
+    /// True when something on this Mac answers a chat of the agent: an outside adapter, or the runner with a harness
+    /// that can answer. A runner that nobody could read counts as before: connected is enough.
+    public var answers: Bool { agentRunner && (outsideAdapter || runner?.canAnswer ?? true) }
 
     public init(python: String?, install: String, installed: Bool, service: Status.Service, space: String? = nil,
                 room: String? = nil, member: String? = nil, memberName: String? = nil, agent: String? = nil,
@@ -853,6 +872,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         case step = "next_step", agentRunner = "agent_runner", admin, unread, spaceState = "space_state"
         case agentID = "agent_id", spaceAgents = "space_agents", otherAgent = "other_agent"
         case otherAgentMember = "other_agent_member"
+        case harness, key, persona, skills, github, guide, answers, finish
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -881,15 +901,32 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         try container.encode(claudeCode, forKey: .claudeCode)
         try container.encode(pairedPhones, forKey: .pairedPhones)
         try container.encode(nextStep, forKey: .step)
+        // The end of the set-up. `key` says only whether the harness has the key that it takes: true, false, or null
+        // for a harness that takes none. No field holds a key.
+        try container.encode(runner?.harness, forKey: .harness)
+        try container.encode(runner?.takesKey == true ? runner?.key : nil, forKey: .key)
+        try container.encode(runner?.persona, forKey: .persona)
+        try container.encode(skills, forKey: .skills)
+        try container.encode(github, forKey: .github)
+        try container.encode(guide, forKey: .guide)
+        try container.encode(answers, forKey: .answers)
+        try container.encode(["agent_folder": folderReady, "skills": skillsReady, "model": modelReady,
+                              "github": github.ready], forKey: .finish)
     }
 
-    /// Read the state. `python` and `claudeCode` come from the caller, because finding them runs a program.
-    public static func read(install: Install, python: URL?, claudeCode: URL?) async -> SetupStatus {
+    /// Read the state. `python`, `claudeCode` and `github` (the `gh` command and its account) come from the caller,
+    /// because finding them runs a program. `environment` is for the one program that this read runs: the runner, which
+    /// says its harness from files.
+    public static func read(install: Install, python: URL?, claudeCode: URL?, github: GitHubFacts = GitHubFacts(),
+                            environment: [String: String] = ProcessInfo.processInfo.environment) async -> SetupStatus {
         let healthy = await StatusReader.checkHealth(url: StatusReader.healthURL(install: install))
         let service = StatusReader(install: install).read(healthy: healthy).service
         var status = SetupStatus(python: python?.path, install: install.root.path, installed: install.isInstalled(),
                                  service: service, chat: false, phonesOn: TeamPhones.isOn(install: install),
                                  phoneMembers: TeamPhones.members(install: install), claudeCode: claudeCode?.path)
+        status.github = github
+        let guide = SetupGuide.file(install: install)
+        status.guide = FileManager.default.isReadableFile(atPath: guide.path) ? guide.path : nil
         if service == .starting {
             status.unread = "The service runs, but it does not answer yet."
         }
@@ -923,6 +960,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
             status.agentFolder = bot.home
             status.chat = bot.chat ?? false
             status.agentRunner = bot.adapter ?? false
+            status.outsideAdapter = bot.outside ?? false
         } else if room?.isAdmin == true, let other = room?.bots.first(where: { !$0.thisMac }) {
             status.otherAgent = other.name
             status.otherAgentMember = other.memberName
@@ -930,6 +968,14 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         status.spaceAgents = room?.bots.count ?? 0
         // Only the phones of this space count.
         status.phoneMembers = status.phoneMembers.filter { room == nil || $0.room == room?.room }
+        if let python {
+            status.runner = RunnerFacts.read(install: install, python: python, home: status.agentFolder,
+                                             environment: environment)
+        }
+        if let folder = status.agentFolder.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
+            status.skills = Skills.list(install: install, folder: folder)
+            status.github.repository = GitHubFacts.repository(folder: folder)
+        }
         return status
     }
 
@@ -955,13 +1001,37 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
             "Chat of the agent: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
                 : chat ? "on" : "off. Run: coconut team connect-chat \(word(agent ?? "")) --confirm"),
             "Agent runner: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
-                : agentRunner ? "connected"
+                : agentRunner && answers ? "connected"
+                : agentRunner ? "connected, and it cannot answer yet. See the line Model."
                 : chat ? "not connected. Nothing on this Mac answers a chat of the agent."
                 : "not connected, and the chat of the agent is off. Nothing on this Mac answers a chat of the agent."),
             "Phones: " + (phonesOn ? "on" : "off. Run: coconut settings team-phones on"),
             pairedPhones > 0 ? "Paired phones: \(pairedPhones)" : "Paired phones: none. Run: coconut pair-link <your name>",
             claudeCode.map { "\(ClaudeCode.found): \($0)" } ?? "\(ClaudeCode.missing).",
-            "Next step: \(nextStep)",
+        ] + finishLines + ["Next step: \(nextStep)"]
+    }
+
+    /// The lines of the end of the set-up, only on a Mac with an agent: the agent folder, the skills, the model and
+    /// GitHub.
+    var finishLines: [String] {
+        guard unread == nil, agent != nil else { return [] }
+        let installed = skills.filter { $0.state != "missing" }.count
+        let label = runner?.label ?? "the harness"
+        return [
+            "Agent folder: " + (folderReady ? "ready"
+                : runner?.persona.map { "\($0) is not in it yet. The guide of the set-up writes it." } ?? "unknown"),
+            "Skills: " + (skills.isEmpty ? "unknown" : skillsReady ? "\(installed) of \(skills.count) installed"
+                : "\(installed) of \(skills.count) installed. Run: coconut skills install"),
+            "Model: " + (runner == nil ? "unknown" : runner?.harness == nil ? "the runner is off. Run: coconut agent use <harness>"
+                : runner?.installed != true ? "\(label) is not on this Mac"
+                : runner?.takesKey != true ? "\(label) answers with its own login"
+                : runner?.key == true ? "\(label) has its key"
+                : "\(label) has no key. Run: coconut agent key"),
+            "GitHub: " + (github.gh == nil ? "gh is not on this Mac. Run: brew install gh"
+                : github.login == nil ? "signed out. Run it yourself in Terminal: gh auth login"
+                : github.repository.map { "\(github.login ?? ""), repository \($0)" }
+                    ?? "\(github.login ?? ""), no repository. Run: coconut github use <owner>/<name>"),
+            guide.map { "Guide: \($0)" } ?? "Guide: none. Run: coconut update",
         ]
     }
 }
