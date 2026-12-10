@@ -162,8 +162,13 @@ def message_text(service, message):
 
 
 def message_alert(message, team):
-    """The alert of one direct message (direct_alert) from its row and the name of its space."""
+    """The alert of one direct message (direct_alert) from its row and the name of its space. The name of the space is
+    the subtitle, so a phone with several spaces says which Mac a message came from."""
     writer = notification_text(message['bot_name'] if message['bot'] else message['member_name'], limit=80,
                                byte_limit=256)
     title = writer or notification_text(team, limit=80, byte_limit=256)
-    return {'title': title, 'body': body_text(message['text'])}
+    alert = {'title': title, 'body': body_text(message['text'])}
+    space = notification_text(team, limit=80, byte_limit=256)
+    if space and space != title:
+        alert['subtitle'] = space
+    return alert
