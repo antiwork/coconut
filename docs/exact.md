@@ -231,14 +231,11 @@ chosen one is marked and a second tap takes it back) and its actions sit under i
 message starts where the pressed bubble stood (1.048 from its middle) and grows to 1.095 from its outer edge in one
 240 ms ease-out (scale and a move of 4.75% of its width, origin in the middle, so Core Animation runs it); the blur,
 the dim, the reactions and the menu fade in over 200 ms; Reduce Motion plays none of it. It is the app's own overlay: UIKit adds "Ask Siri" to every
-native context menu on a device, and the contract cannot remove it. A swipe to the right on a message, or Reply in its
-menu, quotes it above the field with a cancel (`chat-reply`), and the message sent next answers it: `reply_to_message_id`
+native context menu on a device, and the contract cannot remove it. Reply in its menu quotes it above the field with a cancel (`chat-reply`), and the message sent next answers it: `reply_to_message_id`
 in an agent chat, `reply_to` in a chat with a space agent. In a chat with a space agent a long press on a row of photos replies to it, the quote of a
 reply shows the first photo of the message that it answers (or "Photo" or the name of its file when that message has no words), and a tap on a quote brings that message to the middle of the screen.
 The reply that the agent writes now shows as the last row of the chat (`drafts=1` of the updates) until the whole message takes its place; it takes no reply and no reaction.
-The switch Streaming in Settings (on by default, kept by each app) turns this off: then the app asks for no drafts and shows whole messages only. The bubble follows the finger to 64 points, then with a
-resistance of 0.2, an arrow comes in behind it, the host plays the selection haptic at 64 points, and it springs back
-(swipe-follow). A drag of the whole chat to the left shows the short time of each message at the right edge, as
+The switch Streaming in Settings (on by default, kept by each app) turns this off: then the app asks for no drafts and shows whole messages only. A drag to the right on a message does nothing, so the swipe back works from anywhere on a chat. A drag of the whole chat to the left shows the short time of each message at the right edge, as
 Messages: the rows follow with a resistance that settles near 56 points, the times fade in by the square of their
 travel, and the rows spring back when let go (150/24.5/1, Expo's chat-demo). Sending plays a light tap; a whole
 message from another side that comes into the open chat plays a soft one, not each streamed piece, not one this

@@ -98,7 +98,7 @@ component Coconut
   // Rename of the open chat: the name in its sheet, and why the Mac kept the old one (a line over the field).
   state renameDraft = ""
   state renameLine = ""
-  // The message of the open chat that the next one answers (a swipe on it, or Reply in its menu), with the first line
+  // The message of the open chat that the next one answers (Reply in its menu), with the first line
   // and the author that the composer quotes; "" for a plain message.
   state replyMsg = ""
   state replyQuote = ""
@@ -1408,7 +1408,7 @@ component Coconut
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)
-  // Reply to one message (Messages' swipe to the right, or Reply in its menu): the composer quotes it and takes the
+  // Reply to one message (Reply in its menu; a drag to the right on a message is the swipe back, not a reply): the composer quotes it and takes the
   // focus, and the next message answers it. Only a message that takes a reaction takes a reply: the Mac refuses the
   // others (service.py, _interaction_target).
   action replyTo(id: string)
@@ -1968,7 +1968,7 @@ component Coconut
                           if m.kind == "text"
                             // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                             // Messages: a small capsule with a line around it. A tap on one removes it.
-                            Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=true, still=still, plain=false, titled=oneVoice, resend=sendChat, source=goQuote(m.quoteRow), about=openPage(m.aboutKey))
+                            Bubble(m=m, hold=holdMessage(m.id), still=still, plain=false, titled=oneVoice, resend=sendChat, source=goQuote(m.quoteRow), about=openPage(m.aboutKey))
                               if m.reactions.length > 0
                                 row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                   for r in m.reactions key=r

@@ -152,9 +152,6 @@ component Bubble
   props
     m: Message
     hold: action
-    reply: action
-    // Whether the swipe to reply works here: not in Ask, whose field quotes nothing.
-    replies: bool
     still: bool
     // The one bar (canvas v5 "Plain talk"): the person's lines are quiet gray capsules, not the ink bubble.
     plain: bool
@@ -191,21 +188,10 @@ component Bubble
         for g, i in m.bubbles key=g.key
           // Messages (iOS 26, measured frame by frame: exact-look/metrics.md) grows a held bubble about 5 percent while
           // the finger holds it; the host eases it there on its press curve. Reduce Motion keeps it still.
-          // Messages' swipe to reply: a bubble follows a finger to the right up to 64 points, then a fifth of its travel,
-          // and the arrow of Reply comes in at its left; a lift at or past 64 points replies, and it springs back. The
-          // swipe sits on the bubble, the node that takes the press: a press inside a swipe keeps the finger from it.
-          // Only a message that takes a reply follows (`react`).
-          if m.react and replies
-            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : bubbleFill()) color=(m.mine and not plain ? onBubble() : primary()) accent-color=(m.mine and not plain ? onBubble() : ink()) testId=`message-${m.id}-${g.key}`
-              :active
-                -exact-press-scale = (still ? 1 : 1.048)
-              image "symbol:icon.reply" swipeIndicator=true position="absolute" left=-36 top="50%" width=22 height=22 margin-top=-11 color="-exact-secondary-label" opacity=0 scale=0.5 transition="opacity -exact-spring(300, 30, 1), scale -exact-spring(300, 30, 1)" aria-hidden=true testId=`reply-arrow-${m.id}-${g.key}`
-              BubbleWords(m=m, g=g, first=(i == 0), source=source)
-          else
-            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : bubbleFill()) color=(m.mine and not plain ? onBubble() : primary()) accent-color=(m.mine and not plain ? onBubble() : ink()) testId=`message-${m.id}-${g.key}`
-              :active
-                -exact-press-scale = (still ? 1 : 1.048)
-              BubbleWords(m=m, g=g, first=(i == 0), source=source)
+          column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : bubbleFill()) color=(m.mine and not plain ? onBubble() : primary()) accent-color=(m.mine and not plain ? onBubble() : ink()) testId=`message-${m.id}-${g.key}`
+            :active
+              -exact-press-scale = (still ? 1 : 1.048)
+            BubbleWords(m=m, g=g, first=(i == 0), source=source)
         children
       // What the person looked at when they asked. A tap opens that page.
       if m.mine and m.kind == "text" and m.detail != "" and m.aboutKey != ""

@@ -164,7 +164,6 @@ test "a reply shows while the agent writes it, and Streaming off in Settings hid
   clock data
   expect state streaming == true
   expect text "message-dm-t-acme-juno-fixturepage-5-0" == "Tuesday had one bank that turned down"
-  expect tree missing "reply-arrow-dm-t-acme-juno-fixturepage-5-0"
   back
   clock settle
   tap "tab-finance"
@@ -528,9 +527,9 @@ test "Settings has no Notifications screen"
   expect tree missing "settings-notifications"
   expect tree missing "notify-pause"
 
-// Messages' swipe to reply: a drag to the right on a message quotes it in the composer, the x drops the quote, and a
-// message sent with it shows the quote in its bubble.
-test "a swipe right on a message quotes it, and the reply carries the quote"
+// Reply in the menu of a message quotes it in the composer, the x drops the quote, and a message sent with it shows the
+// quote in its bubble. A drag to the right on a message does nothing, so that it goes back with the swipe back.
+test "Reply on a message quotes it, and the reply carries the quote"
   stored fixture true
   clock data
   clock settle
@@ -548,15 +547,21 @@ test "a swipe right on a message quotes it, and the reply carries the quote"
   clock settle
   clock data
   expect tree has "message-fixture-main-2"
-  expect tree has "reply-arrow-fixture-main-2-0"
   tap "message-fixture-main-2-0" drag 150 0 from 40 10
+  clock settle
+  expect state replyMsg == ""
+  tap "message-fixture-main-2-0" contextmenu
+  clock settle
+  tap "hold-Reply"
   clock settle
   expect state replyMsg == "fixture-main-2"
   expect tree has "chat-reply"
   tap "chat-reply-drop"
   clock settle
   expect tree missing "chat-reply"
-  tap "message-fixture-main-2-0" drag 150 0 from 40 10
+  tap "message-fixture-main-2-0" contextmenu
+  clock settle
+  tap "hold-Reply"
   clock settle
   type "chat-input" "Thanks"
   tap "composer-send"
