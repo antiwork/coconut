@@ -42,8 +42,10 @@ a member chose (`backend/coconut/public_pages.py`).
 - No list, no index at the root of a slug: a page is found by its link only. The answer says `noindex` and sets the
   same content security policy as the file on the Mac (no network load, no outside file).
 - At most 1.5 MB for a page and 100 pages for a slug.
-- The route of `*.workcoconut.com/*` to this Worker is a setting of the domain's zone (Cloudflare), not made in
-  `wrangler.toml`: a route to a zone that the account lacks fails the whole deploy, and with it the push relay.
+- `wrangler.toml` routes `*.workcoconut.com/*` to this Worker. The zone and its wildcard DNS record must exist in the
+  same Cloudflare account first: a route to a zone the account lacks fails the whole deploy, and with it the push relay.
+  `workcoconut.com` and `www.workcoconut.com` are custom domains of the site Worker and win over the route, so the
+  relay refuses the slug `www`.
 
 ```sh
 npm test     # the tests of the desk and of the public pages
