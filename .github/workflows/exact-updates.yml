@@ -1,6 +1,6 @@
 name: Exact updates
 
-# Builds Coconut's Exact app (exact/) as a binary that takes signed over-the-air updates, and publishes those updates.
+# Builds Coconuts' Exact app (exact/) as a binary that takes signed over-the-air updates, and publishes those updates.
 #
 # Exact Build only makes development binaries, and a development binary never checks the update channel of app.json
 # (Exact's update/src/binary.rs, head_url). A release binary of the pinned Exact needs Xcode 27.1, which GitHub's

@@ -13,7 +13,7 @@ public struct AgentTool: Sendable {
         do {
             return try await TeamTool(transport: transport).call(method, path, body)
         } catch let failure as TeamFailure where failure == .oldService {
-            throw TeamFailure("The Coconut service on this Mac does not take agent commands. Run coconut update, then "
+            throw TeamFailure("The Coconuts service on this Mac does not take agent commands. Run coconut update, then "
                               + "coconut status, then try again.")
         }
     }

@@ -23,8 +23,8 @@ public struct PythonLocator {
         [URL(fileURLWithPath: "/opt/homebrew/bin/python3"), URL(fileURLWithPath: "/usr/local/bin/python3")]
     }
 
-    /// The line when no candidate fits. 3.11 is the oldest Python that the tests of Coconut run on.
-    public static let missingLine = "Coconut found no Python 3.11 or later in /opt/homebrew/bin or /usr/local/bin. "
+    /// The line when no candidate fits. 3.11 is the oldest Python that the tests of Coconuts run on.
+    public static let missingLine = "Coconuts found no Python 3.11 or later in /opt/homebrew/bin or /usr/local/bin. "
         + "Install it with Homebrew: brew install python"
 
     /// The first candidate that exists and that `accepts` approves. The default check runs the Python once.

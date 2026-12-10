@@ -180,7 +180,7 @@ def body_of(sentence: str, ctx: dict, model: str) -> dict:
     places = ctx['go']
     # The developer text is fixed. The screen and the places come from the app and can hold text of other
     # people (a shared page title), so they go in a message of their own, as JSON data.
-    interface = ('You read one message that a person sends to the Coconut iPhone app (English or Spanish). The app can '
+    interface = ('You read one message that a person sends to the Coconuts iPhone app (English or Spanish). The app can '
                  'change only these parts of its own interface, and only with these operations:\n'
                  + '\n'.join(f'- {id_}: {name} (also: {", ".join(says)}); operations: {", ".join(ops)}'
                              for id_, name, says, ops in ELEMENTS)

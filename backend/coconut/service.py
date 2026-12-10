@@ -1,4 +1,4 @@
-"""The one service of Coconut on a Mac: the spaces of the Mac and the harness agents that they share (docs/team-log.md, "Mac").
+"""The one service of Coconuts on a Mac: the spaces of the Mac and the harness agents that they share (docs/team-log.md, "Mac").
 
 `python3 -m coconut` runs this service object in server.py. This service does four things:
 
@@ -14,7 +14,7 @@
 It imports no harness module. It reads and changes no file
 under an agent folder, starts no harness, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
-The runner of Coconut is an exception: unless the setting `harness` says `off` (runner/__init__.py), server.main
+The runner of Coconuts is an exception: unless the setting `harness` says `off` (runner/__init__.py), server.main
 starts one more child, the runner, which runs the harness. The service still imports no harness module, and the runner
 is one more adapter of the bridge. It takes no turn of a home with an outside adapter (gateway_bridge.Homes).
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
@@ -45,7 +45,7 @@ to its harness agent sets it to true. While it is true, the `bot` entry of the a
 the agent after `@`. A change of `chat` writes the entry again in each space of the agent at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
 - `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run), and
-  `GET /v1/agents/usage` for `coconut usage read` (usage.usage_summary). Coconut opens no agent folder here, so the
+  `GET /v1/agents/usage` for `coconut usage read` (usage.usage_summary). Coconuts opens no agent folder here, so the
   spend of an agent is its rows of the usage record. `GET /v1/agents` stays refused: the agents of this Mac are in
   `GET /v1/team/bots`.
 - `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
@@ -79,19 +79,19 @@ from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts
 
 MODE = TEAM_MODE
 # The machine code of the refusal stays `team_only`, because the app reads it (refuse).
-REFUSAL = 'Coconut on this Mac does not serve this request.'
+REFUSAL = 'Coconuts on this Mac does not serve this request.'
 MAX_HOME = 4096
 HOME = 'Give the agent folder of the agent as a full path that starts with /.'
 TEAM_FOLDER = 'Give the folder of the team as a full path that starts with /.'
 TEAM_PAGE = 'Each page of an agent here is for its spaces. Save the page with audience "team".'
 UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Declare the agent first: coconut team new-agent '
                 '<name> --home <path>.')
-CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconut. Run coconut team disconnect-chat '
+CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconuts. Run coconut team disconnect-chat '
                   '{name} first, then remove the agent.')
 NO_BOT = {'name': None, 'avatar': '', 'color': ''}
 # The answer to a send of an agent that names no person (gateway_message, gateway_file): an alert or a report for the
 # whole space. A space has no chat of people since 2026-12-04.
-NO_PERSON = ('A team has no chat for everyone, so Coconut sent nothing. Write a thing that needs a person as a GitHub '
+NO_PERSON = ('A team has no chat for everyone, so Coconuts sent nothing. Write a thing that needs a person as a GitHub '
              'issue, or send it to the direct chat of that person. Write a report as a page.')
 # A send of an agent that carries an ask or a close: the question of a person is a GitHub issue since 2026-12-10.
 OLD_QUESTION = ('A question for a person is a GitHub issue now, so this send carries no ask and no close. Open an '
@@ -122,7 +122,7 @@ def default_home() -> str:
 
 
 def code_version(project: Path) -> str | None:
-    """The commit of the Coconut checkout, read from its git files, or None for a folder that is not a checkout.
+    """The commit of the Coconuts checkout, read from its git files, or None for a folder that is not a checkout.
 
     No git process runs, because the only child process of this service is the team helper.
     """
@@ -191,7 +191,7 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
         self.gateway_bridge = GatewayBridge(self.root)
         # The `usage` of a `done` of a turn of a space (usage.record_gateway_usage).
         self.gateway_bridge.spent = self.record_gateway_usage
-        # A Mac from before the runner of Coconut keeps its outside adapter (gateway_bridge.Homes). The setting file
+        # A Mac from before the runner of Coconuts keeps its outside adapter (gateway_bridge.Homes). The setting file
         # of the harness says that a person chose one (GatewayBridge.seed).
         self.gateway_bridge.seed((agent['home'] for agent in self._all('bots') if agent.get('chat') is True),
                                  person=runner_setting(self.root)[1])
@@ -311,7 +311,7 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
                 'plugin': agent.get('plugin') is True,
                 'teams': self.team_store.rooms_of(agent['id']),
                 'adapter': self.gateway_bridge.connected(agent['home']),
-                # An outside adapter ever polled for the home, so the runner of Coconut takes no turn there.
+                # An outside adapter ever polled for the home, so the runner of Coconuts takes no turn there.
                 'outside': self.gateway_bridge.outside(agent['home']),
                 'lacking': self.gateway_bridge.lacking_of(agent['home'])}
 
@@ -351,7 +351,7 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
                 folder = checked_folder(data['folder'])
                 if folder != agent.get('folder'):
                     if isinstance(self._pages, FilePages) and any(scan(self._pages.home(agent), False)):
-                        raise ServiceError(409, 'Coconut found pages of the agent in its folder, or could not read it. '
+                        raise ServiceError(409, 'Coconuts found pages of the agent in its folder, or could not read it. '
                                                 'Move them with --back and --move.')
                     self._check_folder(folder, bot_id)
                 agent['folder'] = folder
@@ -445,7 +445,7 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
         return self._phone_gateway_file(data, str(data.get('chat_id')), chat, agent)
 
     def gateway_message(self, data: dict) -> dict:
-        """POST /v1/gateway/messages: a send of the harness in a chat of the space outside a turn of Coconut, for example the
+        """POST /v1/gateway/messages: a send of the harness in a chat of the space outside a turn of Coconuts, for example the
         reply of its own turn after a background process. A send is a direct message of the agent to the person of the
         direct chat of the chat ID, while that person is in the member list (TeamTurns._team_say). Its entry ID comes
         from the message ID of the harness, so a send that the adapter repeats adds none. A message is complete, so an

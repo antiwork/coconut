@@ -39,7 +39,7 @@ ROOM_ERRORS = (TeamRelayError, TeamHelperError, TeamFormatError, TeamKeysError)
 # that entry. A database failure, for example a full disk, is not here: it stops the answer, so no entry gets lost.
 DATA_ERRORS = (ValueError, TypeError, OverflowError, sqlite3.DataError, sqlite3.InterfaceError)
 # The error of a space that failed for a defect of this code. The log has the reason, and the app needs no more.
-DEFECT = 'Coconut could not update this team. It tries again later.'
+DEFECT = 'Coconuts could not update this team. It tries again later.'
 # The event of each transaction that changes what the Space screen of the app shows. GET /v1/updates then has
 # `team_changed`.
 TEAM_EVENT = 'team.updated'
@@ -65,19 +65,19 @@ def room_error(error: Exception) -> str:
     """What a person reads about a failure of the helper, the key file or the relay: what happened and what to do,
     without a word of the code. The log of the service keeps the technical reason."""
     if isinstance(error, TeamHelperMissing):
-        return 'Update Coconut on this Mac, then try again.'
+        return 'Update Coconuts on this Mac, then try again.'
     if isinstance(error, (TeamHelperError, TeamFormatError)):
-        return 'Coconut on this Mac could not finish this step. Try again later.'
+        return 'Coconuts on this Mac could not finish this step. Try again later.'
     if isinstance(error, TeamKeysError):
         return 'This Mac can no longer read the team. Leave the team on this Mac, then join again.'
     if isinstance(error, TeamRelayError):
         if error.temporary:
-            return 'Coconut could not reach its server. Try again later.'
+            return 'Coconuts could not reach its server. Try again later.'
         if error.status == 401:
             return 'This Mac is no longer in the team.'
         if error.status == 404:
             return 'This team no longer exists.'
-        return 'The Coconut server refused this step. Try again later.'
+        return 'The Coconuts server refused this step. Try again later.'
     return DEFECT
 
 
@@ -302,7 +302,7 @@ class TeamSync:
         return answer['last'] > entries[-1]['seq']
 
     def _team_retry_waiting(self, room_id: str) -> None:
-        """Try again the bodies that this Mac could not open. An update of Coconut starts the service again, so this
+        """Try again the bodies that this Mac could not open. An update of Coconuts starts the service again, so this
         runs once for each space after each start. A new space key runs it too (TeamEpochs._team_take_keys). The caller
         holds the lock of the space."""
         after = 0

@@ -6,7 +6,7 @@ index 33e8d216..1268e522 100644
        if (native.length) console.log(`  ${name(update.row)} — note: native sources differ from its binary's, and only a new binary carries them: ${listed(native)}`);
        if (update.note) console.log(`  note: ${update.note}`);
      }
-+    // Coconut's patch (.github/exact-patches in antiwork/coconut): EXACT_PUSH_DRY_RUN=1 prints what each stream would
++    // Coconuts' patch (.github/exact-patches in antiwork/coconut): EXACT_PUSH_DRY_RUN=1 prints what each stream would
 +    // take, and publishes nothing. The workflow's check action uses it.
 +    if (process.env.EXACT_PUSH_DRY_RUN === '1') {
 +      for (const update of fit) {

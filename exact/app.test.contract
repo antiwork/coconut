@@ -1065,6 +1065,20 @@ test "the pairing screen takes a pasted link and says why a bad one does not pai
   clock settle
   expect text "pair-link-note" == "This is not a pairing link. Copy the whole link from your Mac."
 
+// A browser has no barcode reader unless its Chromium ships one, so the scan's tests run on a phone.
+test "the pairing screen scans the QR code of a link, and Cancel stops the camera" on ios
+  expect tree has "pair-scan"
+  tap "pair-scan"
+  clock settle
+  expect tree has "pair-viewfinder"
+  expect tree has "pair-viewfinder-camera"
+  expect state scanOpen == true
+  tap "pair-scan-cancel"
+  clock settle
+  expect tree missing "pair-viewfinder"
+  expect state scanOpen == false
+  expect state scanTrack == ""
+
 // The cell copies the whole sentence an agent can act on, not the bare command, and Share gives the same sentence to the
 // system sheet. Both need a code, which the relay makes here.
 test "the pairing screen copies and shares the sentence that pairs this iPhone"

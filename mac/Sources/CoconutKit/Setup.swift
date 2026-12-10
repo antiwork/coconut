@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-/// The set-up of Coconut on a Mac, as the setup window of Coconut.app and `coconut setup` both do it: the install, the
+/// The set-up of Coconuts on a Mac, as the setup window of Coconut.app and `coconut setup` both do it: the install, the
 /// space with its agent, and the iPhone. Each step is a function here, so a person in the window and an agent in a
 /// terminal take the same path.
 
@@ -22,7 +22,7 @@ public struct PreviewRequest: Equatable, Sendable {
 
     public var folder: URL?
     public var fixture: String?
-    /// A relay on this Mac (`http://127.0.0.1:<port>`), so a preview makes no space on the relay of Coconut.
+    /// A relay on this Mac (`http://127.0.0.1:<port>`), so a preview makes no space on the relay of Coconuts.
     public var relay: String?
     /// "light" or "dark", for a screenshot.
     public var appearance: String?
@@ -38,7 +38,7 @@ public struct PreviewRequest: Equatable, Sendable {
             switch self {
             case .noFolder: "Give a folder after --preview, or a step after --preview-fixture."
             case .outsideHome(let path): "The preview folder \(path) must be inside your home folder."
-            case .installFolder(let path): "\(path) is the install folder of Coconut on this Mac. Give another folder."
+            case .installFolder(let path): "\(path) is the install folder of Coconuts on this Mac. Give another folder."
             case .notNew(let path):
                 "\(path) is not a folder of a preview. Give a folder that does not exist yet, or one that a preview made."
             case .relay: "The relay of a preview is on this Mac: http://127.0.0.1:<port>."
@@ -87,8 +87,8 @@ public struct PreviewRequest: Equatable, Sendable {
     }
 
     /// The one rule for the relay of a preview: on a folder with the mark, each work that contacts a relay goes only
-    /// to a relay on this Mac. `relay` is the relay that the work would use, nil for the relay of Coconut. The relay
-    /// of Coconut limits the new spaces and routes of one network, and a preview must never count there.
+    /// to a relay on this Mac. `relay` is the relay that the work would use, nil for the relay of Coconuts. The relay
+    /// of Coconuts limits the new spaces and routes of one network, and a preview must never count there.
     /// A route that the folder holds from an earlier run counts too: the phones and the sidecar use its relay.
     public static func checkRelay(install: Install, relay: String?) throws {
         guard isMarked(install) else { return }
@@ -110,7 +110,7 @@ public struct PreviewRequest: Equatable, Sendable {
     public static let relayRefusal = "This folder is a preview, and a preview uses only a relay on this Mac. Give one: "
         + "--relay http://127.0.0.1:<port> for the tool, --preview-relay http://127.0.0.1:<port> for the app."
 
-    /// The variables that only a preview may give to a program of Coconut. Outside a preview they go away, so a stale
+    /// The variables that only a preview may give to a program of Coconuts. Outside a preview they go away, so a stale
     /// variable of the session (`launchctl setenv`) never moves the ports of the service or stops an update.
     public static let variables = [environmentKey, "COCONUT_PORT", "COCONUT_TUNNEL_PORT"]
 
@@ -235,7 +235,7 @@ public enum ProcessFiles {
 }
 
 /// Who runs the service of an install, and how to start it again. The login item of Coconut.app runs it on a Mac with
-/// Coconut. A preview of the app runs it as its own child.
+/// Coconuts. A preview of the app runs it as its own child.
 public struct ServiceControl: Sendable {
     /// The process ID of the service that this control runs, or nil while it does not run.
     public var job: @Sendable () -> Int32?
@@ -275,19 +275,19 @@ extension TeamPhones {
         public var description: String {
             switch self {
             case .previewRelay(let line): line
-            case .notInstalled(let path): "Coconut is not installed in \(path)."
+            case .notInstalled(let path): "Coconuts is not installed in \(path)."
             case .otherInstall(let job):
-                "The login item \(Agent.service.rawValue) runs the service of another installation of Coconut (process "
-                    + "\(job)). Coconut changed nothing."
+                "The login item \(Agent.service.rawValue) runs the service of another installation of Coconuts (process "
+                    + "\(job)). Coconuts changed nothing."
             case .outsideLoginItem(let running):
                 "The service of this installation runs outside its login item (process \(running)). Stop it, then try "
-                    + "again. Coconut changed nothing."
+                    + "again. Coconuts changed nothing."
             case .noPython: PythonLocator.missingLine
-            case .noRoute: "Coconut could not register a relay route. Check the network, then try again."
-            case .noWrite(let path): "Coconut could not write \(path)."
-            case .noRemove(let path, let reason): "Coconut could not remove \(path): \(reason)"
+            case .noRoute: "Coconuts could not register a relay route. Check the network, then try again."
+            case .noWrite(let path): "Coconuts could not write \(path)."
+            case .noRemove(let path, let reason): "Coconuts could not remove \(path): \(reason)"
             case .turnsRunning:
-                "The turns of the agents did not end, so Coconut did not start the service again. The setting takes "
+                "The turns of the agents did not end, so Coconuts did not start the service again. The setting takes "
                     + "effect at the next start of the service. Run the command again later."
             case .noRestart(let job):
                 "launchctl did not start the service again, so the running service (process \(job)) serves the phones as "
@@ -338,7 +338,7 @@ extension TeamPhones {
         }
         let served = jsonObject(record)?["phones"] as? Bool == on && FileManager.default.fileExists(atPath: file.path) == on
         if job != nil, served, !on || install.hasRelayRoute() && pid(status).map(alive) == true {
-            say("The phones of the members are already \(on ? "on" : "off"). Coconut did not start the service again.")
+            say("The phones of the members are already \(on ? "on" : "off"). Coconuts did not start the service again.")
             return .already
         }
         if on {
@@ -390,14 +390,14 @@ extension TeamPhones {
                         + "and \(logs)/tunnel-error.log."
                     continue
                 }
-                say("Coconut started the service again. Its relay sidecar runs (\(state?["state"] as? String ?? "starting")).")
+                say("Coconuts started the service again. Its relay sidecar runs (\(state?["state"] as? String ?? "starting")).")
                 say("Pair the phone of a member with coconut pair <code> <member> [<team>].")
             } else {
                 if let oldSidecar, alive(oldSidecar) {
                     problem = "The service started again, but the relay sidecar \(oldSidecar) still runs."
                     continue
                 }
-                say("Coconut started the service again. It serves no phone, and no relay sidecar runs.")
+                say("Coconuts started the service again. It serves no phone, and no relay sidecar runs.")
             }
             return .restarted
         }
@@ -415,7 +415,7 @@ extension TeamPhones {
         try? FileManager.default.removeItem(at: drained)
         let until = Date().timeIntervalSince1970 + Double(seconds + 60)
         guard (try? Data(String(until).utf8).write(to: request, options: .atomic)) != nil else { return false }
-        say("Coconut waits until the running turns of the agents end.")
+        say("Coconuts waits until the running turns of the agents end.")
         var waited = 0
         while waited < seconds, !FileManager.default.fileExists(atPath: drained.path) {
             sleep(1)
@@ -465,7 +465,7 @@ extension TeamPhones {
 // The pairing link
 
 /// A one-time pairing link for a phone (`coconut pair-link`, scripts/pairing.py `link`): the camera of the phone reads
-/// its QR code and opens Coconut, which pairs.
+/// its QR code and opens Coconuts, which pairs.
 public struct PairLink: Equatable, Sendable {
     public let link: String
     public let secret: String
@@ -649,12 +649,12 @@ public enum SpaceSetup {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = errors
-        do { try process.run() } catch { throw TeamFailure("Coconut could not start Python.") }
+        do { try process.run() } catch { throw TeamFailure("Coconuts could not start Python.") }
         let text = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
             let line = text.split(separator: "\n").last.map(String.init)
-            throw TeamFailure(line ?? "Coconut could not turn the chat on. Try again.")
+            throw TeamFailure(line ?? "Coconuts could not turn the chat on. Try again.")
         }
     }
 
@@ -708,7 +708,7 @@ public enum SpaceSetup {
             do {
                 try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
             } catch {
-                throw TeamFailure("Coconut could not make the folder \(folder.path): \(error.localizedDescription)")
+                throw TeamFailure("Coconuts could not make the folder \(folder.path): \(error.localizedDescription)")
             }
             _ = try await tool.call("POST", "/v1/team/bots", ["name": agentName, "home": folder.path])
             made.append(.agent)
@@ -742,7 +742,7 @@ public enum SpaceSetup {
 
 // Claude Code
 
-/// Whether the `claude` command of Claude Code is on this Mac. Coconut only looks: it runs nothing and installs nothing.
+/// Whether the `claude` command of Claude Code is on this Mac. Coconuts only looks: it runs nothing and installs nothing.
 public enum ClaudeCode {
     /// The places to look, in order: each folder of the PATH of the login shell, then the places where its installers
     /// put the command.
@@ -777,7 +777,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         case unknown
     }
 
-    /// The path of the Python that runs Coconut, or nil when the Mac has none.
+    /// The path of the Python that runs Coconuts, or nil when the Mac has none.
     public var python: String?
     public var install: String
     public var installed: Bool
@@ -807,7 +807,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
     public var phonesOn: Bool
     public var phoneMembers: [TeamPhones.Member]
     public var claudeCode: String?
-    /// True when an adapter outside Coconut answers for the agent, and the runner of Coconut does not.
+    /// True when an adapter outside Coconuts answers for the agent, and the runner of Coconuts does not.
     public var outsideAdapter = false
     /// The chosen harness of the runner, or nil when nobody read it (no Python, or an older backend).
     public var runner: RunnerFacts?
@@ -1006,8 +1006,8 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         let noAgent = otherAgent != nil ? "The agent runs on another Mac." : "This Mac has no agent."
         return [
             python.map { "Python: \($0)" } ?? "Python: not found. \(PythonLocator.missingLine)",
-            installed ? "Coconut: installed in \(install)"
-                : "Coconut: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)",
+            installed ? "Coconuts: installed in \(install)"
+                : "Coconuts: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)",
             "Service: \(service.rawValue.replacingOccurrences(of: "_", with: " "))",
             unread != nil ? "Space: unknown" : space.map {
                 spaceState == "joining" ? "Space: \($0). This Mac is joining it. Run coconut setup again in a minute."
@@ -1038,7 +1038,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         let installed = skills.filter { $0.state != "missing" }.count
         let label = runner?.label ?? "the harness"
         return [
-            "Agent folder: " + (outsideAdapter ? "a program of your own runs the agent in it. Coconut writes nothing there."
+            "Agent folder: " + (outsideAdapter ? "a program of your own runs the agent in it. Coconuts writes nothing there."
                 : folderReady ? "ready"
                 : runner?.persona.map { "\($0) is not in it yet. Run: coconut agent folder" } ?? "unknown"),
             "Skills: " + (skills.isEmpty ? "unknown" : skillsReady ? "\(installed) of \(skills.count) installed"

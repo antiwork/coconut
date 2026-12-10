@@ -1,11 +1,11 @@
-// Coconut on Exact. The app opens on a tab bar with four tabs: Finance, Product and Support, each the page of the Library with
+// Coconuts on Exact. The app opens on a tab bar with four tabs: Finance, Product and Support, each the page of the Library with
 // the key `grow`, `support` or `ship` that an agent writes, and Chat, the chats; Ask is above the tab bar. One bar
 // (docs/exact.md, One bar) is the other layout, a switch of Settings: Home shows the inbox of the member (its GitHub
 // issues) and the work in progress; an issue opens as a page of its own; the pins open the pages of the Library, All pages and
 // Recent; and one field at the foot of every screen asks one agent. A chat, a page and a photo
 // open on the stack of the tab that shows. A chat: its messages with Markdown under the day they came, the New line, photos and their viewer,
 // the working line, and the composer. Paired with a Mac, app.ts answers it from
-// the Mac's Coconut through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
+// the Mac's Coconuts through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
 // socket, `deliver` lets the answers that wait for it go on, and `live` is the handshake and the sync.
 // Before a pairing the app shows a pairing code and nothing else. The tests have no Mac: a build for them answers
 // from preview.json, a copy of a preview fixture (`fixture`). The colours are black and white (app.forma) with the tokens of the one bar
@@ -19,13 +19,15 @@ use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
 use attestationStatus, AttestationStatus from "@exact/attestation"
+use getUserMedia, stopTrack, cameraStatus, MediaStream, MediaStreamTrack, CameraStatus, MediaTrackConstraints from "@exact/media-capture"
+use getSupportedFormats, detectedBarcodes, BarcodeFormats, BarcodeScan from "@exact/barcode-detection"
 
 // The tabs. `home` is Home of the one bar, which has no tab bar. finance, product and support are Finance, Product
 // and Support. A route under `home` opens on the stack of the tab that shows.
 routes nav
   tab home "/"
     chat "/chat/:id"
-    // What another app shared to Coconut (app.json share_target): the note, the agent and Send.
+    // What another app shared to Coconuts (app.json share_target): the note, the agent and Send.
     share "/share"
     photo "/photo"
     page "/page/:id"
@@ -241,6 +243,10 @@ component Coconut
   // The pairing link of the Mac that the person pastes, and why the phone did not take the last one.
   state linkDraft = ""
   state linkNote = ""
+  // "Scan a code" of the pairing screen: whether the camera shows over it, and the track it gave. The code the scan
+  // reads pairs this iPhone the way a pasted link does.
+  state scanOpen = false
+  state scanTrack = ""
   state copiedRound = 0
   // The message that press and hold lifted.
   state holdId = ""
@@ -268,6 +274,13 @@ component Coconut
   mutation linked as shape PairLinked then afterLink
   derive linkedOk = match linked { case some(a) => a.ok, case none => false }
   derive linkedError = match linked { case some(a) => a.error, case none => "" }
+  // "Scan a code": the platform's barcode reader, the camera, and the track of the viewfinder. The track lives only
+  // while the viewfinder shows, so a scan that the person ends stops the camera.
+  resource formats = getSupportedFormats() as shape BarcodeFormats else empty()
+  resource camera = cameraStatus() as shape CameraStatus else empty()
+  mutation camOpened as shape MediaStream then armScan
+  mutation stopped as shape MediaStreamTrack
+  resource scan = detectedBarcodes(track=scanTrack, formats=["qr_code"]) when scanTrack != "" as shape BarcodeScan else empty()
   resource ticket = prepare(connectKey) when connectKey != "" as shape string else empty()
   resource sock = socket(ticket) when ticket != "" and ticket == connectKey as shape Sock else empty()
   resource pump = deliver(sock.n) when sock.n > 0 as shape number else empty()
@@ -384,10 +397,17 @@ component Coconut
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
   // What Copy and Share carry: a whole instruction that an agent can act on in any chat, with the code in it. The person
   // puts their own name in place of `<my name>`. The bare command sits inside it, so one sentence serves both.
-  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconut on this Mac: run \`coconut pair ${code.code} <my name>\`, with my name in place of <my name>.`
+  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconuts on this Mac: run \`coconut pair ${code.code} <my name>\`, with my name in place of <my name>.`
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code ended." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
+  // Scan a code: a phone whose platform reads a QR code and has a camera offers the button; a browser without a
+  // BarcodeDetector does not, which is why its test runs on a phone. The back camera is what reads a Mac's screen.
+  derive canScan = formats.tracks and formats.formats.includes("qr_code") and camera.available
+  derive backCamera = MediaTrackConstraints(deviceId=none, groupId=none, facingMode=some("environment"), width=none, height=none, aspectRatio=none, frameRate=none, resizeMode=none, zoom=none, torch=none, sampleRate=none, sampleSize=none, channelCount=none, echoCancellation=none, autoGainControl=none, noiseSuppression=none, latency=none)
+  // The first link the viewfinder read: a pairing link goes the way of a pasted one, and anything else says why.
+  derive scanFound = match first(scan.seen.filter(s => s.rawValue.trim().toLowerCase().startsWith("coconut://pair/"))) { case some(s) => s.rawValue, case none => "" }
+  derive scanMiss = scanFound != "" ? "" : match first(scan.seen) { case some(s) => "This code is not a pairing link. Show the QR code that your Mac prints.", case none => "" }
   derive fileId = match stack(nav).filter(e => e.name == "file").at(-1) { case some(e) => e.params.id, case none => "" }
   // The one bar: the layout with Home and one field, and no tab bar. Off is the default, the tabs. Before the layout
   // is read, the phone's copy says it.
@@ -673,6 +693,35 @@ component Coconut
       poll = poll + 1
     else
       linkNote = linkedError
+  // "Scan a code": the back camera opens over the pairing screen and the task below reads its first pairing link. The
+  // link goes the way of a pasted one (`typeLink`), so the phone pairs the same way; ending the scan stops the camera.
+  action startScan
+    scanOpen = true
+    send camOpened = getUserMedia(video=true, videoConstraints=backCamera)
+  // The camera opened; if the person ended the scan while it was asked, it stops at once.
+  action armScan
+    match camOpened
+      case some(s)
+        let track = match s.tracks.at(0) { case some(t) => t.id, case none => "" }
+        if scanOpen
+          scanTrack = track
+        else if track != ""
+          send stopped = stopTrack(track=track)
+      case none
+        scanTrack = ""
+  action endScan
+    if scanTrack != ""
+      send stopped = stopTrack(track=scanTrack)
+    scanTrack = ""
+    scanOpen = false
+  // The viewfinder read a pairing link: the scan closes and the phone pairs with it. The link is taken before the scan
+  // ends, because ending it empties `scan` and with it `scanFound`.
+  task readingScan when scanOpen and scanFound != "" key=scanFound
+    after(1, tookScan)
+  action tookScan
+    let v = scanFound
+    endScan()
+    typeLink(v)
   // The task runs again when the code comes, so a link that opened the app waits for the code of this launch.
   task linkOpened when top(nav).name == "pair" key=`${code.id} ${mode}`
     after(1, takeLink)
@@ -689,7 +738,7 @@ component Coconut
   // The system share sheet, with the same sentence: Telegram, Messages or a Coconut chat.
   action shareCode
     if pairPrompt != ""
-      share(title="Pair my iPhone with Coconut", text=pairPrompt)
+      share(title="Pair my iPhone with Coconuts", text=pairPrompt)
   // A code that ended gets a new one by itself; "This code ended." shows only while the new one comes.
   task renewing when mode == "pair" and pairing.status == "expired" key=code.id
     after(1, newCode)
@@ -1656,7 +1705,7 @@ component Coconut
               text "Delete…"
       // Delete asks first.
       dialog id="delete-page" role="alertdialog" aria-label="Delete this page?" testId="delete-page"
-        text (deletingShared ? "Coconut removes each version, also for the other members. You cannot undo this." : "Coconut removes each version. You cannot undo this.")
+        text (deletingShared ? "Coconuts removes each version, also for the other members. You cannot undo this." : "Coconuts removes each version. You cannot undo this.")
         button press=deletePage destructive=true commandfor="delete-page" command="close" testId="delete-page-confirm"
           text "Delete"
         button commandfor="delete-page" command="close" testId="delete-page-cancel"
@@ -2067,7 +2116,7 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" testId="page-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
                   else if pageFile.id == e.params.id and pageFile.old
-                    EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
+                    EmptyState(symbol="symbol:document", title="Update Coconuts on your Mac to open pages here", message="The Coconuts on your Mac is older than this app.")
                   else if pageFile.id == e.params.id and pageFile.error != ""
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-error"
                       text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
@@ -2315,7 +2364,7 @@ component Coconut
                     column flex=1 min-height=0 testId="tab-page-missing"
                       EmptyState(symbol="symbol:document", title=`There is no ${tabName(e.name)} page yet`, message=`An agent writes it: a page of the Library with the key “${tabKey(e.name)}”. Ask for it in the field below.`)
                   else if pageFile.id == tabPageId and pageFile.old
-                    EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
+                    EmptyState(symbol="symbol:document", title="Update Coconuts on your Mac to open pages here", message="The Coconuts on your Mac is older than this app.")
                   else if pageFile.id == tabPageId and pageFile.error != ""
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="tab-page-error"
                       text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
@@ -2416,14 +2465,14 @@ component Coconut
       if mode == "pair" and not noPairing
         column position="absolute" inset=0 z-index=10 align-items="center" justify-content="center" background-color=ground() testId="launch"
           if savedTries > 0
-            progress aria-label="Opening Coconut" testId="launch-wait"
+            progress aria-label="Opening Coconuts" testId="launch-wait"
       if noPairing
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
               text "Pair with your Mac" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28)
               column gap=24 margin-top=32
-                PairRow(title="Open Coconut on your Mac")
+                PairRow(title="Open Coconuts on your Mac")
                   text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
                 PairRow(title="Send this command")
                   if pairText != ""
@@ -2451,6 +2500,14 @@ component Coconut
                   input value=linkDraft input=typeLink placeholder="coconut://pair/…" aria-label="Pairing link from your Mac" autocapitalize="none" autocorrect="off" spellcheck=false font="-exact-body" font-family="monospace" border="none" background-color=cardFill() border-radius=10 padding="12px" margin-top=6 width="100%" box-sizing="border-box" testId="pair-link"
                   if linkNote != ""
                     text linkNote font="-exact-footnote" color="-exact-secondary-label" margin-top=4 testId="pair-link-note"
+                // The Mac prints the link as a QR code (`coconut pair-link`); the back camera reads it. Only a phone
+                // whose platform reads a QR code and has a camera offers it.
+                if canScan
+                  PairRow(title="Or scan the code from your Mac")
+                    Control(first=false, small=true, still=still, disabled=false, pick=startScan, slop="8px", label="Scan the QR code that your Mac prints", test="pair-scan")
+                      row gap=4 align-items="center"
+                        image "symbol:camera" font="-exact-subheadline" color=ink() aria-hidden=true
+                        text "Scan a code" font="-exact-subheadline" font-weight=600 color=ink()
                 PairRow(title="This iPhone connects")
                   row gap=8 align-items="center" testId="pair-status"
                     if pairWaiting
@@ -2468,6 +2525,21 @@ component Coconut
             else
               Control(first=true, small=false, still=still, disabled=false, pick=copyCode, slop="0px", label="Copy the sentence", test="pair-copy")
                 text "Copy the sentence" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+          // The viewfinder of "Scan a code", over the pairing screen: the back camera, one line of what it reads, and
+          // Cancel, which stops the camera. A code that is no pairing link says so here; a pairing link pairs the phone
+          // and closes the scan.
+          if scanOpen
+            column position="absolute" inset=0 z-index=20 display="flex" flex-direction="column" background-color="light-dark(#000000, #000000)" color="light-dark(#ffffff, #ffffff)" testId="pair-viewfinder"
+              header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
+                button press=endScan aria-label="Stop scanning" testId="pair-scan-cancel"
+                  text "Cancel" font="-exact-body" color="light-dark(#ffffff, #ffffff)"
+                text "Scan the code" role="heading" aria-level=2 font="-exact-body" font-weight=600 color="light-dark(#ffffff, #ffffff)"
+              exact-camera srcObject=scanTrack aria-label="Camera" object-fit="cover" flex=1 min-height=0 width="100%" testId="pair-viewfinder-camera"
+              column gap=6 padding="16px" align-items="center" flex-shrink=0 background-color="light-dark(#000000, #000000)" testId="pair-scan-note"
+                if scanMiss != ""
+                  text scanMiss font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)" testId="pair-scan-miss"
+                else
+                  text "Point the camera at the QR code that your Mac prints for this iPhone." font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)"
 
 // The widget of the inbox (the Lock Screen, when app.json names it in `widgets`): the count of the issues of the inbox,
 // under its title. It stands alone: the count is the one the app last kept (shareInbox in app.ts). A tap opens Home,

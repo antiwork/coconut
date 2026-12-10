@@ -9,7 +9,7 @@ public enum Agent: String, CaseIterable, Sendable {
 }
 
 /// The LaunchAgents that `scripts/host.py install-service` and `scripts/tunnel.py install` write. While one of them
-/// exists, it runs Coconut, and the app does not register its own login items: two copies of the service would share
+/// exists, it runs Coconuts, and the app does not register its own login items: two copies of the service would share
 /// one database.
 public enum LegacyAgents {
     public static let labels = ["local.coconut.agent", "com.gumroad.coconut.tunnel"]

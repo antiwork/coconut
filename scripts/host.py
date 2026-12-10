@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage the local Coconut service without a hosted dependency."""
+"""Manage the local Coconuts service without a hosted dependency."""
 
 from __future__ import annotations
 
@@ -27,11 +27,11 @@ LABEL = "local.coconut.agent"
 
 def port_setting(name: str, default: int) -> int:
     """The port that the environment names, else the default. A preview of Coconut.app (`--preview`) gives its
-    service its own ports, so it never takes the ports of the Coconut of this Mac."""
+    service its own ports, so it never takes the ports of the Coconuts of this Mac."""
     value = os.environ.get(name)
     if value is None:
         return default
-    # A value that is set and wrong never falls back to the default: that is the port of the Coconut of this Mac.
+    # A value that is set and wrong never falls back to the default: that is the port of the Coconuts of this Mac.
     if not re.fullmatch(r"[0-9]{1,5}", value, re.ASCII) or not 1 <= int(value) <= 65535:
         raise SystemExit(f"{name} must be a port from 1 through 65535.")
     return int(value)
@@ -71,7 +71,7 @@ def stopped_service(data: Path, action: str):
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise SystemExit(f"Another process still locks {lock}. Stop Coconut before {action}. "
+            raise SystemExit(f"Another process still locks {lock}. Stop Coconuts before {action}. "
                              "Unload its LaunchAgent if installed.") from None
         yield
 
@@ -95,7 +95,7 @@ def service_path(value: str) -> str:
 def service_args(args: argparse.Namespace) -> list[str]:
     moved = args.data_dir / "moved-to.json"
     if moved.exists() or moved.is_symlink():
-        raise SystemExit("This data folder is marked as moved to another Mac, so Coconut does not start on it. Check "
+        raise SystemExit("This data folder is marked as moved to another Mac, so Coconuts does not start on it. Check "
                          "where the data is now. For a new install, use a new data folder.")
     if not 1 <= args.port <= 65535:
         raise SystemExit("Use a port from 1 through 65535.")
@@ -126,7 +126,7 @@ def start(args: argparse.Namespace) -> None:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("Coconut is already running.")
+            print("Coconuts is already running.")
             return
     service_args(args)
     command = [sys.executable, str(Path(__file__).resolve()), "serve", "--data-dir", str(args.data_dir),
@@ -140,7 +140,7 @@ def start(args: argparse.Namespace) -> None:
         if process.poll() is not None:
             raise SystemExit(f"The service stopped. Inspect {args.data_dir / 'service.log'}.")
         if record.exists() and json.loads(record.read_text()).get('pid') == process.pid:
-            print("Coconut is running in the background. Closing this terminal leaves tasks running.")
+            print("Coconuts is running in the background. Closing this terminal leaves tasks running.")
             return
         time.sleep(.1)
     raise SystemExit("The service did not become ready. Inspect its service.log before retrying.")
@@ -152,7 +152,7 @@ def process_state(pid: int) -> tuple[str, str] | None:
     if result.returncode == 1:
         return None
     if result.returncode:
-        raise SystemExit("Coconut could not inspect its process. No process was stopped.")
+        raise SystemExit("Coconuts could not inspect its process. No process was stopped.")
     state, _, command = result.stdout.strip().partition(" ")
     return state, command.strip()
 
@@ -215,7 +215,7 @@ def owned_process(verified: tuple[int, str] | None = None) -> tuple[int, dict] |
     `verified` is the process ID and start time of the service that the caller already checked and stops.
     """
     if DEFAULT_DATA.is_symlink() or (ROOT / ".runtime").is_symlink():
-        raise SystemExit("The runtime must not be a symbolic link. Coconut did not stop any process.")
+        raise SystemExit("The runtime must not be a symbolic link. Coconuts did not stop any process.")
     path = DEFAULT_DATA / "process.json"
     if path.is_symlink():
         raise SystemExit("The process record must not be a symbolic link.")
@@ -227,7 +227,7 @@ def owned_process(verified: tuple[int, str] | None = None) -> tuple[int, dict] |
         if record.get("project") != str(ROOT) or record.get("data_dir") != str(DEFAULT_DATA) or pid <= 1 or pid == os.getpid():
             raise ValueError()
     except (OSError, ValueError, KeyError, TypeError):
-        raise SystemExit("The process record does not identify this Coconut installation. No process was stopped.") from None
+        raise SystemExit("The process record does not identify this Coconuts installation. No process was stopped.") from None
     state = process_state(pid)
     if state is None or exiting(state[0]) or exits_without_arguments(pid, state[1], verified):
         # An exiting process serves nothing. stop_owned_process waits until it is gone.
@@ -238,7 +238,7 @@ def owned_process(verified: tuple[int, str] | None = None) -> tuple[int, dict] |
     )
     match = re.fullmatch(pattern, state[1])
     if not match or not re.fullmatch(r"python[0-9.]*", Path(match["python"]).name, re.IGNORECASE):
-        raise SystemExit("The recorded process does not match Coconut's launch command. No process was stopped.")
+        raise SystemExit("The recorded process does not match Coconuts' launch command. No process was stopped.")
     return pid, {"port": int(match["port"]), "provider": match["provider"]}
 
 
@@ -259,19 +259,19 @@ def owned_agent(data_dir: Path | None = None) -> tuple[Path, bool]:
             if not valid:
                 raise ValueError()
         except (OSError, ValueError, KeyError, TypeError, IndexError, plistlib.InvalidFileException):
-            raise SystemExit("The LaunchAgent belongs to another installation or has an invalid configuration. Coconut left it unchanged.") from None
+            raise SystemExit("The LaunchAgent belongs to another installation or has an invalid configuration. Coconuts left it unchanged.") from None
     target = f"gui/{os.getuid()}/{LABEL}"
     result = subprocess.run(["launchctl", "print", target], capture_output=True, text=True)
     if result.returncode:
         if f'Could not find service "{LABEL}"' in result.stderr:
             return path, False
-        raise SystemExit("Coconut could not read its LaunchAgent state. No service was changed.")
+        raise SystemExit("Coconuts could not read its LaunchAgent state. No service was changed.")
     loaded_path = re.search(r"^\s*path = (.+)$", result.stdout, re.MULTILINE)
     working_directory = re.search(r"^\s*working directory = (.+)$", result.stdout, re.MULTILINE)
     if (not path.exists() or not loaded_path or not working_directory
             or loaded_path[1].strip('"') != str(path)
             or working_directory[1].strip('"') != str(ROOT / "backend")):
-        raise SystemExit("The loaded LaunchAgent does not identify this Coconut installation. No service was changed.")
+        raise SystemExit("The loaded LaunchAgent does not identify this Coconuts installation. No service was changed.")
     return path, True
 
 
@@ -370,8 +370,8 @@ def log_unproven(known: dict[int, tuple[str, str]], table: dict) -> None:
     ended_leaders = set(known) - set(alive_processes(known, table))
     for pid, (parent, group, state, _, command) in sorted(table.items()):
         if group in ended_leaders and pid not in known and not any(letter in state for letter in EXITED):
-            print(f"Coconut did not stop process {pid} ({command[:120]}). It is in the process group of process {group} "
-                  "of the old service, which ended, so nothing proves that it belongs to Coconut.", file=sys.stderr)
+            print(f"Coconuts did not stop process {pid} ({command[:120]}). It is in the process group of process {group} "
+                  "of the old service, which ended, so nothing proves that it belongs to Coconuts.", file=sys.stderr)
 
 
 def stop_descendants(service: int, known: dict[int, tuple[str, str]]) -> None:
@@ -404,14 +404,14 @@ def stop_descendants(service: int, known: dict[int, tuple[str, str]]) -> None:
     if alive:
         pid, (_, command) = next(iter(alive.items()))
         raise SystemExit(f"The service ended, but its process {pid} ({command[:120]}) did not end after SIGKILL. "
-                         "Coconut kept its data unchanged.")
+                         "Coconuts kept its data unchanged.")
     log_unproven(known, table)
 
 
 def stop_owned_process() -> None:
     """Stop the service of this installation and every process that it started. Return only when all of them have ended.
 
-    The service gets SIGTERM and STOP_GRACE_SECONDS to stop its processes itself. Then it gets SIGKILL, and Coconut stops
+    The service gets SIGTERM and STOP_GRACE_SECONDS to stop its processes itself. Then it gets SIGKILL, and Coconuts stops
     the processes that remain. Each failure names the process and the step.
     """
     current = owned_process()
@@ -440,8 +440,8 @@ def stop_owned_process() -> None:
     while True:
         current = owned_process(verified)
         if current is not None and current[0] != pid:
-            raise SystemExit(f"Another Coconut process ({current[0]}) started while process {pid} stopped. "
-                             "Coconut kept its data unchanged.")
+            raise SystemExit(f"Another Coconuts process ({current[0]}) started while process {pid} stopped. "
+                             "Coconuts kept its data unchanged.")
         if current is None and ended(pid):
             break
         # The processes start more processes while they stop. ps lists every process, so the list is read once a second.
@@ -450,7 +450,7 @@ def stop_owned_process() -> None:
             listed = time.monotonic()
         if time.monotonic() >= deadline:
             if killed:
-                raise SystemExit(f"Coconut process {pid} did not end {KILL_WAIT_SECONDS} seconds after SIGKILL. "
+                raise SystemExit(f"Coconuts process {pid} did not end {KILL_WAIT_SECONDS} seconds after SIGKILL. "
                                  "Its source and data remain unchanged.")
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -467,12 +467,12 @@ def wait_for_agent_unloaded(timeout: float = 10) -> None:
     while owned_agent()[1]:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise SystemExit("Coconut's LaunchAgent did not unload within ten seconds. Its source and data remain unchanged.")
+            raise SystemExit("Coconuts' LaunchAgent did not unload within ten seconds. Its source and data remain unchanged.")
         time.sleep(min(.1, remaining))
 
 
 # The updater waits this long for the running turns before it stops the service. A turn that is still running then loses its
-# tool results, and Coconut fails its task at the next start.
+# tool results, and Coconuts fails its task at the next start.
 DRAIN_SECONDS = 600
 
 
@@ -605,7 +605,7 @@ def stop_for_update() -> dict:
         if loaded:
             result = subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True, text=True)
             if result.returncode:
-                raise SystemExit("launchctl could not unload Coconut. Its source and data remain unchanged.")
+                raise SystemExit("launchctl could not unload Coconuts. Its source and data remain unchanged.")
             bootout_completed = True
             wait_for_agent_unloaded()
         stop_owned_process()
@@ -615,7 +615,7 @@ def stop_for_update() -> dict:
     except (SystemExit, OSError) as error:
         if bootout_completed:
             command = shlex.join(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)])
-            raise SystemExit(f"{error} launchctl completed bootout, but Coconut did not finish the stop. "
+            raise SystemExit(f"{error} launchctl completed bootout, but Coconuts did not finish the stop. "
                              f"Restore its LaunchAgent with: {command}") from None
         raise
     return state
@@ -637,7 +637,7 @@ def write_agent(path: Path, payload: dict) -> None:
 def restore_after_update(state: dict) -> None:
     if (not isinstance(state, dict) or state.get("project") != str(ROOT) or state.get("data_dir") != str(DEFAULT_DATA)
             or state.get("mode") not in {"manual", "managed", "stopped", "app"}):
-        raise SystemExit("The saved service state does not belong to this Coconut installation.")
+        raise SystemExit("The saved service state does not belong to this Coconuts installation.")
     if state["mode"] == "stopped":
         return
     if state["mode"] == "app":
@@ -650,19 +650,19 @@ def restore_after_update(state: dict) -> None:
         if loaded:
             return
         if not path.exists() or current:
-            raise SystemExit("Coconut cannot restore its LaunchAgent while its file is missing or a manual process is running.")
+            raise SystemExit("Coconuts cannot restore its LaunchAgent while its file is missing or a manual process is running.")
         result = subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)], capture_output=True, text=True)
         if result.returncode:
-            raise SystemExit("launchctl could not restore Coconut. Its LaunchAgent file and data remain available.")
+            raise SystemExit("launchctl could not restore Coconuts. Its LaunchAgent file and data remain available.")
         if not owned_agent()[1]:
-            raise SystemExit("launchctl did not load Coconut. Its LaunchAgent file and data remain available.")
+            raise SystemExit("launchctl did not load Coconuts. Its LaunchAgent file and data remain available.")
         return
     options = state.get("options")
     if (not isinstance(options, dict) or set(options) != {"port", "provider"}
             or type(options["port"]) is not int or options["provider"] not in {"mote", "hermes", "fixture"}):
         raise SystemExit("The saved manual launch options are invalid.")
     if loaded or (current and current[1] != options):
-        raise SystemExit("A different Coconut service is running. Coconut did not start another process.")
+        raise SystemExit("A different Coconuts service is running. Coconuts did not start another process.")
     if current:
         return
     start(argparse.Namespace(data_dir=DEFAULT_DATA, **options))
@@ -733,7 +733,7 @@ def main() -> None:
         start(args)
     elif args.command == "migrate-to-app":
         if args.data_dir != DEFAULT_DATA:
-            raise SystemExit("Use the default data directory to move Coconut to Coconut.app.")
+            raise SystemExit("Use the default data directory to move Coconuts to Coconut.app.")
         print(f"Moved the earlier LaunchAgents to {migrate_to_app()}.")
     elif args.command in {"stop", "restart", "status"}:
         if args.data_dir != DEFAULT_DATA:
@@ -741,18 +741,18 @@ def main() -> None:
         if args.command == "stop":
             if app_runs_service():
                 # A stop under the app holds the login item only until the hold ends.
-                raise SystemExit("Coconut.app runs this service. Turn Coconut off in System Settings > General > Login "
+                raise SystemExit("Coconut.app runs this service. Turn Coconuts off in System Settings > General > Login "
                                  "Items to stop it.")
             stop_for_update()
-            print("Coconut is stopped. Its data remains in .runtime.")
+            print("Coconuts is stopped. Its data remains in .runtime.")
         elif args.command == "restart":
             restart(args)
         else:
             process = owned_process()
             if process:
-                print(f"Coconut is running with process ID {process[0]} on 127.0.0.1:{process[1]['port']}.")
+                print(f"Coconuts is running with process ID {process[0]} on 127.0.0.1:{process[1]['port']}.")
             else:
-                print("Coconut is stopped.")
+                print("Coconuts is stopped.")
     else:
         command = service_args(args)
         sys.path.insert(0, str(ROOT / "backend"))

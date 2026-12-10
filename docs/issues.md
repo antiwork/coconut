@@ -1,8 +1,8 @@
 # Issues
 
-The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub. The phone signs in to GitHub and talks to GitHub itself. Coconut keeps no copy and no word of its own for them. It is also where the work of an agent that waits for a person goes: an issue is the one record of a question, and its comments and checkboxes are the answers.
+The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub. The phone signs in to GitHub and talks to GitHub itself. Coconuts keeps no copy and no word of its own for them. It is also where the work of an agent that waits for a person goes: an issue is the one record of a question, and its comments and checkboxes are the answers.
 
-| On GitHub | In Coconut |
+| On GitHub | In Coconuts |
 |---|---|
 | An open issue or pull request that is assigned to the person | One item of the inbox |
 | A checkbox of the task list in the body | A checkbox |
@@ -10,13 +10,13 @@ The inbox of a person is the GitHub issues and pull requests that are assigned t
 | Closed | The item leaves the inbox |
 | Labels, who opened it | The same, as text |
 
-The Mac is not involved: it reads nothing of GitHub for the phone, writes nothing, and has no routes and no settings file for the inbox. Each read and each write is a request of the phone to GitHub as the person who signed in, so GitHub shows the person as the author of each comment and each change. Coconut adds no words to them.
+The Mac is not involved: it reads nothing of GitHub for the phone, writes nothing, and has no routes and no settings file for the inbox. Each read and each write is a request of the phone to GitHub as the person who signed in, so GitHub shows the person as the author of each comment and each change. Coconuts adds no words to them.
 
 ## The sign-in
 
 The phone signs in with the device flow of GitHub, which needs no secret in the app and no redirect:
 
-1. The phone asks `POST https://github.com/login/device/code` for a code, with the client ID of the Coconut app at GitHub and the scope `repo`.
+1. The phone asks `POST https://github.com/login/device/code` for a code, with the client ID of the Coconuts app at GitHub and the scope `repo`.
 2. The screen shows the code large, with Open GitHub and Copy. Open GitHub opens `https://github.com/login/device` in the browser, where the person types the code and allows the app.
 3. Meanwhile the phone asks `POST https://github.com/login/oauth/access_token` every few seconds, as GitHub says (`interval`, and 5 seconds more after each `slow_down`). When GitHub has the code, the answer has the token, and the screen closes.
 4. A code that ended (`expired_token`) and a sign-in that the person cancelled on GitHub (`access_denied`) say so in plain words, with a button for a new code.
@@ -25,7 +25,7 @@ The token is only in the secret store of the phone (the Keychain, under the name
 
 Sign out (Settings, GitHub) forgets the token. GitHub keeps the permission of the app until the person revokes it at github.com (Settings, Applications, Authorized OAuth Apps). When GitHub answers 401, the phone signs out by itself and says "Sign in to GitHub again." Unpairing the Mac does not sign out of GitHub.
 
-An organization on GitHub can limit the apps that read its repositories. Then the inbox shows nothing of that organization until an owner allows the Coconut app there.
+An organization on GitHub can limit the apps that read its repositories. Then the inbox shows nothing of that organization until an owner allows the Coconuts app there.
 
 ## What the phone reads
 
@@ -53,8 +53,8 @@ GitHub has no key that makes a repeated write harmless, so the phone never sends
 ## The work of an agent
 
 An agent does the work. What it cannot finish itself is one GitHub issue, opened in the repository of its space and
-assigned to the one member who can unblock it. Coconut keeps no copy: the issue is the record, and the answer comes
-back as a comment on it or a ticked checkbox. Coconut does not watch GitHub, so an answer starts no turn by itself. The
+assigned to the one member who can unblock it. Coconuts keeps no copy: the issue is the record, and the answer comes
+back as a comment on it or a ticked checkbox. Coconuts does not watch GitHub, so an answer starts no turn by itself. The
 agent reads the issue at its next turn, which a message in its chat, a routine or a program of the Mac that listens to
 GitHub starts.
 
@@ -66,7 +66,7 @@ gh issue create --repo <owner/repo> --title "Merge the fee fix?" --body-file /tm
 
 - The title is the question alone, in a few words. The detail goes in the body.
 - `--assignee` names the one member of the space who can unblock it. An issue with no assignee is in nobody's inbox.
-- A label may name the kind of work (`product`, `finance`, `support`). Coconut knows no list of labels.
+- A label may name the kind of work (`product`, `finance`, `support`). Coconuts knows no list of labels.
 
 When the person must choose between ways, the body ends with a task list, one item for each choice, the recommended
 one last with `(recommended)`:
@@ -92,7 +92,7 @@ names the issue, because the issue is where the work is read.
 A phone member of a Mac with no person reads and answers the issues assigned to the login of that phone, in the inbox of
 the app (this file). The computer that runs the agent is not involved in that read or that write.
 
-Nothing of Coconut is a card, a decision, a blocker file or a turn's tool since 2026-12-10: a question for a person is
+Nothing of Coconuts is a card, a decision, a blocker file or a turn's tool since 2026-12-10: a question for a person is
 a GitHub issue. The routes `/v1/decisions/<card>/answer`, the sends `ask` and `close` of `POST /v1/gateway/messages`,
 and `POST /v1/gateway/tools` are gone or refused. A send with `ask` or `close` answers `recorded: false` with the reason
 that a question for a person is a GitHub issue now. `POST /v1/gateway/tools` answers 409 for every tool. `GET /v1/state`

@@ -36,7 +36,7 @@ async function post(env, environment, deviceToken, headers, payload) {
 
 export async function sendAPNs(env, registration, envelope, collapse, notificationID, expires) {
   // The app sets and clears no badge number yet, so badge 0 clears a stale one. The true count comes with a build that sets it.
-  const payload = { aps: { alert: { title: 'Coconut', body: 'Open Coconut to read this update.' },
+  const payload = { aps: { alert: { title: 'Coconuts', body: 'Open Coconuts to read this update.' },
     'mutable-content': 1, sound: 'default', 'thread-id': collapse, badge: 0 }, coconut_encrypted: envelope };
   return post(env, registration.environment, registration.token, {
     // A route that the relay stored before it kept the topic has none: it takes APP_BUNDLE_ID.

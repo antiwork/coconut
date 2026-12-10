@@ -63,7 +63,7 @@ class Item:
 
     def element(self) -> ElementTree.Element:
         item = ElementTree.Element('item')
-        ElementTree.SubElement(item, 'title').text = f'Coconut {self.version} ({self.build})'
+        ElementTree.SubElement(item, 'title').text = f'Coconuts {self.version} ({self.build})'
         ElementTree.SubElement(item, 'pubDate').text = self.published
         ElementTree.SubElement(item, tag('version')).text = str(self.build)
         ElementTree.SubElement(item, tag('shortVersionString')).text = self.version
@@ -111,7 +111,7 @@ def merge(items: list[Item], new: Item, keep: int = KEEP) -> list[Item]:
 def render(items: list[Item]) -> bytes:
     feed = ElementTree.Element('rss', {'version': '2.0'})
     channel = ElementTree.SubElement(feed, 'channel')
-    ElementTree.SubElement(channel, 'title').text = 'Coconut'
+    ElementTree.SubElement(channel, 'title').text = 'Coconuts'
     ElementTree.SubElement(channel, 'link').text = FEED_URL
     ElementTree.SubElement(channel, 'description').text = 'Updates of Coconut.app'
     channel.extend(item.element() for item in items)
@@ -184,7 +184,7 @@ def publish(archive: Path, signature: str, output: Path, *, feed: bytes | None =
         data = download(f'{BASE_URL}/{item.file}')
         # A kept archive must be the file that its signature covers. A changed or missing file stops the release.
         if data is None or len(data) != item.length or not matches_name(item.file, data):
-            raise SystemExit(f'The live feed has no complete {item.file}. Coconut did not publish a feed that names it.')
+            raise SystemExit(f'The live feed has no complete {item.file}. Coconuts did not publish a feed that names it.')
         target.write_bytes(data)
     (folder / 'appcast.xml').write_bytes(render(items))
     return items

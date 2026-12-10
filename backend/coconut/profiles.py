@@ -1,7 +1,7 @@
-"""Find the agent folder of each Coconut agent.
+"""Find the agent folder of each Coconuts agent.
 
 A project and each of its chats run on an agent folder of the person. The `profiles` table (profile_registry) names
-its folder. Coconut creates no profile folder. It keeps its own files of an agent in `<data>/bots/<uuid>`.
+its folder. Coconuts creates no profile folder. It keeps its own files of an agent in `<data>/bots/<uuid>`.
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ def read_regular(path: Path, name: str, limit: int = MAX_PROMPT_FILE_BYTES, kind
 
 
 class AgentProfiles:
-    """The harness files own behavior. Coconut records identity and phone presentation."""
+    """The harness files own behavior. Coconuts records identity and phone presentation."""
 
     def __init__(self, data_dir: str | Path, rows: dict | None = None):
         self.root = Path(data_dir).expanduser().absolute()
@@ -108,7 +108,7 @@ class AgentProfiles:
         return path
 
     def sync(self, bot: dict) -> dict:
-        """Check the profile of this agent. Coconut changes no profile here."""
+        """Check the profile of this agent. Coconuts changes no profile here."""
         status = 'deleted' if bot.get('_deleted') else 'archived' if bot.get('archived') else 'active'
         if status != 'deleted' and self.row(bot) is None:
             # The service starts, and the agent runs no turns.

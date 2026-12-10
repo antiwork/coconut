@@ -195,7 +195,7 @@ final class SetupModel {
             let file = try SetupGuide.write(claude: claude, install: install, tool: helpers.appendingPathComponent("coconut"),
                                             standard: app.preview == nil && install == Install.standard())
             guard NSWorkspace.shared.open(file) else {
-                guideLine = "Coconut could not open Terminal. Open \(Self.short(file.path)) yourself."
+                guideLine = "Coconuts could not open Terminal. Open \(Self.short(file.path)) yourself."
                 return
             }
             guideLine = ""
@@ -206,7 +206,7 @@ final class SetupModel {
         } catch let failure as TeamFailure {
             guideLine = failure.lines.joined(separator: " ")
         } catch {
-            guideLine = "Coconut could not start Claude Code. Try again."
+            guideLine = "Coconuts could not start Claude Code. Try again."
         }
     }
 
@@ -270,9 +270,9 @@ final class SetupModel {
             // A live process is never started again from here: another program may hold its port.
             waitsForAnswer = read.service == .starting
             serviceFailure = waitsForAnswer
-                ? "Coconut started, but it does not answer. Another program may use its port. Its log is in "
+                ? "Coconuts started, but it does not answer. Another program may use its port. Its log is in "
                     + "\(Self.short(install.logs.path))."
-                : "Coconut did not start. Its log is in \(Self.short(install.logs.path))."
+                : "Coconuts did not start. Its log is in \(Self.short(install.logs.path))."
             self.startedService = nil
         }
         // A failure of the button counts only while the chat is still off.
@@ -343,22 +343,22 @@ final class SetupModel {
             python.detail = "Python is on this Mac."
             python.phase = .done
         } else if lookedForPython {
-            python.detail = "Coconut needs Python 3.11 or later, and this Mac does not have it. Install Python, then check again."
+            python.detail = "Coconuts needs Python 3.11 or later, and this Mac does not have it. Install Python, then check again."
             python.phase = .failed
             python.actions = [.getPython, .checkAgain]
         }
         var login = CheckRow(id: "login", title: "Open at login",
-                             detail: "Coconut opens by itself when you log in.", phase: .waiting)
+                             detail: "Coconuts opens by itself when you log in.", phase: .waiting)
         if app?.preview != nil {
             login.detail = "A preview adds no login item."
             login.phase = .done
         } else if !LegacyAgents.present().isEmpty {
-            login.detail = "An earlier set-up opens Coconut when you log in."
+            login.detail = "An earlier set-up opens Coconuts when you log in."
             login.phase = .done
         } else if loginItems[.agent(.service)] == .enabled {
             login.phase = .done
         } else if loginItems.values.contains(.requiresApproval) {
-            login.detail = "macOS waits for you. Turn Coconut on in Login Items. This window goes on by itself."
+            login.detail = "macOS waits for you. Turn Coconuts on in Login Items. This window goes on by itself."
             login.phase = .failed
             login.actions = [.openLoginItems]
         } else if let loginFailure {
@@ -366,37 +366,37 @@ final class SetupModel {
             login.phase = .failed
             login.actions = [.tryAgain]
         }
-        var source = CheckRow(id: "source", title: "Copy Coconut to this Mac",
-                              detail: "Coconut goes into \(installFolder).", phase: .waiting)
+        var source = CheckRow(id: "source", title: "Copy Coconuts to this Mac",
+                              detail: "Coconuts goes into \(installFolder).", phase: .waiting)
         if installed {
-            source.detail = "Coconut is in \(installFolder)."
+            source.detail = "Coconuts is in \(installFolder)."
             source.phase = .done
         } else if installing {
-            source.detail = "Copying Coconut to \(installFolder). This takes a minute or two."
+            source.detail = "Copying Coconuts to \(installFolder). This takes a minute or two."
             source.phase = .working
         } else if let installFailure {
-            source.detail = "Coconut could not finish the install. Try again."
+            source.detail = "Coconuts could not finish the install. Try again."
             source.technical = installFailure
             source.phase = .failed
             source.actions = [.tryAgain]
         }
-        var run = CheckRow(id: "service", title: "Start Coconut",
-                           detail: "Coconut runs in the background.", phase: .waiting)
+        var run = CheckRow(id: "service", title: "Start Coconuts",
+                           detail: "Coconuts runs in the background.", phase: .waiting)
         if service == .running, let unread, unreadCount >= 3, status?.unread != nil {
             // The service runs, and nothing is known about the space: each read failed since the window opened.
-            run.detail = "Coconut runs, but it could not read your space."
+            run.detail = "Coconuts runs, but it could not read your space."
             run.technical = unread
             run.phase = .failed
             run.actions = [.checkAgain]
         } else if service == .running {
-            run.detail = "Coconut runs."
+            run.detail = "Coconuts runs."
             run.phase = .done
         } else if let serviceFailure {
             run.detail = serviceFailure
             run.phase = .failed
             run.actions = [waitsForAnswer ? .checkAgain : .tryAgain]
         } else if installed, startedService != nil || installing || service == .starting {
-            run.detail = "Starting Coconut."
+            run.detail = "Starting Coconuts."
             run.phase = .working
         }
         return [python, login, source, run]
@@ -428,7 +428,7 @@ final class SetupModel {
         Task { await runInstall() }
     }
 
-    /// Add the login items, copy Coconut to the install folder, and start it. A preview adds no login item, and runs
+    /// Add the login items, copy Coconuts to the install folder, and start it. A preview adds no login item, and runs
     /// the service as a child of the app.
     private func runInstall() async {
         guard let app, let install, !runsInstall, !installing, python != nil else { return }
@@ -447,7 +447,7 @@ final class SetupModel {
             guard loginItems[.agent(.service)] == .enabled else {
                 // The refresh goes on when the person allowed the login items.
                 waitsForApproval = loginItems.values.contains(.requiresApproval)
-                if !waitsForApproval, loginFailure == nil { loginFailure = "Coconut could not add its login items." }
+                if !waitsForApproval, loginFailure == nil { loginFailure = "Coconuts could not add its login items." }
                 return
             }
             loginFailure = nil
@@ -537,10 +537,10 @@ final class SetupModel {
             } catch let failure as TeamFailure {
                 spacePhase = .failed
                 spaceLine = [TeamFailure.noAnswer, .notStarted].contains(failure)
-                    ? "Coconut does not answer. Wait a moment, then try again." : failure.lines.joined(separator: " ")
+                    ? "Coconuts does not answer. Wait a moment, then try again." : failure.lines.joined(separator: " ")
             } catch {
                 spacePhase = .failed
-                spaceLine = "Coconut could not make the space. Try again."
+                spaceLine = "Coconuts could not make the space. Try again."
             }
             await refresh()
         }
@@ -561,7 +561,7 @@ final class SetupModel {
                 } catch let failure as TeamFailure {
                     return failure.lines.joined(separator: " ")
                 } catch {
-                    return "Coconut could not turn the chat on. Try again."
+                    return "Coconuts could not turn the chat on. Try again."
                 }
             }.value
             chatPhase = failure == nil ? .waiting : .failed
@@ -608,7 +608,7 @@ final class SetupModel {
                 } catch let failure as TeamPhones.Failure {
                     return Self.plain(failure)
                 } catch {
-                    return "Coconut could not get ready for your iPhone. Try again."
+                    return "Coconuts could not get ready for your iPhone. Try again."
                 }
             }.value
             // The window closed while the service started again.
@@ -625,11 +625,11 @@ final class SetupModel {
     nonisolated private static func plain(_ failure: TeamPhones.Failure) -> String {
         switch failure {
         case .previewRelay(let line): line
-        case .noRoute: "Coconut could not reach its server. Check the internet connection, then try again."
-        case .noPython: "Coconut needs Python 3.11 or later, and this Mac does not have it."
+        case .noRoute: "Coconuts could not reach its server. Check the internet connection, then try again."
+        case .noPython: "Coconuts needs Python 3.11 or later, and this Mac does not have it."
         case .turnsRunning: "Your agent is still at work. Try again in a few minutes."
         case .notInstalled, .otherInstall, .outsideLoginItem, .noWrite, .noRemove, .noRestart, .notServed:
-            "Coconut could not get ready for your iPhone. Try again."
+            "Coconuts could not get ready for your iPhone. Try again."
         }
     }
 
@@ -639,7 +639,7 @@ final class SetupModel {
         while !Task.isCancelled {
             await refresh()
             guard let python, let status, let room = status.room else {
-                phone = .failed("Coconut could not make a pairing code. Try again.")
+                phone = .failed("Coconuts could not make a pairing code. Try again.")
                 return
             }
             let words = PairLink.memberWords(name: status.memberName ?? names.you, room: room,
@@ -661,7 +661,7 @@ final class SetupModel {
                 if case .failure(.refused(let line?)) = made {
                     phone = .failed(line)
                 } else {
-                    phone = .failed("Coconut could not make a pairing code. Try again.")
+                    phone = .failed("Coconuts could not make a pairing code. Try again.")
                 }
                 return
             }

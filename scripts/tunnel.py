@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, install, and inspect Coconut's tunnel sidecar, which connects this Mac to the relay.
+"""Build, install, and inspect Coconuts' tunnel sidecar, which connects this Mac to the relay.
 
 The sidecar (scripts/tunnel-sidecar.swift) runs as the LaunchAgent com.gumroad.coconut.tunnel. It forwards each
 iPhone request from the relay to the backend's loopback listener on 127.0.0.1:8961. See docs/relay-transport.md.
@@ -158,7 +158,7 @@ def route(data_dir: Path, relay: str = RELAY_URL) -> None:
     try:
         build_encryption(data_dir.resolve() / 'push')
     except (OSError, subprocess.SubprocessError, SystemExit):
-        print('The phones work without notifications: Coconut could not build its notification helper. Install the '
+        print('The phones work without notifications: Coconuts could not build its notification helper. Install the '
               'Command Line Tools (xcode-select --install), then run coconut settings team-phones on again.')
 
 

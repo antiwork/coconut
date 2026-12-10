@@ -1,27 +1,29 @@
 ---
 name: coconut
-description: Update, pair, repair, and join spaces with Coconut. Pages, issues, routines and usage.
-version: 1.7.0
-author: Coconut
+description: Update, pair, repair, and join spaces with Coconuts. Pages, issues, routines and usage.
+version: 1.7.1
+author: Coconuts
 platforms: [macos]
 metadata:
   tags: [coconut, phone, mac, pairing, updates, troubleshooting, routines, calendar, team, library, pages]
 ---
 
-# Coconut
+# Coconuts
 
-Coconut is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. The harness of each agent runs its turns and takes them from the service. The service runs no agent itself: it starts the runner of Coconut, which runs the agents on mote, unless the Mac has its own adapter for an agent or the runner is off. The phone reaches the service through an end-to-end encrypted relay.
+Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool. When a person asks you to change Coconuts itself, check the change against `VISION.md` in the install folder first. When it is off track, say so before you build. Only the owner changes that file.
 
-Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its record (`record/`), its copy of the skills of Coconut (`skills/`) and, when pages are files, its pages (`pages/`). Coconut changes no file there, except the page files. Three commands that a person or the set-up starts write there: `coconut skills install` (the skills), `coconut agent folder` (the starter file that says who the agent is, only when it is not there) and `coconut github use` (`github.json`, the repository on GitHub that holds the work of the space).
+Coconuts is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. The harness of each agent runs its turns and takes them from the service. The service runs no agent itself: it starts the runner of Coconuts, which runs the agents on mote, unless the Mac has its own adapter for an agent or the runner is off. The phone reaches the service through an end-to-end encrypted relay.
+
+Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its record (`record/`), its copy of the skills of Coconuts (`skills/`) and, when pages are files, its pages (`pages/`). Coconuts changes no file there, except the page files. Three commands that a person or the set-up starts write there: `coconut skills install` (the skills), `coconut agent folder` (the starter file that says who the agent is, only when it is not there) and `coconut github use` (`github.json`, the repository on GitHub that holds the work of the space).
 
 Before you answer a detail question, read the matching reference:
 
 | Question | Reference |
 |---|---|
 | Set up a Mac from the first step to the last: the space, the agent folder, the skills, the model, GitHub | `references/set-up-a-mac.md` |
-| Update Coconut, automatic updates, "is Coconut current?" | `references/updates.md` |
+| Update Coconuts, automatic updates, "is Coconuts current?" | `references/updates.md` |
 | Pair a phone, a new phone, an expired code | `references/pairing.md` |
-| "Coconut is offline", the relay, logs, data | `references/troubleshooting.md` |
+| "Coconuts is offline", the relay, logs, data | `references/troubleshooting.md` |
 | Each command of the `coconut` tool and its output | `references/cli.md` |
 | A routine, a check that costs fewer tokens | `references/routines.md` |
 | A page of the Library, a report page, the notes of a save | `references/pages.md` |
@@ -32,7 +34,7 @@ Before you answer a detail question, read the matching reference:
 | The layout of a member: the size of the text, the pins (`layout.json`) | `references/layout.md` |
 | The memory of the space: a note from the person, where it goes, how to find it, an undo, the care pass | `references/memory.md` |
 | The private folder of a member, the record of decisions and actions (`record/`) | `references/record.md` |
-| A change to the Coconut app or service code | `references/app-changes.md` |
+| A change to the Coconuts app or service code | `references/app-changes.md` |
 
 ## Prerequisites
 
@@ -62,7 +64,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 | Add an agent to the space, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
 | Save or delete a page | `coconut page save`, `coconut page delete` |
 | Show where the set-up of this Mac stands | `coconut setup` |
-| Copy the skills of Coconut into the agent folder | `coconut skills install` |
+| Copy the skills of Coconuts into the agent folder | `coconut skills install` |
 | Give the agent the key of a model, read from standard input | `coconut agent key --stdin` |
 | Show `gh`, its account and the repository of the space, or set the repository | `coconut github status`, `coconut github use <owner>/<name>` |
 | Read or record the usage of the agents | `coconut usage read`, `coconut usage record` |
@@ -76,9 +78,9 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 3. Before an action that stops work, tell the person and get a clear yes.
 4. Do the action. Then run `coconut status` again, and tell the person the result.
 
-## What an agent does through Coconut
+## What an agent does through Coconuts
 
-- In a turn you have no tool of Coconut. A question for a person is not a card, a decision or a tool: it is a GitHub
+- In a turn you have no tool of Coconuts. A question for a person is not a card, a decision or a tool: it is a GitHub
   issue (`docs/issues.md` in the repository, and "The work of an agent" there for the exact form).
 - You make no card, no task and no to-do. What you cannot finish yourself is one GitHub issue in the repository of your
   space, assigned to the one member who can unblock it: `gh issue create --repo <owner/repo> --title "<the question>"
@@ -110,13 +112,13 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
   - The person should see where the work stands: a page of yours that the person can open. Keep it current, and keep no log of the same facts in another file.
   - Only you need it to continue later (a dead end, a missing credential): one note for one thing in your agent folder. Name it in your answer. Delete it when the thing is solved. It is never a log of your state.
 - A page is a page of the Library. Save it with `coconut page save` (`references/pages.md`). Each page of an agent is for its spaces, so each save has `--audience team`.
-- A routine is a calendar file `<agent folder>/calendar/<name>.md`. Coconut does not run routines (`references/routines.md`).
-- The harness reports the usage of each turn to Coconut. `coconut usage read` reads it and changes nothing.
+- A routine is a calendar file `<agent folder>/calendar/<name>.md`. Coconuts does not run routines (`references/routines.md`).
+- The harness reports the usage of each turn to Coconuts. `coconut usage read` reads it and changes nothing.
 - Each chat runs one turn at a time. One agent runs at most 4 chats at the same time.
 
 ## Settings and "/help"
 
-Coconut has no settings screens. The command of the app has two settings: `automatic-updates` and `team-phones`.
+Coconuts has no settings screens. The command of the app has two settings: `automatic-updates` and `team-phones`.
 
 - When the person sends `/help`, answer in short lines: what you can do in this chat. Name the commands that fit (`references/cli.md`).
 - Before you change a setting, ask the person and get a clear yes.
@@ -145,7 +147,7 @@ For each error, tell the person the line that the command printed.
 - Do not use `coconut update --wait` inside your own turn. The update waits for your turn too.
 - Do not edit, move, or delete files in the install folder (default `~/Coconut`). An update refuses to replace a changed file.
 - Do not change the database with `sqlite3`, and do not delete `.runtime`. It holds the spaces, the chats and the pairing of the phones.
-- Do not copy model keys, OAuth tokens, or `.env` files between agent folders, into Coconut, or into a chat.
+- Do not copy model keys, OAuth tokens, or `.env` files between agent folders, into Coconuts, or into a chat.
 - A pairing code works once, for ten minutes. Do not save it or send it to another person.
 - Before you say how the app behaves, check `origin/main`. A message that describes the app is often a request for a change (`references/app-changes.md`).
 

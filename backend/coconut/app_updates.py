@@ -2,7 +2,7 @@
 
 Sparkle runs inside Coconut.app (mac/Sources/CoconutApp/Updater.swift). The service runs from the install folder as a
 login item and keeps running when the person quits the app, but then nothing reads the feed, and the Mac misses every
-build. On 2026-11-24 a Mac stayed on the build of the day before, because Coconut was quit from its menu.
+build. On 2026-11-24 a Mac stayed on the build of the day before, because Coconuts was quit from its menu.
 
 Every 30 minutes, while the app does not run, the service reads the feed of the app (SUFeedURL of its Info.plist). When
 the feed has a newer build, the service opens the app with `open -g`, in the background, as `coconut update` does.
@@ -33,7 +33,7 @@ CHECK_SECONDS = 30 * 60
 FIRST_CHECK_SECONDS = 10 * 60
 HTTP_SECONDS = 20
 FEED_BYTES = 2 * 1024 * 1024
-# Cloudflare refuses Python's own user agent (Error 1010), so the request names Coconut.
+# Cloudflare refuses Python's own user agent (Error 1010), so the request names Coconuts.
 HEADERS = {'user-agent': 'Coconut'}
 SPARKLE = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
 # Automatic updates in the menu sets both keys of Sparkle (UpdatePreferences.swift). Without a value, they are on.
@@ -67,7 +67,7 @@ def build_number(value):
 
 
 def running(executable):
-    """Whether a process runs this executable. The Coconut of a simulator runs from another path."""
+    """Whether a process runs this executable. The Coconuts of a simulator runs from another path."""
     output = subprocess.run(['/bin/ps', '-axo', 'comm='], capture_output=True, text=True, timeout=30, check=True).stdout
     return any(line.strip() == str(executable) for line in output.splitlines())
 

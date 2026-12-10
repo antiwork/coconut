@@ -74,7 +74,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
             var name: String
             var chat: Bool?
             var adapter: Bool?
-            /// True when an adapter outside Coconut answers for the agent folder, so the runner of Coconut does not.
+            /// True when an adapter outside Coconuts answers for the agent folder, so the runner of Coconuts does not.
             var outside: Bool?
             var plugin: Bool?
             var home: String?
@@ -147,7 +147,7 @@ public struct StatusReport: Encodable, Equatable {
 }
 
 extension StatusText {
-    public static let missingHelper = "Coconut cannot join a team: a part of the app is missing. Run coconut update."
+    public static let missingHelper = "Coconuts cannot join a team: a part of the app is missing. Run coconut update."
     public static let noBots = "Agents: none. To add one, run: coconut team new-agent <name>"
     public static let noTeams = "Teams: none. To join one, pipe an invite link to: coconut team join"
     public static let noAnswer = "Teams: unknown, because the service does not answer."

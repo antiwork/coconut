@@ -1,4 +1,4 @@
-"""Encrypt on the Mac and send through Coconut's shared push service."""
+"""Encrypt on the Mac and send through Coconuts' shared push service."""
 from __future__ import annotations
 
 import base64

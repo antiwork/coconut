@@ -57,8 +57,8 @@
   "before_build": ["bun", "install", "--frozen-lockfile"],
   "env": ["COCONUT_FIXTURE"],
   "$schema": ".exact/checkout/scripts/app.schema.json",
-  "name": "Coconut",
-  "short_name": "Coconut",
+  "name": "Coconuts",
+  "short_name": "Coconuts",
   "id": "com.gumroad.coconut.exact",
   "start_url": "/",
   "display": "standalone",
@@ -72,6 +72,6 @@
   ],
   "app": {
     "id": "com.gumroad.coconut.exact",
-    "name": "Coconut"
+    "name": "Coconuts"
   }
 }

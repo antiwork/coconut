@@ -1,4 +1,4 @@
-"""The loop and the commands of the runner of Coconut (see __init__.py).
+"""The loop and the commands of the runner of Coconuts (see __init__.py).
 
     python -m coconut.runner run --data-dir <dir>              run the turns, until stopped (the service starts this)
     python -m coconut.runner status --json --data-dir <dir>    each harness: installed, signed in, and the chosen one
@@ -81,8 +81,8 @@ USAGE = ('model', 'provider', 'total', 'cost_usd', 'input_tokens', 'output_token
          'cache_write_tokens', 'reasoning_tokens')
 # Requests go to loopback only, never through a proxy from the environment.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-# This runner gives the agent no tool of Coconut, so a rule of the chat that names a card of the app gets this line.
-NO_TOOLS = ('This run has no card of Coconut: a question for a person is a GitHub issue on the private repo, and a '
+# This runner gives the agent no tool of Coconuts, so a rule of the chat that names a card of the app gets this line.
+NO_TOOLS = ('This run has no card of Coconuts: a question for a person is a GitHub issue on the private repo, and a '
             'message that you write shows in this chat at once.')
 
 
@@ -105,9 +105,9 @@ class Bridge:
             with OPENER.open(request, timeout=wait) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            raise Unreachable(f'Coconut refused {route}: HTTP {error.code}') from None
+            raise Unreachable(f'Coconuts refused {route}: HTTP {error.code}') from None
         except (OSError, ValueError, KeyError, TypeError) as error:
-            raise Unreachable(f'Coconut did not answer {route} ({type(error).__name__})') from None
+            raise Unreachable(f'Coconuts did not answer {route} ({type(error).__name__})') from None
 
     def event(self, turn: str, kind: str, **fields) -> bool | None:
         """Report one event of a turn. False when the service no longer runs the turn, and None when the service
@@ -143,7 +143,7 @@ def started(pid: int) -> str:
 def prompt(turn: dict) -> str:
     """The text of one turn for the agent: the rules of the chat, what the chat said before, then the message."""
     team = turn.get('team') if isinstance(turn.get('team'), dict) else {}
-    parts = [f'(Coconut, the chat "{turn.get("chat_name") or "Coconut"}". {team.get("rules") or ""} {NO_TOOLS})']
+    parts = [f'(Coconuts, the chat "{turn.get("chat_name") or "Coconut"}". {team.get("rules") or ""} {NO_TOOLS})']
     if team.get('context'):
         parts.append(str(team['context']))
     answered = team.get('reply_to') if isinstance(team.get('reply_to'), dict) else {}
@@ -650,9 +650,9 @@ def outside_refusal(data: Path) -> str | None:
     end = ('This command would hand that agent to the runner, so it changed nothing. To do that on purpose, stop '
            'your program if there is one, then run the command again with --take-over.')
     if homes:
-        return f'A program of your own answers for the agent in {", ".join(homes)}, not the runner of Coconut. {end}'
+        return f'A program of your own answers for the agent in {", ".join(homes)}, not the runner of Coconuts. {end}'
     if record.new and chats_on(data) is not False:
-        return ('Coconut has no record of which program answers for the agents of this Mac, and an agent has its chat '
+        return ('Coconuts has no record of which program answers for the agents of this Mac, and an agent has its chat '
                 f'on: a program of your own can answer for it. {end}')
     return None
 
@@ -668,12 +668,12 @@ def read_key() -> str:
 def keep_key(data: Path, remove: bool) -> int:
     name = chosen(data) or setting(data)[0]
     if name == OFF:
-        print('The runner of Coconut is off. Choose a harness first: coconut agent use <harness>.', file=sys.stderr)
+        print('The runner of Coconuts is off. Choose a harness first: coconut agent use <harness>.', file=sys.stderr)
         return 1
     tool = harness(name, data)
     if remove:
-        print(f'Coconut removed the key of the model of {tool.label}.' if tool.remove_key()
-              else f'Coconut keeps no key of a model for {tool.label}. Nothing changed.')
+        print(f'Coconuts removed the key of the model of {tool.label}.' if tool.remove_key()
+              else f'Coconuts keeps no key of a model for {tool.label}. Nothing changed.')
         return 0
     try:
         tool.set_key(read_key())
@@ -681,16 +681,16 @@ def keep_key(data: Path, remove: bool) -> int:
         print(error, file=sys.stderr)
         return 1
     except OSError as error:
-        print(f'Coconut could not write the key file ({type(error).__name__}). Nothing changed.', file=sys.stderr)
+        print(f'Coconuts could not write the key file ({type(error).__name__}). Nothing changed.', file=sys.stderr)
         return 1
     # Never the key, and never a part of it.
-    print(f'Coconut keeps the key of the model for {tool.label}, in a file that only you can read. '
+    print(f'Coconuts keeps the key of the model for {tool.label}, in a file that only you can read. '
           'The next message to the agent uses it.' + tool.key_note)
     return 0
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog='python -m coconut.runner', description='The runner of Coconut.')
+    parser = argparse.ArgumentParser(prog='python -m coconut.runner', description='The runner of Coconuts.')
     commands = parser.add_subparsers(dest='command', required=True)
     for name, about in (('run', 'Run the turns of the agents, until stopped.'),
                         ('status', 'Say which harness is installed, signed in and chosen.'),
@@ -721,9 +721,9 @@ def main(argv=None) -> int:
         # The answer of the harness before is not the answer of this one.
         (data / 'runner' / 'signed-in.json').unlink(missing_ok=True)
         if args.name == OFF:
-            print('The runner of Coconut is off. The Coconut service starts no runner at its next start.')
+            print('The runner of Coconuts is off. The Coconuts service starts no runner at its next start.')
         else:
-            print(f'The harness of this Mac is {args.name}. The Coconut service starts its runner at its next start.')
+            print(f'The harness of this Mac is {args.name}. The Coconuts service starts its runner at its next start.')
         for home in had:
             print(f'An outside adapter answered for {home}. The runner answers there from the next start. Stop that '
                   'adapter: while it polls, it keeps the turns.')
@@ -742,7 +742,7 @@ def main(argv=None) -> int:
                   + (' (the default)' if answer['default'] else ''))
             for home in answer['homes']:
                 if home['unsure']:
-                    print(f'{home["home"]}: Coconut lost its record of the answerers, so the runner takes no turn '
+                    print(f'{home["home"]}: Coconuts lost its record of the answerers, so the runner takes no turn '
                           f'there. {answer["note"]}')
                 elif home['outside']:
                     print(f'{home["home"]}: an outside adapter answers. The runner takes no turn there.')

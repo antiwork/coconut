@@ -355,7 +355,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         try:
             relay = relay_origin(data.get('relay') or RELAY_URL)
         except ValueError:
-            raise ServiceError(400, 'Use the HTTPS address of a Coconut server, without a path.') from None
+            raise ServiceError(400, 'Use the HTTPS address of a Coconuts server, without a path.') from None
         with self._team_operation, team_errors():
             made = self.team_helper.member()
             room_id = token_hex(32)
@@ -404,7 +404,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 # The link comes before the ticket, so a link that the helper refuses leaves no ticket on the relay.
                 link = self.team_helper.link(room_id, secret, expires, space['relay'], space['name'])
             except TeamFormatError:
-                raise ServiceError(409, 'This Mac cannot make an invite link for this space. Update Coconut, then try '
+                raise ServiceError(409, 'This Mac cannot make an invite link for this space. Update Coconuts, then try '
                                         'again.') from None
             # The record comes before the ticket, because the relay can take a ticket without an answer. A removal
             # then removes a ticket that the relay does not have, and that is no error. Only the admin's Mac uses its
@@ -443,7 +443,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 relay = relay_origin(invite['relay'])
             except (TeamFormatError, ValueError) as error:
                 if getattr(error, 'code', '') == 'unknown_version':
-                    raise ServiceError(400, 'A newer Coconut made this invite link. Update Coconut, then join again.') from None
+                    raise ServiceError(400, 'A newer Coconuts made this invite link. Update Coconuts, then join again.') from None
                 raise ServiceError(400, 'This is not the invite link of a space. Check the link, then try again.') from None
             if invite['expires'] <= time.time():
                 raise ServiceError(410, 'The invite link is past its end. Ask for a new link.')
@@ -479,12 +479,12 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 welcome = self.team_relay.join(relay, room_id, self.team_helper.ticket(invite['secret'])['ticket'], claim, tries=2)
             except TeamRelayError as error:
                 if error.temporary:
-                    raise ServiceError(503, 'Coconut could not reach its server. Join again with the same link.') from None
+                    raise ServiceError(503, 'Coconuts could not reach its server. Join again with the same link.') from None
                 # The relay refused this Mac, so its keys are of no use.
                 self._team_forget(room_id)
                 reasons = {401: 'The invite link is used, past its end or removed. Ask for a new link.',
                            404: 'This team no longer exists.', 409: 'The team is full. It has 64 members.'}
-                raise ServiceError(409, reasons.get(error.status, 'The Coconut server refused the join. Ask for a new '
+                raise ServiceError(409, reasons.get(error.status, 'The Coconuts server refused the join. Ask for a new '
                                                                   'link.')) from None
             try:
                 opened = self.team_helper.open_welcome(room_id, invite['secret'], welcome)
@@ -492,7 +492,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 # A Mac without the space key cannot read or write the log, so it leaves the space (the contract).
                 self._team_drop_membership(space, secrets)
                 if error.code == 'unknown_version':
-                    raise ServiceError(409, 'A newer Coconut made this space. Update Coconut, then join again.') from None
+                    raise ServiceError(409, 'A newer Coconuts made this space. Update Coconuts, then join again.') from None
                 raise ServiceError(409, 'This Mac could not open the invite, so it did not join the space. Ask for a '
                                         'new link.') from None
             # Each member makes invites, so the welcome names the admin that the Mac of the invite knew. The relay made
@@ -505,12 +505,12 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 if not error.temporary:
                     raise
                 # The space stays `joining`, and the same link asks again with the same member and token.
-                raise ServiceError(503, 'Coconut could not reach its server. Join again with the same link.') from None
+                raise ServiceError(503, 'Coconuts could not reach its server. Join again with the same link.') from None
             if admins != [opened['admin']]:
                 log.warning('coconut.team_log room %s: the welcome names another admin than the relay, so this Mac '
                             'leaves the room.', room_id[:8])
                 self._team_drop_membership(space, secrets)
-                raise ServiceError(409, 'This invite names another admin than the Coconut server, so this Mac did not '
+                raise ServiceError(409, 'This invite names another admin than the Coconuts server, so this Mac did not '
                                         'join the space. Ask the admin for a new link.')
             team_keys.write(self.root, room_id, member_key=secrets['member_key'], agreement_key=secrets['agreement_key'],
                             token=secrets['token'], keys={opened['epoch']: opened['key']})

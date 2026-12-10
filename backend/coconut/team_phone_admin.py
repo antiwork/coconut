@@ -158,11 +158,11 @@ def main(arguments: list[str]) -> int:
         parser.error('Give remove and one device ID or member ID, or nothing.')
     path = Path(args.data_dir).expanduser() / 'coconut.sqlite3'
     if not path.is_file():
-        print(f'Coconut has no store in {path.parent} yet. Start Coconut once, then try again.', file=sys.stderr)
+        print(f'Coconuts has no store in {path.parent} yet. Start Coconuts once, then try again.', file=sys.stderr)
         return 1
     with closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
         if folder_mode(db) != TEAM_MODE:
-            print('This data folder belongs to an old full Coconut install, so it has no phones of members.', file=sys.stderr)
+            print('This data folder belongs to an old full Coconuts install, so it has no phones of members.', file=sys.stderr)
             return 1
         if args.action is None:
             listed = phones(db)

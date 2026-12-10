@@ -2,7 +2,7 @@ import AppKit
 import CoconutKit
 import SwiftUI
 
-/// The setup window: one column with the three steps of the set-up, and the state of Coconut when the set-up is
+/// The setup window: one column with the three steps of the set-up, and the state of Coconuts when the set-up is
 /// complete. The current step is open, a step that is done shows one line, and a later step waits.
 struct SetupView: View {
     @Bindable var model: SetupModel
@@ -16,7 +16,7 @@ struct SetupView: View {
                 DoneView(model: model)
             } else {
                 VStack(spacing: 10) {
-                    StepCard(number: 1, title: "Install Coconut", summary: installSummary, state: state(of: .install)) {
+                    StepCard(number: 1, title: "Install Coconuts", summary: installSummary, state: state(of: .install)) {
                         InstallStep(model: model)
                     }
                     StepCard(number: 2, title: "Your space", summary: spaceSummary, state: state(of: .space)) {
@@ -28,7 +28,7 @@ struct SetupView: View {
                 }
             }
             if model.isPreview {
-                Text("Preview. Nothing here changes the Coconut of this Mac.")
+                Text("Preview. Nothing here changes the Coconuts of this Mac.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -49,7 +49,7 @@ struct SetupView: View {
                 .resizable()
                 .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.step == .done ? "Coconut is set up" : "Set up Coconut")
+                Text(model.step == .done ? "Coconuts is set up" : "Set up Coconuts")
                     .font(.system(size: 22, weight: .semibold))
                 Text(model.step == .done ? "It runs in the background on this Mac."
                      : "Three steps: this Mac, your space, your iPhone.")
@@ -66,7 +66,7 @@ struct SetupView: View {
         return own == current ? .current : own < current ? .done : .later
     }
 
-    private var installSummary: String { "Coconut runs on this Mac." }
+    private var installSummary: String { "Coconuts runs on this Mac." }
 
     private var spaceSummary: String {
         guard let status = model.status, let space = status.space else { return "" }
@@ -161,7 +161,7 @@ struct InstallStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Coconut runs in the background on this Mac, so your agent can work while the Mac is on.")
+            Text("Coconuts runs in the background on this Mac, so your agent can work while the Mac is on.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -195,7 +195,7 @@ struct InstallStep: View {
                 }
             }
             if model.installOffered {
-                Button(model.installed ? "Start Coconut" : "Install Coconut") { model.startInstall() }
+                Button(model.installed ? "Start Coconuts" : "Install Coconuts") { model.startInstall() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
@@ -234,7 +234,7 @@ struct SpaceStep: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Coconut makes a new space for you. A space has its members, one agent and one folder. You can invite other members later.")
+            Text("Coconuts makes a new space for you. A space has its members, one agent and one folder. You can invite other members later.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -337,8 +337,8 @@ struct PhoneStep: View {
     var body: some View {
         switch model.phone {
         case .getApp:
-            code(SetupModel.iPhoneApp, side: 150, title: "First, get Coconut on your iPhone",
-                 text: "Point the camera of your iPhone at this code. It opens TestFlight, where you install Coconut.",
+            code(SetupModel.iPhoneApp, side: 150, title: "First, get Coconuts on your iPhone",
+                 text: "Point the camera of your iPhone at this code. It opens TestFlight, where you install Coconuts.",
                  link: SetupModel.iPhoneApp) {
                 Button("I Have the App") { model.startPairing() }
                     .buttonStyle(.borderedProminent)
@@ -349,12 +349,12 @@ struct PhoneStep: View {
             Notice(phase: .working, text: text).padding(.vertical, 6)
         case .link(let link, let expires):
             code(link, side: 210, title: "Point the camera of your iPhone at this code",
-                 text: "Coconut opens on the iPhone and pairs by itself.", link: link) {
+                 text: "Coconuts opens on the iPhone and pairs by itself.", link: link) {
                 VStack(alignment: .leading, spacing: 8) {
                     TimelineView(.periodic(from: .now, by: 15)) { moment in
                         let minutes = max(1, Int(expires.timeIntervalSince(moment.date) / 60))
                         Text("The code works once, for \(minutes) more \(minutes == 1 ? "minute" : "minutes"). "
-                             + "Coconut shows a new code when it ends.")
+                             + "Coconuts shows a new code when it ends.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -503,7 +503,7 @@ struct DoneView: View {
                 FinishRow(model: model)
             }
 
-            Text("You can close this window. Coconut keeps running. To see this window again, open Coconut.")
+            Text("You can close this window. Coconuts keeps running. To see this window again, open Coconuts.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -553,7 +553,7 @@ struct DoneView: View {
     }
 }
 
-/// The end of the set-up: Claude Code in Terminal does the guide of Coconut, and this row shows how far it is. The four
+/// The end of the set-up: Claude Code in Terminal does the guide of Coconuts, and this row shows how far it is. The four
 /// parts are read from the Mac at each refresh (SetupStatus), so they are also right after a set-up in a terminal.
 struct FinishRow: View {
     let model: SetupModel
@@ -647,8 +647,8 @@ struct FinishRow: View {
                  detail: status.outsideAdapter ? "Your own program runs the agent there"
                     : status.folderReady ? "It says who your agent is" : "A file that says who your agent is"),
             Part(id: "Skills", done: status.skillsReady,
-                 detail: status.skillsReady ? (installed == 1 ? "1 skill of Coconut" : "\(installed) skills of Coconut")
-                    : "The skills that come with Coconut"),
+                 detail: status.skillsReady ? (installed == 1 ? "1 skill of Coconuts" : "\(installed) skills of Coconuts")
+                    : "The skills that come with Coconuts"),
             Part(id: "Model key", done: status.modelReady,
                  detail: status.outsideAdapter ? "Your own program answers your chats"
                     : status.modelReady

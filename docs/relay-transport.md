@@ -206,7 +206,7 @@ The relay routes (`relay/src/rendezvous.js`):
 | `GET /v1/rendezvous/<id>?wait=<0 to 25>`, same token | iPhone | 200 with the message, 204 when no message comes within the wait, 404 for a missing or expired box, 401 for another token. |
 | `DELETE /v1/rendezvous/<id>`, same token | iPhone | 204 removes the box. |
 
-The relay keeps the message until the iPhone deletes the box or the box expires. iOS can suspend Coconut while the person is in Telegram, so a reply that the iPhone does not receive must not lose the setup. The relay limits each IP to 10 box creations and 60 other rendezvous requests each minute.
+The relay keeps the message until the iPhone deletes the box or the box expires. iOS can suspend Coconuts while the person is in Telegram, so a reply that the iPhone does not receive must not lose the setup. The relay limits each IP to 10 box creations and 60 other rendezvous requests each minute.
 
 The pairing steps:
 

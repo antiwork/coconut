@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install Coconut.app on this Mac and start Coconut. It pairs no phone.
+# Install Coconut.app on this Mac and start Coconuts. It pairs no phone.
 #
 #   curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash [-s <code>]
 #
@@ -7,9 +7,9 @@
 #   1. downloads the newest notarized Coconut.app from the update feed,
 #   2. checks the length and the SHA-256 that the feed names, the code signature, the team ID and Gatekeeper,
 #   3. installs the app in /Applications, or in ~/Applications without write access to /Applications,
-#   4. opens the app, which sets up Coconut and its login items, and waits for the service,
+#   4. opens the app, which sets up Coconuts and its login items, and waits for the service,
 #   5. turns on automatic updates, so a Mac that nobody watches stays current,
-#   6. prints a note for the agent: how to turn automatic updates off, how to update Coconut, and how to pair the
+#   6. prints a note for the agent: how to turn automatic updates off, how to update Coconuts, and how to pair the
 #      phone of a member: turn the phones on, then run `coconut pair <code> <member>`.
 # An older message of the iPhone gives a code. The script then puts that code in the pair command of the note, and
 # pairs nothing: a pairing needs the member. It keeps an installed Coconut.app that can do the set-up (Sparkle updates
@@ -29,8 +29,8 @@ else
   APP_FOLDERS=("/Applications" "$HOME/Applications")
 fi
 
-say() { printf 'Coconut: %s\n' "$1"; }
-fail() { printf 'Coconut: %s\n' "$1" >&2; exit 1; }
+say() { printf 'Coconuts: %s\n' "$1"; }
+fail() { printf 'Coconuts: %s\n' "$1" >&2; exit 1; }
 
 # True when the macOS version $1 is the same as or later than $2, for example 15.1 and 15.0.
 version_at_least() {
@@ -86,7 +86,7 @@ help_has() {
   grep -q -- "$2" <<<"$help"
 }
 
-# True when the app sets up Coconut by itself when it opens with --set-up. An earlier app ignores the argument.
+# True when the app sets up Coconuts by itself when it opens with --set-up. An earlier app ignores the argument.
 sets_up() { help_has "$1" '--set-up'; }
 
 # True when the app can do this run: start a service that does not run.
@@ -100,12 +100,12 @@ status_field() {
   "$TOOL" status --json </dev/null 2>/dev/null | plutil -extract "$1" raw -o - - 2>/dev/null || true
 }
 
-# Check that the app is Coconut, signed by Gumroad's team and accepted by Gatekeeper (notarized).
+# Check that the app is Coconuts, signed by Gumroad's team and accepted by Gatekeeper (notarized).
 verify_app() {
   local app="$1" details
   codesign --verify --deep --strict "$app" 2>/dev/null || fail "The downloaded app has an invalid code signature. Nothing was installed."
   details="$(codesign --display --verbose=2 "$app" 2>&1)" || fail "The downloaded app has no code signature. Nothing was installed."
-  grep -qx "Identifier=$BUNDLE_ID" <<<"$details" || fail "The downloaded app is not Coconut. Nothing was installed."
+  grep -qx "Identifier=$BUNDLE_ID" <<<"$details" || fail "The downloaded app is not Coconuts. Nothing was installed."
   grep -qx "TeamIdentifier=$TEAM_ID" <<<"$details" || fail "The downloaded app is not signed by Gumroad. Nothing was installed."
   spctl --assess --type execute "$app" 2>/dev/null || fail "Gatekeeper refused the downloaded app. Nothing was installed."
 }
@@ -189,17 +189,17 @@ main() {
     esac
   done
   if [ -n "$code" ] && ! [[ "$code" =~ ^[a-zA-Z2-7]{26}$ ]]; then
-    fail "This is not a Coconut pairing code. Copy the message from the iPhone again."
+    fail "This is not a Coconuts pairing code. Copy the message from the iPhone again."
   fi
 
-  [ "$(uname -s)" = Darwin ] || fail "Coconut runs on macOS only."
+  [ "$(uname -s)" = Darwin ] || fail "Coconuts runs on macOS only."
   local major
   major="$(sw_vers -productVersion | cut -d. -f1)"
-  [ "$major" -ge "$MINIMUM_MACOS" ] || fail "Coconut needs macOS $MINIMUM_MACOS or later."
+  [ "$major" -ge "$MINIMUM_MACOS" ] || fail "Coconuts needs macOS $MINIMUM_MACOS or later."
 
   app="$(installed_app)"
   if [ -n "$app" ] && ! can_run "$app"; then
-    say "The Coconut.app in ${app%/Coconut.app} is too old for this setup, so Coconut installs the newest version."
+    say "The Coconut.app in ${app%/Coconut.app} is too old for this setup, so Coconuts installs the newest version."
     # A folder that this account cannot change, for example /Applications without admin rights, keeps the earlier app.
     # The new app then goes in the first writable folder.
     if [ -w "${app%/Coconut.app}" ]; then
@@ -216,21 +216,21 @@ main() {
   TOOL="$(tool_of "$app")"
   [ -x "$TOOL" ] || fail "$app has no coconut tool. Delete it, then run this command again."
   if ! can_run "$app"; then
-    fail "This Coconut.app is too old for this setup. A newer build adds what it needs. Try again after the next Coconut release."
+    fail "This Coconut.app is too old for this setup. A newer build adds what it needs. Try again after the next Coconuts release."
   fi
 
   if [ "$(status_field service)" != running ]; then
-    say "Opening Coconut.app. It sets up Coconut, which can take a few minutes."
+    say "Opening Coconut.app. It sets up Coconuts, which can take a few minutes."
     quit_app
     open -g "$app" --args --set-up
-    wait_for service running 900 || fail "The Coconut service did not start. Open $app to see why."
+    wait_for service running 900 || fail "The Coconuts service did not start. Open $app to see why."
   elif ! pgrep -qx Coconut; then
     # The service runs apart from the app, but the automatic updates run in the app.
     open -g "$app"
   fi
-  say "The Coconut service runs."
+  say "The Coconuts service runs."
 
-  # A Mac that runs Coconut often has nobody who watches it, so it updates by itself.
+  # A Mac that runs Coconuts often has nobody who watches it, so it updates by itself.
   if "$TOOL" settings automatic-updates on </dev/null >/dev/null 2>&1; then
     automatic=yes
     say "Automatic updates are on."
@@ -240,11 +240,11 @@ main() {
   tool="$(printf '%q' "$TOOL")"
   say "Note for the agent:"
   if [ "$automatic" = yes ]; then
-    say "Coconut is installed. Automatic updates are on. Ask the person whether to keep them on. To turn them off, run: $tool settings automatic-updates off. To update Coconut at any time, run: $tool update."
+    say "Coconuts is installed. Automatic updates are on. Ask the person whether to keep them on. To turn them off, run: $tool settings automatic-updates off. To update Coconuts at any time, run: $tool update."
   else
-    say "Coconut is installed. This Coconut.app cannot change its update settings yet. It still checks for updates by itself."
+    say "Coconuts is installed. This Coconut.app cannot change its update settings yet. It still checks for updates by itself."
   fi
-  say "No phone is paired. The person opens Coconut, which shows each step. In a terminal: $tool setup shows where the set-up stands. To pair the phone of a member, turn the phones on: $tool settings team-phones on. Then run: $tool pair ${code:-<code>} <member>."
+  say "No phone is paired. The person opens Coconuts, which shows each step. In a terminal: $tool setup shows where the set-up stands. To pair the phone of a member, turn the phones on: $tool settings team-phones on. Then run: $tool pair ${code:-<code>} <member>."
 }
 
 # The whole script is read before it runs, so a command that reads standard input cannot take the rest of the script.

@@ -1,13 +1,13 @@
 import CryptoKit
 import Foundation
 
-/// `coconut usage record`: the usage of one run that Coconut did not start, for example a helper `mote` that a script
+/// `coconut usage record`: the usage of one run that Coconuts did not start, for example a helper `mote` that a script
 /// of an agent starts. The service keeps it as a turn of the agent (backend/coconut/usage.py, record_outside_run), so
-/// the Spend page counts it. It is a bridge: when Coconut starts helpers through its runner, the runner records them,
+/// the Spend page counts it. It is a bridge: when Coconuts starts helpers through its runner, the runner records them,
 /// and this command goes.
 ///
 /// `coconut usage read [--days N]` prints the spend of this Mac as JSON (usage.py, usage_summary), for an agent that a
-/// harness outside Coconut runs. Such an agent has no coconut_read_usage tool.
+/// harness outside Coconuts runs. Such an agent has no coconut_read_usage tool.
 public struct UsageRun: Equatable, Sendable {
     public var agent = ""
     /// The days of `coconut usage read`, or nil for `coconut usage record`.
@@ -151,7 +151,7 @@ extension AgentTool {
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
         } catch {
-            return TeamOutput(lines: ["The Coconut service gave an answer that this tool cannot read. Run coconut update, "
+            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut update, "
                                       + "then try again."], status: 1)
         }
     }

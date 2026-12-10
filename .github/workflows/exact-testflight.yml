@@ -1,6 +1,6 @@
 name: Exact TestFlight
 
-# Builds Coconut's Exact iPhone app (exact/) under the id com.gumroad.coconut, signs it for the App Store and uploads
+# Builds Coconuts' Exact iPhone app (exact/) under the id com.gumroad.coconut, signs it for the App Store and uploads
 # it to TestFlight as the app 6810507745. It replaced the Swift iPhone app for testers: TestFlight updates the old app
 # to this app, and each tester pairs again, because the Exact app keeps its pairing in its own store. Notifications come through the relay with
 # the production APNs environment.
@@ -250,7 +250,7 @@ jobs:
             exit 1
           fi
           unzip -p .exact/app.ipa 'Payload/*.app/receipt.json' > "$RUNNER_TEMP/receipt.json"
-          echo "Coconut (Exact) $VERSION ($BUILD) from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+          echo "Coconuts (Exact) $VERSION ($BUILD) from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload to TestFlight
         working-directory: exact
@@ -265,7 +265,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/appstore.py processed --key "$ASC_KEY" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --build "$BUILD"
-          echo "Uploaded Coconut (Exact) $VERSION ($BUILD) for internal TestFlight testing." >> "$GITHUB_STEP_SUMMARY"
+          echo "Uploaded Coconuts (Exact) $VERSION ($BUILD) for internal TestFlight testing." >> "$GITHUB_STEP_SUMMARY"
 
       # Only the receipt of a build that testers get. push of exact-updates.yml starts the stream from the newest one.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

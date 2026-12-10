@@ -6,12 +6,21 @@
       "name": "coconut",
       "dependencies": {
         "@exact/attestation": "file:.exact/checkout/packages/attestation",
+        "@exact/barcode-detection": "file:.exact/checkout/packages/barcode-detection",
+        "@exact/camera": "file:.exact/checkout/packages/camera",
+        "@exact/media-capture": "file:.exact/checkout/packages/media-capture",
         "@exact/push": "file:.exact/checkout/packages/push",
       },
     },
   },
   "packages": {
     "@exact/attestation": ["@exact/attestation@file:.exact/checkout/packages/attestation", {}],
+
+    "@exact/barcode-detection": ["@exact/barcode-detection@file:.exact/checkout/packages/barcode-detection", { "peerDependencies": { "@exact/media-capture": "1.0.0" }, "optionalPeers": ["@exact/media-capture"] }],
+
+    "@exact/camera": ["@exact/camera@file:.exact/checkout/packages/camera", { "peerDependencies": { "@exact/media-capture": "1.0.0" }, "optionalPeers": ["@exact/media-capture"] }],
+
+    "@exact/media-capture": ["@exact/media-capture@file:.exact/checkout/packages/media-capture", {}],
 
     "@exact/push": ["@exact/push@file:.exact/checkout/packages/push", {}],
   }

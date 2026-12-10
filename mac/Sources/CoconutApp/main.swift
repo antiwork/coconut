@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Coconut.app has one window, for the set-up (SetupView), and no Dock icon and no menu (LSUIElement). At rest it shows
 /// nothing: it registers the login items, installs the source that it carries after each Sparkle update, and runs
-/// Sparkle. A person who opens the app sees the setup window. An agent works with Coconut through the `coconut` tool in
+/// Sparkle. A person who opens the app sees the setup window. An agent works with Coconuts through the `coconut` tool in
 /// Contents/Helpers, which does each step of the window too.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let model = AppModel()
         self.model = model
         // A new launch that is not a login item, not the install script, not Sparkle and not `coconut update`: a person
-        // opened the app on a Mac without Coconut. Without the login item of the app, a login cannot start it.
+        // opened the app on a Mac without Coconuts. Without the login item of the app, a login cannot start it.
         let preferences = UpdatePreferences()
         if !TestIsolation.active && !model.install.isInstalled() && LegacyAgents.present().isEmpty
             && !SetUpRequest.asked(arguments: CommandLine.arguments)
@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return false
     }
 
-    /// The setup window. It opens on the first step that is not complete, or on the state of Coconut after the set-up.
+    /// The setup window. It opens on the first step that is not complete, or on the state of Coconuts after the set-up.
     private func showWindow() {
         guard !TestIsolation.active else { return }
         if window == nil {
@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             content.sizingOptions = [.preferredContentSize]
             let window = NSWindow(contentViewController: content)
             window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-            window.title = "Coconut"
+            window.title = "Coconuts"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = true
@@ -152,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func snapshot(to path: String) {
         // A picture never replaces a file.
         guard !FileManager.default.fileExists(atPath: path) else {
-            FileHandle.standardError.write(Data("\(path) exists. Coconut wrote no picture.\n".utf8))
+            FileHandle.standardError.write(Data("\(path) exists. Coconuts wrote no picture.\n".utf8))
             return
         }
         guard let view = window?.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }

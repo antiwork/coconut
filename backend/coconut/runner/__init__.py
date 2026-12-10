@@ -1,4 +1,4 @@
-"""The runner of Coconut: it runs the turns of the agents of this Mac in one harness. It is on, with mote, by default.
+"""The runner of Coconuts: it runs the turns of the agents of this Mac in one harness. It is on, with mote, by default.
 
 The setting is the file `<data>/harness`, as the file `team-phones` is the setting of the phones. It holds one name of
 NAMES, or OFF. `python -m coconut.runner use <name>` writes it. Without the file the harness is DEFAULT.
@@ -52,7 +52,7 @@ CLOSE_SECONDS = 10
 
 def setting(data_dir) -> tuple[str, bool]:
     """The setting, and whether a file set it: a name of NAMES or OFF. Without a file it is DEFAULT. A file that cannot
-    be read, or that holds another word, is OFF: a setting that Coconut does not understand starts nothing."""
+    be read, or that holds another word, is OFF: a setting that Coconuts does not understand starts nothing."""
     path = Path(data_dir).expanduser() / SETTING
     try:
         name = path.read_text().strip()

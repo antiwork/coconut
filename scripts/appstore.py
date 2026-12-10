@@ -293,7 +293,7 @@ def status(api: Api) -> None:
 EDITABLE = ('PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY')
 # The states of a version that App Review has or that waits for it.
 IN_REVIEW = ('WAITING_FOR_REVIEW', 'IN_REVIEW')
-# China mainland needs an ICP filing number and a licence for generative AI. Coconut has neither, so App Review would
+# China mainland needs an ICP filing number and a licence for generative AI. Coconuts has neither, so App Review would
 # refuse the whole version.
 LEFT_OUT = ('CHN',)
 

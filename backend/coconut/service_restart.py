@@ -1,6 +1,6 @@
 """Bound the queue pause before one launchd-managed service restart."""
 
-# An update stops the service. Turns that are still running would lose their tool results, and Coconut fails such a task at the
+# An update stops the service. Turns that are still running would lose their tool results, and Coconuts fails such a task at the
 # next start so that it never repeats an action. So the updater first asks the service to drain (see `TeamTurns._team_poll_drain`).
 DRAIN_REQUEST_FILE = 'drain-request'
 DRAINED_FILE = 'drained'

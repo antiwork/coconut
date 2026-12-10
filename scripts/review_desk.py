@@ -65,7 +65,7 @@ SETTINGS = {
     ],
     # The first messages of the agent in the chat of a new member.
     'seed': [
-        'Hello. I am the demo agent of Coconut. I run on a Mac of the Coconut team that is set up for App Review.',
+        'Hello. I am the demo agent of Coconuts. I run on a Mac of the Coconuts team that is set up for App Review.',
         'I am a real AI model. I have no tools, and I read only what you write in this chat. Send me a message, and I '
         'answer in a few seconds.',
         'To see a notification: send me a message, then lock the iPhone.',

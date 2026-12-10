@@ -24,7 +24,7 @@ public enum Skills {
         }
     }
 
-    /// The record of what Coconut copied, in the `skills` folder of the agent: the digest of each skill as copied. A
+    /// The record of what Coconuts copied, in the `skills` folder of the agent: the digest of each skill as copied. A
     /// copy that still has that digest was not changed by a person, so a newer skill of the install replaces it.
     static let record = ".coconut-skills.json"
 
@@ -40,7 +40,7 @@ public enum Skills {
     }
 
     /// The files of one skill folder by their path in it, without hidden files: a `.env` beside a skill is the
-    /// person's own. Nil for a folder that is a link or holds a link: Coconut follows none.
+    /// person's own. Nil for a folder that is a link or holds a link: Coconuts follows none.
     static func files(of folder: URL, fileManager: FileManager = .default) -> [String: Data]? {
         guard (try? fileManager.destinationOfSymbolicLink(atPath: folder.path)) == nil,
               let names = fileManager.subpaths(atPath: folder.path) else { return nil }
@@ -83,7 +83,7 @@ public enum Skills {
     }
 
     /// Copy each skill of the install into `<folder>/skills/`. A skill that is not there is copied. A copy that is what
-    /// the install ships is kept. A copy that Coconut made and nobody changed is updated. A copy that a person changed
+    /// the install ships is kept. A copy that Coconuts made and nobody changed is updated. A copy that a person changed
     /// is kept, and so is each hidden file. A failure is a TeamFailure, and the skills before it stay copied.
     public static func install(install: Install, folder: URL, fileManager: FileManager = .default) throws -> [Item] {
         var directory: ObjCBool = false
@@ -96,7 +96,7 @@ public enum Skills {
         }
         let skills = folder.appendingPathComponent("skills", isDirectory: true)
         guard (try? fileManager.destinationOfSymbolicLink(atPath: skills.path)) == nil else {
-            throw TeamFailure("\(skills.path) is a link. Coconut copies skills only into a folder. Nothing changed.")
+            throw TeamFailure("\(skills.path) is a link. Coconuts copies skills only into a folder. Nothing changed.")
         }
         var copied = readRecord(skills), items: [Item] = []
         func write(_ new: [String: Data], to target: URL) throws {
@@ -133,7 +133,7 @@ public enum Skills {
             let data = try JSONSerialization.data(withJSONObject: ["copied": copied], options: [.prettyPrinted, .sortedKeys])
             try data.write(to: skills.appendingPathComponent(record), options: .atomic)
         } catch {
-            throw TeamFailure("Coconut could not copy the skills into \(skills.path): \(error.localizedDescription)")
+            throw TeamFailure("Coconuts could not copy the skills into \(skills.path): \(error.localizedDescription)")
         }
         return items
     }
@@ -144,11 +144,11 @@ public enum Skills {
         switch (item.state, item.reason) {
         case ("copied", _): return "\(item.name): copied to \(place)."
         case ("updated", _): return "\(item.name): updated. Nobody changed the copy in \(place)."
-        case ("kept", "changed"?): return "\(item.name): kept. A person changed \(place), so Coconut did not replace it."
+        case ("kept", "changed"?): return "\(item.name): kept. A person changed \(place), so Coconuts did not replace it."
         case ("kept", _): return "\(item.name): kept. \(place) is current."
         case ("installed", _): return "\(item.name): installed and current."
         case ("older", _): return "\(item.name): installed, and the install has a newer one. Run: coconut skills install"
-        case ("changed", _): return "\(item.name): installed, and a person changed it. Coconut does not replace it."
+        case ("changed", _): return "\(item.name): installed, and a person changed it. Coconuts does not replace it."
         default: return "\(item.name): not installed. Run: coconut skills install"
         }
     }
@@ -207,7 +207,7 @@ public struct RunnerFacts: Equatable, Sendable, Decodable {
     public var signedIn: Bool?
     /// How a person signs the harness in, in the words of the harness.
     public var signIn: String?
-    /// The agent folders for which an adapter outside Coconut answers. The runner takes no turn there.
+    /// The agent folders for which an adapter outside Coconuts answers. The runner takes no turn there.
     public var outside: [String]?
 
     enum CodingKeys: String, CodingKey {
@@ -248,16 +248,16 @@ public struct RunnerFacts: Equatable, Sendable, Decodable {
         let running = ProcessFiles.pid(in: record).flatMap { ProcessFiles.alive($0) ? $0 : nil }
         guard !PreviewRequest.isMarked(install), let job = control.job(), job == running else {
             say(running == nil ? "The service does not run now. It reads the setting when it starts."
-                : "The login item of Coconut does not run this service. Start the service again yourself: it reads the "
+                : "The login item of Coconuts does not run this service. Start the service again yourself: it reads the "
                     + "setting when it starts.")
             return true
         }
         if serves() {
-            say("The running service has this setting already. Coconut did not start it again.")
+            say("The running service has this setting already. Coconuts did not start it again.")
             return true
         }
         guard TeamPhones.drain(install: install, record: record, say: say) else {
-            say("The turns of the agents did not end, so Coconut did not start the service again. Run the command again later.")
+            say("The turns of the agents did not end, so Coconuts did not start the service again. Run the command again later.")
             return false
         }
         guard control.restart() else {
@@ -267,7 +267,7 @@ public struct RunnerFacts: Equatable, Sendable, Decodable {
         for _ in 0..<30 {
             sleep(1)
             if let now = control.job(), now != job, ProcessFiles.pid(in: record) == now, serves() {
-                say("Coconut started the service again with this setting.")
+                say("Coconuts started the service again with this setting.")
                 return true
             }
         }
@@ -279,7 +279,7 @@ public struct RunnerFacts: Equatable, Sendable, Decodable {
 // GitHub
 
 /// GitHub on this Mac, for the agent: the `gh` command, the account that it is signed in as, and the repository that
-/// holds the work of the space. Coconut signs nobody in and reads no token: a person runs `gh auth login`.
+/// holds the work of the space. Coconuts signs nobody in and reads no token: a person runs `gh auth login`.
 public struct GitHubFacts: Equatable, Sendable, Encodable {
     /// The path of `gh`, or nil when this Mac does not have it.
     public var gh: String?
@@ -336,7 +336,7 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
             let data = try JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             try (data + Data("\n".utf8)).write(to: file(folder: folder), options: .atomic)
         } catch {
-            throw TeamFailure("Coconut could not write \(file(folder: folder).path): \(error.localizedDescription)")
+            throw TeamFailure("Coconuts could not write \(file(folder: folder).path): \(error.localizedDescription)")
         }
     }
 
@@ -418,25 +418,25 @@ public enum AgentFolder {
             throw TeamFailure("This Mac has no agent yet. Run coconut setup space first.")
         }
         guard !status.outsideAdapter else {
-            throw TeamFailure("A program of your own runs the agent in \(folder). Coconut writes nothing into that folder.")
+            throw TeamFailure("A program of your own runs the agent in \(folder). Coconuts writes nothing into that folder.")
         }
         guard let name = status.runner?.persona, !name.isEmpty, !name.contains("/") else {
-            throw TeamFailure("The runner of Coconut is off, or it did not answer, so Coconut does not know which file to write.")
+            throw TeamFailure("The runner of Coconuts is off, or it did not answer, so Coconuts does not know which file to write.")
         }
         let file = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(name)
         if (try? fileManager.attributesOfItem(atPath: file.path)) != nil { return (file, false) }
         guard let template = try? String(contentsOf: template(install: install), encoding: .utf8) else {
-            throw TeamFailure("This Coconut has no starter text. Run coconut update, then try again.")
+            throw TeamFailure("This Coconuts has no starter text. Run coconut update, then try again.")
         }
         let data = Data(text(template: template, agent: agent, space: status.space ?? "", member: status.memberName).utf8)
         // A new file only, and never through a link.
         let descriptor = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
         guard descriptor >= 0 else {
-            throw TeamFailure("Coconut could not write \(file.path): \(String(cString: strerror(errno)))")
+            throw TeamFailure("Coconuts could not write \(file.path): \(String(cString: strerror(errno)))")
         }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         do { try handle.write(contentsOf: data) } catch {
-            throw TeamFailure("Coconut could not write \(file.path): \(error.localizedDescription)")
+            throw TeamFailure("Coconuts could not write \(file.path): \(error.localizedDescription)")
         }
         return (file, true)
     }
@@ -444,7 +444,7 @@ public enum AgentFolder {
 
 // The guide
 
-/// The guide that finishes the set-up, and the start of Claude Code with it in Terminal. Coconut opens a `.command`
+/// The guide that finishes the set-up, and the start of Claude Code with it in Terminal. Coconuts opens a `.command`
 /// file, as a person does with a double click: that needs no permission of macOS, and a script that drives Terminal
 /// (`osascript`) needs the permission to control another app.
 public enum SetupGuide {
@@ -455,7 +455,7 @@ public enum SetupGuide {
         install.root.appendingPathComponent("skills/coconut/references/set-up-a-mac.md")
     }
 
-    /// The folder where Claude Code starts: only Coconut writes there, and only this account reads it. It is not the
+    /// The folder where Claude Code starts: only Coconuts writes there, and only this account reads it. It is not the
     /// folder of the agent, whose files the agent writes: Claude Code reads the rules and the settings of the folder
     /// where it starts.
     public static func folder(_ install: Install) -> URL { install.data.appendingPathComponent("setup-guide", isDirectory: true) }
@@ -464,7 +464,7 @@ public enum SetupGuide {
     /// The one message that Claude Code starts with.
     public static func prompt(install: Install, tool: URL) -> String {
         "Read the guide \(file(install: install).path) and do it on this Mac, from its first step to its last. "
-            + "The command of Coconut is \(tool.path). Ask me only what the guide tells you to ask."
+            + "The command of Coconuts is \(tool.path). Ask me only what the guide tells you to ask."
     }
 
     /// The commands of the `coconut` tool that the guide runs, each as it is written there. Claude Code asks the
@@ -489,7 +489,7 @@ public enum SetupGuide {
         let word = { (text: String) in "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         return ([
             "#!/bin/sh",
-            "# Coconut wrote this file. It starts Claude Code with the guide that finishes the set-up of this Mac.",
+            "# Coconuts wrote this file. It starts Claude Code with the guide that finishes the set-up of this Mac.",
             // The process ID and its start: an ID alone can name another program later. `ps` writes the start in
             // the language of its environment, so both reads of it are in the C locale (runs).
             "printf '%s\\t%s\\n' \"$$\" \"$(LC_ALL=C /bin/ps -o lstart= -p $$)\" > \(word(processFile(install).path))",
@@ -505,7 +505,7 @@ public enum SetupGuide {
     public static func write(claude: URL, install: Install, tool: URL, standard: Bool,
                              fileManager: FileManager = .default) throws -> URL {
         guard fileManager.isReadableFile(atPath: file(install: install).path) else {
-            throw TeamFailure("This Coconut has no guide for the set-up yet. Update Coconut, then try again.")
+            throw TeamFailure("This Coconuts has no guide for the set-up yet. Update Coconuts, then try again.")
         }
         let file = self.folder(install).appendingPathComponent("Finish the set-up of Coconut.command")
         do {
@@ -517,7 +517,7 @@ public enum SetupGuide {
                 .write(to: file, options: .atomic)
             try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
         } catch {
-            throw TeamFailure("Coconut could not write \(file.path): \(error.localizedDescription)")
+            throw TeamFailure("Coconuts could not write \(file.path): \(error.localizedDescription)")
         }
         return file
     }

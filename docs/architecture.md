@@ -1,13 +1,13 @@
 # Architecture
 
-Coconut has three parts:
+Coconuts has three parts:
 
-- The Exact app on the phone (`exact/`, see [Coconut on Exact](exact.md)).
+- The Exact app on the phone (`exact/`, see [Coconuts on Exact](exact.md)).
 - The one service on the Mac (`backend/coconut/service.py`). `python3 -m coconut` starts it.
 - Coconut.app without a window (`mac/`): the login items, the updates and the `coconut` tool.
 
 The service runs no agent itself. The harness of each agent runs its turns. An adapter of that harness takes each
-turn from the service over the `/v1/gateway/*` routes (`backend/coconut/gateway_bridge.py`). The runner of Coconut
+turn from the service over the `/v1/gateway/*` routes (`backend/coconut/gateway_bridge.py`). The runner of Coconuts
 (`backend/coconut/runner/`) is one adapter: the service starts it as a child process, unless the setting `harness`
 says `off`. The phone of a member
 reaches the service through an end-to-end encrypted relay tunnel. It never reads the output of a harness.
@@ -18,9 +18,9 @@ reaches the service through an end-to-end encrypted relay tunnel. It never reads
 | --- | --- |
 | Agent record | The `bots` table: ID, name, avatar, color, the agent folder (`home`), the space folder (`folder`), `chat` and `plugin` (`POST` and `PATCH /v1/team/bots`) |
 | The files of an agent | The agent folder. The service changes no file there, except the pages with `pages_in_files` |
-| What an agent cannot finish | One GitHub issue in the repository of the space, assigned to the member who can unblock it (`docs/issues.md`); Coconut keeps no copy, no board and no card |
+| What an agent cannot finish | One GitHub issue in the repository of the space, assigned to the member who can unblock it (`docs/issues.md`); Coconuts keeps no copy, no board and no card |
 | Limits of parallel work | One turn at a time in each chat (`team_store.TRIGGER_CHAT`), and at most 4 chats of one agent at the same time (`team_turns.BOT_TURNS`) |
-| Spaces, their members and the copy of each team log | Coconut SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
+| Spaces, their members and the copy of each team log | Coconuts SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
 | Keys and member tokens of the spaces | One private file for each space in `<data>/team` |
 | Phones of the members | Only with the setting `team-phones`: the tables `devices` and `team_phones`. See [Phones of a Mac with no person](team-log.md#phones-of-a-mac-with-no-person). |
 | Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar` and `pages` that `team_turns.member_rules` makes. A member of before 2026-12-10 also has a `blockers` folder, which holds nothing new and which nothing reads |
@@ -29,7 +29,7 @@ reaches the service through an end-to-end encrypted relay tunnel. It never reads
 
 ## Business
 
-Coconut has no business screens. The reports, the risk reviews, the support screens, the to-do lists and the GitHub
+Coconuts has no business screens. The reports, the risk reviews, the support screens, the to-do lists and the GitHub
 item pages left the code on 2026-12-04. A screen for one space is a page that its agent writes (AGENTS.md).
 
 ## Recovery of a turn
@@ -42,7 +42,7 @@ A message of a member to an agent is a trigger (`team_triggers`). A trigger runs
 - After the last run, the agent writes `team_turns.UNFINISHED` into the chat.
 - A turn stops after 2 hours (`team_turns.TURN_SECONDS`).
 
-Coconut does not promise exactly-once execution of a shell command or an external service.
+Coconuts does not promise exactly-once execution of a shell command or an external service.
 
 ## Chats and sessions
 
@@ -82,16 +82,16 @@ the gateway bridge (`gateway_bridge.GatewayBridge.submit_turn`).
   and `done`. The service writes each complete reply into the chat. A `draft` is the text that the agent writes now,
   whole so far: the service keeps it in memory for the phone of the member and writes none of it into the chat (the
   mote harness sends its pieces; the Claude Code harness sends complete messages only).
-- A turn has no tool of Coconut: `POST /v1/gateway/tools` (`team_turns.TeamTurns.gateway_tool`) answers 409 for every
+- A turn has no tool of Coconuts: `POST /v1/gateway/tools` (`team_turns.TeamTurns.gateway_tool`) answers 409 for every
   tool since 2026-12-10, because a question for a person is a GitHub issue (`docs/issues.md`).
 - Outside a turn, the harness sends a message or a file into the chat of a member with `POST /v1/gateway/messages` and
   `POST /v1/gateway/files` (`Service.gateway_message`, `Service.gateway_file`).
 - When no adapter takes the turn for 2 minutes, the agent writes `team_turns.UNAVAILABLE` into the chat
   (`team_turns.ADAPTER_SECONDS`). When the harness lacks a part of the chat, the agent writes `team_turns.OUTDATED`.
 
-### The runner of Coconut
+### The runner of Coconuts
 
-Coconut brings one adapter with it: the runner (`backend/coconut/runner/`). It is on by default, with mote. The
+Coconuts brings one adapter with it: the runner (`backend/coconut/runner/`). It is on by default, with mote. The
 setting is the file `<data>/harness`: `mote`, `claude-code` or `off`. Without the file it is `mote`.
 `python -m coconut.runner use <name> --data-dir <data>` writes the file, and the service reads it at its start.
 
@@ -147,7 +147,7 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 - A harness is one module behind one interface (`runner/base.py`): where its program is, whether it is signed in, the
   command line of a run, the line that starts a turn, the line that stops it, and what a line of its output means. The
   loop (`runner/__main__.py`) names no harness.
-- `mote` is the harness of a new Mac. Coconut has a copy of mote in `vendor/mote/` (`scripts/vendor_mote.py`), so the
+- `mote` is the harness of a new Mac. Coconuts has a copy of mote in `vendor/mote/` (`scripts/vendor_mote.py`), so the
   Mac needs no install. The agent folder is the home of mote. The key of the model is in `<data>/mote/mote.env`
   (mode 0600) on a new Mac. An agent folder that is a mote home already, with one of the key names in its own `.env`,
   runs with the key of that file, and the runner copies no key from one file to the other. Of a key file, the mote
@@ -156,9 +156,9 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   `GOOGLE_APPLICATION_CREDENTIALS`. Such a home stays as it is: mote makes its files only
   in a folder without `config.json`, and the runner writes `config.json` only when the folder is a mote home that
   names no owner, because mote runs no turn without one. That file keeps its mode. A `config.json` of another program
-  stays, and the agent says so in the chat: Coconut did not write there, choose another folder for the agent. A home with `.git` in it gets one commit for each turn:
+  stays, and the agent says so in the chat: Coconuts did not write there, choose another folder for the agent. A home with `.git` in it gets one commit for each turn:
   mote does that for each home under git (`mote git`), with or without the runner.
-- `claude-code` runs `claude -p` with the login of the person on the Mac. Coconut copies no token.
+- `claude-code` runs `claude -p` with the login of the person on the Mac. Coconuts copies no token.
 - A run has full access to the Mac, as the person at the Mac has. mote runs each shell command without a question, and
   Claude Code runs with `--permission-mode bypassPermissions`. The runner starts no confined run.
 - A session that the harness no longer has starts a new one, so a chat is never stuck on a lost session. Only the word
@@ -167,9 +167,9 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   a turn kills what is left of its group. A runner that starts ends the groups that a killed runner left, so a session
   never has two processes.
 - A harness that is missing or signed out answers with one message in the chat, and the turn ends with it. For mote
-  without a key the message is "I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to
+  without a key the message is "I cannot answer yet: Coconuts on this Mac is not set up. Open Coconuts on the Mac to
   finish the set-up."
-- The runner gives the agent no tool of Coconut, as no harness does: the agent asks in its reply, or in a GitHub issue.
+- The runner gives the agent no tool of Coconuts, as no harness does: the agent asks in its reply, or in a GitHub issue.
   It sends no file of an answer into the chat.
 - `python -m coconut.runner status --json --data-dir <data>` says for each harness whether it is installed and signed
   in, which one is chosen (`harness`, null when off), whether that is the default (`default`), and the homes of the
@@ -189,8 +189,8 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 
 ### No board
 
-Coconut has no board. An agent does the work, and what it cannot finish is a GitHub issue assigned to a member
-(`docs/issues.md`). Nothing of Coconut asks a person a question: no card, no decision, no tool of a turn.
+Coconuts has no board. An agent does the work, and what it cannot finish is a GitHub issue assigned to a member
+(`docs/issues.md`). Nothing of Coconuts asks a person a question: no card, no decision, no tool of a turn.
 
 ### Usage
 
@@ -198,9 +198,9 @@ The service keeps one row of `turn_usage` for each turn that has tokens or a cos
 
 - A `done` event with `usage` writes the row of a turn (`usage.record_gateway_usage`). The starter is the member whose
   message started the turn.
-- `coconut usage record` (`POST /v1/agents/<name or ID>/usage`) writes the row of a run that Coconut did not start
+- `coconut usage record` (`POST /v1/agents/<name or ID>/usage`) writes the row of a run that Coconuts did not start
   (`usage.record_outside_run`). Its starter is `system`.
-- A model call of Coconut (the Decisions call, a chat title) writes a row under the agent `decide` or `title`
+- A model call of Coconuts (the Decisions call, a chat title) writes a row under the agent `decide` or `title`
   (`decide.MODEL_CALLS`).
 - A harness can report the totals of its session, not of the turn. The row then keeps those totals, and the turn counts
   the change since the last row of that session (`usage.record_turn_usage`).
@@ -222,12 +222,12 @@ facts, and prices change.
 ### Pages as files
 
 A Library page has two stores, and one settings row chooses the store for the whole Mac. Without the row
-`pages_in_files`, Coconut keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
+`pages_in_files`, Coconuts keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
 row, each page is a folder `pages/<key>/` in the folder of its agent: `page.json` holds the fields, and `page.md` or
 `page.html` holds the current content (page_files.FilePages). The agent folder is the space folder that a person set for
 the agent, else its declared home. Documents._pages is the one place that chooses the store, and each caller (the page
 routes, the team sync, the page routes of a phone, the page that a direct message is about) goes through it. An agent
-can edit its content file directly: the edit becomes a new version when Coconut next reads the page.
+can edit its content file directly: the edit becomes a new version when Coconuts next reads the page.
 
 An agent saves and deletes its pages with `coconut page save|delete`
 (`mac/Sources/CoconutKit/PageCommand.swift`). The command calls `POST` and `DELETE /v1/gateway/document` with the
@@ -235,7 +235,7 @@ token of the bridge file. The agent folder names the agent. `coconut page read` 
 a turn, and the service refuses it: the one service has no read outside a turn.
 
 The page IDs, the routes of the apps and the page entries of a space do not change, so a Mac with files and a Mac with
-rows share pages as before. The person moves the pages once, with Coconut stopped:
+rows share pages as before. The person moves the pages once, with Coconuts stopped:
 `python3 -m coconut.page_files --data-dir <dir>` lists the plan and each problem, `--move` writes the files and turns
 the row on, and `--back` writes the files back into the rows and turns it off. After every Mac has moved, these go: the
 row store and the choice in Documents._pages, the switch, `--move`, `--back`, and the two tables with documents.SCHEMA
@@ -243,10 +243,10 @@ row store and the choice in Documents._pages, the switch, `--move`, `--back`, an
 
 ## The one service
 
-Coconut has one service (`backend/coconut/service.py`). `python3 -m coconut` starts it. It keeps the spaces and the
+Coconuts has one service (`backend/coconut/service.py`). `python3 -m coconut` starts it. It keeps the spaces and the
 pages of the agents that the Mac declares. It imports nothing of the harness and changes no harness file. Unless the
 setting `harness` says `off`, it starts one child process, the runner, which runs the harness (see
-[The runner of Coconut](#the-runner-of-coconut)). It pairs the
+[The runner of Coconuts](#the-runner-of-coconuts)). It pairs the
 phones of the members only while the phones of the Mac are on. It does not start on the data folder of an old full
 install (`service_base.check_data_folder`). See [the one service](team-log.md#the-one-service).
 

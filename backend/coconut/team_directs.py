@@ -6,7 +6,7 @@ show nothing. Each Mac keeps its direct chats in `team_directs` (team_store.py).
 the `bot` entry of the agent in its box. An agent of this Mac writes its messages with _team_write_direct (team_turns.py),
 and the phone of a member reads its chat through _team_direct_views (team_phones.py).
 
-No person uses Coconut on this Mac, so the routes under `/v1/team/rooms/<room>/directs/<chat>` answer 409 with
+No person uses Coconuts on this Mac, so the routes under `/v1/team/rooms/<room>/directs/<chat>` answer 409 with
 TEAM_ONLY (team.py). A space has no chat of two people since 2026-12-04: team.py answers 410 to a route with a member
 ID, and only the history of such a chat stays in the store. The text of a direct message is private, so no log line of
 this module has it.
@@ -25,7 +25,7 @@ from .team_store import preview_view, reaction_views
 BOT_SILENT = 'This agent does not answer direct messages now.'
 CHOOSE_PAGE = 'Choose a page of this agent in the Library.'
 # The answer of this Mac to each route of a direct chat.
-TEAM_ONLY = 'No person uses Coconut on this Mac, so it has no direct messages.'
+TEAM_ONLY = 'No person uses Coconuts on this Mac, so it has no direct messages.'
 # The conversations of a chat with an agent (docs/team-log.md, "Conversations with an agent"). `main` names the original
 # conversation in a route and in an answer.
 MAIN = 'main'

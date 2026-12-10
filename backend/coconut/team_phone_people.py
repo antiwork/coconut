@@ -2,7 +2,7 @@
 
 A phone member is always an identity of its own: a member ID of this Mac, its own private folder and its own session
 with each agent. Its name can be the name of a member of the log, for a person who moves from their own Mac to a phone
-while that Mac is still in the space (team_phones.phone_pairing). Coconut does not move the old direct chat. The agent
+while that Mac is still in the space (team_phones.phone_pairing). Coconuts does not move the old direct chat. The agent
 gets one note about it, in the first turn of the chat of the phone member with that agent.
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from .team_store import same_name
 
 # The note of the first turn, for a phone member whose name a member of the log also has.
 SAME_NAME = ('{name} writes from a phone that this Mac paired. A member with a Mac of their own has the same name. '
-             'In Coconut they are two members: this chat starts empty, and your direct chat with that member stays '
+             'In Coconuts they are two members: this chat starts empty, and your direct chat with that member stays '
              'where it is. Do not assume that {name} here read what you wrote there.')
 
 

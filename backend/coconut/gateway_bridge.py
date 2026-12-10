@@ -6,15 +6,15 @@ adapter calls these loopback routes on the main listener, with the token of `<da
 
 - `POST /v1/gateway/poll` waits for turns of one agent folder, and for turns to stop. The request lists the turns that
   still run in the gateway. An adapter whose harness lacks a part of the chat names it (`lacking`) and gets no turn.
-  The runner of Coconut (runner/) marks its polls with `bundled: true`. Each other adapter is an outside adapter. A
+  The runner of Coconuts (runner/) marks its polls with `bundled: true`. Each other adapter is an outside adapter. A
   home has one answerer, and the record of the homes says which one (Homes): a home for which an outside adapter ever
   polled gives the runner no turn, with no limit of time, and its bundled poll gets `outside: true`.
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `tool` and
   `done`. A `done` can carry `usage`: what the turn used, as an object with `harness` (the name of the harness), the
   fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`, `session`, `total` and `resumed`
-  (usage.record_gateway_usage). Coconut keeps it as one row of the usage record, with the starter of the turn. A bad
+  (usage.record_gateway_usage). Coconuts keeps it as one row of the usage record, with the starter of the turn. A bad
   object loses the row, never the turn.
-- `POST /v1/gateway/tools` answers every tool call with a 409: a direct chat has no tool of Coconut since 2026-12-10
+- `POST /v1/gateway/tools` answers every tool call with a 409: a direct chat has no tool of Coconuts since 2026-12-10
   (TeamTurns.gateway_tool).
 - `POST /v1/gateway/messages` and `POST /v1/gateway/files` go to Service.gateway_message and .gateway_file.
 
@@ -56,7 +56,7 @@ MAX_TEXT = 200_000
 # `delta` stays known: a gateway that still runs the plugin of an earlier version sends partial text for each turn.
 # The bridge drops it (event), so the turn goes on with its complete sends. Remove `delta` when no install has that plugin.
 # `typing`, `tool`, `tool_result` and `subagent` show that the adapter has the turn. They change no message.
-# The runner of Coconut gets no turn of a home for this long after its first poll for the home, or after the chat of
+# The runner of Coconuts gets no turn of a home for this long after its first poll for the home, or after the chat of
 # the agent went on (GatewayBridge.began), unless the record says that the runner answers there (Homes). So an outside
 # adapter of the home polls first: its poll waits at most POLL_SECONDS, and after a fault it tries again at most 60
 # seconds later. A turn of that time waits (grace_left).
@@ -73,7 +73,7 @@ class GatewayUnavailable(RuntimeError):
 
 
 class GatewayStopped(RuntimeError):
-    """The gateway went silent during a turn, usually because the harness or Coconut restarted."""
+    """The gateway went silent during a turn, usually because the harness or Coconuts restarted."""
 
 
 class GatewayInterrupted(GatewayStopped):
@@ -92,17 +92,17 @@ class GatewayBusy(RuntimeError):
 class Homes:
     """Which answerer each agent folder has, in `<data>/runner/homes.json`, so it holds over a restart.
 
-    - `outside`: the homes for which an outside adapter ever polled. The runner of Coconut never takes a turn there.
-    - `bundled`: the homes of which the runner of Coconut took a turn.
+    - `outside`: the homes for which an outside adapter ever polled. The runner of Coconuts never takes a turn there.
+    - `bundled`: the homes of which the runner of Coconuts took a turn.
     - `chosen`: a person chose a harness with `python -m coconut.runner use <name>` (claim; with `--take-over` on a Mac that has `outside` homes). No home has a wait then.
     - `unsure`: the homes that a start wrote as `outside` after it lost the record (below), until an outside adapter
       polls for them. Nobody knows whether such a home has an outside adapter, so the log, `status` of the runner and
       the chat of the home name the way out (UNSURE).
 
     Only claim() empties `outside`: it is the step of a person that moves this Mac from an outside adapter to the
-    runner of Coconut. An outside adapter that still polls after it is in the record again at its next poll.
+    runner of Coconuts. An outside adapter that still polls after it is in the record again at its next poll.
 
-    A data folder without the record is from before the runner of Coconut, or new. Each agent that answers in its chats
+    A data folder without the record is from before the runner of Coconuts, or new. Each agent that answers in its chats
     there got its chat from an outside adapter, so the first start writes those homes as `outside`
     (GatewayBridge.seed). A new Mac has no such agent. A record that cannot be read, or that is not such a record, counts
     as no record: it goes to `homes.json.bad`, and the start writes the homes of the chats again, as `unsure` too. So a
@@ -285,7 +285,7 @@ class GatewayBridge:
         self.started = time.monotonic()
         # When the wait of each home began (GRACE_SECONDS): the first poll of the runner for it, or its chat going on.
         self.first: dict[str, float] = {}
-        # Whether this service started the runner of Coconut. server.main sets it. Without a runner no turn waits for one.
+        # Whether this service started the runner of Coconuts. server.main sets it. Without a runner no turn waits for one.
         self.bundled_on = False
         # What the harness of each home lacks for the team chat, while the polls of its adapter name it (LACKING).
         self.lacking: dict[str, str] = {}
@@ -333,8 +333,8 @@ class GatewayBridge:
                 lost, self.homes.new = self.homes.lost, False
                 if lost and person:
                     logging.getLogger(__name__).error(
-                        'Coconut lost the record of the answerers of the homes. A person chose the harness of this '
-                        'Mac before, so the runner of Coconut answers again, after a wait of %s seconds for each home.',
+                        'Coconuts lost the record of the answerers of the homes. A person chose the harness of this '
+                        'Mac before, so the runner of Coconuts answers again, after a wait of %s seconds for each home.',
                         GRACE_SECONDS)
                     self.homes.change(lambda record: None)
                     return
@@ -342,7 +342,7 @@ class GatewayBridge:
                                                   record.unsure.update(found if lost else ())))
                 if lost and found:
                     logging.getLogger(__name__).error(
-                        'Coconut lost the record of the answerers of the homes. It gives the runner of Coconut no '
+                        'Coconuts lost the record of the answerers of the homes. It gives the runner of Coconuts no '
                         'turn of %s now. %s', ', '.join(sorted(found)), UNSURE)
 
     def unsure(self, home) -> bool:
@@ -366,7 +366,7 @@ class GatewayBridge:
         return home in record.outside or (bool(record.outside) and not record.chosen and home not in record.bundled)
 
     def _grace(self, home: str) -> float:
-        """The seconds for which the runner of Coconut still gets no turn of the home. The caller holds the lock."""
+        """The seconds for which the runner of Coconuts still gets no turn of the home. The caller holds the lock."""
         record = self.homes
         if record.chosen or home in record.bundled or self._outside(home):
             return 0.0
@@ -374,13 +374,13 @@ class GatewayBridge:
         return GRACE_SECONDS if first is None else max(0.0, first + GRACE_SECONDS - time.monotonic())
 
     def outside(self, home) -> bool:
-        """Whether the home has an outside adapter (_outside), so the runner of Coconut takes no turn there."""
+        """Whether the home has an outside adapter (_outside), so the runner of Coconuts takes no turn there."""
         with self.lock:
             self.homes.fresh()
             return self._outside(os.path.realpath(home))
 
     def grace_left(self, home) -> float:
-        """The seconds for which a turn of the home waits for the runner of Coconut (GRACE_SECONDS): 0 without a runner,
+        """The seconds for which a turn of the home waits for the runner of Coconuts (GRACE_SECONDS): 0 without a runner,
         for a home of an outside adapter, for a home that the runner answered before, and after a person chose a
         harness."""
         with self.lock:
@@ -411,7 +411,7 @@ class GatewayBridge:
         deadline = started + wait
         with self.lock:
             if bundled:
-                # What the harness of the outside adapter lacks stays: the runner of Coconut says nothing about it.
+                # What the harness of the outside adapter lacks stays: the runner of Coconuts says nothing about it.
                 lacking = None
             elif lacking:
                 self.lacking[home] = lacking
@@ -428,7 +428,7 @@ class GatewayBridge:
                     self.homes.change(lambda record: record.unsure.discard(home))
                 if bundled:
                     self.first.setdefault(home, current)
-                # The runner of Coconut takes no turn of a home of an outside adapter, and none in the wait of the
+                # The runner of Coconuts takes no turn of a home of an outside adapter, and none in the wait of the
                 # home. Such a poll does not count as an adapter of the home (connected).
                 outside = bundled and self._outside(home)
                 grace = self._grace(home) if bundled else 0.0
@@ -554,7 +554,7 @@ class GatewayBridge:
                     if turn.state in ('cancelled', 'stopping'):
                         return
                     if self.closed and not turn.events:
-                        raise RuntimeError('The Coconut service stops.')
+                        raise RuntimeError('The Coconuts service stops.')
                     if turn.deadline is not None and time.monotonic() > turn.deadline:
                         # A turn that sends without a pause also stops at its time.
                         raise TimeoutError('The turn ran past its time.')
