@@ -48,6 +48,15 @@ let commands = [
                     Mac links a new member to that person: the phone also shows and answers the cards of the agents
                     for that member.
         """, example: "coconut pair <the code on the phone> <member>", arguments: 2...3),
+    Command(name: "pair-link", text: """
+          pair-link <member> [<team>] [--of <member ID>] [--json]
+                    With the phones of the members on: make a one-time pairing link for a phone of this member,
+                    and show it as a QR code. The camera of the phone reads the code and opens Coconut, which
+                    pairs. Prints the link, the code, the path of a PNG of the code and the expiry, then waits
+                    until the phone pairs. The link works once, for ten minutes: give it only to that member.
+                    <member>, <team> and --of are as in pair. --json prints the link, the PNG path and the expiry
+                    as JSON and does not wait.
+        """, example: "coconut pair-link <member>", flags: ["--json"], arguments: 1...2),
     Command(name: "phones", text: """
           phones [--json]
                     Print each phone member of the teams of this Mac, with the member ID and the ID of each phone.
@@ -387,6 +396,68 @@ func readTeamStatus() -> Result<TeamServiceStatus, TeamFailure> {
     return result
 }
 
+/// What `coconut pair-link --json` prints.
+struct PairLinkReport: Encodable {
+    let link: String
+    let png: String?
+    let expires: Int
+}
+
+/// Make a pairing link, show it as a QR code, and wait until a phone pairs with it. The camera of the phone opens
+/// Coconut with the link. The lines are plain progress for an agent that runs the command.
+func pairLink(launch: Launch, json: Bool) -> Never {
+    let process = Process()
+    process.executableURL = launch.executable
+    process.arguments = Array(launch.arguments.dropFirst())
+    process.environment = launch.environment
+    process.currentDirectoryURL = launch.directory
+    let output = Pipe()
+    process.standardOutput = output
+    do {
+        try process.run()
+    } catch {
+        fail("Coconut could not start Python: \(error.localizedDescription)")
+    }
+    let answer = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0,
+          let fields = try? JSONSerialization.jsonObject(with: answer) as? [String: Any],
+          let link = fields["link"] as? String,
+          let setup = fields["setup"] as? [String: Any],
+          let expires = setup["expires"] as? Double,
+          let secret = setup["secret"] as? String else { exit(1) }
+    let code = PairingQR(link)
+    // The PNG is for a chat or a page that shows pictures. Only this user reads it: the link in it pairs a phone.
+    var png: String?
+    if let data = code?.png() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("coconut-pair-\(Int(expires)).png")
+        if FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600]) {
+            png = file.path
+        }
+    }
+    if json {
+        printJSON(PairLinkReport(link: link, png: png, expires: Int(expires)))
+        exit(0)
+    }
+    if let code {
+        print(code.terminal())
+        print("Point the camera of the phone at the code. It opens Coconut, which pairs.")
+    }
+    print("Link: \(link)")
+    if let png { print("PNG of the code: \(png)") }
+    let minutes = max(1, Int((expires - Date().timeIntervalSince1970) / 60))
+    print("The link works once, for \(minutes) minutes. Waiting for the phone to pair.")
+    fflush(stdout)
+    while Date().timeIntervalSince1970 < expires + 5 {
+        if pairingSecretUsed(install: install, secret: secret) == true {
+            print("The phone is paired with this Mac.")
+            exit(0)
+        }
+        sleep(1)
+    }
+    fail("No phone paired before the link expired. Run coconut pair-link again.")
+}
+
 /// Send a new setup to the rendezvous box of the iPhone's code, then wait until that iPhone pairs. The lines are plain
 /// progress for an agent that runs the command.
 func pairPhone(code: PairingCode, launch: Launch) -> Never {
@@ -661,10 +732,10 @@ let noPython = PythonLocator.missingLine
 let words = Array(CommandLine.arguments.dropFirst())
 let name = words.first ?? ""
 var rest = Array(words.dropFirst())
-// `--of <member ID>` of `pair` is the one option with a value: the member with a Mac that a new phone is linked to.
+// `--of <member ID>` of `pair` and `pair-link` is the one option with a value: the member with a Mac that a new phone is linked to.
 var linkedTo: [String] = []
-if name == "pair", let index = rest.firstIndex(of: "--of") {
-    guard index + 1 < rest.count else { fail("coconut pair: give a member ID after --of.", code: 64) }
+if ["pair", "pair-link"].contains(name), let index = rest.firstIndex(of: "--of") {
+    guard index + 1 < rest.count else { fail("coconut \(name): give a member ID after --of.", code: 64) }
     linkedTo = ["--of", rest[index + 1]]
     rest.removeSubrange(index...index + 1)
 }
@@ -710,6 +781,16 @@ case "pair":
     }
     pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment,
                                                 member: linkedTo + Array(arguments.dropFirst())))
+case "pair-link":
+    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    guard TeamPhones.isOn(install: install) else {
+        fail("The phones of the members are off on this Mac. Run coconut settings team-phones on.")
+    }
+    let environment = commandEnvironment(loginPath: nil)
+    guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
+    pairLink(launch: .pairingSetup(install: install, python: python, environment: environment,
+                                   member: linkedTo + arguments, link: true),
+             json: flags.contains("--json"))
 case "install-source":
     let resources = helpers.deletingLastPathComponent().appendingPathComponent("Resources")
     guard let source = BundledSource(resources: resources) else { fail("This app has no Coconut source.") }

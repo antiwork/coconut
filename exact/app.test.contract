@@ -1005,3 +1005,16 @@ test "focus on the empty field shows the recent chats and pages, and words filte
   clock settle
   expect tree missing "found"
   expect tree has "bar-about"
+
+// The pairing screen takes a link of the Mac in its field. Words that are no link send nothing, and a link that does
+// not read says why under the field.
+test "the pairing screen takes a pasted link and says why a bad one does not pair"
+  expect tree has "pair-link"
+  expect tree missing "pair-link-note"
+  type "pair-link" "hello"
+  clock settle
+  expect tree missing "pair-link-note"
+  type "pair-link" "coconut://pair/aaaa"
+  clock data
+  clock settle
+  expect text "pair-link-note" == "This is not a pairing link. Copy the whole link from your Mac."

@@ -6,10 +6,12 @@
       "deviceFamily": [
         "iphone",
         "ipad"
-      ]
+      ],
+      "urlSchemes": ["coconut"]
     },
     "macos": {
       "minimumOS": "14.0",
+      "urlSchemes": ["coconut"],
       "window": {
         "width": 900,
         "height": 700
