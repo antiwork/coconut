@@ -378,7 +378,8 @@ def main(argv=None):
     server = tunnel = relay = runner = None
     from .team_phone_relay import RelaySidecar, stop_left
     stop_left(service.root)
-    # The setting `harness` is read here only (runner/__init__.py). Without it, the service starts no runner.
+    # The setting `harness` is read here only (runner/__init__.py). Without a file it is mote, and `off` starts no
+    # runner.
     from . import runner as agent_runner
     agent_runner.stop_left(service.root)
     harness = agent_runner.chosen(service.root)

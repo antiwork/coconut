@@ -1,14 +1,17 @@
-"""The runner of Coconut: it runs the turns of the agents of this Mac in one harness. It is off until a setting names one.
+"""The runner of Coconut: it runs the turns of the agents of this Mac in one harness. It is on, with mote, by default.
 
-The setting is the file `<data>/harness`, which holds one name of NAMES, as the file `team-phones` is the setting of
-the phones. `python -m coconut.runner use <name>` writes it. Without the file nothing starts, and an outside adapter
-runs the agents as before.
+The setting is the file `<data>/harness`, as the file `team-phones` is the setting of the phones. It holds one name of
+NAMES, or OFF. `python -m coconut.runner use <name>` writes it. Without the file the harness is DEFAULT.
 
-While the file names a harness, the service starts the runner as a child process (RunnerChild, started by
-server.main as it starts the relay sidecar) and stops it at its own stop. The runner is one more adapter of the gateway
-bridge (gateway_bridge.py): it polls the bridge for the home of each agent whose chat is connected, and runs each turn in
-one process of the harness (__main__.py). It marks its polls with `bundled`, so the bridge gives it no turn of a home
-whose outside adapter is connected.
+Unless the setting is OFF, the service starts the runner as a child process (RunnerChild, started by server.main as
+it starts the relay sidecar) and stops it at its own stop. The runner is one more adapter of the gateway bridge
+(gateway_bridge.py): it polls the bridge for the home of each agent whose chat is connected, and runs each turn in one
+process of the harness (__main__.py). It marks its polls with `bundled`.
+
+A Mac that has an outside adapter keeps it: the bridge keeps a record of each home for which an outside adapter ever
+polled (gateway_bridge.Homes), and gives the runner no turn of such a home, with no limit of time. After a start of the
+service the runner also gets no turn of a home for gateway_bridge.GRACE_SECONDS, so an outside adapter polls first.
+Only `use <name>` with a harness, the step of a person, empties that record.
 
 This file holds what the service needs: the setting and the child. It imports no module of a harness. Each harness is
 one module behind one interface (base.Harness): mote.py and claude_code.py.
@@ -31,28 +34,46 @@ SETTING = 'harness'
 # The module of each harness. A new harness is one module and one line here. The first one is the harness of a new Mac.
 MODULES = {'mote': 'mote', 'claude-code': 'claude_code'}
 NAMES = tuple(MODULES)
+DEFAULT = 'mote'
+OFF = 'off'
 PID_FILE = 'runner.pid'
 RESTART_SECONDS = 5
 # The runner gets this long to stop the processes of its turns, then it is killed.
 CLOSE_SECONDS = 10
 
 
-def chosen(data_dir) -> str | None:
-    """The harness that the setting names, or None: no file, or a file with another word."""
+def setting(data_dir) -> tuple[str, bool]:
+    """The setting, and whether a file set it: a name of NAMES or OFF. Without a file it is DEFAULT. A file that cannot
+    be read, or that holds another word, is OFF: a setting that Coconut does not understand starts nothing."""
+    path = Path(data_dir).expanduser() / SETTING
     try:
-        name = (Path(data_dir).expanduser() / SETTING).read_text().strip()
+        name = path.read_text().strip()
+    except FileNotFoundError:
+        return DEFAULT, False
     except (OSError, UnicodeDecodeError):
-        return None
-    return name if name in MODULES else None
+        return OFF, True
+    return (name if name in MODULES else OFF), True
 
 
-def choose(data_dir, name: str) -> None:
-    """Write the setting. The service reads it at its next start."""
-    if name not in MODULES:
-        raise ValueError('Choose one of: ' + ', '.join(NAMES) + '.')
+def chosen(data_dir) -> str | None:
+    """The harness of the runner of this data folder, or None when the runner is off."""
+    name = setting(data_dir)[0]
+    return None if name == OFF else name
+
+
+def choose(data_dir, name: str) -> list[str]:
+    """Write the setting. The service reads it at its next start. A harness, not OFF, is also the step of a person
+    that moves this Mac to the runner: the record of the outside adapters is emptied (gateway_bridge.Homes.claim).
+    Return the homes that had an outside adapter."""
+    if name not in (*NAMES, OFF):
+        raise ValueError('Choose one of: ' + ', '.join((*NAMES, OFF)) + '.')
     root = Path(data_dir).expanduser()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     (root / SETTING).write_text(name + '\n')
+    if name == OFF:
+        return []
+    from ..gateway_bridge import Homes
+    return Homes.claim(root)
 
 
 def harness(name: str, data_dir):

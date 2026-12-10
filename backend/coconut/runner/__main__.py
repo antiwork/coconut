@@ -2,7 +2,7 @@
 
     python -m coconut.runner run --data-dir <dir>              run the turns, until stopped (the service starts this)
     python -m coconut.runner status --json --data-dir <dir>    each harness: installed, signed in, and the chosen one
-    python -m coconut.runner use <name> --data-dir <dir>       write the setting
+    python -m coconut.runner use <name> --data-dir <dir>       write the setting: a harness, or off
 
 `run` is one adapter of the gateway bridge (gateway_bridge.py), with the standard library only. It reads the address
 and the token of the service in `<data>/gateway/bridge.json` at each call, because the service writes new ones at each
@@ -17,7 +17,9 @@ The rules, the same for each harness:
   that the harness no longer has starts a new one.
 - A stop from the bridge stops the turn with the stop line of the harness. A process that still runs STOP_SECONDS
   later is killed, with the commands that it started.
-- A harness that is missing or signed out makes one message in the chat and a failed turn.
+- A harness that is missing or signed out makes one message in the chat, which says what the person does. The turn
+  ends there, so the chat shows only that message.
+- The runner polls for no home that has an outside adapter (`outside` of an agent in GET /v1/team/bots).
 - The end of a turn is `done` with the outcome and the usage that the harness reported.
 - The runner ends when its service is gone, and stops its processes first.
 """
@@ -37,7 +39,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import NAMES, choose, chosen, harness
+from . import NAMES, OFF, choose, chosen, harness, setting
 
 log = logging.getLogger('coconut.runner')
 
@@ -213,8 +215,11 @@ class Chat:
         tool = self.runner.harness
         problem = tool.MISSING if not tool.installed() else None if tool.account()['signed_in'] else tool.SIGNED_OUT
         if problem:
+            # The message is the whole answer. A failed turn would add a second message of the service to it.
             self.say(turn, 'runner', problem)
-            return 'failure', None
+            log.warning('A turn did not run: the harness %s is %s.', tool.name,
+                        'missing' if problem == tool.MISSING else 'signed out')
+            return 'success', None
         if not self.home.is_dir():
             log.warning('The agent folder of a turn is not there.')
             return 'failure', None
@@ -375,7 +380,8 @@ class Runner:
                     agents = self.bridge.call('/v1/team/bots').get('bots') or []
                 except Unreachable:
                     continue
-                self.wanted = {agent['home'] for agent in agents if agent.get('chat') is True and agent.get('home')}
+                self.wanted = {agent['home'] for agent in agents if agent.get('chat') is True and agent.get('home')
+                               and not agent.get('outside')}
                 with self.lock:
                     for home in self.wanted - set(self.homes):
                         self.homes[home] = threading.Thread(target=self.poll, args=(home,), name='runner-home',
@@ -391,13 +397,20 @@ class Runner:
 
 
 def status(data: Path) -> dict:
-    """Each harness, and the chosen one. It names no secret: an account is the label that the harness itself reports."""
+    """Each harness, the chosen one and whether it is the default, and the answerer of each home of the record. It names
+    no secret: an account is the label that the harness itself reports."""
+    from ..gateway_bridge import Homes
+    homes = Homes(data)
     found = []
     for name in NAMES:
         tool = harness(name, data)
         found.append({'name': name, 'label': tool.label, 'installed': tool.installed(), 'path': tool.binary(),
                       **tool.account()})
-    return {'harness': chosen(data), 'harnesses': found}
+    name, was_set = setting(data)
+    return {'harness': chosen(data), 'setting': name, 'default': not was_set, 'harnesses': found,
+            # A home with `outside` has an outside adapter, and the runner takes no turn there until a person runs `use`.
+            'homes': [{'home': home, 'outside': home in homes.outside, 'bundled': home in homes.bundled}
+                      for home in sorted(homes.outside | homes.bundled)]}
 
 
 def main(argv=None) -> int:
@@ -408,29 +421,39 @@ def main(argv=None) -> int:
                         ('use', 'Choose the harness of this Mac.')):
         command = commands.add_parser(name, help=about)
         if name == 'use':
-            command.add_argument('name', choices=NAMES)
+            command.add_argument('name', choices=(*NAMES, OFF))
         if name == 'status':
             command.add_argument('--json', action='store_true')
         command.add_argument('--data-dir', type=Path, required=True)
     args = parser.parse_args(argv)
     data = args.data_dir.expanduser().resolve()
     if args.command == 'use':
-        choose(data, args.name)
-        print(f'The harness of this Mac is {args.name}. The Coconut service starts its runner at its next start.')
+        had = choose(data, args.name)
+        if args.name == OFF:
+            print('The runner of Coconut is off. The Coconut service starts no runner at its next start.')
+        else:
+            print(f'The harness of this Mac is {args.name}. The Coconut service starts its runner at its next start.')
+        for home in had:
+            print(f'An outside adapter answered for {home}. The runner answers there from the next start. Stop that '
+                  'adapter: while it polls, it keeps the turns.')
         return 0
     if args.command == 'status':
         answer = status(data)
         if args.json:
             print(json.dumps(answer, indent=1))
         else:
-            print('Harness: ' + (answer['harness'] or 'none. No runner starts.'))
+            print('Harness: ' + (answer['harness'] or 'off. No runner starts.')
+                  + (' (the default)' if answer['default'] else ''))
+            for home in answer['homes']:
+                if home['outside']:
+                    print(f'{home["home"]}: an outside adapter answers. The runner takes no turn there.')
             for found in answer['harnesses']:
                 state = ('signed in' if found['signed_in'] else 'signed out') if found['installed'] else 'not installed'
                 print(f'{found["name"]}: {state}' + ('' if found['signed_in'] else f'. {found["sign_in"]}'))
         return 0
     name = chosen(data)
     if name is None:
-        print('No harness is chosen, so the runner does not start. Run: python -m coconut.runner use <name> '
+        print('The runner is off, so it does not start. Run: python -m coconut.runner use <name> '
               '--data-dir <dir>.', file=sys.stderr)
         return 1
     logging.basicConfig(format='%(asctime)s %(message)s', level=logging.WARNING)

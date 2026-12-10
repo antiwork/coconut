@@ -65,7 +65,7 @@ class Mote(Harness):
     label = 'mote'
     sign_in = 'Put the key of the model in {file}, as one line ANTHROPIC_API_KEY=... The file has mode 0600.'
     MISSING = 'Coconut on this Mac has no copy of mote. Update Coconut on the Mac.'
-    SIGNED_OUT = 'mote has no key of a model on this Mac. Open Coconut on the Mac to add one.'
+    SIGNED_OUT = 'I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to finish the set-up.'
 
     @property
     def key_file(self) -> Path:
