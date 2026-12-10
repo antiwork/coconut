@@ -114,6 +114,11 @@ inbox and notifications are the ones of the space that shows. The name of a spac
 (`nameSpace`, 40 characters at most), and `spaceLabel` gives it to every sentence that names the Mac, so a Mac that
 stops answering is named: "Work does not answer. Check that it is awake."
 
+A notification carries the device of its space in `device`. A tap on one from another space of the same phone opens that
+space first (`noticing` sends `pickSpace` for it), then the chat, so a person who keeps Work and Personal on one phone
+reaches the chat that the notification was about. A `device` that no space of the phone has any more opens nothing and
+marks nothing read.
+
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, the permission of notifications when iOS has not given it, and the build line on one line ("0.1.0 (1) · update 0": the update number names the
 content, so there is no content stamp). It also shows Deleted chats, as they have no other place, and the main agent in the fixture of the tests. A deleted chat with a space agent comes from the
