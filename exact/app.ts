@@ -1446,6 +1446,10 @@ const clearSpace = (storage: Storage): void => {
   // The cache of the Mac that leaves: this launch reads the cache of the space that opens.
   cacheTries = 0;
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
+  // The kept state of the Mac that leaves goes too: the snapshot table holds one state, not one for each Mac, so a
+  // space that opens would show the chats of the one that just left (and a space that the person unpaired would keep
+  // its chats on disk). The next read of a space saves its own state again.
+  void withCache(storage, (db) => db.execute('DELETE FROM snapshot')).catch(() => undefined);
 };
 
 // A phone that is no longer paired keeps nothing of any Mac: not the keys of any space, its state, its cache or its
@@ -1460,7 +1464,6 @@ const forget = (store: Store, storage: Storage): void => {
   } catch {
     // Nothing kept.
   }
-  void withCache(storage, (db) => db.execute('DELETE FROM snapshot')).catch(() => undefined);
 };
 
 // Another space of this phone opens: the screens drop what they hold of the one that was open, and the next round
@@ -3379,6 +3382,9 @@ const sources: Sources = {
     try {
       let next: Plan;
       let authorization: string;
+      // The space that asks for the ticket, kept from before the request: the person may open another space while it
+      // is on its way, and the answer is about this one, never about the space that opened meanwhile.
+      let asked: Pairing | null = null;
       if (key.startsWith('pair:')) {
         if (!setup) throw new Error('This code no longer works.');
         pairKeys = pairKeys ?? (await newKeys(pause));
@@ -3392,12 +3398,12 @@ const sources: Sources = {
         if (!saved || !macKey || !privateKey || !publicKey) throw new Error('Pair this phone with your Mac.');
         next = { kind: 'token', route: saved.route, macKey, keys: { privateKey, publicKey }, psk: null };
         authorization = `Bearer ${saved.client}`;
+        asked = saved;
       }
       const minted = await fetch(`${RELAY}/v1/tunnels/${next.route}/client-ticket`, { method: 'POST', headers: { Authorization: authorization }, exactTimeout: PATIENCE });
       if (minted.status === 401 || minted.status === 404) {
         // The Mac of this space no longer knows this phone: that space goes, and the other spaces of the phone stay.
         // The words name the Mac, so a phone with several spaces says which one lost it.
-        const asked = next.kind === 'token' ? loadPairing(store) : null;
         const gone = asked ? `This phone is no longer paired with ${spaceLabel(asked)}.` : 'This code no longer works.';
         // Only the space that the ticket was asked for goes, and only while it is still the open one: a round of the
         // space that the person left says nothing about the space that opened meanwhile.
