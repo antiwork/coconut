@@ -1,18 +1,14 @@
-"""The person's layout of the app: one plain file, `layout.json`, in the folder of the Coconut agent.
+"""The layout of the app: one plain file, `layout.json`, read and checked here.
 
-The person owns the Coconut agent and its folder, so the file is theirs, and the agent can change it with its own file
-tools: that is how "say it to Coconut" works (skills/coconut/references/layout.md has the format). The file was
-`arrangement.json` before: while `layout.json` is missing, Coconut reads that one. A write goes to `layout.json`, and
-the old file stays as it is, never moved or deleted, so an older Coconut still reads it. The routes keep their name,
-and their answer is the same, byte for byte, so that an older app works with this Mac and this app with an older Mac.
-The app reads it with GET /v1/arrangement and writes it whole with PUT /v1/arrangement. Coconut checks that it is a JSON object of at
-most 16 KB; the app reads each field it knows and keeps its default for the rest. No other Mac sees the file.
+The one service of a Mac (the service of the spaces) keeps the layout of each member in the member's own folder,
+`<data>/members/<member ID>/layout.json`. The member owns it, and an agent can change it with its own file tools
+(skills/coconut/references/layout.md has the format). The app reads it with GET /v1/arrangement and writes it whole
+with PUT /v1/arrangement, the routes of a paired phone (team_phone_files.py). Coconut checks that it is a JSON object of
+at most 16 KB; the app reads each field it knows and keeps its default for the rest. No other Mac sees the file.
 
-A Mac without these routes answers 404, and the app keeps the arrangement on the phone.
-
-A phone member of a space has the same routes, with the same answers, for its own file `<data>/members/<member>/layout.json`
-(team_phone_files.py). Its GET also answers `space`, the space's file `layout.json` in the folder of the space's own
-agent; the app reads it with its change for the tab bar. Both services use `read` and `checked`.
+The GET also answers `space`, the space's file `layout.json` in the folder of the space (of its own agent); the app
+reads it with its change for the tab bar. There is no layout route of the Mac's own person: the full service, which kept
+that file in the folder of the Coconut agent, went on 2026-12-07, and no code reads such a file now.
 """
 from __future__ import annotations
 
