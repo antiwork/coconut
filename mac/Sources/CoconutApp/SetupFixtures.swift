@@ -5,10 +5,10 @@ import Foundation
 /// no service, for a screenshot. No button of a fixture does work.
 extension SetupModel {
     static let fixtures = [
-        "install", "install:python", "install:login", "install:working", "install:failed",
-        "space", "space:working", "space:failed",
+        "install", "install:python", "install:login", "install:working", "install:failed", "install:unread",
+        "install:noanswer", "space", "space:working", "space:failed", "space:chat", "space:joining",
         "phone", "phone:working", "phone:link", "phone:paired", "phone:failed",
-        "done", "done:claude", "done:member",
+        "done", "done:claude", "done:member", "done:other", "done:chat",
     ]
 
     static func fixture(_ name: String) -> SetupModel? {
@@ -51,8 +51,31 @@ extension SetupModel {
                     + "rewound. The service did not pass its loopback health check."
                 rows[2].phase = .failed
                 rows[2].actions = [.tryAgain]
+            case "unread":
+                rows = rows.map { CheckRow(id: $0.id, title: $0.title, detail: $0.detail, phase: .done) }
+                rows[3].detail = "Coconut runs, but it could not read your space."
+                rows[3].technical = "The Coconut service does not answer. Run coconut status, then try again."
+                rows[3].phase = .failed
+                rows[3].actions = [.checkAgain]
+            case "noanswer":
+                rows = rows.map { CheckRow(id: $0.id, title: $0.title, detail: $0.detail, phase: .done) }
+                rows[3].detail = "Coconut started, but it does not answer. Another program may use its port. Its log is "
+                    + "in \(folder)/.runtime/host/logs."
+                rows[3].phase = .failed
+                rows[3].actions = [.checkAgain]
             default:
                 break
+            }
+        case "space" where state == "chat" || state == "joining":
+            model.step = .space
+            status.space = state == "chat" ? model.names.space : "Analytical Engines"
+            status.spaceState = state == "chat" ? "active" : "joining"
+            status.admin = state == "chat"
+            if state == "chat" {
+                status.agent = model.names.agent
+                model.chatOff = true
+            } else {
+                model.joining = status.space
             }
         case "space":
             model.step = .space
@@ -84,6 +107,17 @@ extension SetupModel {
                 status.phonesOn = true
                 status.phoneMembers = [.init(member: "m", name: model.names.you, room: status.room ?? "", phones: 1)]
                 model.claudeFound = state == "claude"
+                if state == "other" {
+                    // The admin of a space whose agent runs on another Mac.
+                    status.agent = nil
+                    status.agentFolder = nil
+                    status.chat = false
+                    status.spaceAgents = 1
+                    status.otherAgent = "Coconut"
+                    status.otherAgentMember = "Mac mini"
+                } else if state == "chat" {
+                    status.chat = false
+                }
             } else {
                 model.step = .phone
                 switch state {
