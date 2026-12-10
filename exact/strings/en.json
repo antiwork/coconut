@@ -1,1 +1,4 @@
-{ "purpose.notifications": "Tells you when an agent needs your answer." }
+{
+  "purpose.notifications": "Tells you when an agent needs your answer.",
+  "scanPurpose": "Reads the pairing QR code from your Mac to pair this iPhone."
+}

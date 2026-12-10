@@ -19,6 +19,8 @@ use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
 use attestationStatus, AttestationStatus from "@exact/attestation"
+use getUserMedia, stopTrack, cameraStatus, MediaStream, MediaStreamTrack, CameraStatus, MediaTrackConstraints from "@exact/media-capture"
+use getSupportedFormats, detectedBarcodes, BarcodeFormats, BarcodeScan from "@exact/barcode-detection"
 
 // The tabs. `home` is Home of the one bar, which has no tab bar. finance, product and support are Finance, Product
 // and Support. A route under `home` opens on the stack of the tab that shows.
@@ -241,6 +243,10 @@ component Coconut
   // The pairing link of the Mac that the person pastes, and why the phone did not take the last one.
   state linkDraft = ""
   state linkNote = ""
+  // "Scan a code" of the pairing screen: whether the camera shows over it, and the track it gave. The code the scan
+  // reads pairs this iPhone the way a pasted link does.
+  state scanOpen = false
+  state scanTrack = ""
   state copiedRound = 0
   // The message that press and hold lifted.
   state holdId = ""
@@ -268,6 +274,13 @@ component Coconut
   mutation linked as shape PairLinked then afterLink
   derive linkedOk = match linked { case some(a) => a.ok, case none => false }
   derive linkedError = match linked { case some(a) => a.error, case none => "" }
+  // "Scan a code": the platform's barcode reader, the camera, and the track of the viewfinder. The track lives only
+  // while the viewfinder shows, so a scan that the person ends stops the camera.
+  resource formats = getSupportedFormats() as shape BarcodeFormats else empty()
+  resource camera = cameraStatus() as shape CameraStatus else empty()
+  mutation camOpened as shape MediaStream then armScan
+  mutation stopped as shape MediaStreamTrack
+  resource scan = detectedBarcodes(track=scanTrack, formats=["qr_code"]) when scanTrack != "" as shape BarcodeScan else empty()
   resource ticket = prepare(connectKey) when connectKey != "" as shape string else empty()
   resource sock = socket(ticket) when ticket != "" and ticket == connectKey as shape Sock else empty()
   resource pump = deliver(sock.n) when sock.n > 0 as shape number else empty()
@@ -388,6 +401,13 @@ component Coconut
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code ended." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
+  // Scan a code: a phone whose platform reads a QR code and has a camera offers the button; a browser without a
+  // BarcodeDetector does not, which is why its test runs on a phone. The back camera is what reads a Mac's screen.
+  derive canScan = formats.tracks and formats.formats.includes("qr_code") and camera.available
+  derive backCamera = MediaTrackConstraints(deviceId=none, groupId=none, facingMode=some("environment"), width=none, height=none, aspectRatio=none, frameRate=none, resizeMode=none, zoom=none, torch=none, sampleRate=none, sampleSize=none, channelCount=none, echoCancellation=none, autoGainControl=none, noiseSuppression=none, latency=none)
+  // The first link the viewfinder read: a pairing link goes the way of a pasted one, and anything else says why.
+  derive scanFound = match first(scan.seen.filter(s => s.rawValue.trim().toLowerCase().startsWith("coconut://pair/"))) { case some(s) => s.rawValue, case none => "" }
+  derive scanMiss = scanFound != "" ? "" : match first(scan.seen) { case some(s) => "This code is not a pairing link. Show the QR code that your Mac prints.", case none => "" }
   derive fileId = match stack(nav).filter(e => e.name == "file").at(-1) { case some(e) => e.params.id, case none => "" }
   // The one bar: the layout with Home and one field, and no tab bar. Off is the default, the tabs. Before the layout
   // is read, the phone's copy says it.
@@ -673,6 +693,35 @@ component Coconut
       poll = poll + 1
     else
       linkNote = linkedError
+  // "Scan a code": the back camera opens over the pairing screen and the task below reads its first pairing link. The
+  // link goes the way of a pasted one (`typeLink`), so the phone pairs the same way; ending the scan stops the camera.
+  action startScan
+    scanOpen = true
+    send camOpened = getUserMedia(video=true, videoConstraints=backCamera)
+  // The camera opened; if the person ended the scan while it was asked, it stops at once.
+  action armScan
+    match camOpened
+      case some(s)
+        let track = match s.tracks.at(0) { case some(t) => t.id, case none => "" }
+        if scanOpen
+          scanTrack = track
+        else if track != ""
+          send stopped = stopTrack(track=track)
+      case none
+        scanTrack = ""
+  action endScan
+    if scanTrack != ""
+      send stopped = stopTrack(track=scanTrack)
+    scanTrack = ""
+    scanOpen = false
+  // The viewfinder read a pairing link: the scan closes and the phone pairs with it. The link is taken before the scan
+  // ends, because ending it empties `scan` and with it `scanFound`.
+  task readingScan when scanOpen and scanFound != "" key=scanFound
+    after(1, tookScan)
+  action tookScan
+    let v = scanFound
+    endScan()
+    typeLink(v)
   // The task runs again when the code comes, so a link that opened the app waits for the code of this launch.
   task linkOpened when top(nav).name == "pair" key=`${code.id} ${mode}`
     after(1, takeLink)
@@ -1921,7 +1970,7 @@ component Coconut
                           column
                             for c, i in recentChats key=c.id
                               SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
-                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue="", first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       else
                         text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   if searching
@@ -2202,7 +2251,7 @@ component Coconut
                         column padding="0px 0px 88px"
                           text (library.pages.length == 1 ? "1 page" : `${library.pages.length} pages`) font="-exact-subheadline" color=quiet() padding="0px 24px 16px"
                           for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
-                            ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
+                            ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, hue="", first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
@@ -2329,8 +2378,7 @@ component Coconut
                       BarNote(canUndo=(actUrl != ""), undo=undoPageAct, still=still)
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
-              // Chat: the chats under Working, Unread and Chats, as the rows of Recent. A section with no chat shows
-              // no title.
+              // Chat: one list of the inbox and the chats (see below), as the rows of Recent.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chats"
                   header display="flex" align-items="center" gap=10 padding="8px 16px"
@@ -2340,32 +2388,25 @@ component Coconut
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="chats-banner"
                   scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
-                    // The inbox of the person: the issues and pull requests that GitHub has assigned to them
-                    // (docs/issues.md). A tap opens the page of one. A phone that is not signed in to GitHub has one
-                    // quiet row that opens the sign-in. A read that failed says why over the last list. Signed in
-                    // with nothing assigned, there is no such section.
-                    if inboxShown
-                      column padding="8px 0px 16px" testId="chats-issues"
-                        text "Inbox" role="heading" aria-level=3 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px"
-                        if not issues.signedIn
-                          button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="issues-sign-in"
-                            text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
-                        else if issues.fault != ""
-                          text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
-                        for it, i in issues.items key=it.id
-                          IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
-                    if home.chats.filter(c => not c.empty).length == 0
+                    // One list (the owner, 2026-12-10): what waits on the person first, in orange (the issues and pull
+                    // requests that GitHub has assigned to them, docs/issues.md), then the chats at work, in purple,
+                    // then the unread chats, in pink, then the rest, each group by its last message. No section
+                    // titles. A phone that is not signed in to GitHub has one quiet row that opens the sign-in; a read
+                    // that failed says why over the list.
+                    if inboxShown and not issues.signedIn
+                      button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="issues-sign-in"
+                        text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
+                    else if inboxShown and issues.fault != ""
+                      text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
+                    if home.chats.filter(c => not c.empty).length == 0 and issues.items.length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
-                      column gap=24 padding="8px 0px 24px"
-                        for g in ["Working", "Unread", "Chats"] key=g
-                          if home.chats.filter(c => not c.empty and (c.step > 0 ? "Working" : c.unread > 0 ? "Unread" : "Chats") == g).length > 0
-                            column testId=`chats-section-${g.toLowerCase()}`
-                              text g role="heading" aria-level=3 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px"
-                              column
-                                for c, i in sortBy(home.chats.filter(c => not c.empty and (c.step > 0 ? "Working" : c.unread > 0 ? "Unread" : "Chats") == g), c => c.at, "desc") key=c.id
-                                  SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
-                                    ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`chat-${c.id}`)
+                      column padding="8px 0px 24px" testId="chats-list"
+                        for it, i in issues.items key=it.id
+                          IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
+                        for c, i in sortBy(home.chats.filter(c => not c.empty), c => (c.step > 0 ? 2000000000000000 : c.unread > 0 ? 1000000000000000 : 0) + c.at, "desc") key=c.id
+                          SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
+                            ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
       // Ask on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field opens over the screen.
       // A line of the bar (a send that did not go, a changed layout) shows on it.
@@ -2459,6 +2500,14 @@ component Coconut
                   input value=linkDraft input=typeLink placeholder="coconut://pair/…" aria-label="Pairing link from your Mac" autocapitalize="none" autocorrect="off" spellcheck=false font="-exact-body" font-family="monospace" border="none" background-color=cardFill() border-radius=10 padding="12px" margin-top=6 width="100%" box-sizing="border-box" testId="pair-link"
                   if linkNote != ""
                     text linkNote font="-exact-footnote" color="-exact-secondary-label" margin-top=4 testId="pair-link-note"
+                // The Mac prints the link as a QR code (`coconut pair-link`); the back camera reads it. Only a phone
+                // whose platform reads a QR code and has a camera offers it.
+                if canScan
+                  PairRow(title="Or scan the code from your Mac")
+                    Control(first=false, small=true, still=still, disabled=false, pick=startScan, slop="8px", label="Scan the QR code that your Mac prints", test="pair-scan")
+                      row gap=4 align-items="center"
+                        image "symbol:camera" font="-exact-subheadline" color=ink() aria-hidden=true
+                        text "Scan a code" font="-exact-subheadline" font-weight=600 color=ink()
                 PairRow(title="This iPhone connects")
                   row gap=8 align-items="center" testId="pair-status"
                     if pairWaiting
@@ -2476,6 +2525,21 @@ component Coconut
             else
               Control(first=true, small=false, still=still, disabled=false, pick=copyCode, slop="0px", label="Copy the sentence", test="pair-copy")
                 text "Copy the sentence" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+          // The viewfinder of "Scan a code", over the pairing screen: the back camera, one line of what it reads, and
+          // Cancel, which stops the camera. A code that is no pairing link says so here; a pairing link pairs the phone
+          // and closes the scan.
+          if scanOpen
+            column position="absolute" inset=0 z-index=20 display="flex" flex-direction="column" background-color="light-dark(#000000, #000000)" color="light-dark(#ffffff, #ffffff)" testId="pair-viewfinder"
+              header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
+                button press=endScan aria-label="Stop scanning" testId="pair-scan-cancel"
+                  text "Cancel" font="-exact-body" color="light-dark(#ffffff, #ffffff)"
+                text "Scan the code" role="heading" aria-level=2 font="-exact-body" font-weight=600 color="light-dark(#ffffff, #ffffff)"
+              exact-camera srcObject=scanTrack aria-label="Camera" object-fit="cover" flex=1 min-height=0 width="100%" testId="pair-viewfinder-camera"
+              column gap=6 padding="16px" align-items="center" flex-shrink=0 background-color="light-dark(#000000, #000000)" testId="pair-scan-note"
+                if scanMiss != ""
+                  text scanMiss font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)" testId="pair-scan-miss"
+                else
+                  text "Point the camera at the QR code that your Mac prints for this iPhone." font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)"
 
 // The widget of the inbox (the Lock Screen, when app.json names it in `widgets`): the count of the issues of the inbox,
 // under its title. It stands alone: the count is the one the app last kept (shareInbox in app.ts). A tap opens Home,

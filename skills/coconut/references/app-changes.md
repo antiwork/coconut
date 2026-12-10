@@ -37,7 +37,18 @@ A short request ("Coconuts needs to be X") is often for something that landed on
 
 ## Check by hand
 
-The repository has no tests, and `AGENTS.md` asks for none. Check the change by hand before the push.
+`mac/`, `backend/` and `scripts/` have no tests. Check a change there by hand before the push: run `python3 -m compileall -q backend scripts`, then import each module that you changed, and call the functions that you changed against a backup copy of the database, never the live file. The app's look, `docs/exact.md` tells how to run it and take a screenshot.
 
-- The app: `docs/exact.md` tells how to build it, run it, and take a screenshot.
-- The service and the scripts: run `python3 -m compileall -q backend scripts`, then import each module that you changed. Call the functions that you changed against a backup copy of the database, never the live file.
+`exact/` does have tests, and `bun exact.mjs verify` is the gate for every change there (2026-12-10):
+
+- Run it from `exact/` as `PATH=$HOME/.cargo/bin:$PATH bun exact.mjs verify > /tmp/verify.log 2>&1 &`. Cargo must come from `$HOME/.cargo/bin` (`/usr/local/bin/cargo` is x86_64 and dies EBADARCH). It takes 10 to 12 minutes and prints everything at the end, so a foreground call gets backgrounded and the log is the only output.
+- ⛔ **Change nothing while it runs.** It rebuilds the web bundle and compares it to a freshness stamp: an edit to `app.ts` or `app.contract` in flight ends the run with `web build is stale` and its findings belong to no state of the tree, and deleting a temporary `*.test.contract` ends it with `No such file or directory`. Make every edit first, then run it once.
+- Read the summary line, not the finding count alone: the baseline that day was `82 problems (1 failed test, 81 findings)` and the changed tree gave `84 problems (83 findings, the tests passed)`. A higher number with the tests passing is normal, because the suite then reaches a screen it used to abort on. `grep -n "<a test id or an app.contract line>" .exact/verify/web-findings.txt` tells whether a finding is the change's; a count does not.
+- To compare against clean `main`, use a second worktree (`git worktree add --detach /tmp/base origin/main`), ⛔ never `git stash` in `~/repos/coconut`: that checkout is shared and a stash takes sibling lanes' work.
+- Two self-inflicted findings to avoid: `image "symbol:x" width=16 height=16` adds two `fixed` findings, because a symbol sized in points does not grow with Dynamic Type, so size a symbol with its text style (`font="-exact-subheadline"`) as the rest of `app.contract` does; and a literal colour needs both schemes written out (`light-dark(#000000, #000000)`) for `lower-colour-one-scheme`.
+- A test that needs a phone is `test "…" on ios` in `app.test.contract`, which the web runner skips. `bun exact.mjs test ios <file> --sim "iPhone 18 Pro"` runs one file; there is no `--filter`. Four failures on this suite are not the change's (`a launch shows no pairing screen…`, the dark-mode bubble, `a found message…`, `a scroll down on Recent…`): prove it by running the same file in the clean worktree and getting the same four.
+- After a rebase, run `bun install` in `exact/` before anything else. `3e6ed99a` had committed `exact/node_modules` as a symlink to one Mac's absolute path, so a rebase replaces the real folder with it and every `bun` verb then fails ELOOP.
+
+## The change is in code but not on a phone
+
+A new grant in `exact/app.ts` (`device.camera`, a new `net.fetch` host, a new `secret.keep`) or a new extension means no shipped binary can take the change over the air: `exact push` answers `its binary predates these sources (capabilities, …)` and the `exact-updates` workflow goes red on every commit until a new TestFlight binary exists. Say "in code, waits on a new binary" and leave the issue open. The binary's own blocker is tracked on gp#5753.

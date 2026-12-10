@@ -96,7 +96,7 @@ The phone of a member of a space pairs with a Mac of that space. Before a pairin
 2. The agent runs `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
 3. The phone pairs by itself.
 
-The other way round, when the person cannot send the code to the Mac: run `coconut pair-link <member>` on the Mac. It prints a one-time link (`coconut://pair/…`), the link as a QR code in the terminal, and the path of a PNG of the code, then waits for the phone. On the phone, paste the link into "Or paste a link from your Mac" on the pairing screen, or point the camera at the code, which opens Coconuts with the link. `--json` prints the link, the PNG path and the expiry, and does not wait. The link works once, for ten minutes: send it only to that member.
+The other way round, when the person cannot send the code to the Mac: run `coconut pair-link <member>` on the Mac. It prints a one-time link (`coconut://pair/…`), the link as a QR code in the terminal, and the path of a PNG of the code, then waits for the phone. On the phone, paste the link into "Or paste a link from your Mac" on the pairing screen, tap **Scan a code** there and point the camera at the QR code, or point the camera app at the code, which opens Coconuts with the link. `--json` prints the link, the PNG path and the expiry, and does not wait. The link works once, for ten minutes: send it only to that member.
 
 The code works once, for ten minutes, and only for the phone that made it. The phone shows a new code when one ends.
 

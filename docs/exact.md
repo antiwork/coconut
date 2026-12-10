@@ -444,6 +444,14 @@ scheme (`app.json` `host.ios.urlSchemes`), so the link opens it at the `pair` ro
 in place of the answer in the box (`takeLink`), and the same link pasted into the field of the pairing screen does the
 same. The screen has no other way into the app (the owner, 2026-12-10: "remove demo").
 
+Scan a code. The Mac prints the pairing link as a QR code too (`coconut pair-link`), so the pairing screen offers "Or
+scan the code from your Mac": the back camera opens over the screen (`pair-viewfinder`), `detectedBarcodes` reads QR
+codes from its track, and the first `coconut://pair/` value goes the way of a pasted link (`typeLink`). Anything else in
+the code says so under the viewfinder, and Cancel stops the camera. The button shows only where the platform reads QR
+codes and has a camera (`canScan`: `getSupportedFormats()` lists `qr_code`, `cameraStatus().available`), which is a
+phone and not the web build: Chrome's headless shell here has no `BarcodeDetector`. The grant `device.camera
+scanPurpose` is new, so this ships in a new binary.
+
 Pairing at a launch. The app shows the pairing screen and makes a code only when the Keychain answered that it holds
 no pairing (`answered` of `loadSaved`, `noPairing` in `app.contract`). While the read runs, and after a read that
 failed, the screen shows the ground alone, with a spinner once a read failed. The app then reads again after 1 second,

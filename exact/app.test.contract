@@ -101,15 +101,15 @@ test "Ask above the tabs starts a chat with the agent"
   clock settle
   expect tree has "chat-input"
 
-// Chat: the inbox of the member, then the chats in sections.
-test "Chat has its chats in sections"
+// Chat: one list, the inbox of the member first, then the chats.
+test "Chat has one list of its chats"
   stored fixture true
   clock data
   clock settle
   tap "tab-chats"
   clock settle
   expect text "chats-title" == "Chat"
-  expect tree has "chats-section-chats"
+  expect tree has "chats-list"
   expect tree has "chat-fixture-coconut"
 
 // Ask above a tab that shows its page names the page: the chat shows it under the words.
@@ -192,7 +192,7 @@ test "Chat lists the issues of the inbox, and one opens with its checkboxes and 
   clock settle
   tap "tab-chats"
   clock settle
-  expect tree has "chats-issues"
+  expect tree has "chats-list"
   expect text "issue-example--shop--412-meta" == "shop#412 · 1 of 3"
   expect text "issue-example--shop--408-meta" == "Pull request · shop#408"
   expect text "issue-example--shop--397-meta" == "shop#397"
@@ -295,7 +295,7 @@ test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"
   clock settle
   tap "tab-chats"
   clock settle
-  expect tree has "chats-issues"
+  expect tree has "chats-list"
   expect text "issues-sign-in-words" == "Sign in to GitHub to see what is assigned to you"
   expect tree missing "issue-example--shop--412"
 
@@ -1064,6 +1064,20 @@ test "the pairing screen takes a pasted link and says why a bad one does not pai
   clock data
   clock settle
   expect text "pair-link-note" == "This is not a pairing link. Copy the whole link from your Mac."
+
+// A browser has no barcode reader unless its Chromium ships one, so the scan's tests run on a phone.
+test "the pairing screen scans the QR code of a link, and Cancel stops the camera" on ios
+  expect tree has "pair-scan"
+  tap "pair-scan"
+  clock settle
+  expect tree has "pair-viewfinder"
+  expect tree has "pair-viewfinder-camera"
+  expect state scanOpen == true
+  tap "pair-scan-cancel"
+  clock settle
+  expect tree missing "pair-viewfinder"
+  expect state scanOpen == false
+  expect state scanTrack == ""
 
 // The cell copies the whole sentence an agent can act on, not the bare command, and Share gives the same sentence to the
 // system sheet. Both need a code, which the relay makes here.
