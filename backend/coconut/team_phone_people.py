@@ -15,29 +15,12 @@ SAME_NAME = ('{name} writes from a phone that this Mac paired. A member with a M
              'where it is. Do not assume that {name} here read what you wrote there.')
 
 
-# The refusal of a question for a name that a phone member and another member have (team_turns.question).
-TWO_NAMES = ('more than one member of this team has the name "{person}": the member IDs {ids}. Set person to one '
-             'of them.')
-NO_TASK = '{name} uses a phone of this Mac and has no agent of their own, so a choice cannot give a task.'
-
-
-def pick(members: list[dict], person: str) -> list[dict]:
-    """The members that `person` names: the member whose member ID it is, else each member with that name. A name
-    of one member of the log names only that member: a phone member with the same name gets a blocker by its member ID
-    only, or as a phone linked to that member (team_phone_cards.py)."""
-    person = person.strip()
-    found = [member for member in members if member['member'] == person] or [
-        member for member in members if same_name(member['name'], person)]
-    log = [member for member in found if not member.get('phone')]
-    return log if len(log) == 1 else found
-
-
 class TeamPhonePeople:
     """The part of Service that tells the agent about the identity of a phone member."""
 
     def _team_phone_members(self, space: str) -> list[dict]:
-        """The phone members of the space in the shape of TeamStore.members, for a question (team_turns.question).
-        The caller holds the service lock."""
+        """The phone members of the space in the shape of TeamStore.members, for the list of the people of the
+        space (team_phones._phone_space). The caller holds the service lock."""
         if not self.team_phones:
             return []
         return [{'member': member, 'name': name, 'bot_only': False, 'direct': True, 'phone': True}

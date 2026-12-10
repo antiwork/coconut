@@ -30,8 +30,8 @@ from .team_files import FileContent
 PEER_KEY = re.compile(r'[0-9a-f]{64}')
 # The page route of the tooling of the Mac. POST saves a page, and DELETE deletes it.
 PAGE_ROUTE = '/v1/gateway/document'
-# The routes of the adapter that the service serves: the turns of the agents of the spaces (team_turns.py), their
-# coconut_ask, and the sends of the harness outside a turn. No other tool, no cron and no file of a phone.
+# The routes of the adapter that the service serves: the turns of the agents of the spaces (team_turns.py), and the
+# sends of the harness outside a turn. No other tool, no cron and no file of a phone.
 TEAM_GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools', '/v1/gateway/messages',
                        '/v1/gateway/files')
 # The routes of the spaces (team.py). A paired device calls them on each listener. A tool on this Mac calls them
@@ -348,7 +348,7 @@ def main(argv=None):
     parser.add_argument('--team', help='With --member: the room ID or the name of the team. Needed only when this Mac '
                                        'has more than one active team.')
     parser.add_argument('--of', help='With --member and a new name: the member ID of a member of the team with a Mac. '
-                                     'The phone shows and answers the cards of that member too.')
+                                     'The phone is that person in the list of the space, in place of a second member.')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     # The setting is read here only. Without it, the service pairs no phone and opens no tunnel listener.
     from .team_phones import phones_on

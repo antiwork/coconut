@@ -68,15 +68,14 @@ from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder
 from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_store import ACTIVE, BOT_DIRECTS_EVENT, unicode_text
-from .team_phone_cards import TeamPhoneCards
 from .team_phone_files import TeamPhoneFiles
 from .team_phone_pages import TeamPhonePages
-from .team_phone_people import TeamPhonePeople, pick
+from .team_phone_people import TeamPhonePeople
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
 from .usage import Usage, open_turn_usage
-from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
+from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts
 
 MODE = TEAM_MODE
 # The machine code of the refusal stays `team_only`, because the app reads it (refuse).
@@ -92,8 +91,11 @@ CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coc
 NO_BOT = {'name': None, 'avatar': '', 'color': ''}
 # The answer to a send of an agent that names no person (gateway_message, gateway_file): an alert or a report for the
 # whole space. A space has no chat of people since 2026-12-04.
-NO_PERSON = ('A team has no chat for everyone, so Coconut sent nothing. Write a thing that needs a person as a blocker '
-             'file, or send it to the direct chat of that person. Write a report as a page.')
+NO_PERSON = ('A team has no chat for everyone, so Coconut sent nothing. Write a thing that needs a person as a GitHub '
+             'issue, or send it to the direct chat of that person. Write a report as a page.')
+# A send of an agent that carries an ask or a close: the question of a person is a GitHub issue since 2026-12-10.
+OLD_QUESTION = ('A question for a person is a GitHub issue now, so this send carries no ask and no close. Open an '
+                'issue on the private repo and ask there.')
 COMMIT = re.compile(r'[0-9a-f]{40}|[0-9a-f]{64}')
 PROJECT = Path(__file__).resolve().parents[2]
 
@@ -147,7 +149,7 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople,
+class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
               TeamPhones, TeamTurns, Documents, Team, Usage):
     """The one service object. server.Handler serves it with Handler._service_routes."""
 
@@ -240,10 +242,9 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
         """No event is kept. A phone of a member reads
         only its chats, so it learns only that its space changed (team_phones.py), and a table that only grows would
         fill the disk of a Mac that runs for months. TEAM_EVENT and BOT_DIRECTS_EVENT (a change of a chat with an agent
-        in the log, for example a question of the agent for a member of the log, or its close) move the cursor of
-        each phone of the space. A phone linked to a member of the log (`of`) shows the blockers of that member, and the
-        event does not name the member. So each phone of the space reads its state once more. A chat of two people is not
-        on a phone, so DIRECTS_EVENT moves no cursor. The caller holds the service lock."""
+        in the log) move the cursor of each phone of the space. The event does not name the member. So each phone of
+        the space reads its state once more. A chat of two people is not on a phone, so DIRECTS_EVENT moves no cursor.
+        The caller holds the service lock."""
         if event_type in (TEAM_EVENT, BOT_DIRECTS_EVENT):
             self._phones_tell(room=data.get('team'))
 
@@ -456,15 +457,9 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
         A space has no chat of people since 2026-12-04. So a plain send to the Team chat or a named chat, also an alert or
         a report that names no person, is `recorded: false` with NO_PERSON, and nothing goes to every member.
 
-        A send can be a question for one member (docs/team-log.md, "A question for a person"): `ask` with a title and
-        its options as texts, and `person`, the name of the member. In a direct chat, `person` can be absent: the
-        person of the chat gets the question. `text` is then the context. It goes through the code of coconut_ask in a
-        turn (team_turns.question), as a direct message to the member, never into a team chat. The answer has `card`
-        and `person`, or `recorded: false`, `card: false` and `reason` when Coconut sends no question. `ask` can have
-        a `key`: the person's Mac keeps one card for each key of the agent, so a send of the key again changes that
-        blocker. `close` with that key, one line of reason and `person` instead of `ask` resolves the blocker ("Handled:
-        <reason>."). An agent that keeps blocker files sends each file so, with the file name as the key, and with
-        `kind` and `priority` of the file in `ask` (team_asks.ask_labels)."""
+        A question for a person is a GitHub issue since 2026-12-10, so a send carries no `ask` and no `close`: a send
+        with either of them is `recorded: false` with OLD_QUESTION. A step of several parts is a message in the direct
+        chat, and `recorded: true` is the answer only when the log has every part."""
         home, chat, message_id = data.get('home'), parse_chat(data.get('chat_id')), data.get('message_id')
         if not isinstance(home, str) or chat is None or not isinstance(message_id, str):
             raise ServiceError(400, 'Name the home, the chat and the message.')
@@ -474,19 +469,11 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
         if agent is None or agent['home'] != os.path.realpath(home):
             raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         text = data.get('text')
-        # A question can have no context: its title and options are the text.
-        if data.get('close') is not None and data.get('ask') is None:
-            text = text if isinstance(text, str) else ''
-        if data.get('kind') != 'send' or not isinstance(text, str) \
-                or not (text.strip() or data.get('ask') or data.get('close')):
+        if data.get('kind') != 'send' or not isinstance(text, str) or not text.strip():
             return {'recorded': False, 'reason': 'A message of an agent is complete. It takes no edit.'}
+        if data.get('ask') is not None or data.get('close') is not None:
+            return {'recorded': False, 'reason': OLD_QUESTION}
         with self.lock:
-            first = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
-                                    (space, reply_entry(space, message_id, bot_id, 0))).fetchone()
-            # A repeat of a send that wrote its question answers as the first write, also after a new name or a leave.
-            if first and data.get('ask') is not None:
-                return {'recorded': True, 'card': True,
-                        'person': self.team_store.last_name(space, first[0]) or 'A member'}
             room_row = self.team_store.room(space)
             answers = room_row is not None and bot_id in dict(self.team_store.answering(space))
             # A send to a person who left goes nowhere.
@@ -494,74 +481,20 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
                                                        or self._team_person(space, direct) is None)
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
-        pieces, fields, blocker = parts(text), {}, None
-        if data.get('ask') is not None:
-            ask = data['ask'] if isinstance(data['ask'], dict) else {}
-            options = ask.get('options') if isinstance(ask.get('options'), list) else []
-            if not 1 <= len(options) <= 8 or not all(isinstance(option, str) for option in options):
-                raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
-            question_text, ask, member, name, reason = question(
-                self, space, direct, ask.get('title'), text, [{'label': option} for option in options],
-                data.get('person'), ask.get('key'), ask)
-            if reason:
-                return {'recorded': False, 'card': False, 'reason': reason}
-            # The question goes into the direct chat with the member, not into the chat of the chat ID, and into its
-            # original conversation: only the person starts a conversation.
-            pieces, direct, fields, thread = [question_text], member, {'ask': ask}, None
-            blocker = {'card': True, 'person': name}
-        elif data.get('close') is not None:
-            # The close of the blocker of a key, for example of a blocker whose file the agent deleted.
-            from .team_asks import card_key
-            close = data['close'] if isinstance(data['close'], dict) else {}
-            key, reason, person = card_key(close.get('key')), close.get('reason'), data.get('person')
-            reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''
-            if not 1 <= len(reason) <= 70 or '\n' in reason or not isinstance(person, str):
-                raise ServiceError(400, 'Give the close a person and one line of reason, at most 70 characters.')
-            with self.lock:
-                share = dict(self.team_store.answering(space)).get(bot_id)
-                phones = self._team_phone_members(space)
-                members = [member['member'] for member in pick(self.team_store.members(space) + phones, person)]
-                # In the direct chat of a phone member, only that member's blocker closes, and the blocker of a phone
-                # member closes only in its own chat or a team chat. A log member keeps the rule of main.
-                other = direct is not None and members[:1] != [direct] and any(
-                    member['member'] in (direct, *members[:1]) for member in phones)
-                line = self.db.execute(KEY_LINE, (space, share, key, members[0])).fetchone() \
-                    if len(members) == 1 and not other else None
-            if not line or 'closed' in json.loads(line[2]) or line[4]:
-                return {'recorded': False, 'card': False, 'reason': 'This person has no open card with this key.'}
-            pieces, direct, thread = [f'Handled: {reason}.'], line[0], line[1]
-
-            def same(refresh=False, last=line):
-                # Inside the write, as Reply.close_card: a turn can ask again with the key or the person can answer.
-                with self.lock:
-                    fresh = self.db.execute(KEY_LINE, (space, share, key, last[0])).fetchone()
-                if not fresh or fresh[3] != last[3] or fresh[4]:
-                    raise ServiceError(409, 'The blocker of this key changed. Read the chat again, then close it.')
-            fields = {'ask': {'key': key, 'closed': reason}, 'check': same}
-        elif direct is None:
+        if direct is None:
             return {'recorded': False, 'reason': NO_PERSON}
+        pieces = parts(text)
         shown, result = 0, SAID
         for number, piece in enumerate(pieces):
             # A send outside a turn answers no message, so no request must still stand: only the agent must answer.
             # A part that the log did not take stops the send, so the chat shows no later part before it.
             result = self._team_say(space, bot_id, message_id, number, piece, request=False, direct=direct,
-                                    thread=thread, **fields)
+                                    thread=thread)
             if result != SAID:
                 break
             shown += 1
-        # The answer is true only when the log has each part. A repeat with the same message ID writes only the parts
-        # that the log does not have, so after a failure of the relay or the helper the answer has `retry: true`.
-        if shown == len(pieces) and blocker is not None:
-            # A repeat of a send finds its first write: the answer says what that write made.
-            with self.lock:
-                row = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
-                                      (space, reply_entry(space, message_id, bot_id, 0))).fetchone()
-                # team_names keeps the name of the member, also after a leave.
-                person = (self.team_store.last_name(space, row[0]) or 'A member') if row else None
-            blocker = {'card': True, 'person': person} if person else {
-                'card': False, 'reason': 'An earlier send of this message ID made no card.'}
         if shown == len(pieces):
-            return {'recorded': True, **(blocker or {})}
+            return {'recorded': True}
         answer = {'recorded': False}
         if shown:
             # `shown`: the chat shows the first parts, so a send under a new message ID would show them two times.

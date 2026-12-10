@@ -42,12 +42,6 @@ def thread_field(thread: str | None) -> dict:
     return {} if thread is None else {'thread': thread or MAIN}
 
 
-def card_kind(row: dict) -> str | None:
-    """`ask` for a question of a blocker, `answer` for the option that the person chose on a blocker, else None. The close
-    of a blocker (team_asks.ask_fields) is a plain message: "Handled: <reason>."."""
-    return 'ask' if row['ask'] and 'closed' not in json.loads(row['ask']) else 'answer' if row['answer'] else None
-
-
 class TeamDirects:
     """The write and the views of a direct message. Team mixes this class in."""
 
@@ -63,8 +57,8 @@ class TeamDirects:
                            tries: int = 2, preview: dict | None = None, extra: dict | None = None) -> None:
         """Seal the box of a direct message to `member` and write its entry. `fields` are the other fields of the
         payload. A message to an agent names its `bot` entry, and the page that it is about. `preview` is the checked link
-        preview of a message of the person. `extra` has the fields of a question (`ask`) or of its answer (`answer`)
-        for the box (team_asks.py). The caller holds the lock of the space, and no lock of the service."""
+        preview of a message of the person. `extra` has the fields of a conversation (`thread`) and of the logs of old
+        chats (`ask`, `answer`). The caller holds the lock of the space, and no lock of the service."""
         plaintext = {'to': member, 'text': text}
         for name, value in (('bot', agent), ('reply_to', reply_to), ('page', page), ('preview', preview),
                             *(extra or {}).items()):
@@ -111,5 +105,5 @@ class TeamDirects:
                 view['page'] = about(row['page'])
                 # Only an app that asks for conversations gets their fields, so the answers of today stay the same.
                 if threads:
-                    view.update(thread=row['thread'] or MAIN, card=card_kind(row))
+                    view.update(thread=row['thread'] or MAIN)
         return views
