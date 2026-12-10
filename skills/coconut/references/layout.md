@@ -2,7 +2,7 @@
 
 The layout of a member whose phone is paired with this Mac is one file: `layout.json` in the private folder of the member that the turn names. The member owns it. Say "layout" to the member. When the member asks to change the layout, edit this file with the steps below.
 
-The app opens on a tab bar with four tabs: Grow, Support, Ship and Chat. The tabs are fixed. Grow, Support and Ship each show the page of the Library with the key `grow`, `support` or `ship`. An agent writes that page (`pages.md`); a tab whose page is missing says so. To change what a tab shows, change its page, not this file. The app reads these fields of the file:
+The app opens on a tab bar with four tabs: Finance, Product, Support and Chat. The tabs are fixed. Finance, Product and Support each show the page of the Library with the key `grow`, `support` or `ship`. An agent writes that page (`pages.md`); a tab whose page is missing says so. To change what a tab shows, change its page, not this file. The app reads these fields of the file:
 
 - `oneBar`: true shows the one bar, with no tab bar: Home and one field to ask one agent. False or missing shows the tabs. It counts only with `"version": 2` in the file: write both together. The member changes it with the switch One bar in Settings, and back with Show the tab bar in the plus menu of the bar.
 - `text`: the size of all text, `smaller`, `normal`, `bigger` or `biggest`. A missing field is `normal`.
