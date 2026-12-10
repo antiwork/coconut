@@ -1,8 +1,8 @@
 # Coconut.app
 
-Coconut.app runs the Coconut service of the spaces of a Mac. It has no window, no Dock icon and no menu (`LSUIElement`). It has two login items: the app itself and one LaunchAgent. The `coconut` tool in `Contents/Helpers` is its interface. The Exact app (`exact/`) is the client.
+Coconut.app runs the Coconut service of the spaces of a Mac. It has one window, for the set-up, and no Dock icon and no menu (`LSUIElement`). At rest it shows nothing. It has two login items: the app itself and one LaunchAgent. The `coconut` tool in `Contents/Helpers` is its interface for an agent. The Exact app (`exact/`) is the client.
 
-This package (`mac/Package.swift`) has the app (`mac/Sources/CoconutApp`), `CoconutKit` and the `coconut` tool. The app registers the login items, installs the source that it carries, and runs Sparkle. A person who opens the app from Finder or the Dock sees one alert: Coconut runs in the background, and the command `coconut status`. On a Mac without Coconut, the alert offers **Set Up**, as `--set-up` does.
+This package (`mac/Package.swift`) has the app (`mac/Sources/CoconutApp`), `CoconutKit` and the `coconut` tool. The app registers the login items, installs the source that it carries, and runs Sparkle. A person who opens the app from Finder or the Dock sees the setup window. See [The setup window](#the-setup-window).
 
 - The app (`SMAppService.mainApp`) opens at login. Then Sparkle, which runs in the app, checks for updates after a restart of the Mac.
 - `com.gumroad.coconut.service` runs `coconut service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder. While the phones of the members are on, the service runs the bundled relay sidecar as its child.
@@ -38,6 +38,62 @@ An update builds the notification helper only while the phones are on. That buil
 ```sh
 /Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member>
 ```
+
+## The setup window
+
+The window (`mac/Sources/CoconutApp/SetupView.swift`) takes a person from a new Mac to a paired iPhone. It has three steps, and each step shows what waits, what runs, what is done, and what failed with one button that fixes it.
+
+1. **Install Coconut**: Python (with a button to its download page and a second check), the login items (with a button that opens Login Items in System Settings), the copy of the source to the install folder, and the start of the service. It is the work of `--set-up`.
+2. **Your space**: one form with your name, the name of the space and the name of the agent. The folder of the agent is `~/Coconut Spaces/<space>`. One button makes the space, declares the agent for the folder, adds the agent to the space and connects its chat (`SpaceSetup.run`). A step that is done already is skipped, so a second try is safe.
+3. **Pair your iPhone**: a QR code that opens the page of the iPhone app, then the pairing code of `coconut pair-link` as a QR code. The window turns the phones on, waits until the iPhone pairs, and shows a new code when one ends.
+
+After the set-up, the window shows the space, the agent and the paired iPhones, with **Pair Another iPhone**. It also says what is not there yet: nothing answers a chat until an agent runner is connected. The row **Finish the set-up with Claude Code** is off until that part exists. It only says whether the `claude` command is on this Mac.
+
+- The window opens when a person opens the app: on a Mac without Coconut at the first launch, and at each later open from Finder or the Dock. It never opens at a launch at login, by Sparkle or by `open -g`.
+- Nothing stores how far the set-up is. Each open reads it from the Mac (`SetupStatus`): not installed, no space, no paired iPhone, or complete.
+- Each step is a function of CoconutKit (`mac/Sources/CoconutKit/Setup.swift`), and the `coconut` tool runs the same functions, so an agent does the same set-up in a terminal:
+
+```sh
+open -g /Applications/Coconut.app --args --set-up   # step 1
+coconut setup                                       # where the set-up stands, and the next step
+coconut setup space --you "Ada Lovelace"            # step 2
+coconut settings team-phones on                     # step 3
+coconut pair-link "Ada Lovelace"
+```
+
+`coconut setup` prints these lines, in this order. A line that needs an action ends with `Run: <command>`. `--json` prints the same facts.
+
+```
+Python: /opt/homebrew/bin/python3
+Coconut: installed in /Users/<you>/Coconut
+Service: running
+Space: Ada’s space
+Agent: Coconut (/Users/<you>/Coconut Spaces/Ada’s space)
+Chat of the agent: on
+Phones: on
+Paired phones: 1
+Claude Code is on this Mac: /Users/<you>/.local/bin/claude
+Next step: none
+```
+
+`Next step` is `install`, `space`, `phone` or `none`. `coconut setup space` prints one line for each of its four steps, for example `This Mac made the space Ada’s space.` or `The space Ada’s space is already on this Mac.`
+
+### Preview
+
+To work on the window without a change to the Coconut of the Mac, run the binary of a local build with `--preview`:
+
+```sh
+build/mac/Coconut.app/Contents/MacOS/Coconut --preview ~/coconut-preview
+build/mac/Coconut.app/Contents/MacOS/Coconut --preview-fixture phone:link --preview-appearance dark
+```
+
+- `--preview <folder>` uses a new folder inside the home folder, never the install folder. The app registers no login item, starts no Sparkle and writes no preference. It installs the source into the folder once (`COCONUT_PREVIEW=1` keeps `deploy.py` from any start or stop of a service), and runs the service as its own child on two free ports (`COCONUT_PORT` and `COCONUT_TUNNEL_PORT` of `scripts/host.py`). The service stops when the app quits. The folder of the agent goes into `<folder>/.runtime/preview-home`.
+- `--preview-relay http://127.0.0.1:<port>` makes the space and the route of the phones on a relay on this Mac (`npx wrangler dev` in `relay/`). Without it, a preview uses the relay of Coconut, which limits the new spaces of one network.
+- `--preview-fixture <step>[:<state>]` draws one step in one state with made-up facts and no service. The fixtures are in `SetupFixtures.swift`: `install`, `install:python`, `install:login`, `install:working`, `install:failed`, `space`, `space:working`, `space:failed`, `phone`, `phone:working`, `phone:link`, `phone:paired`, `phone:failed`, `done`, `done:claude`.
+- `--preview-appearance light|dark` sets the appearance. `--preview-snapshot <file>.png` writes a picture of a fixture and quits. With a folder, it writes the picture at each `kill -USR1` of the app.
+- `--preview-auto` presses the main button of each step by itself, so the whole set-up of a preview runs with no click.
+
+Do not open a local build with `open` or from Finder on a Mac that runs Coconut: without `--preview`, it is the app of that Mac, with the same preferences and login items.
 
 ## Build
 

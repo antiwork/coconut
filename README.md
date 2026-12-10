@@ -21,8 +21,8 @@ You need a Mac with macOS 15 or later and an iPhone with iOS 18 or later.
 curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash
 ```
 
-2. [Install the iPhone app](https://testflight.apple.com/join/BftxmcBQ) and open it. It shows a one-time code.
-3. Pair the phone. See [Pair the iPhone](docs/install-and-update.md#pair-the-iphone).
+2. Open Coconut in the Applications folder. Its window makes your space, with your agent.
+3. [Install the iPhone app](https://testflight.apple.com/join/BftxmcBQ). The window shows a code for it. Then point the camera of the iPhone at the pairing code in the window. An agent pairs a phone in a terminal: see [Pair the iPhone](docs/install-and-update.md#pair-the-iphone).
 
 Your iPhone reaches the Mac through an encrypted relay, so the Mac needs no VPN and no open port. To update, run `coconut update`. More in [install and update](docs/install-and-update.md).
 

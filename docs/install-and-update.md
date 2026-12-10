@@ -19,6 +19,9 @@ A Mac with no person at it can join a space from a message, as `coconut pair <co
 | Command | What it does |
 |---|---|
 | `coconut team` | Prints the spaces of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
+| `coconut team create <name> [--member-name <text>]` | Makes a space. This Mac is its admin. `--member-name` is your name in the member list. |
+| `coconut setup [--json]` | Prints where the set-up of this Mac stands, and the next step. See [the setup window](../mac/README.md#the-setup-window). |
+| `coconut setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>]` | Makes your space, declares its agent for its folder, adds the agent and connects its chat. A second run is safe. |
 | `coconut team join [--name <text>]` | Joins a space with the invite link on standard input, in the form of the app (`coconut://team/<token>`) or its web form (`https://coconut.gumroad.com/i/<token>`). `--name` is the name of this Mac in the member list. Without it, the service uses "Member". |
 | `coconut team new-agent <name> [--home <path>]` | Declares an agent for the agent folder that it stands for. See [Set up a Mac for a space](#set-up-a-mac-for-a-space). |
 | `coconut team add-agent <agent> [--team <name or ID>]` | Adds an agent of this Mac to the space. `<agent>` is the ID or the name of the agent. Case does not matter. |
@@ -33,7 +36,7 @@ A Mac with no person at it can join a space from a message, as `coconut pair <co
 - Each error prints the text of the service and exits with a status that is not 0. A service that does not answer, a service without the team routes, and a Coconut without its team helper each print one line that says what to do.
 - `COCONUT_INSTALL_DIR` points the tool at another install folder, for example the folder of a test service.
 
-The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). `python3 scripts/team.py create --name <name>` makes a space, and `python3 scripts/team.py invite <room>` prints an invite link.
+The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). `python3 scripts/team.py invite <room>` prints an invite link.
 
 ## GitHub access
 
@@ -71,6 +74,8 @@ The Mac account's Keychain must permit access. See [native credential storage](h
 
 Install the iPhone app from TestFlight before pairing. See [the iPhone setup](iphone-install.md).
 
+A person at the Mac opens Coconut (`/Applications/Coconut.app`). Its window shows a code for the iPhone app, then a pairing code: point the camera of the iPhone at it, and the phone pairs by itself. The window turns the phones of the Mac on. The rest of this section is the same pairing in a terminal, for an agent.
+
 The phone of a member of a space pairs with a Mac of that space. Before a pairing, turn the phones of the Mac on: `coconut settings team-phones on`.
 
 1. Open Coconut on the phone. Before a pairing, it shows a one-time code. **Copy** on the code copies a whole sentence for whoever runs the Mac, and **Share** gives it to the system share sheet: "Pair my iPhone with Coconut on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." Send that sentence to the agent of the Mac, in any chat.
@@ -83,11 +88,13 @@ The code works once, for ten minutes, and only for the phone that made it. The p
 
 To unpair a phone, tap **Unpair this iPhone** at the end of Settings on the phone. The chats leave the phone and stay on the Mac, and the phone shows a new code. The Mac keeps its row of the phone, but the phone no longer has the key. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
-`curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconut. It pairs no phone. Its last line gives the two commands above.
+`curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconut. It pairs no phone. Its last lines say to open Coconut, and give the two commands above for an agent.
 
 ## Set up a Mac for a space
 
-Use this when a Mac runs an agent, and you want its agent to publish pages for your space or to answer in its direct chats. Coconut changes the harness of this Mac only when you run `coconut team connect-chat --confirm`.
+A person at the Mac needs no terminal: download Coconut.app, move it to `/Applications` and open it. Its window installs Coconut, makes your space with its agent, and pairs your iPhone. See [the setup window](../mac/README.md#the-setup-window). The Mac needs Python 3.11 or later, and the window says so when it is missing.
+
+The steps below are for an agent, or for a Mac with no person at it. Use them when a Mac runs an agent, and you want its agent to publish pages for your space or to answer in its direct chats. Coconut changes the harness of this Mac only when you run `coconut team connect-chat --confirm`, or `coconut setup space`, which connects the chat of the agent that it makes.
 
 You work in a terminal on that Mac, for example over SSH. In the steps, `coconut` is `/Applications/Coconut.app/Contents/Helpers/coconut`.
 
@@ -107,6 +114,8 @@ You work in a terminal on that Mac, for example over SSH. In the steps, `coconut
 If macOS asks to allow Coconut in Login Items, allow it in System Settings → General → Login Items. If Coconut already runs on this Mac, the set-up does nothing: `open` gives no arguments to an app that runs. To see why, stop the app first with `pkill -x Coconut`, then run step 2 again. If the data folder belongs to an old full Coconut install, the service refuses to start, and `coconut status` shows the reason as `Last update error:`.
 
 ### Join a space and add an agent
+
+For a new space of your own, run `coconut setup space` in place of the three steps below. `coconut setup` then shows where the set-up stands.
 
 1. Run `coconut team join --name "Reporter Mac"`, then paste the invite link when the command asks for it. An agent pipes the link to the command instead. The link comes as a `coconut://team/<token>` link or as its web form, `https://coconut.gumroad.com/i/<token>`: on an iPhone, tapping that link opens Coconut on the join sheet. Expect `This Mac joined the team Example Team.`
 2. Run `coconut team new-agent Reporter --home <agent folder>`. Give the full path of the agent folder of your agent.
