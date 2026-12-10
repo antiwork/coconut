@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Bake the pages of the demo that hold figures: the boards of Finance, Support and Product, and Revenue by category.
+"""Bake the pages of the fixture of the tests that hold figures: the boards of Finance, Support and Product, and Revenue
+by category.
 
-    python3 scripts/demo_boards.py
+    python3 scripts/fixture_boards.py
 
 The three boards are `skills/coconut/references/board.html` with the data below, baked by `page_index.page` into
-`exact/assets/demo/pages`. Every figure is made up, for a small shop that does not exist. A figure that two pages show
-is computed once here, so the pages agree: a headline is the sum of its own series, a change is that sum against the
-sum of the window before, and the categories of Finance are those of Revenue by category. The series have no random
+`exact/assets/fixture/pages` (`docs/exact.md`, "The fixture of the tests"). Every figure is made up, for a small shop
+that does not exist. A figure that two pages show is computed once here, so the pages agree: a headline is the sum of
+its own series, a change is that sum against the sum of the window before, and the categories of Finance are those of
+Revenue by category. The series have no random
 part, so a second run writes the same files.
 """
 import json
@@ -20,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
 from coconut import page_index  # noqa: E402
 
-PAGES = ROOT / 'exact/assets/demo/pages'
+PAGES = ROOT / 'exact/assets/fixture/pages'
 BOARD = (ROOT / 'skills/coconut/references/board.html').read_text()
 END = date(2026, 11, 30)
 UPDATED = '2026-11-30T12:00:00Z'
