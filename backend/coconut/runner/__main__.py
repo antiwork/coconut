@@ -37,13 +37,14 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import NAMES, OFF, choose, chosen, harness, setting
+from . import NAMES, OFF, SERVICE, choose, chosen, harness, setting
 
 log = logging.getLogger('coconut.runner')
 
@@ -256,37 +257,45 @@ class Chat:
             except (OSError, ValueError):
                 pass
 
-    def say(self, turn: dict, key: str, text: str) -> None:
+    def say(self, turn: dict, key: str, text: str) -> bool:
+        """Send one message of the agent. False when the service did not get it in each try."""
         # `interim` marks a complete message: the service shows it at once.
-        self.runner.bridge.event(turn['id'], 'send', message_id=f'{turn["id"]}:{key}', text=text, interim=True)
+        return self.runner.bridge.event(turn['id'], 'send', message_id=f'{turn["id"]}:{key}', text=text,
+                                        interim=True) is not None
 
     def turn(self, turn: dict) -> tuple[str, dict | None]:
         """Run one turn. Return the outcome and the usage of its `done`."""
         tool = self.runner.harness
-        problem = (tool.MISSING if not tool.installed() else
-                   None if tool.account(self.home)['signed_in'] else tool.SIGNED_OUT)
-        if problem:
-            # The message is the whole answer. A failed turn would add a second message of the service to it.
-            self.say(turn, 'runner', problem)
-            log.warning('A turn did not run: the harness %s is %s.', tool.name,
-                        'missing' if problem == tool.MISSING else 'signed out')
-            return 'success', None
         if not self.home.is_dir():
             log.warning('The agent folder of a turn is not there.')
             return 'failure', None
-        tool.prepare(self.home)
+        signed = tool.account(self.home)['signed_in'] if tool.installed() else False
+        if signed is None:
+            log.warning('A turn did not run: the harness %s did not say whether it is signed in.', tool.name)
+            return 'failure', None
+        problem = tool.MISSING if not tool.installed() else None if signed else tool.SIGNED_OUT
+        problem = problem or tool.prepare(self.home)
+        if problem:
+            # The message is the whole answer. A failed turn would add a second message of the service to it.
+            log.warning('A turn did not run: the harness %s is %s.', tool.name,
+                        {tool.MISSING: 'missing', tool.SIGNED_OUT: 'signed out'}.get(problem, 'not set up'))
+            return ('success' if self.say(turn, 'runner', problem) else 'failure'), None
         session = self.runner.session(self.id)
-        outcome, spent, heard = self.run(turn, session)
-        if session and not heard and not self.stopped:
+        if session and tool.session_lost(self.home, session):
             log.warning('The harness %s no longer has the session of a chat. The chat starts a new one.', tool.name)
-            # The harness no longer has the session of this chat: the chat starts a new one.
+            session = self.runner.session(self.id, forget=True)
+        outcome, spent, lost = self.run(turn, session)
+        if session and lost and not self.stopped:
+            # Only the word of the harness that the session is gone forgets it. A run that fails in another way, for
+            # example a process that ends before its first line, is a failed turn, and the chat keeps its session.
+            log.warning('The harness %s no longer has the session of a chat. The chat starts a new one.', tool.name)
             self.runner.session(self.id, forget=True)
-            outcome, spent, heard = self.run(turn, None)
+            outcome, spent, lost = self.run(turn, None)
         return outcome, spent
 
     def run(self, turn: dict, session: str | None) -> tuple[str, dict | None, bool]:
-        """One process of the harness for one turn. Return the outcome, the usage, and whether the harness said
-        anything at all."""
+        """One process of the harness for one turn. Return the outcome, the usage, and whether the harness said that
+        it no longer has the session."""
         tool, resumed = self.runner.harness, bool(session)
         arguments, env = tool.command_line(self.home, session)
         rotate(self.runner.data / 'logs' / 'harness.log')
@@ -297,18 +306,17 @@ class Chat:
                                        start_new_session=True)
         self.process = process
         self.runner.track(process)
-        memory, used, outcome, heard, note = {}, {}, None, False, ''
+        memory, used, outcome, lost, note, sent = {}, {}, None, False, '', True
         try:
             if self.stopped:
-                return 'failure', None, True
+                return 'failure', None, False
             self._write(process, tool.prompt(prompt(turn)))
             for line in process.stdout:
                 for event in tool.events(line, memory):
-                    heard = True
                     if event[0] == 'session':
                         session = self.runner.session(self.id, event[1])
                     elif event[0] == 'send':
-                        self.say(turn, event[1], event[2])
+                        sent = self.say(turn, event[1], event[2]) and sent
                     elif event[0] == 'usage':
                         used.update(event[1])
                     elif event[0] == 'note':
@@ -317,7 +325,7 @@ class Chat:
                         outcome = event[1]
                     elif event[0] == 'lost':
                         # Nothing of the turn ran. With a session, the caller starts the turn again in a new one.
-                        outcome, heard = 'failed', False
+                        outcome, lost = 'failed', True
                 if outcome:
                     break
         finally:
@@ -343,7 +351,10 @@ class Chat:
         else:
             spent.pop('total', None)
             spent['harness'] = tool.name
-        return ('success' if outcome == 'success' else 'failure'), spent, heard
+        if not sent:
+            # A message did not reach the service: the chat does not have the whole answer.
+            log.warning('A message of a turn did not reach the service. The turn fails.')
+        return ('success' if outcome == 'success' and sent else 'failure'), spent, lost
 
 
 class Runner:
@@ -380,9 +391,10 @@ class Runner:
                 change(groups)
                 try:
                     self.running.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                    temporary = self.running.with_name(self.running.name + '.new')
-                    temporary.write_text(json.dumps(groups))
-                    os.replace(temporary, self.running)
+                    with tempfile.NamedTemporaryFile('w', dir=self.running.parent, prefix='.running-',
+                                                     delete=False) as handle:
+                        handle.write(json.dumps(groups))
+                    os.replace(handle.name, self.running)
                 except OSError:
                     log.exception('The record of the running processes was not written.')
             return groups
@@ -473,7 +485,10 @@ class Runner:
 
     def run(self) -> None:
         """Poll for each agent whose chat is connected, until a stop or until the service is gone."""
-        parent = os.getppid()
+        # The service that started this runner, by the ID that it gave. A service that was killed before this line
+        # is gone already: the parent that the system names now is not the service.
+        given = os.environ.get(SERVICE, '')
+        parent = int(given) if given.isdigit() else os.getppid()
         (self.data / 'logs').mkdir(mode=0o700, exist_ok=True)
         log.warning('The runner starts with the harness %s.', self.harness.name)
         read = 0.0

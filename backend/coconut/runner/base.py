@@ -76,12 +76,18 @@ class Harness:
         return self.binary() is not None
 
     def account(self, home: Path | None = None) -> dict:
-        """For the agent folder `home`, or for this Mac without one: `signed_in`, `account` (the label that the harness itself reports, or None) and `sign_in` (how a person signs
+        """For the agent folder `home`, or for this Mac without one: `signed_in` (None when the harness did not say), `account` (the label that the harness itself reports, or None) and `sign_in` (how a person signs
         it in). More keys are facts for `status`, never a secret."""
         raise NotImplementedError
 
-    def prepare(self, home: Path) -> None:
-        """Make the agent folder ready for a run. Most harnesses need nothing."""
+    def prepare(self, home: Path) -> str | None:
+        """Make the agent folder ready for a run. Return None, or what the agent writes into the chat when the folder
+        cannot run a turn. Most harnesses need nothing."""
+
+    def session_lost(self, home: Path, session: str) -> bool:
+        """Whether the harness no longer has the session, when it can say so before a run. Else the output says it
+        (the event `lost`). Only these two forget a session: a run that fails in another way keeps it."""
+        return False
 
     def command_line(self, home: Path, session: str | None) -> tuple[list[str], dict]:
         """The arguments and the environment of one run for a chat of the agent folder `home`. With `session`, the run

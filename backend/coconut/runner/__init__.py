@@ -37,6 +37,8 @@ NAMES = tuple(MODULES)
 DEFAULT = 'mote'
 OFF = 'off'
 PID_FILE = 'runner.pid'
+# The variable that gives the runner the process ID of its service.
+SERVICE = 'COCONUT_RUNNER_SERVICE'
 RESTART_SECONDS = 5
 # A runner that ends in under HEALTHY_SECONDS starts again after twice the wait of the time before, up to this.
 RESTART_MOST = 300
@@ -141,7 +143,9 @@ class RunnerChild:
     def _run(self, arguments: list[str], logs: Path) -> None:
         # The child finds the package of this service, from each working folder.
         backend = str(Path(__file__).resolve().parents[2])
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, (backend, os.environ.get('PYTHONPATH')))))
+        # SERVICE names this process: a runner whose parent is another process ends (__main__.Runner.run).
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, (backend, os.environ.get('PYTHONPATH')))),
+                   **{SERVICE: str(os.getpid())})
         wait = RESTART_SECONDS / 2
         while not self.stopping.is_set():
             began = time.monotonic()

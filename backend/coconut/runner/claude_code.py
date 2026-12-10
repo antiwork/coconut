@@ -44,12 +44,20 @@ class ClaudeCode(Harness):
         program = self.binary()
         if program is None:
             return answer
-        try:
-            done = subprocess.run([program, 'auth', 'status', '--json'], capture_output=True, text=True, timeout=30,
-                                  stdin=subprocess.DEVNULL, env=base_env())
-            status = json.loads(done.stdout)
-        except (OSError, subprocess.SubprocessError, ValueError):
-            return answer
+        status = None
+        for _ in range(2):
+            try:
+                done = subprocess.run([program, 'auth', 'status', '--json'], capture_output=True, text=True,
+                                      timeout=30, stdin=subprocess.DEVNULL, env=base_env())
+                status = json.loads(done.stdout)
+            except (OSError, subprocess.SubprocessError, ValueError):
+                status = None
+            if isinstance(status, dict):
+                break
+        else:
+            # Claude Code did not say, two times. That is not "signed out": the turn fails, and the chat gets no
+            # wrong reason.
+            return dict(answer, signed_in=None)
         if isinstance(status, dict):
             answer['signed_in'] = status.get('loggedIn') is True
             label = status.get('email') or status.get('authMethod')
@@ -106,9 +114,9 @@ class ClaudeCode(Harness):
                      for key, field in MODEL_USAGE.items()},
                     model=str(next(iter(models)))[:200], provider='anthropic',
                     cost_usd=cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None)
-            if event.get('startup_failure_reason') == 'resume_target_not_found' or (
-                    event.get('is_error') and event.get('num_turns') == 0 and event.get('errors')):
-                # Nothing ran. With `--resume`, Claude Code no longer has the session: the runner starts a new one.
+            if event.get('startup_failure_reason') == 'resume_target_not_found' or any(
+                    'No conversation found' in str(error) for error in event.get('errors') or []):
+                # `claude --resume` with a session that Claude Code no longer has: the runner starts a new one.
                 yield 'note', ' '.join('; '.join(str(error) for error in event.get('errors') or []).split())
                 yield ('lost',)
             elif event.get('subtype') == 'success' and not event.get('is_error'):
