@@ -324,7 +324,7 @@ class TeamPhonePush:
                 # again then, with the read position of the member.
                 self._push_later(HOLD - SETTLE, space, member, share, entry, device_id, tries, HELD)
                 continue
-            if kept is None and (not schedule['enabled'] or not in_window(schedule, current)):
+            if kept is None and schedule['enabled'] and not in_window(schedule, current):
                 # Outside the work hours of this phone, an item that did not reach the relay waits for their next
                 # opening and is decided again then.
                 self._push_later(next_opening(schedule, current) - current, space, member, share, entry, device_id,

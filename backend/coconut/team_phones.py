@@ -303,8 +303,10 @@ class TeamPhones:
             with self.lock:
                 row = self.team_store.room(space)
             # `has` and `space_name` tell the app what this space has and the name that it shows (Service.has).
+            # `decisions` stays as an empty list because an app before 2026-12-10 merges it with no check; the app of
+            # today reads none of it (docs/exact.md).
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
-                    'artifacts': [], 'has': self.has,
+                    'decisions': [], 'artifacts': [], 'has': self.has,
                     'space_name': row['name'] if row and row['state'] == ACTIVE else ''}
         if (method, path) == ('GET', '/v1/updates'):
             return self._phone_updates(space, member, data)
