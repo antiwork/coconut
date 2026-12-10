@@ -18,12 +18,12 @@ reaches the service through an end-to-end encrypted relay tunnel. It never reads
 | --- | --- |
 | Agent record | The `bots` table: ID, name, avatar, color, the agent folder (`home`), the space folder (`folder`), `chat` and `plugin` (`POST` and `PATCH /v1/team/bots`) |
 | The files of an agent | The agent folder. The service changes no file there, except the pages with `pages_in_files` |
-| What an agent cannot finish | One blocker file in the folder of the agent (`docs/blockers.md`); Coconut has no board |
+| What an agent cannot finish | One GitHub issue in the repository of the space, assigned to the member who can unblock it (`docs/issues.md`); Coconut keeps no copy, no board and no card |
 | Limits of parallel work | One turn at a time in each chat (`team_store.TRIGGER_CHAT`), and at most 4 chats of one agent at the same time (`team_turns.BOT_TURNS`) |
 | Spaces, their members and the copy of each team log | Coconut SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
 | Keys and member tokens of the spaces | One private file for each space in `<data>/team` |
 | Phones of the members | Only with the setting `team-phones`: the tables `devices` and `team_phones`. See [Phones of a Mac with no person](team-log.md#phones-of-a-mac-with-no-person). |
-| Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar`, `blockers` and `pages` that `team_turns.member_rules` makes |
+| Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar`, `blockers` and `pages` that `team_turns.member_rules` makes. The `blockers` folder stays for the history of an older Mac and holds nothing new |
 | Pages | The rows `documents` and `document_versions`, or files with `pages_in_files` (see [Pages as files](#pages-as-files)) |
 | Usage | The `turn_usage` table (`backend/coconut/usage.py`) |
 
@@ -150,7 +150,8 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 
 ### No board
 
-Coconut has no board. An agent does the work, and what it cannot finish is a blocker file (`docs/blockers.md`).
+Coconut has no board. An agent does the work, and what it cannot finish is a GitHub issue assigned to a member
+(`docs/issues.md`). Nothing of Coconut asks a person a question: no card, no decision, no tool of a turn.
 
 ### Usage
 
