@@ -1,0 +1,100 @@
+import CoconutKit
+import Foundation
+
+/// `Coconut.app --preview-fixture <step>[:<state>]`: one step of the setup window in one state, with made-up facts and
+/// no service, for a screenshot. No button of a fixture does work.
+extension SetupModel {
+    static let fixtures = [
+        "install", "install:python", "install:login", "install:working", "install:failed",
+        "space", "space:working", "space:failed",
+        "phone", "phone:working", "phone:link", "phone:paired", "phone:failed",
+        "done", "done:claude",
+    ]
+
+    static func fixture(_ name: String) -> SetupModel? {
+        guard fixtures.contains(name) else { return nil }
+        let model = SetupModel(app: nil)
+        let parts = name.split(separator: ":").map(String.init)
+        let state = parts.count > 1 ? parts[1] : ""
+        let folder = model.installFolder
+        model.names = SpaceSetup.Names(you: "Ada Lovelace", space: "Ada\u{2019}s space", agent: "Coconut",
+                                       folder: "/Users/ada/Coconut Spaces/Ada\u{2019}s space")
+        var rows = [
+            CheckRow(id: "python", title: "Python", detail: "Python is on this Mac.", phase: .done),
+            CheckRow(id: "login", title: "Open at login", detail: "Coconut opens by itself when you log in.", phase: .waiting),
+            CheckRow(id: "source", title: "Copy Coconut to this Mac", detail: "Coconut goes into \(folder).", phase: .waiting),
+            CheckRow(id: "service", title: "Start Coconut", detail: "Coconut runs in the background.", phase: .waiting),
+        ]
+        var status = SetupStatus(python: "/opt/homebrew/bin/python3", install: folder, installed: true, service: .running,
+                                 chat: false, phonesOn: false, phoneMembers: [], claudeCode: nil)
+        switch parts[0] {
+        case "install":
+            model.step = .install
+            model.installOffered = state.isEmpty
+            switch state {
+            case "python":
+                rows[0].detail = "Coconut needs Python 3.11 or later, and this Mac does not have it. Install Python, then check again."
+                rows[0].phase = .failed
+                rows[0].actions = [.getPython, .checkAgain]
+            case "login":
+                rows[1].detail = "macOS waits for you. Turn Coconut on in Login Items. This window goes on by itself."
+                rows[1].phase = .failed
+                rows[1].actions = [.openLoginItems]
+            case "working":
+                rows[1].phase = .done
+                rows[2].detail = "Copying Coconut to \(folder). This takes a minute or two."
+                rows[2].phase = .working
+            case "failed":
+                rows[1].phase = .done
+                rows[2].detail = "The install did not finish: The update failed. Previous source and mode were restored; runtime data was not rewound. "
+                    + "The service did not pass its loopback health check."
+                rows[2].phase = .failed
+                rows[2].actions = [.tryAgain]
+            default:
+                break
+            }
+        case "space":
+            model.step = .space
+            if state == "working" {
+                model.spacePhase = .working
+                model.spaceLine = "Adding Coconut to your space."
+            } else if state == "failed" {
+                model.spacePhase = .failed
+                model.spaceLine = "This network made too many spaces. Try again in an hour."
+            }
+        default:
+            status.space = model.names.space
+            status.room = String(repeating: "0", count: 64)
+            status.memberName = model.names.you
+            status.agent = model.names.agent
+            status.agentFolder = model.names.folder
+            status.chat = true
+            if parts[0] == "done" {
+                model.step = .done
+                status.phonesOn = true
+                status.phoneMembers = [.init(member: "m", name: model.names.you, room: status.room ?? "", phones: 1)]
+                model.claudeFound = state == "claude"
+            } else {
+                model.step = .phone
+                switch state {
+                case "working": model.phone = .working("Getting this Mac ready for your iPhone.")
+                case "link":
+                    model.phone = .link("coconut://pair/amaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibae"
+                                        + "aqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaq",
+                                        expires: Date().addingTimeInterval(590))
+                case "paired": model.phone = .paired
+                case "failed":
+                    model.phone = .failed("Coconut could not reach its server. Check the internet connection, then try again.")
+                default: model.phone = .getApp
+                }
+            }
+        }
+        if parts[0] != "install" {
+            rows = rows.map { CheckRow(id: $0.id, title: $0.title, detail: $0.detail, phase: .done) }
+        }
+        model.rows = rows
+        model.installed = parts[0] != "install"
+        model.status = status
+        return model
+    }
+}
