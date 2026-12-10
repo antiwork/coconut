@@ -92,6 +92,7 @@ test('a page over the limit and a bad slug or key are refused', async () => {
   const r = relay();
   assert.equal((await r.put('gumroad', 'finance', 'x'.repeat(MAX_HTML + 1))).status, 413);
   assert.equal((await r.put('Bad_Slug', 'finance')).status, 400);
+  assert.equal((await r.put('www', 'finance')).status, 400);
   assert.equal((await r.put('gumroad', 'Bad Key')).status, 400);
   assert.equal((await r.put('gumroad', 'finance', '')).status, 400);
 });

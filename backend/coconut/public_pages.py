@@ -31,6 +31,8 @@ from .service_base import ServiceError
 log = logging.getLogger(__name__)
 
 DOMAIN = 'workcoconut.com'
+# Hosts of the domain that another Worker answers (www is the site), so a space never gets them (relay RESERVED_SLUGS).
+RESERVED_SLUGS = {'www'}
 # The limit of the relay (relay/src/published.js MAX_HTML), in bytes.
 MAX_FILE = 1500 * 1024
 SCHEMA = '''
@@ -43,6 +45,8 @@ CREATE TABLE IF NOT EXISTS public_sent (room TEXT NOT NULL, key TEXT NOT NULL, d
 def space_slug(name: str) -> str:
     """The subdomain of a space: its name in lowercase letters, digits and hyphens, at most 39 characters."""
     slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:39].strip('-')
+    if slug in RESERVED_SLUGS:
+        return f'{slug}-space'
     return slug or 'space'
 
 

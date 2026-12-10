@@ -4,6 +4,9 @@ main = "src/worker.js"
 compatibility_date = "2026-09-10"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
+# The public pages (src/published.js). www.workcoconut.com and workcoconut.com are custom domains of the site Worker and
+# win over this route, so the relay reserves the slug www.
+routes = [{ pattern = "*.workcoconut.com/*", zone_name = "workcoconut.com" }]
 
 [vars]
 # The bundle ID of the Exact app from TestFlight. A route that the relay stored without a topic takes it as its APNs topic.
@@ -67,8 +70,7 @@ class_name = "ReviewDesk"
 tag = "v7"
 new_sqlite_classes = ["ReviewDesk"]
 
-# The pages that a member marked public (src/published.js). The route that sends *.workcoconut.com to this Worker is a DNS
-# and zone setting of the domain, not made here: a route to a zone that the account lacks fails the whole deploy.
+# The pages that a member marked public (src/published.js), served on the route *.workcoconut.com/* above.
 [[durable_objects.bindings]]
 name = "PUBLISHED"
 class_name = "PublishedSite"

@@ -15,6 +15,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 export const MAX_HTML = 1500 * 1024;
 export const MAX_PAGES = 100;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+// A host of the domain that a custom domain of another Worker answers before the route: no space may store pages there.
+export const RESERVED_SLUGS = new Set(['www']);
 const KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const HEX64 = /^[a-f0-9]{64}$/;
 const POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
@@ -46,7 +48,7 @@ export async function handlePublished(request, env, verify) {
   if (!match) return null;
   const [, room, slug, key] = match;
   if (!['PUT', 'DELETE'].includes(request.method)) return status(405);
-  if (!SLUG.test(slug) || !KEY.test(key)) return status(400);
+  if (!SLUG.test(slug) || RESERVED_SLUGS.has(slug) || !KEY.test(key)) return status(400);
   if (!/^Bearer [a-f0-9]{64}$/.test(request.headers.get('authorization') || '')) return status(401);
   if (!(await verify(request, room))) return status(401);
   const length = Number(request.headers.get('content-length') || 0);
