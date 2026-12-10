@@ -13,6 +13,9 @@ The harnesses are real code with a stand-in at the far end:
   key file of the scratch folder names that server and a key that is no key. Without vendor/mote, its checks are skipped.
 - Claude Code is a script that speaks stream-json (FAKE_CLAUDE), found through COCONUT_CLAUDE.
 
+The wait after a start of the service (gateway_bridge.GRACE_SECONDS, 90 seconds) is GRACE seconds in the service of
+the check, so the check does not wait a minute and a half for each start. Nothing else of the bridge is changed.
+
 Each line of the output is one check. The exit status is 1 when a check fails.
 """
 from __future__ import annotations
@@ -39,6 +42,10 @@ from coconut.runner import __main__ as loop  # noqa: E402
 from coconut.server import APIServer  # noqa: E402
 from coconut.service import Service  # noqa: E402
 from coconut.usage import GATEWAY_USAGE, checked_usage  # noqa: E402
+
+# The wait after a start, in the service of this process (see above).
+GRACE = 4
+OUTSIDE = 'from outside'
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 """A stand-in for Claude Code: `auth status --json`, and `-p` with stream-json in and out."""
@@ -130,20 +137,50 @@ class Check:
         os.environ['COCONUT_CLAUDE'] = str(self.fake)
         self.model = ModelServer(('127.0.0.1', 0), ModelServer.Handler)
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
-        self.service = Service(self.data)
+        self.usage: dict[str, dict] = {}
+        self.child = self.service = None
+        gateway_bridge.GRACE_SECONDS = GRACE
+        self.open(self.data)
+        self.home = self.declare(self.home)
+
+    def open(self, data: Path) -> None:
+        """Start the service of the checkout on a data folder, in this process, as server.main does."""
+        self.data = data
+        self.service = Service(data)
         self.server = APIServer(('127.0.0.1', 0), self.service)
         self.port = self.server.server_address[1]
-        assert self.port != 8960 and '/tmp/' in str(self.data)
+        assert self.port != 8960 and '/tmp/' in str(data)
         threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': .2}, daemon=True).start()
         self.bridge = self.service.gateway_bridge
         self.bridge.publish(f'http://127.0.0.1:{self.port}')
         self.service.start()
-        self.usage: dict[str, dict] = {}
         self.bridge.spent = lambda turn, chat, starter, spent, started: self.usage.__setitem__(turn, spent)
-        agent = self.call('POST', '/v1/team/bots', {'name': 'Check', 'home': str(self.home)})['bot']
+
+    def shut(self) -> None:
+        if self.child:
+            self.child.close()
+            self.child = None
+        if self.service:
+            self.server.shutdown()
+            self.server.server_close()
+            self.service.close()
+            self.service = None
+
+    def declare(self, home: Path) -> Path:
+        """Declare an agent for the folder, and connect its chat."""
+        home.mkdir(exist_ok=True)
+        agent = self.call('POST', '/v1/team/bots', {'name': home.name.capitalize(), 'home': str(home)})['bot']
         self.call('PATCH', f'/v1/team/bots/{agent["id"]}', {'chat': True})
-        self.home = Path(agent['home'])
-        self.child = None
+        return Path(agent['home'])
+
+    def child_start(self) -> str | None:
+        """Start the runner as server.main does: for the harness that the setting gives."""
+        name = runner.chosen(self.data)
+        if name:
+            self.child = runner.RunnerChild(self.data, name)
+            self.child.start()
+            self.until(lambda: self.child.process is not None, 10)
+        return name
 
     def call(self, method: str, path: str, body: dict | None = None) -> dict:
         request = urllib.request.Request(
@@ -210,12 +247,12 @@ class Check:
         return False
 
     def start(self, name: str) -> None:
-        runner.choose(self.data, name)
+        # Only the file of the setting: `use`, which also empties the record of the outside adapters, has its own check.
+        (self.data / runner.SETTING).write_text(name + '\n')
         with self.bridge.lock:
             # The poll of a runner that the check stopped before does not count for this one.
             self.bridge.adapters.clear()
-        self.child = runner.RunnerChild(self.data, name)
-        self.child.start()
+        self.child_start()
         self.say(f'{name}: the runner polls for the agent folder', self.until(
             lambda: self.child.process is not None and self.bridge.connected(str(self.home))))
 
@@ -263,12 +300,10 @@ class Check:
 
         sign_out()
         out = self.answer('signed out?')
-        self.say(f'{name}: a signed-out harness makes one message and a failed turn',
-                 self.texts(out) == [signed_out] and self.ended(out) == 'failed' and not self.below(pid),
-                 repr(self.texts(out)))
+        self.say(f'{name}: a signed-out harness makes one message, and the turn ends with it',
+                 self.texts(out) == [signed_out] and self.ended(out) == 'completed' and not self.below(pid)
+                 and len(out['events']) == 2, repr(out['events']))
         sign_in()
-
-        self.outside(name)
 
         hung = self.ask('hang', 'chat-3')
         running = self.until(lambda: self.below(pid) and self.bridge.turns[hung['id']].shown)
@@ -278,61 +313,161 @@ class Check:
             lambda: not any(alive(process) for process in (pid, *below)), 15))
         self.bridge.cancel(hung['id'])
 
-    def outside(self, name: str) -> None:
-        """An outside adapter polls for the same home: it gets the turn, and the runner gets none."""
+    def adapter(self, home: Path):
+        """An outside adapter of a home: it polls without the mark `bundled` and answers each turn with OUTSIDE.
+        Return the event that stops it, its thread, and the turns that it took."""
         stop, taken = threading.Event(), []
 
-        def adapter():
+        def poll():
             while not stop.is_set():
-                answer = self.call('POST', '/v1/gateway/poll', {'home': str(self.home), 'active': [], 'wait': 1})
+                answer = self.call('POST', '/v1/gateway/poll', {'home': str(home), 'active': [], 'wait': 1})
                 for turn in answer.get('turns') or []:
                     taken.append(turn['id'])
-                    for event in ({'kind': 'send', 'message_id': 'o', 'text': 'from outside', 'interim': True},
+                    for event in ({'kind': 'send', 'message_id': 'o', 'text': OUTSIDE, 'interim': True},
                                   {'kind': 'done', 'outcome': 'success'}):
                         self.call('POST', '/v1/gateway/events', dict(event, turn_id=turn['id']))
-        thread = threading.Thread(target=adapter, daemon=True)
+        thread = threading.Thread(target=poll, daemon=True)
         thread.start()
-        self.until(lambda: str(self.home) in self.bridge.outside, 5)
-        turns = [self.answer(f'who answers {number}?') for number in range(3)]
-        self.say(f'{name}: the runner takes no turn of a home with an outside adapter',
-                 all(self.texts(turn) == ['from outside'] for turn in turns) and len(taken) == 3,
-                 repr([self.texts(turn) for turn in turns]))
+        return stop, thread, taken
+
+    def record(self) -> dict:
+        try:
+            return json.loads((self.data / 'runner' / 'homes.json').read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def waits(self, text: str, seconds: float) -> tuple[dict, bool]:
+        """Give a turn and watch it for some seconds. Return it, and whether nobody took it in that time."""
+        turn = self.ask(text)
+        time.sleep(seconds)
+        state = self.bridge.turns[turn['id']].state if turn['id'] in self.bridge.turns else 'gone'
+        return turn, state == 'pending' and not turn['events'] and not self.bridge.connected(str(self.home))
+
+    def existing_mac(self, key) -> None:
+        """A Mac from before the runner of Coconut: an agent that answers in its chats through an outside adapter, no
+        file `harness`, and no record of the answerers. The model has a key, so a turn that the runner took would show
+        as "pong", and without a key as the message of the set-up."""
+        self.shut()
+        self.open(self.scratch / 'data-existing')
+        self.home = self.declare(self.scratch / 'existing')
+        self.shut()
+        (self.data / 'runner' / 'homes.json').unlink()
+        key(self.data)
+        self.say('existing Mac: the data folder has an agent with its chat on, no setting and no record',
+                 not (self.data / runner.SETTING).exists() and not self.record())
+
+        self.open(self.data)
+        name = self.child_start()
+        pid = self.child.process.pid
+        self.say('existing Mac: the update starts the runner with mote, the default',
+                 name == 'mote' and runner.setting(self.data) == ('mote', False) and alive(pid))
+        view = self.call('GET', '/v1/team/bots')['bots'][0]
+        self.say('existing Mac: the first start writes the home as a home of an outside adapter',
+                 self.record().get('outside') == [str(self.home)] and view['outside'] is True
+                 and self.bridge.grace_left(str(self.home)) == 0, json.dumps(self.record()))
+        # No outside adapter polls yet, for longer than the wait after a start.
+        turn, waited = self.waits('before the adapter is back', GRACE + 6)
+        self.say(f'existing Mac: with the adapter silent for {GRACE + 6} s the runner takes no turn and counts as no '
+                 'adapter', waited and not self.below(pid), self.bridge.turns[turn['id']].state)
+        stop, thread, taken = self.adapter(self.home)
+        turn['done'].wait(20)
+        more = [self.answer(f'who answers {number}?') for number in range(3)]
+        self.say('existing Mac: the outside adapter answers each turn, also the one that waited',
+                 all(self.texts(each) == [OUTSIDE] for each in (turn, *more)) and len(taken) == 4
+                 and not self.below(pid), repr([self.texts(each) for each in (turn, *more)]))
         stop.set()
         thread.join()
-        # The bridge counts an outside adapter as there for ADAPTER_SECONDS after its last poll. The check does not
-        # wait a minute: it makes that time short, for the bridge of this process only.
-        kept, gateway_bridge.ADAPTER_SECONDS = gateway_bridge.ADAPTER_SECONDS, 2
+
+        # A restart of the service, and the adapter stays silent: the record holds, with no limit of time.
+        self.shut()
+        self.open(self.data)
+        self.child_start()
+        pid = self.child.process.pid
+        turn, waited = self.waits('after a restart', GRACE + 6)
+        self.say('existing Mac: after a restart of the service the runner still takes no turn there',
+                 waited and self.record().get('outside') == [str(self.home)] and not self.below(pid)
+                 and not (self.home / 'config.json').exists(), self.bridge.turns[turn['id']].state)
+        self.bridge.cancel(turn['id'])
+        status = loop.status(self.data)
+        self.say('existing Mac: status names the default and the home of the outside adapter',
+                 status['harness'] == 'mote' and status['default'] is True
+                 and status['homes'] == [{'home': str(self.home), 'outside': True, 'bundled': False}],
+                 json.dumps({name: status[name] for name in ('harness', 'setting', 'default', 'homes')}))
+
+        # The step of a person: `use mote`. It empties the record, and the next start has no wait.
+        self.shut()
+        had = runner.choose(self.data, 'mote')
+        gateway_bridge.GRACE_SECONDS = 60
         try:
-            time.sleep(2.5)
-            back = self.answer('and now?')
-            self.say(f'{name}: the runner takes the turns again when the outside adapter is gone',
-                     any('pong: and now?' in text for text in self.texts(back)), repr(self.texts(back)))
+            self.open(self.data)
+            self.child_start()
+            started = time.monotonic()
+            turn = self.answer('after use mote', wait=30)
+            self.say('existing Mac: `use mote` empties the record, and the runner answers at once',
+                     had == [str(self.home)] and any('pong: after use mote' in text for text in self.texts(turn))
+                     and runner.setting(self.data) == ('mote', True), f'{time.monotonic() - started:.1f} s, '
+                     + repr(self.texts(turn)))
         finally:
-            # The outside adapter of the check is gone for good, so the bridge forgets it with the real time back.
-            with self.bridge.lock:
-                self.bridge.outside.clear()
-            gateway_bridge.ADAPTER_SECONDS = kept
+            gateway_bridge.GRACE_SECONDS = GRACE
+        stop, thread, taken = self.adapter(self.home)
+        self.until(lambda: self.bridge.outside(str(self.home)), 5)
+        turn = self.answer('the adapter is back')
+        self.say('existing Mac: an outside adapter that polls again has the home again',
+                 self.texts(turn) == [OUTSIDE] and self.record().get('outside') == [str(self.home)]
+                 and self.record().get('bundled') == [], repr(self.texts(turn)))
+        stop.set()
+        thread.join()
+
+    def new_mac(self, key, signed_out: str) -> None:
+        """A new Mac: no setting, no record, and the agent comes after the first start of the service."""
+        self.shut()
+        self.open(self.scratch / 'data-new')
+        self.say('new Mac: the first start writes an empty record', self.record() == {
+            'outside': [], 'bundled': [], 'chosen': False}, json.dumps(self.record()))
+        name = self.child_start()
+        self.home = self.declare(self.scratch / 'new')
+        left = self.bridge.grace_left(str(self.home))
+        turn = self.answer('no key yet')
+        after = turn['events'][0][2] - self.bridge.started if turn['events'] else 0
+        self.say('new Mac: a turn in the wait after a start is not dropped, and without a key the chat gets one '
+                 'message of the set-up', name == 'mote' and 0 < left <= GRACE and after >= GRACE
+                 and self.texts(turn) == [signed_out] and self.ended(turn) == 'completed'
+                 and len(turn['events']) == 2, f'answered {after:.1f} s after the start, wait {GRACE} s: '
+                 + repr(self.texts(turn)))
+        key(self.data)
+        turn = self.answer('with a key')
+        self.say('new Mac: with a key the runner answers, and the record names the home as its own',
+                 any('pong: with a key' in text for text in self.texts(turn))
+                 and self.record().get('bundled') == [str(self.home)], json.dumps(self.record()))
+        self.shut()
+        gateway_bridge.GRACE_SECONDS = 60
+        try:
+            self.open(self.data)
+            self.child_start()
+            started = time.monotonic()
+            turn = self.answer('after a restart', wait=30)
+            self.say('new Mac: a home that the runner answered before has no wait after a restart',
+                     any('pong: after a restart' in text for text in self.texts(turn)),
+                     f'{time.monotonic() - started:.1f} s')
+        finally:
+            gateway_bridge.GRACE_SECONDS = GRACE
 
     def missing(self) -> None:
         """A harness that is not installed: the loop of the runner in this process, with a harness without a program."""
-        runner.choose(self.data, 'claude-code')
+        (self.data / runner.SETTING).write_text('claude-code\n')
         mine = loop.Runner(self.data, 'claude-code')
         mine.harness.binary = lambda: None
         thread = threading.Thread(target=mine.run, daemon=True)
         thread.start()
         self.until(lambda: self.bridge.connected(str(self.home)))
         turn = self.answer('anyone?', 'chat-4')
-        self.say('a missing harness makes one message and a failed turn',
-                 self.texts(turn) == [mine.harness.MISSING] and self.ended(turn) == 'failed', repr(self.texts(turn)))
+        self.say('a missing harness makes one message, and the turn ends with it',
+                 self.texts(turn) == [mine.harness.MISSING] and self.ended(turn) == 'completed', repr(self.texts(turn)))
         mine.stopping.set()
         thread.join(5)
 
     def close(self) -> None:
-        if self.child:
-            self.child.close()
-        self.server.shutdown()
-        self.server.server_close()
-        self.service.close()
+        self.shut()
         self.model.shutdown()
 
 
@@ -349,7 +484,8 @@ def alive(pid: int) -> bool:
 
 
 def service_process(check: Check) -> None:
-    """The real `python -m coconut`: no runner without the setting, one runner with it, and none after its stop."""
+    """The real `python -m coconut`: no runner with the setting off, one runner without a setting, and none after its
+    stop."""
     def start(data: Path):
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
@@ -366,20 +502,21 @@ def service_process(check: Check) -> None:
             return None
 
     data = check.scratch / 'data-off'
+    runner.choose(data, runner.OFF)
     process, line = start(data)
     time.sleep(2)
-    check.say('with no setting the service starts no runner', line.endswith('It runs no agent.')
+    check.say('with the setting off the service starts no runner', line.endswith('It runs no agent.')
               and runner_pid(data) is None and not check.below(process.pid), line)
     process.terminate()
     process.wait(30)
 
     data = check.scratch / 'data-on'
-    runner.choose(data, 'claude-code')
     process, line = start(data)
     check.until(lambda: runner_pid(data) is not None, 10)
     pid = runner_pid(data)
-    check.say('with the setting the service starts the runner as its child',
-              pid in check.below(process.pid) and 'Its runner runs the agents on claude-code.' in line, line)
+    check.say('with no setting the service starts the runner with mote as its child',
+              pid in check.below(process.pid) and 'Its runner runs the agents on mote.' in line
+              and json.loads((data / 'process.json').read_text()).get('harness') == 'mote', line)
     process.terminate()
     process.wait(30)
     check.say('a stop of the service stops the runner', pid is not None and check.until(lambda: not alive(pid), 15)
@@ -407,6 +544,10 @@ def main() -> int:
                 mote.key_file.parent.mkdir(parents=True, exist_ok=True)
                 mote.key_file.write_text(f'ANTHROPIC_BASE_URL=http://127.0.0.1:{check.model.server_address[1]}\n'
                                          + value)
+
+            def give_key(data: Path):
+                (data / 'mote').mkdir(parents=True, exist_ok=True)
+                (data / 'mote' / 'mote.env').write_text(mote.key_file.read_text())
             key('ANTHROPIC_API_KEY=no-key-of-the-check\n')
             check.say('mote: a key file that others can read gets mode 0600',
                       mote.account()['key'] is True and mote.key_file.stat().st_mode & 0o777 == 0o600)
@@ -422,9 +563,12 @@ def main() -> int:
                       and 'recall' in subprocess.run([str(check.data / 'mote' / 'bin' / 'mote'), 'recall', '--help'],
                                                      capture_output=True, text=True,
                                                      env=dict(os.environ, MOTE_HOME=str(check.home))).stdout)
+            check.missing()
+            check.existing_mac(give_key)
+            check.new_mac(give_key, mote.SIGNED_OUT)
         else:
             print('skip mote: this checkout has no vendor/mote.')
-        check.missing()
+            check.missing()
         service_process(check)
     finally:
         check.close()
