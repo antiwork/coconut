@@ -10,7 +10,7 @@ metadata:
 
 # Coconut
 
-Coconut is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. It runs no agent: the harness of each agent runs its turns and takes them from the service. The phone reaches the service through an end-to-end encrypted relay.
+Coconut is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. The harness of each agent runs its turns and takes them from the service. The service runs no agent itself: it starts the runner of Coconut, which runs the agents on mote, unless the Mac has its own adapter for an agent or the runner is off. The phone reaches the service through an end-to-end encrypted relay.
 
 Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its blockers (`blockers/`), its record (`record/`) and, when pages are files, its pages (`pages/`). Coconut changes no file there, except the page files.
 
