@@ -22,6 +22,8 @@ adapter takes in TAKE_SECONDS fails with GatewayUnavailable.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hmac
 import json
 import os
@@ -53,10 +55,10 @@ MAX_TEXT = 200_000
 # `delta` stays known: a gateway that still runs the plugin of an earlier version sends partial text for each turn.
 # The bridge drops it (event), so the turn goes on with its complete sends. Remove `delta` when no install has that plugin.
 # `typing`, `tool`, `tool_result` and `subagent` show that the adapter has the turn. They change no message.
-# After its start, the service gives the runner of Coconut no turn of a home for this long, unless the record says
-# that the runner answers there (Homes). An outside adapter that this Mac has from before this record polls first: its
-# poll waits at most POLL_SECONDS, and after a fault it tries again at most 60 seconds later. A turn of that time
-# waits (grace_left).
+# The runner of Coconut gets no turn of a home for this long after its first poll for the home, or after the chat of
+# the agent went on (GatewayBridge.began), unless the record says that the runner answers there (Homes). So an outside
+# adapter of the home polls first: its poll waits at most POLL_SECONDS, and after a fault it tries again at most 60
+# seconds later. A turn of that time waits (grace_left).
 GRACE_SECONDS = 90
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
@@ -86,7 +88,7 @@ class Homes:
     """Which answerer each agent folder has, in `<data>/runner/homes.json`, so it holds over a restart.
 
     - `outside`: the homes for which an outside adapter ever polled. The runner of Coconut never takes a turn there.
-    - `bundled`: the homes of which the runner of Coconut took a turn. They have no wait at a start of the service.
+    - `bundled`: the homes of which the runner of Coconut took a turn.
     - `chosen`: a person chose a harness with `python -m coconut.runner use <name>` (claim). No home has a wait then.
 
     Only claim() empties `outside`: it is the step of a person that moves this Mac from an outside adapter to the
@@ -94,41 +96,102 @@ class Homes:
 
     A data folder without the record is from before the runner of Coconut, or new. Each agent that answers in its chats
     there got its chat from an outside adapter, so the first start writes those homes as `outside`
-    (GatewayBridge.seed). A new Mac has no such agent.
+    (GatewayBridge.seed). A new Mac has no such agent. A record that cannot be read, or that is not such a record, counts
+    as no record: it goes to `homes.json.bad`, and the start writes the homes of the chats again. So a broken file
+    never gives a home of an outside adapter to the runner.
+
+    Two processes write the record: the service, and `use` of a person. Each write holds the lock file, reads the file
+    again, changes it and writes it whole (change), with the file and its folder synced to the disk. The service looks
+    at the file before each use (fresh), so it sees a `use` at once and never writes an older record over it.
     """
 
     def __init__(self, root):
         self.file = Path(root) / 'runner' / 'homes.json'
-        self.new = not self.file.exists()
+        self.outside: set[str] = set()
+        self.bundled: set[str] = set()
+        self.chosen = False
+        self.stamp = None
+        with self._locked():
+            self.new = not self._load()
+
+    @contextlib.contextmanager
+    def _locked(self):
+        self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(self.file.with_name('homes.lock'), 'a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+    def _stamp(self):
+        try:
+            found = self.file.stat()
+        except OSError:
+            return None
+        return found.st_mtime_ns, found.st_size, found.st_ino
+
+    def _load(self) -> bool:
+        """Read the file into this object. False for no file and for a file that is no record, which is set aside."""
         try:
             record = json.loads(self.file.read_text())
+        except FileNotFoundError:
+            return False
         except (OSError, ValueError):
-            record = {}
-        record = record if isinstance(record, dict) else {}
-        self.outside, self.bundled = ({home for home in record.get(name) or [] if isinstance(home, str)}
-                                      for name in ('outside', 'bundled'))
-        self.chosen = record.get('chosen') is True
+            record = None
+        if not (isinstance(record, dict) and isinstance(record.get('chosen'), bool) and all(
+                isinstance(record.get(name), list) and all(isinstance(home, str) for home in record[name])
+                for name in ('outside', 'bundled'))):
+            import logging
+            logging.getLogger(__name__).error('The record of the answerers of the homes cannot be read. It is now '
+                                              'homes.json.bad.')
+            with contextlib.suppress(OSError):
+                os.replace(self.file, self.file.with_name('homes.json.bad'))
+            return False
+        self.outside, self.bundled, self.chosen = set(record['outside']), set(record['bundled']), record['chosen']
+        self.stamp = self._stamp()
+        return True
 
-    def save(self) -> None:
-        """Write the record. A fault keeps it in this process only: the next poll of the outside adapter writes it
-        again."""
+    def _write(self) -> None:
+        """Write the record whole, and sync the file and its folder. A fault keeps the record in this process."""
         try:
-            self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             with tempfile.NamedTemporaryFile('w', dir=self.file.parent, prefix='.homes-', delete=False) as handle:
                 json.dump({'outside': sorted(self.outside), 'bundled': sorted(self.bundled), 'chosen': self.chosen},
                           handle, indent=1)
+                handle.flush()
+                os.fsync(handle.fileno())
             os.replace(handle.name, self.file)
+            folder = os.open(self.file.parent, os.O_RDONLY)
+            try:
+                os.fsync(folder)
+            finally:
+                os.close(folder)
+            self.stamp = self._stamp()
         except OSError:
             import logging
             logging.getLogger(__name__).exception('The record of the answerers of the homes was not written.')
 
+    def fresh(self) -> None:
+        """Take the file when another process changed it. A file that went away or went bad while this process runs is
+        written again from what this process knows."""
+        if self._stamp() != self.stamp:
+            with self._locked():
+                if not self._load():
+                    self._write()
+
+    def change(self, edit) -> None:
+        """Read the record again, change it with `edit(self)`, and write it."""
+        with self._locked():
+            self._load()
+            edit(self)
+            self._write()
+
     @classmethod
     def claim(cls, root) -> list[str]:
-        """A person chose a harness: forget the outside adapters, and wait for none. Return the homes that had one.
-        The service reads the record at its start."""
-        homes = cls(root)
-        had, homes.outside, homes.chosen = sorted(homes.outside), set(), True
-        homes.save()
+        """A person chose a harness: forget the outside adapters, and wait for none. Return the homes that had one."""
+        homes, had = cls(root), []
+
+        def edit(record):
+            had.extend(sorted(record.outside))
+            record.outside, record.chosen = set(), True
+        homes.change(edit)
         return had
 
 
@@ -160,6 +223,10 @@ class GatewayBridge:
         # Which answerer each home has (Homes), and the start of this service for GRACE_SECONDS.
         self.homes = Homes(root)
         self.started = time.monotonic()
+        # When the wait of each home began (GRACE_SECONDS): the first poll of the runner for it, or its chat going on.
+        self.first: dict[str, float] = {}
+        # Whether this service started the runner of Coconut. server.main sets it. Without a runner no turn waits for one.
+        self.bundled_on = False
         # What the harness of each home lacks for the team chat, while the polls of its adapter name it (LACKING).
         self.lacking: dict[str, str] = {}
         self.turns: dict[str, _Turn] = {}
@@ -189,28 +256,49 @@ class GatewayBridge:
         return last is not None and time.monotonic() - last < ADAPTER_SECONDS
 
     def seed(self, homes) -> None:
-        """At the first start with the record (Homes): the homes of the agents that answer in their chats already
-        have an outside adapter."""
+        """At a start without a record (Homes): the homes of the agents that answer in their chats already have an
+        outside adapter."""
         with self.lock:
             if self.homes.new:
-                self.homes.outside |= {os.path.realpath(home) for home in homes}
+                found = {os.path.realpath(home) for home in homes}
+                self.homes.change(lambda record: record.outside.update(found))
                 self.homes.new = False
-                self.homes.save()
+
+    def began(self, home) -> None:
+        """The chat of the agent of the home went on now: the wait of the home begins (GRACE_SECONDS)."""
+        with self.lock:
+            self.first[os.path.realpath(home)] = time.monotonic()
+
+    def _outside(self, home: str) -> bool:
+        """Whether the home is one of an outside adapter. A Mac that has such homes and where no person chose a harness
+        works with outside adapters: there a home that the runner never answered is one too, also before its adapter
+        polled for the first time. The caller holds the lock."""
+        record = self.homes
+        return home in record.outside or (bool(record.outside) and not record.chosen and home not in record.bundled)
+
+    def _grace(self, home: str) -> float:
+        """The seconds for which the runner of Coconut still gets no turn of the home. The caller holds the lock."""
+        record = self.homes
+        if record.chosen or home in record.bundled or self._outside(home):
+            return 0.0
+        first = self.first.get(home)
+        return GRACE_SECONDS if first is None else max(0.0, first + GRACE_SECONDS - time.monotonic())
 
     def outside(self, home) -> bool:
-        """Whether an outside adapter ever polled for the home, so the runner of Coconut takes no turn there."""
+        """Whether the home has an outside adapter (_outside), so the runner of Coconut takes no turn there."""
         with self.lock:
-            return os.path.realpath(home) in self.homes.outside
+            self.homes.fresh()
+            return self._outside(os.path.realpath(home))
 
     def grace_left(self, home) -> float:
-        """The seconds for which the runner of Coconut still takes no turn of the home after this start of the service
-        (GRACE_SECONDS): 0 for a home with an outside adapter, for a home that the runner answered before, and after a
-        person chose a harness."""
-        home = os.path.realpath(home)
+        """The seconds for which a turn of the home waits for the runner of Coconut (GRACE_SECONDS): 0 without a runner,
+        for a home of an outside adapter, for a home that the runner answered before, and after a person chose a
+        harness."""
         with self.lock:
-            if self.homes.chosen or home in self.homes.outside or home in self.homes.bundled:
+            if not self.bundled_on:
                 return 0.0
-            return max(0.0, self.started + GRACE_SECONDS - time.monotonic())
+            self.homes.fresh()
+            return self._grace(os.path.realpath(home))
 
     def lacking_of(self, home) -> str | None:
         """What the harness of a connected adapter of `home` lacks for the team chat, or None."""
@@ -242,15 +330,16 @@ class GatewayBridge:
                 self.lacking.pop(home, None)
             while True:
                 current = time.monotonic()
+                self.homes.fresh()
                 if not bundled and home not in self.homes.outside:
                     # The first poll of an outside adapter of this home: from now on only it answers there.
-                    self.homes.outside.add(home)
-                    self.homes.bundled.discard(home)
-                    self.homes.save()
-                # The runner of Coconut takes no turn of a home with an outside adapter, and none in the wait after a
-                # start of the service. Such a poll does not count as an adapter of the home (connected).
-                outside = bundled and home in self.homes.outside
-                grace = self.grace_left(home) if bundled else 0.0
+                    self.homes.change(lambda record: (record.outside.add(home), record.bundled.discard(home)))
+                if bundled:
+                    self.first.setdefault(home, current)
+                # The runner of Coconut takes no turn of a home of an outside adapter, and none in the wait of the
+                # home. Such a poll does not count as an adapter of the home (connected).
+                outside = bundled and self._outside(home)
+                grace = self._grace(home) if bundled else 0.0
                 yields = outside or grace > 0
                 if not yields:
                     self.adapters[home] = current
@@ -271,8 +360,7 @@ class GatewayBridge:
                 # A poll in the wait after a start looks again at the end of the wait.
                 self.lock.wait(min(deadline - current, grace) if grace > 0 else deadline - current)
             if offered and bundled and home not in self.homes.bundled:
-                self.homes.bundled.add(home)
-                self.homes.save()
+                self.homes.change(lambda record: record.bundled.add(home))
             for turn in offered:
                 turn.state, turn.seen = 'active', time.monotonic()
                 turn.taken, turn.shown, turn.bundled = turn.seen, False, bundled

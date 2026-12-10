@@ -514,8 +514,8 @@ class TeamTurns:
         agent runner went silent in a first run, else True."""
         space, agent, home = turn['room'], turn['bot'], turn['home']
         reply = Reply(self, turn)
-        # A turn that comes in the wait after a start of the service waits for the end of that wait too
-        # (gateway_bridge.GRACE_SECONDS).
+        # A turn of a home that the runner of Coconut never answered waits for the end of the wait of that home too
+        # (gateway_bridge.GRACE_SECONDS). Without a runner, and for a home of an outside adapter, that is 0.
         deadline = time.monotonic() + ADAPTER_SECONDS + self.gateway_bridge.grace_left(home)
         while True:
             while not self.gateway_bridge.connected(home):
