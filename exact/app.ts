@@ -20,7 +20,7 @@ import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEv
 import { attest, resetAttestation } from '@exact/attestation';
 import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
-import { pushFault, registerPush, relayOrDirect, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
+import { pushFault, registerPush, relayOrDirect, unregisterPush, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
@@ -4608,6 +4608,14 @@ const sources: Sources = {
   // The app came back after a time away: a new round replaces the open socket of this round, and only while no write
   // waits for its answer. A round that still connects is left to finish.
   wakeRound: () => ({ ok: writing === 0 && conn !== null && conn.open && conn.ended === '' && conn.key === roundKey }),
+
+  // Unpair this iPhone: the Mac stops its notifications to this phone if it answers within 2 seconds (a failure counts
+  // for nothing), then the phone keeps nothing of the Mac, as after a revoked pairing. The Mac keeps its row of the phone.
+  unpair: async (_args, store, storage) => {
+    await Promise.race([unregisterPush(write).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    forget(store, storage);
+    return { ok: true };
+  },
 
   undoAnswer: ([ref]) => {
     const holding = answers.get(ref);

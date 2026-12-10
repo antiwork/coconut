@@ -195,6 +195,8 @@ test "the space menu of Home opens Settings"
   expect tree has "settings-build"
   expect tree missing "settings-one-bar"
   expect tree missing "settings-people"
+  // The demo has no Mac to unpair from.
+  expect tree missing "settings-unpair"
 
 // Notifications in the demo: the row of Settings says the work hours, the screen shows the demo's choices, and a choice and
 // a pause go at once, with no Save.

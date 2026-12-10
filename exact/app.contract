@@ -335,6 +335,7 @@ component Coconut
   mutation undone as shape Ack refreshes chat, home, inbox
   mutation hurried as shape Ack
   mutation woken as shape Ack then afterWake
+  mutation unpaired as shape Ack then afterUnpair
   mutation repliedBlocker as shape Replied queue refreshes inbox, home, chat then afterReplied
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
   mutation draftSaved as shape Edited refreshes chat, home, inbox then afterDraftSave
@@ -891,6 +892,15 @@ component Coconut
     send phonePushed = registerPhonePush(pushToken, attestState, true)
     if top(nav).name != "settings"
       nav = push(nav, "/settings")
+  // Unpair this iPhone, once the dialog asked: the phone keeps nothing of the Mac (`unpair`), Settings closes, and the
+  // pairing screen shows a new code.
+  action askUnpair
+    showModal("unpair-phone")
+  action unpairPhone
+    send unpaired = unpair()
+  action afterUnpair
+    nav = open(nav, "/")
+    pairsRead = pairsRead + 1
   // The present space in the space menu: a tap keeps it, on Home. (iOS shows a row of a menu only with a press.)
   action keepSpace
     nav = open(nav, "/")
@@ -1658,6 +1668,12 @@ component Coconut
           text "Delete"
         button commandfor="delete-page" command="close" testId="delete-page-cancel"
           text "Cancel"
+      dialog id="unpair-phone" role="alertdialog" aria-label="Unpair this iPhone?" testId="unpair-phone"
+        text "The chats leave this iPhone. They stay on the Mac."
+        button press=unpairPhone destructive=true commandfor="unpair-phone" command="close" testId="unpair-phone-confirm"
+          text "Unpair"
+        button commandfor="unpair-phone" command="close" testId="unpair-phone-cancel"
+          text "Cancel"
       // Pause notifications (PushNotificationSettingsView's menu): the choice goes at once.
       column id="pause-menu" popover="auto" role="menu" aria-label="Pause notifications"
         button press=pauseNotify("30m") popovertarget="pause-menu" popovertargetaction="hide" testId="pause-30m"
@@ -2168,6 +2184,11 @@ component Coconut
                   // A Restore that the Mac refused brings its row back, and says why here.
                   footer
                     text barNote testId="settings-deleted-note"
+              // Unpair asks first (unpair-phone), in a section of its own, as Sign Out in iOS Settings.
+              if mode == "live"
+                section
+                  button press=askUnpair testId="settings-unpair"
+                    text "Unpair this iPhone" color="-exact-system-red"
               // Which binary and which content this phone runs, so the person can say it when something is wrong.
               section
                 footer

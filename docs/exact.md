@@ -103,7 +103,9 @@ iPhone's, in its zone (no picker): a change sends the last registration again wi
 them keeps them. Before the phone sent its token, the When rows say "Turn on notifications to choose when this iPhone
 notifies." A Mac without the settings gets "Update Coconut on your Mac to change what notifies you." Keywords, the
 "Notify my iPhone" delay, Delivery and "What counts as urgent?" are not in this app yet. There is no second pairing
-yet. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
+yet. The last row of a paired phone, "Unpair this iPhone", asks once, sends `DELETE /v1/device/push` (it waits at
+most 2 seconds and ignores a failure), and then forgets the pairing as a revoked phone does: the phone shows a new
+code. The Mac keeps its row of the phone, but the phone no longer has the key. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
 
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it to each notification of

@@ -78,7 +78,9 @@ The phone of a member of a space pairs with a Mac of that space. Before a pairin
 2. Run `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
 3. The phone pairs by itself.
 
-The code works once, for ten minutes, and only for the phone that made it. The phone shows a new code when one ends. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
+The code works once, for ten minutes, and only for the phone that made it. The phone shows a new code when one ends.
+
+To unpair a phone, tap **Unpair this iPhone** at the end of Settings on the phone. The chats leave the phone and stay on the Mac, and the phone shows a new code. The Mac keeps its row of the phone, but the phone no longer has the key. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
 `curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconut. It pairs no phone. Its last line gives the two commands above.
 
