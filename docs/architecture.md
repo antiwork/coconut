@@ -18,12 +18,12 @@ reaches the service through an end-to-end encrypted relay tunnel. It never reads
 | --- | --- |
 | Agent record | The `bots` table: ID, name, avatar, color, the agent folder (`home`), the space folder (`folder`), `chat` and `plugin` (`POST` and `PATCH /v1/team/bots`) |
 | The files of an agent | The agent folder. The service changes no file there, except the pages with `pages_in_files` |
-| What an agent cannot finish | One blocker file in the folder of the agent (`docs/blockers.md`); Coconut has no board |
+| What an agent cannot finish | One GitHub issue in the repository of the space, assigned to the member who can unblock it (`docs/issues.md`); Coconut keeps no copy, no board and no card |
 | Limits of parallel work | One turn at a time in each chat (`team_store.TRIGGER_CHAT`), and at most 4 chats of one agent at the same time (`team_turns.BOT_TURNS`) |
 | Spaces, their members and the copy of each team log | Coconut SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
 | Keys and member tokens of the spaces | One private file for each space in `<data>/team` |
 | Phones of the members | Only with the setting `team-phones`: the tables `devices` and `team_phones`. See [Phones of a Mac with no person](team-log.md#phones-of-a-mac-with-no-person). |
-| Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar`, `blockers` and `pages` that `team_turns.member_rules` makes |
+| Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar`, `blockers` and `pages` that `team_turns.member_rules` makes. The `blockers` folder stays for the history of an older Mac and holds nothing new |
 | Pages | The rows `documents` and `document_versions`, or files with `pages_in_files` (see [Pages as files](#pages-as-files)) |
 | Usage | The `turn_usage` table (`backend/coconut/usage.py`) |
 
@@ -80,8 +80,8 @@ the gateway bridge (`gateway_bridge.GatewayBridge.submit_turn`).
   `<data>/gateway/bridge.json`.
 - The adapter reports what the harness does with `POST /v1/gateway/events`: `typing`, `send`, `edit`, `delete`, `tool`
   and `done`. The service writes each complete reply into the chat.
-- In a turn, the only Coconut tools are `coconut_ask` and `coconut_close_card` (`POST /v1/gateway/tools`,
-  `team_turns.TeamTurns.gateway_tool`).
+- A turn has no tool of Coconut: `POST /v1/gateway/tools` (`team_turns.TeamTurns.gateway_tool`) answers 409 for every
+  tool since 2026-12-10, because a question for a person is a GitHub issue (`docs/issues.md`).
 - Outside a turn, the harness sends a message or a file into the chat of a member with `POST /v1/gateway/messages` and
   `POST /v1/gateway/files` (`Service.gateway_message`, `Service.gateway_file`).
 - When no adapter takes the turn for 2 minutes, the agent writes `team_turns.UNAVAILABLE` into the chat
@@ -167,8 +167,8 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 - A harness that is missing or signed out answers with one message in the chat, and the turn ends with it. For mote
   without a key the message is "I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to
   finish the set-up."
-- The runner gives the agent no tool of Coconut yet: no `coconut_ask` and no `coconut_close_card`. The agent asks in
-  its reply. It sends no file of an answer into the chat.
+- The runner gives the agent no tool of Coconut, as no harness does: the agent asks in its reply, or in a GitHub issue.
+  It sends no file of an answer into the chat.
 - `python -m coconut.runner status --json --data-dir <data>` says for each harness whether it is installed and signed
   in, which one is chosen (`harness`, null when off), whether that is the default (`default`), and the homes of the
   record with `outside`. For mote, `key` says whether the key file has a key, never the key.
@@ -187,7 +187,8 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 
 ### No board
 
-Coconut has no board. An agent does the work, and what it cannot finish is a blocker file (`docs/blockers.md`).
+Coconut has no board. An agent does the work, and what it cannot finish is a GitHub issue assigned to a member
+(`docs/issues.md`). Nothing of Coconut asks a person a question: no card, no decision, no tool of a turn.
 
 ### Usage
 

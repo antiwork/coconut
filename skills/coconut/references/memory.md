@@ -24,7 +24,7 @@ A note is something that the person gives you to keep, not a task: a voice note,
 ## How to write a file of `memory/`
 
 - One topic in one file: a person, a plan, a decision, a preference.
-- A file holds durable facts. The status of a task in work (what is done, what is next, a running log) does not belong in memory: it belongs to the task, in its blocker file, its pull request or its own notes. When the task ends, write the facts that stay true into memory in a few lines.
+- A file holds durable facts. The status of a task in work (what is done, what is next, a running log) does not belong in memory: it belongs to the task, in its GitHub issue, its pull request or its own notes. When the task ends, write the facts that stay true into memory in a few lines.
 - The name says what the file is, in small letters with hyphens: `ana-sister.md`, `flight-preferences.md`. A search for the topic must find the name.
 - The first line says the main fact or the topic in one sentence. Then it says `(Also known as: …)` with 5 to 10 plain words for the same topic: the thing, what one does with it, the system, a synonym. Put no name of a customer and no mail address in that line. Do not start with a heading. Leave the second line empty. Each new file gets this first line. When you next change an older file, give it this first line too.
 - Write in your own words. After each fact, name who said it and the date: `(Gianfranco, 2026-12-04)`.

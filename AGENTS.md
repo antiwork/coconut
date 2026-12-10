@@ -38,18 +38,19 @@ Use one word for one thing: in code, guides, docs and the app.
 - **member**: a person in a space.
 - **agent**: the one agent of a space. Not: bot.
 - **chat**. Not: conversation.
-- **blocker**: one thing that waits for a member. It is one file in `blockers/`, and it shows under "Needs you". Not:
-  to-do, card, question, decision.
+- **issue**: a GitHub issue. One thing that waits for a member is a GitHub issue assigned to them, with the checkboxes
+  of its body and its comments (docs/issues.md). Coconut keeps no copy. Not: blocker, card, question, decision.
 - **page**. Not: document.
 
-Older names are still in the code, the routes and the stored data. Add no new use of an older name. Three older names
+Older names are still in the code, the routes and the stored data. Add no new use of an older name. Some older names
 are not what they look like:
 
 - A `bot` row is an agent, or a chat of an agent (a row with `chat_of`).
-- A `task` is one run of an agent. It is not a blocker.
+- A `task` is one run of an agent. It is not an issue.
 - The code lets a Mac keep more than one agent. That is older code, not the model.
-- A `decision` is not a row. `decisions` of `GET /v1/state` lists the open questions of the agents, read at each
-  state, and `POST /v1/decisions/<card>/answer` answers one. Coconut keeps no copy of a blocker file.
+- A `card` and a `decision` are gone. A question for a person is a GitHub issue since 2026-12-10, so `decisions` of
+  `GET /v1/state` is always an empty list (an older app reads it) and the route `/v1/decisions/<card>/answer` is
+  gone. So are `ask` and `close` of a send, `coconut_ask` and `coconut_close_card`.
 
 A rename of a route or of stored data is a one-time change with a way back. The format that crosses between Macs keeps
 its names.
@@ -58,7 +59,8 @@ its names.
 
 Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
 
-- A space owns its agent and its pages. Everything else is a chat or a blocker.
+- A space owns its agent and its pages. Everything else is a chat, and a thing that waits for a person is a GitHub
+  issue (docs/issues.md).
 - There are no projects. Each space has one folder. Do not add a fixed list of
   spaces, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
 - No name of a company, a repository or a product of one company is in the code. Such a name is a setting of a space.
@@ -68,12 +70,11 @@ Read these before you change how data is kept or shared. If a change breaks one,
   the tab.
 - The agent and the pages of a space are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
-- Only chats, blockers and shared pages cross between Macs. Do not change that format without a path for older
-  Macs.
+- Only chats and shared pages cross between Macs. Do not change that format without a path for older Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
 - A harness owns one run: the model calls, the context and its compaction, and the tools inside the run.
-- Coconut owns what outlives a run: the record of each turn, the agent's files, the calendar, the blocker files and
-  the usage. (Target: the blocker files come from code that names one harness.)
+- Coconut owns what outlives a run: the record of each turn, the agent's files, the calendar, the pages and the usage.
+  (Target: the folder `blockers/` in an agent or member folder goes.)
 - A harness's own store is a copy. Nothing reads it as the source, and no process of a harness rewrites an agent's
   rules.
 - Before you add code, ask: is it still needed after a change of harness? Then it belongs in Coconut, behind one
@@ -86,7 +87,7 @@ Read these before you change how data is kept or shared. If a change breaks one,
 
 Each part does one thing. Before you add code, find the part that the change belongs to.
 
-- The fixed parts are people, agents, chats and blockers. Coconut keeps them and their records, such as the usage.
+- The fixed parts are people, agents and chats. Coconut keeps them and their records, such as the usage.
 - A tool reads or changes a fixed part or one of its records. It gives facts and does the sums. It does not decide what a
   page shows or which words it uses.
 - A guide in `skills/` is plain text that tells an agent how to do one kind of work. What a page shows is in its guide.

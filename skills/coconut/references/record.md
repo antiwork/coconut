@@ -6,7 +6,8 @@ Each turn in a direct chat with a member names the private folder of that member
 
 - Notes about the member are plain Markdown files at the top of the folder.
 - `calendar/` holds timed work for this member: one file for each item.
-- `blockers/` holds blockers for this member: one file for each blocker.
+- `blockers/` is a folder of an older Mac, which held the questions for this member. Nothing new goes in it: a
+  question for a person is a GitHub issue (the coconut skill, "What an agent does through Coconut").
 - `pages/` holds the member's own pages.
 
 Coconut makes the folder and these three folders.

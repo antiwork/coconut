@@ -1,6 +1,6 @@
 # Issues
 
-The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub. The phone signs in to GitHub and talks to GitHub itself. Coconut keeps no copy and no word of its own for them.
+The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub. The phone signs in to GitHub and talks to GitHub itself. Coconut keeps no copy and no word of its own for them. It is also where the work of an agent that waits for a person goes: an issue is the one record of a question, and its comments and checkboxes are the answers.
 
 | On GitHub | In Coconut |
 |---|---|
@@ -49,6 +49,52 @@ A checkbox is found by its number among the checkboxes of the body that are outs
 The search of GitHub learns of a write some seconds later. So the list shows the item as the write left it until a read of GitHub shows the same, or for three reads.
 
 GitHub has no key that makes a repeated write harmless, so the phone never sends a write a second time by itself. After a cut the person sends again.
+
+## The work of an agent
+
+An agent does the work. What it cannot finish itself is one GitHub issue, opened in the repository of its space and
+assigned to the one member who can unblock it. Coconut keeps no copy: the issue is the record, and the answer comes
+back as a comment on it or a ticked checkbox, which starts the next turn of the agent.
+
+The agent opens the issue with `gh` of its Mac:
+
+```sh
+gh issue create --repo <owner/repo> --title "Merge the fee fix?" --body-file /tmp/body.md --assignee <login>
+```
+
+- The title is the question alone, in a few words. The detail goes in the body.
+- `--assignee` names the one member of the space who can unblock it. An issue with no assignee is in nobody's inbox.
+- A label may name the kind of work (`product`, `finance`, `support`). Coconut knows no list of labels.
+
+When the person must choose between ways, the body ends with a task list, one item for each choice, the recommended
+one last with `(recommended)`:
+
+```markdown
+Two refunds wait for the order 1024.
+
+- [ ] Refund both
+- [ ] Wait for Monday
+- [ ] Close the ticket (recommended)
+```
+
+- A tick edits the issue body on GitHub, as the person's own write. The next turn of the agent gets the issue's state
+  and comments, so it reads which boxes are ticked.
+- The comment of the person is the answer when the person writes one, and it comes to the agent as the text of its turn.
+- The agent closes the issue when the thing is done (`gh issue close <number> --reason completed`). The item leaves the
+  inbox.
+
+A comment of the agent on the issue is a comment, as a comment of a person is: it says what it did, and asks again when
+it must. The agent writes no second copy of the same thing in its chat: the chat of the member gets one short line that
+names the issue, because the issue is where the work is read.
+
+A phone member of a Mac with no person reads and answers the issues assigned to the login of that phone, in the inbox of
+the app (this file). The computer that runs the agent is not involved in that read or that write.
+
+Nothing of Coconut is a card, a decision, a blocker file or a turn's tool since 2026-12-10: a question for a person is
+a GitHub issue. The routes `/v1/decisions/<card>/answer`, the sends `ask` and `close` of `POST /v1/gateway/messages`,
+and `POST /v1/gateway/tools` are gone or refused. A send with `ask` or `close` answers `recorded: false` with the reason
+that a question for a person is a GitHub issue now. `POST /v1/gateway/tools` answers 409 for every tool. `GET /v1/state`
+of a phone answers `decisions: []` for an app from before 2026-12-10, which merges that list with no check.
 
 ## The fixture of the tests
 
