@@ -670,9 +670,10 @@ def listing(api: Api) -> None:
                        {'description': text['testflightDescription']})
     if 'testflightReviewNotes' in text:
         detail = api.get(f'/apps/{APP_ID}/betaAppReviewDetail', quiet=True).get('data')
-        if detail:
-            change(api, 'TestFlight review notes', 'betaAppReviewDetails', detail,
-                   {'notes': text['testflightReviewNotes']})
+        if not detail:
+            sys.exit('TestFlight has no review details yet. Add the contact in App Store Connect first.')
+        change(api, 'TestFlight review notes', 'betaAppReviewDetails', detail,
+               {'notes': text['testflightReviewNotes']})
 
 
 def main() -> None:

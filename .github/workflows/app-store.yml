@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: status reads App Store Connect, screenshots replaces the images, submit sends the version to App Review, submit-when-ready also waits quietly for App Privacy, public-testflight sends a build to the public TestFlight link and its review, rename gives the app a new name.
+        description: status reads App Store Connect, screenshots replaces the images, listing writes the text of app-store/listing.json, submit sends the version to App Review, submit-when-ready also waits quietly for App Privacy, public-testflight sends a build to the public TestFlight link and its review, rename gives the app a new name.
         type: choice
         options: [status, screenshots, listing, submit, submit-when-ready, public-testflight, rename]
         default: status
