@@ -75,7 +75,7 @@ shape ChatRow
 // `live` is true when the chats come from the Mac, and `banner` says why they may be old (a connection that failed).
 // `agents` are the person's agents, the main agent first, and `main` is the main agent. `spaceAgents` are the agents of
 // the person's space (`id` is the chat with each), `spaceName` its name. `mac` names the paired Mac (empty in the
-// demo), and `connected` says whether the app reads it now.
+// fixture), and `connected` says whether the app reads it now.
 shape Home
   agents: Agent[]
   main: Agent
@@ -84,7 +84,7 @@ shape Home
   spaceFiles: number
   spaceName: string
   mac: string
-  // The choice of the main agent: the demo has it, and a space has none (`main_agent` of `has` is false).
+  // The choice of the main agent: the fixture has it, and a space has none (`main_agent` of `has` is false).
   mainAgent: bool
   connected: bool
   chats: ChatRow[]
@@ -379,11 +379,6 @@ shape Pasted
   place: string
   failed: string[]
 
-// The answer of the demo's agent in a chat: the chat that it answered, which its follow-up goes to.
-shape DemoReply
-  ok: bool
-  chat: string
-
 // The reply of a write that changes a thing: whether the Mac took it, and else why not, in the Mac's words.
 shape Edited
   ok: bool
@@ -396,11 +391,13 @@ shape Made
 // The pairing that this phone keeps (app.ts keeps the keys in the Keychain): whether there is one, the name of the Mac,
 // and the ID that the Mac gave this phone (a tap on a notification of an older pairing opens nothing). `answered` is
 // false while the phone cannot tell whether it is paired: before the first answer, and after a read that failed.
+// `fixture` is true only in a build for the tests (app.ts, `FIXTURE`).
 shape Saved
   answered: bool
   paired: bool
   macName: string
   deviceId: string
+  fixture: bool
 
 // The pairing code that this phone shows: the person sends `pair <code>` to their agent, which seals a setup for the
 // rendezvous box of the code on the relay. `id` is the box.
@@ -494,7 +491,7 @@ shape FoundMessage
   runs: Run[]
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
-// page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
+// page of the fixture under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
 shape PageFile
   id: string
   key: string

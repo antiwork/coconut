@@ -11,8 +11,8 @@ in `backend/` is unchanged.
   `com.gumroad.coconut.mac`, the id of the Swift Mac app. Phase 6 below still plans the Exact Mac app as
   `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
 - Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
-  Before a pairing, "Try the demo" shows `exact/preview.json`, a copy of the preview fixture of the former Swift app,
-  and the space of its space preview (`exact/team-preview.json`, named Acme).
+  Before a pairing the app shows only the pairing screen. The tests read `exact/preview.json`, a copy of the preview fixture of the former Swift app,
+  and the Gumroad space of its space preview (`exact/team-preview.json`): see "The fixture of the tests".
 
 ## What is in it
 
@@ -22,12 +22,12 @@ in `backend/` is unchanged.
 | `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, and the rows of Home and Recent |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
-| `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture for the demo |
-| `layout-map.ts` | The parts of the screen that a sentence can change, for the one call of the bar (One bar), and the demo's keyword matcher |
+| `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture of the tests |
+| `layout-map.ts` | The parts of the screen that a sentence can change, for the one call of the bar (One bar), and the fixture's keyword matcher |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
-| `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
+| `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts and the pages of the fixture (`assets/fixture`) |
 
 The app opens on a tab bar with four tabs, Finance, Product, Support and Chat, in that order (the owner, 2026-12-09: "finance product support are the names"; the pages keep the keys `grow`, `ship` and `support`; and "ship
 support grow and chat tabs as the approach for now", after the one bar was the only layout from 2026-12-05). This is
@@ -44,7 +44,7 @@ person button at the left, which opens Settings, and the name of the tab. A tab 
 and says "There is no Finance page yet", and that an agent writes it as a page with that key. A list of the Library that
 did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
 there. Only the tab that shows draws its page. The app has no tile, breach row or wait row of its own,
-and asks no route of the service for figures. In the demo the three pages are `assets/demo/pages/preview-grow.html`,
+and asks no route of the service for figures. In the fixture the three pages are `assets/fixture/pages/preview-grow.html`,
 `preview-support.html` and `preview-ship.html`.
 
 Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
@@ -81,7 +81,7 @@ The layout. The person's options are one file of their own: `layout.json` in the
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
 name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `oneBar`, and keeps the other fields of the Mac's file as they are. `oneBar` counts only in a file with `"version": 2`; the switch writes both. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
 older file with `tabs`, `opens`, `preset` or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
-(`arrangementJson`, kept with `persist`). The demo, a read that fails and a space without the ability
+(`arrangementJson`, kept with `persist`). The fixture, a read that fails and a space without the ability
 `layout` keep the layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
@@ -89,13 +89,13 @@ with a default there, not a release.
 What the space has (2026-12-05). The app holds no mode. The Mac sends `has` in the answer of `GET /v1/state`, and the
 name that the space button shows in `space_name` (empty: the name of the paired Mac). The app reads no value of `has`:
 the one service sends all true but `main_agent` (`Service.has`), so the app always uses the layout file, Deleted
-chats, the work hours and All pages, and shows the main agent only in the demo. The layout file of a member is
+chats, the work hours and All pages, and shows the main agent only in the fixture of the tests. The layout file of a member is
 `<data>/members/<member>/layout.json` on that Mac, and the notifications have only the pause and Agents (`people`,
 `github` and `mail` are null; team_phone_push.py).
 
 The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
-holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`): "Demo" in the
-demo, the name that the space gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
+holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`):
+the name that the space gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
 (`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
 Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
 present space with a checkmark, a divider, and Settings. There is no "Add a space" (the owner hid it, 2026-12-04): the
@@ -104,7 +104,7 @@ not a small change. The row is 54 points high under the 8-point lead of the list
 
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, the permission of notifications when iOS has not given it, and the build line on one line ("0.1.0 (1) · update 0": the update number names the
-content, so there is no content stamp). It also shows Deleted chats, as they have no other place, and the main agent in the demo. A deleted chat with a space agent comes from the
+content, so there is no content stamp). It also shows Deleted chats, as they have no other place, and the main agent in the fixture of the tests. A deleted chat with a space agent comes from the
 list of its chats (`GET .../threads?archived=include`, each with `archived: true`); a Mac that ignores the query lists
 none, and the phone keeps the chats that it deleted itself.
 The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
@@ -201,15 +201,15 @@ block shows as a page shows it: a quiet surface round at 10 that scrolls sideway
 (GitHub's form) has no box: a 13 gray header, a hairline above each row, and each column as wide as its longest cell (72
 to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points among its columns, `Cells.span` is the width of its columns, and its rows are as wide as the text, so the hairlines end at its right edge. A table that is wider than the screen scrolls sideways to the
 screen edge, so the next column shows cut at the edge; a long cell wraps in its column and a row is as high as its
-tallest cell. The demo's Juno chat holds one. A small
+tallest cell. The fixture's Gumclaw chat holds three of them. A small
 gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone
 after a quiet hour; no row has a time under it. The ground covers the header and its "working" line, then fades out
 over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with a space agent, the agent's typing sign is three small dots at the text
 margin that pulse one after another, with no bubble (`TypingDots`; still under Reduce Motion), the last row of the chat, and "working" shows under the name in
 the header. The sign stays between the agent's short first message and the long one that follows, and each message
 comes in above it. The sign comes from `typing` of the service's `bot_directs` (the seconds left of the sign) through
-the update `team_typing_changed`, and shows in the agent's chat with the newest message. The demo's space agent
-answers in two messages, after 2 and 8 seconds, while its sign shows. In an agent chat of the Mac, the working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
+the update `team_typing_changed`, and shows in the agent's chat with the newest message.
+In an agent chat of the Mac, the working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
 time of its newest step to the second, with no model, count or command (the owner, 2026-11-30: "get rid of this
 jargon"; every tool step is Working). While the
 agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header is
@@ -235,7 +235,7 @@ Messages: the rows follow with a resistance that settles near 56 points, the tim
 travel, and the rows spring back when let go (150/24.5/1, Expo's chat-demo). Sending plays a light tap; a whole
 message from another side that comes into the open chat plays a soft one, not each streamed piece, not one this
 person sent from another device, not in the background nor for 3 seconds after the app comes back. A reaction shows as a small capsule on the top corner of the bubble that
-faces the middle, as a tapback of Messages, and a tap on it removes it. In a chat of the demo's agents it stays in
+faces the middle, as a tapback of Messages, and a tap on it removes it. In a chat of the fixture's agents it stays in
 memory. A chat with a space agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos are described below
 (Photos). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
 left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
@@ -244,13 +244,13 @@ which turns light or dark with what is under it, 40 points high at one line, rou
 points in at the body size, and the search field's placeholder gray. The plus is a 40-point glass circle in a 44-point
 tap area, and the field ends 28 points above the bottom of the screen, as Messages' does. Send shows only with words, as in Messages:
 the system's prominent glass button in the accent (soft black in light, near white in dark), and Stop, while the agent
-works and the field is empty, is the same button. Over the bright blue of the demo chart the placeholder has 2.5:1 in
+works and the field is empty, is the same button. Over the bright blue of the chart of the fixture the placeholder has 2.5:1 in
 light mode until the glass turns dark (then 4.0:1), and 4.5:1 in dark; typed words keep 6.5:1 or more (metrics.md).
  The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
 (measured on 2026-11-30: the field ends at 523 points and the keyboard starts at 539.5 in both apps). Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
 opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
 the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
-model or the effort of every chat of the demo, as `/model` and `/effort` did. A space has no model to choose.
+model or the effort of every chat of the fixture, as `/model` and `/effort` did. A space has no model to choose.
 There is no slash menu: a draft that starts with "/" is a message like any other. The Exact app has no microphone
 (`Dictation` is not ported): the keyboard's own dictation key types into the field.
 
@@ -258,13 +258,13 @@ A notification with a row opens its chat at that row (`ConversationRoute` with a
 end again only when the person scrolls there.
 
 The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First, in
-the demo only, Share with or Stop sharing with its space; a page of a space has none. Then Pin or
+the fixture of the tests only, Share with or Stop sharing with its space; a page of a space has none. Then Pin or
 Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: the Mac keeps it in `pins` of the member's `layout.json`, a list of at most 20 page keys
 (`team_phone_pages.py`). The pin shows over the field and first in All pages. Then Send a copy…,
 the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and, in the
-demo only, Delete… in red, which asks "Delete this page?" with the Swift app's sentence. A page of a space has no
-Delete. After a delete the open page goes back. The demo has the Acme space of its space preview, so Share with
-Acme shows there.
+fixture of the tests only, Delete… in red, which asks "Delete this page?" with the Swift app's sentence. A page of a space has no
+Delete. After a delete the open page goes back. The fixture has the Gumroad space of its space preview, so Share with
+Gumroad shows there.
 
 All pages (`/library`, as All pages of the Swift app) lists every page of the Library: the pinned ones first, then
 the newest, with a loader, an empty state, Try again and pull to refresh. It reads `GET /v1/documents` each time it
@@ -275,11 +275,11 @@ which shows the coconut that waits while it loads or tries again.
 The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
 photos inside, no network), for pages in files or in the database. The phone keeps it as
 `app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
-404, and the page says to update Coconut on the Mac. The demo has the three pages of the tabs (above) and two pages from `BotDocument.previews`, a chart and a
-text, baked by `page_index.py` into `assets/demo/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it
+404, and the page says to update Coconut on the Mac. The fixture has the three pages of the tabs (above) and two pages from `BotDocument.previews`, a chart and a
+text, baked by `page_index.py` into `assets/fixture/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it
 adds 2.6 MB). A page has the look of the app (2026-12-06, `kit/page.css`): the 24 point margin, the sizes 28, 17, 15 and 13 in the weights 400 and
 600, ink and gray with no blue outside a chart, hairlines in place of cards, ink buttons, and the ground of the app
-(#f2f2f7, #0f0f11 in dark). The app adds no style to a page. The demo pages and the two demo charts keep their chart colours. An
+(#f2f2f7, #0f0f11 in dark). The app adds no style to a page. The pages and the two charts of the fixture keep their chart colours. An
 `iframe` links Exact's web views into a production binary, so a binary built before this change does not take it as an
 update.
 
@@ -294,7 +294,7 @@ once and its label says what it does; there is no confirmation alert, and an act
 
 Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
 Under the newest message of the person: "Sending…" while it goes, then "Delivered" (a chat with a space agent, and the
-demo). A send that failed says "Not Delivered" in red, and a tap sends the words again; the field keeps them. Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
+fixture). A send that failed says "Not Delivered" in red, and a tap sends the words again; the field keeps them. Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
 `steering` state): "Read" once an agent row came after it, else "Delivered". A Stop cancels the task that held the
 message, and no turn takes it: it stays "Delivered", also after the Mac's notice of the Stop ("Cancelled. …"), which is
 an agent row. A long
@@ -308,7 +308,7 @@ In the main chat a message of the main agent to another agent shows as a link ro
 of a reply, the title of the chat that took the work (its `chat_title`, else the title of the task), the
 agent's name and a chevron. A tap opens that chat (`chatOf` of the message's task, else the first recipient).
 A page shows as a row only when the Mac posts a `document` message for it; the Mac does not link a page to the task
-that made it, so no row comes for a page without that message. The demo shows both rows.
+that made it, so no row comes for a page without that message. The fixture shows both rows.
 
 One look. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`, `glassInteractive`): the parts
 `Control` (a capsule, 44 points high, 36 for a lesser action), and `ControlRound` and `ControlMenu` (a round control of 44, 48
@@ -349,7 +349,7 @@ tile of 840 pixels and a copy of 2400 for the viewer in `app:/tmp/upload/photos`
 and finds them there after a launch without a download; past 400 files the first look of a launch keeps only the open
 chat's. A photo shows the coconut that waits while it loads (`loader.contract`), undimmed as in Swift although the tile
 takes no tap yet, and "The photo did not load." when the Mac refuses the file or it is no image the phone reads; the
-next opening of the chat tries again. In the demo the photos are the charts in `assets/demo`.
+next opening of the chat tries again. In the fixture the photos are the charts in `assets/fixture`.
 
 A question to the person of an earlier version of the app. The app once showed such a question (a "decision" of the
 Mac, with options to tap) on Home and in its chat. It no longer does: the inbox of GitHub issues replaces it. The Mac
@@ -396,8 +396,32 @@ token, `dropGithubAsk` drops a code that the person left, and `signOutGithub` fo
 read of the search of GitHub, and `loadIssues` gives the screens the last list with why the last read failed.
 `loadIssueComments` reads the comments of one item. `actIssue` writes a comment, a tick or a close to GitHub and puts
 the item of the answer into the list at once. No act is sent twice by itself. The app reads no key of the Mac for the
-inbox: an older Mac still sends `has.issues`, `issues` and `issues_fault`, and the app does not look at them. The demo
-is signed in as `demo` with three items; its acts, its sign-out and its sign-in change them in memory, with no network.
+inbox: an older Mac still sends `has.issues`, `issues` and `issues_fault`, and the app does not look at them. The fixture
+is signed in as `fixture` with three items; its acts, its sign-out and its sign-in change them in memory, with no network.
+
+## The fixture of the tests
+
+The app has no demo (the owner, 2026-12-10: "remove demo"). A phone without a pairing shows the pairing screen and
+nothing else. Notes in this file from before that day say "the demo": a person then reached the fixture with "Try the
+demo" on the pairing screen.
+
+The tests have no Mac, so they read a fixture: `preview.json`, `team-preview.json` and `assets/fixture`, with the answers
+of `app.ts` where `useLive` is false. Two things must both hold before a screen reads it:
+
+- The build has the setting `COCONUT_FIXTURE=1` (`env` of `app.json`). Exact writes the value into the module at the
+  build. It is not a setting of a launch, so a built app cannot change it. `exact.mjs` sets it for `test` and `verify`
+  only. The workflows that build for a person (`release`, `push`, TestFlight) do not set it. Never put it in a `.env`
+  file.
+- The kept state `fixture` of `app.contract` is true. No action writes it. A test starts with `stored fixture true`.
+  A test without that line starts on the pairing screen.
+
+So in a build for a person no tap and no link reaches the fixture. Its code and its files still ship in that build,
+unused. A hand drive has no step that sets a kept state. To see a screen of the fixture, write a test that ends on it
+and add a `screenshot` step. The fixture's agents do not answer a message.
+
+Some parts show only in the fixture today, by the comments of `app.ts`: the main agent, Model and Effort, Share with
+and Delete of a page, a new chat with an agent of the Mac, Stop, and Edit of a held message. A space has none of
+them. They are older code. Their removal is a change of its own.
 
 ## Live data
 
@@ -411,7 +435,7 @@ the device token and the relay's client token in the Keychain (`secret.keep coco
 Mac makes the link (`coconut pair-link`, `docs/install-and-update.md` "Pair the iPhone"): the app owns the `coconut`
 scheme (`app.json` `host.ios.urlSchemes`), so the link opens it at the `pair` route, which takes the token as the setup
 in place of the answer in the box (`takeLink`), and the same link pasted into the field of the pairing screen does the
-same. "Try the demo" shows the fixture instead.
+same. The screen has no other way into the app (the owner, 2026-12-10: "remove demo").
 
 Pairing at a launch. The app shows the pairing screen and makes a code only when the Keychain answered that it holds
 no pairing (`answered` of `loadSaved`, `noPairing` in `app.contract`). While the read runs, and after a read that
@@ -431,7 +455,7 @@ usual sizes; a tap on the cell copies it and shows "Copied" in its place for two
 note "Copy and Share give the whole sentence, with the code in it."; "This iPhone connects" with
 the live state ("Waiting for your Mac…" with the spinner, "This code ended.", or what went wrong with its cause). At
 the bottom one primary button, "Copy the sentence" ("New code" once a code ended and no new one came, "Try again" when
-the iPhone could not make a code), and the plain "Try the demo". A code that ends gets a new one by itself. The pairing
+the iPhone could not make a code). A code that ends gets a new one by itself. The pairing
 code is a resource keyed by the launch, so a code of an earlier launch, which the Mac no longer waits for, never
 shows. The rows scroll on a small iPhone and at the largest text sizes; the buttons stay.
 
@@ -764,8 +788,8 @@ What each part does:
   message names in `files`. The Mac answers the new chat and the message as the chat shows it, so the chat opens
   with no read of the spaces after that one request. The title of the chat is the first line of the words; for files alone it is `Photo` when all
   are pictures, else the name of the first file. A page names itself by one plain line after the words (`aboutLine`). A
-  Mac that lists no chats (`direct.thread === ''`) takes the words in its one chat with the agent. A failed start keeps the words and the files in the bar and says so. The demo's agent
-  answers in the new chat after 2 seconds, then after 6 more (`demoReply`, `demoFollow`). Still in the one chat of the
+  Mac that lists no chats (`direct.thread === ''`) takes the words in its one chat with the agent. A failed start keeps the words and the files in the bar and says so. The fixture's agent
+  does not answer. Still in the one chat of the
   agent, as `main`: the words of a `coconut://ask` link of a page (`actOnPage`) and a typed reply in that chat.
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent with one
   plain line after them, `(The person was looking at the page "<title>", key <key>, written by <agent>.)`
@@ -823,7 +847,7 @@ What the app does with each answer:
 | `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
 | 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |
 
-The demo answers on the phone, with no Mac: the keyword matcher of `layout-map.ts`, then (not for a question) a place whose name holds a word of four letters or more, else the agent.
+The fixture answers on the phone, with no Mac: the keyword matcher of `layout-map.ts`, then (not for a question) a place whose name holds a word of four letters or more, else the agent.
 
 What the prototype did that the one bar does not do: an answer that a model wrote into the page of the chat
 (figures and a question of its own, `answer.mjs`); an edit of a page by a sentence with Undo; the look of a page by a
@@ -971,6 +995,15 @@ in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is 
 A held message needs a turn that takes time, and the fixture answers at once, so that row used a scratch copy of the
 service whose fixture turn waits 12 seconds. The hand-off needs an agent named Lin, so the check renamed the Gumroad
 agent. A page row needs a `document` message, which the fixture does not post, so it is not proved live.
+
+No demo, 2026-12-10. `bun exact.mjs test web`: 38 of 41 pass, one is for iOS only and two are for verify only (the
+new test is the unpaired phone). `bun exact.mjs verify` on the web host: the tests pass, with 72 findings (70 before). The count
+moved because a reload now stays in the fixture, so the check at the largest text size reads the screens of the app
+and no longer the pairing screen. With `COCONUT_FIXTURE=0` the three tests of the pairing screen pass and the 33
+tests of the fixture fail: a build without the setting does not read the fixture, also with `fixture` kept as true. A
+plain `web-build` has the setting empty. Seen on the web host at 390 by 844 points: the pairing screen has no "Try the
+demo", and Settings of the fixture says "Your Mac" and "Not connected". Not checked: a phone, the Mac app, and an
+update over the air on a phone that keeps an answer of `loadSaved` from before the field `fixture`.
 
 ## Build
 

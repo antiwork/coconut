@@ -50,8 +50,8 @@ The search of GitHub learns of a write some seconds later. So the list shows the
 
 GitHub has no key that makes a repeated write harmless, so the phone never sends a write a second time by itself. After a cut the person sends again.
 
-## The demo
+## The fixture of the tests
 
-The demo (no Mac) reads nothing from the network. It is signed in as `demo` with three items. Sign out and the sign-in work there too: the sign-in shows a code that GitHub does not know, and the demo grants it at the first ask.
+The tests have no Mac and read nothing from the network (docs/exact.md, "The fixture of the tests"). Their fixture is signed in as `fixture` with three items. Sign out and the sign-in work there too: the sign-in shows a code that GitHub does not know, and the fixture grants it at the first ask.
 
 Not here yet: a change of the assignee, a merge of a pull request, and a review.
