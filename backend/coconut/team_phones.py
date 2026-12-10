@@ -454,7 +454,16 @@ class TeamPhones:
         messages of the member. A quote (`reply`) comes from the chat of the member, with the checks of a send: the
         agent of this Mac is not of `member`, so the views of a person's Mac find no quote. The caller holds the service
         lock."""
-        return self._team_direct_views(dict(self.team_store.room(space), member=member), member, share, rows, threads)
+        views = self._team_direct_views(dict(self.team_store.room(space), member=member), member, share, rows, threads)
+        answered = [row['reply_to'] for row in rows if row['reply_to']]
+        quoted = {row['entry']: row for row in self._phone_rows(
+            space, member, share, 'AND d.entry IN (SELECT value FROM json_each(?))', (json.dumps(answered),),
+            len(answered))} if answered else {}
+        for view in views:
+            row = quoted.get(view['reply_to'])
+            view['reply'] = row and {'id': row['entry'], 'this_mac': row['writer'] == member,
+                                     'text': row['text'][:PREVIEW]}
+        return views
 
     def _phone_messages(self, space: str, member: str, share: str, data: dict) -> dict:
         before = query_number(data, 'before', None, 1, MAX_NUMBER, 'Use a whole number for before.')
