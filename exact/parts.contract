@@ -19,6 +19,11 @@ fn surface(): string = "-exact-secondary-background"
 fn page(): string = "-exact-tertiary-background"
 fn ink(): string = "light-dark(#1c1c1e, #f2f2f7)"
 fn onInk(): string = "light-dark(#ffffff, #1c1c1e)"
+// The hues of the list of Chat (the owner, 2026-12-10: "add some fun vibrancy colors pink orange purple"): pink for an
+// unread chat, purple for a chat that works now, orange for an issue or a pull request that waits on the person. A read
+// chat has no hue (`""`) and keeps the ink. `hueInk` is the dot and the words of the hue, `hueWash` the soft ground of its row.
+fn hueInk(h: string): string = h == "pink" ? "light-dark(#d6186c, #ff5fa2)" : h == "orange" ? "light-dark(#c2410c, #ff9f43)" : h == "purple" ? "light-dark(#7c3aed, #b794f6)" : ink()
+fn hueWash(h: string): string = h == "pink" ? "light-dark(rgba(255,45,135,0.10), rgba(255,45,135,0.16))" : h == "orange" ? "light-dark(rgba(255,122,0,0.11), rgba(255,159,67,0.16))" : h == "purple" ? "light-dark(rgba(139,92,246,0.11), rgba(139,92,246,0.20))" : "transparent"
 // The bubble of the person: the soft black of a control in light mode. In dark mode it is the raised level, not the
 // near white of a control: a white bubble on the near black ground glares. Its words and its links are near white in both.
 fn bubbleFill(): string = "light-dark(#1c1c1e, #2c2c2e)"
@@ -627,12 +632,13 @@ component IssueLine
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" aria-label=item.title testId=test
+    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" background-color=hueWash("orange") aria-label=item.title testId=test
       column gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
-        row align-items="baseline" gap=8
+        row align-items="baseline" gap=8 position="relative"
+          view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk("orange") aria-label="Needs you"
           text item.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
           text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
-        text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=quiet() line-clamp=1 testId=`${test}-meta`
+        text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
 
 // An issue or a pull request as a page of its own: the title, one gray line (the repository and the number, who opened
 // it and its labels), the Markdown of the body in blocks (Paras), the task list as checkboxes (`tick` takes
@@ -819,20 +825,22 @@ component ChatLine
     preview: string
     time: string
     unread: bool
+    // "pink", "purple", "orange" or "" (hueInk): the dot and the ground of the row.
+    hue: string
     first: bool
     open: action
     test: string
   slot
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId=test
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" background-color=hueWash(hue) testId=test
       column flex=1 min-width=0 align-self="stretch" gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
-          if unread
-            view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=ink() aria-label="Unread"
+          if unread or hue != ""
+            view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk(hue) aria-label=(unread ? "Unread" : "Working")
           text title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0
           text time font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         if preview != ""
-          text preview font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks
+          text preview font="-exact-subheadline" line-height=(20 / 15) color=(unread ? primary() : quiet()) line-clamp=2 class=Breaks
         children
 
 // The result list of the bar, as the search of Messages. With no words it shows the newest chats, and a drag
@@ -866,12 +874,12 @@ component BarFound
           column testId="found-chats"
             FoundTitle(title="Chats")
             for c in chats key=c.id
-              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), first=false, open=toChat(c.id, ""), test=`found-chat-${c.id}`)
+              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), hue="", first=false, open=toChat(c.id, ""), test=`found-chat-${c.id}`)
         if hits.length > 0
           column testId="found-messages"
             FoundTitle(title="Messages")
             for h in hits key=h.id
-              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, first=false, open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
+              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, hue="", first=false, open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
                 text font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=1
                   for r in h.runs key=r.key
                     text r.text font-weight=(r.strong ? 600 : 400) color=(r.strong ? primary() : quiet())
@@ -879,7 +887,7 @@ component BarFound
           column testId="found-pages"
             FoundTitle(title="Pages")
             for p in pages key=p.id
-              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, first=false, open=toPage(p.id), test=`found-page-${p.id}`)
+              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, hue="", first=false, open=toPage(p.id), test=`found-page-${p.id}`)
         if words != "" and searched and chats.length == 0 and hits.length == 0 and pages.length == 0
           text `No chat, message or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
 

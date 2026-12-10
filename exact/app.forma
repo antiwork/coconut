@@ -4,7 +4,8 @@
 // here: the ink of every control and of the bubble of the person (a soft black in light mode, a near white in
 // dark mode, also the accent of the app on the root), the words and symbols on that ink, the gray bubble of an agent
 // and the three grays of the faces. Colour carries one status only: the red of work that failed or of an agent that
-// cannot run, and of a destructive action. The contracts write these values out, because the SDK snapshot that Exact
+// cannot run, and of a destructive action. The list of Chat adds three hues (the owner, 2026-12-10: "add some fun vibrancy
+// colors pink orange purple"): pink unread, purple at work, orange waiting on the person (parts.contract, hueInk). The contracts write these values out, because the SDK snapshot that Exact
 // Build compiles with (2026-11-14) refuses a token name as a colour.
 forma coconut
 
