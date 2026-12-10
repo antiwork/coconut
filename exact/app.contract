@@ -1,10 +1,10 @@
 // Coconut on Exact. The app opens on a tab bar with four tabs: Finance, Product and Support, each the page of the Library with
 // the key `grow`, `support` or `ship` that an agent writes, and Chat, the chats; Ask is above the tab bar. One bar
-// (docs/exact.md, One bar) is the other layout, a switch of Settings: Home shows the blockers that need the person and
-// the work in progress; a blocker opens as a page of its own; the pins open the pages of the Library, All pages and
-// Recent; and one field at the foot of every screen asks one agent. A chat, a page, a photo and the editor of a draft
-// open on the stack of the tab that shows. A chat: its messages with Markdown under the day they came, the New line, photos and their viewer, blockers
-// with their previews, drafts and options, the working line, and the composer. Paired with a Mac, app.ts answers it from
+// (docs/exact.md, One bar) is the other layout, a switch of Settings: Home shows the inbox of the member (its GitHub
+// issues) and the work in progress; an issue opens as a page of its own; the pins open the pages of the Library, All pages and
+// Recent; and one field at the foot of every screen asks one agent. A chat, a page and a photo
+// open on the stack of the tab that shows. A chat: its messages with Markdown under the day they came, the New line, photos and their viewer,
+// the working line, and the composer. Paired with a Mac, app.ts answers it from
 // the Mac's Coconut through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
 // socket, `deliver` lets the answers that wait for it go on, and `live` is the handshake and the sync.
 // Before a pairing the app shows a pairing code; "Try the demo" answers from preview.json, a copy of a preview
@@ -13,8 +13,8 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Replied, Found, Home, Inbox, Issues, IssueComments, IssueActed, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, IssueLine, IssuePage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -25,7 +25,6 @@ use attestationStatus, AttestationStatus from "@exact/attestation"
 routes nav
   tab home "/"
     chat "/chat/:id"
-    draft "/draft"
     photo "/photo"
     page "/page/:id"
     file "/file/:id"
@@ -33,8 +32,6 @@ routes nav
     library "/library"
     // The recent chats.
     recent "/recent"
-    // A blocker that needs the person, as a page of its own (`id` is its blocker).
-    card "/card/:id"
     // An issue or a pull request of the inbox, as a page of its own (`id` is its `key`).
     issue "/issue/:id"
     // A pairing link of the Mac (`coconut://pair/<token>`), which the camera or a tap opened.
@@ -49,12 +46,12 @@ routes nav
 fn tabKey(tab: string): string = tab == "finance" ? "grow" : tab == "support" ? "support" : tab == "product" ? "ship" : ""
 fn tabName(tab: string): string = tab == "finance" ? "Finance" : tab == "product" ? "Product" : tab == "support" ? "Support" : "Chat"
 
-// One field of a line of the Decisions context: a tab or a line break inside a value becomes a space, so a label of
-// two lines makes no second field or row.
 // The picture of the first screen of a page in a theme (`light` or `dark`), which the frame of the open page writes
 // (`pictured`). A tile draws only the picture of the theme that the screen shows.
 fn picturePath(shot: string): string = `app:/data/pictures/${shot}.png`
 fn hasWords(name: string, words: string[]): bool = not words.map(w => name.toLowerCase().includes(w)).includes(false)
+// One field of a line of the places that the bar sends (`decideGo`): a tab or a line break inside a value becomes a
+// space, so a name of two lines makes no second field or row.
 fn field(s: string): string = s.replaceAll("\t", " ").replaceAll("\u{d}", " ").replaceAll("\n", " ")
 
 // The long press of a message (hold-sheet): the copy of the bubble grows from the press scale, centred as the press
@@ -78,10 +75,9 @@ component Coconut
   state chatDraft = ""
   // The words of the last Send, which come back to an empty field when they did not go.
   state sentWords = ""
-  // What the person saw at the last Send of the bar: the agent that it named, the place of its field, and its words.
-  // Every later step uses these, and a failure gives the words back only to that place.
+  // What the person saw at the last Send of the bar: the agent that it named, and its words (`barWords`). Every later
+  // step uses these.
   state barTo = ""
-  state sendPlace = ""
   // The composer and the route that the last Send left (not the place that its words go to): a failure gives the files back
   // to that composer, and a chat opens only when the person is still on that route.
   state sendFrom = ""
@@ -103,20 +99,9 @@ component Coconut
   state replyMsg = ""
   state replyQuote = ""
   state replyWho = ""
-  // The chat that showed last: leaving it runs one check, which closes a blocker chat that waits for nothing.
-  state shownChat = ""
-  state undoRef = ""
-  // A choice on the page of a blocker: Home shows the answer while its Undo waits (`undoRef`), and Undo takes the choice
-  // back (`undoIsAnswer`).
-  state inboxChoice = ""
-  state undoIsAnswer = false
   // How far the transcript is dragged left, to show the times of its messages (dragTimes).
   state timePull = 0
   state timeDragging = false
-  // A pull past the top (-1) or the end (1) of the page of a blocker, 64 points or more while the finger is down:
-  // letting go there opens the blocker before or after (pullBlocker). 0 is no pull that far.
-  state pullArmed = 0
-  state pullDragging = false
   // The words of the bar's field, and of the field of Ask above the tab bar.
   state tellDraft = ""
   // Ask above the tab bar: its sheet, and how far a drag took it down.
@@ -128,9 +113,6 @@ component Coconut
   state oneBarAt = 0
   // The visit of Home, Recent or All pages where the person typed the words of the bar, so they search there (leftSearch).
   state searchAt = -1
-  // Each photo that the phone kept while the page of a blocker shows: the blockers read again (a state, not media.n,
-  // which would make a cycle through the photos that the page asks for).
-  state inboxPhotos = 0
   // The page of an issue: the words of its comment field, the comment that goes to the Mac now, why the last act did
   // not go, each Try again of the comments, and the issue that Close issue closes (its `key`).
   state commentDraft = ""
@@ -151,9 +133,7 @@ component Coconut
   derive nowMs = time.epochAtZero + since
   // The person's layout as the phone keeps it (JSON of layout.json): the app reads its text size and `oneBar`.
   state arrangementJson = "" persist
-  // The bar: whether its field is in use; the agent's chat that it shows and the time
-  // of that chat's newest message before the first question (the chat shows what comes after); the label and
-  // the blocker of the last answer by a pill; the blocker open in place on Home; and the line over the field.
+  // The bar: whether its field is in use, and the line over the field.
   state barFocus = false
   state barLeaving = false
   // The screen (its route entry) where a scroll down moved the bar out of view, and the offset where the scroll last
@@ -162,17 +142,10 @@ component Coconut
   // The screen that an action left while the field was in use (leaveBar).
   state barBackAt = -1
   state barY = 0
-  state barAnswer = ""
-  state barAnswerRef = ""
   state aboutOffAt = -1
   state barNote = ""
-  // The one Decisions call (`decideWords`): the blocker it was asked about and its revision then, and the page that the
-  // words came from (its title and key name it to the agent); the layout before a change by a sentence, for its Undo;
-  // and the text size that the root has now.
-  state decideRef = ""
-  // Reassign: the member that the person tapped in the drawer, kept until the drawer reports that it closed.
-  state reassignWho = ""
-  state decideRev = 0
+  // The one call of the bar (`decideWords`): the page that the words came from (its title and key name it to the
+  // agent); the layout before a change by a sentence, for its Undo; and the text size that the root has now.
   state askTitle = ""
   state askKey = ""
   state layoutBefore = ""
@@ -191,20 +164,6 @@ component Coconut
   state barPhotos: string[] = []
   // Why pictures of the newest paste in a chat did not come, under its field. The bar says it in its note.
   state pasteMiss = ""
-  // The draft blocker that the sheet of Edit draft changes (MessageDraftEditor), its revision when the sheet opened, the
-  // fields of its message, which of From and Reply to the draft has, and why the last Save did not go.
-  state editingChat = ""
-  state editingRef = ""
-  state editRevision = 0
-  state editVia = ""
-  state editFrom = ""
-  state editTo = ""
-  state editReplyTo = ""
-  state editSubject = ""
-  state editBody = ""
-  state editHasFrom = false
-  state editHasReplyTo = false
-  state editError = ""
   // The time since launch, written once a second: the age of a chat and the seconds of a turn read it.
   state since = 0
   // The demo answers from the fixture. A round is one connection to the Mac; `refresh` asks for its next read.
@@ -219,7 +178,7 @@ component Coconut
   state pairsRead = 0
   // Each opening of a chat: the New line keeps the read mark that the chat opened with (UnreadMark).
   state opened = 0
-  // The row that a notification opened the chat at: a message, or the message of a blocker (`openAt`).
+  // The row that a notification opened the chat at: a message (`openAt`).
   state focusRow = ""
   // The next photo of the open chat to keep from the Mac, and the photos that the viewer shows, with the one in view.
   state mediaRound = 0
@@ -307,8 +266,6 @@ component Coconut
   action afterPush
     notifyRound = notifyRound + 1
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
-  // The blockers that wait for the person: Needs you on Home.
-  resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
   // The inbox of the member: its GitHub issues and pull requests, as the Mac reads them (docs/issues.md). The page of
   // one (`issue`) reads its comments, again when their count changes and at Try again (`issueRound`).
   resource issues = loadIssues(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Issues else empty()
@@ -319,9 +276,11 @@ component Coconut
   // A tick shows at once (`issueShown`), and each act goes to the Mac in its turn (`issueActed`).
   mutation issueShown as shape Ack queue refreshes issues
   mutation issueActed as shape IssueActed queue refreshes issues then afterIssueAct
-  // The count of the widget is the number of blockers on Home, once they have loaded: a cold launch keeps the last. An
+  // The section Inbox shows for a member with an inbox that has an item, or a reason why the Mac could not read GitHub.
+  derive inboxShown = issues.enabled and (issues.items.length > 0 or issues.fault != "")
+  // The count of the widget is the number of issues of the inbox, once they have loaded: a cold launch keeps the last. An
   // unpaired phone (also after the demo) shows none.
-  resource needsYouShared = shareNeedsYou(mode == "pair" ? 0 : blockerItems.length) when (mode == "pair" and not pending(saved)) or inbox.loaded as shape number else empty()
+  resource inboxShared = shareInbox(mode == "pair" ? 0 : issues.items.length) when (mode == "pair" and not pending(saved)) or issues.loaded as shape number else empty()
   // The chat that the person sees: the reads of updates name it, so the Mac holds the notification of its messages.
   resource onScreen = viewChat(mode == "live" and chatSeen ? openId : "") as shape string
   // The chat is on the screen: the app is in front, the chat is on top, and no sheet of a message or of the chat covers it.
@@ -340,8 +299,8 @@ component Coconut
   mutation demoFollowed as shape Ack queue refreshes chat, home
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when settingsShown and mode != "pair" as shape Notify else empty()
   mutation pageText as shape PageWords then sharePageText
-  // A photo that did not load, tapped: the open chat or the page of a blocker asks the Mac for it again.
-  mutation photoRetried as shape Ack refreshes chat, inbox
+  // A photo that did not load, tapped: the open chat asks the Mac for it again.
+  mutation photoRetried as shape Ack refreshes chat
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk queue then askPage
   mutation pageActed as shape Edited queue then afterPageAct
@@ -357,30 +316,20 @@ component Coconut
   // Model and Effort in the + menu of a chat: the models of the Mac and the efforts of the model that every chat runs
   // with (ModelChoice). They replace the slash menu: a draft that starts with "/" is a message like any other.
   resource options = modelOptions(mode == "live", live.version) when openId != "" and mode != "pair" as shape ModelOptions else empty()
-  mutation started as shape Made queue refreshes home, inbox then afterStart
+  mutation started as shape Made queue refreshes home then afterStart
   // A write to the Mac is a queue: a newer send of a mutation that takes the newest reply lets the answer in flight go,
   // and an answer let go stops wherever it is on the connection that every answer shares (app.ts, `write`).
   // A change of the person shows at once (`shown`), and its request goes next (`committed`); a refusal puts the screen
   // back and says why (docs/exact.md, "At once"). Both are queues, so the requests go in the order of the taps.
-  mutation shown as shape Change queue refreshes chat, home, inbox, library, notify, options then afterShown
-  mutation committed as shape Change queue refreshes chat, home, inbox, library, notify, options then afterCommit
-  mutation closed as shape Edited queue refreshes home
-  mutation named as shape Edited queue refreshes chat, home, inbox then afterNamed
-  mutation renamed as shape Edited queue refreshes chat, home, inbox then afterRename
+  mutation shown as shape Change queue refreshes chat, home, library, notify, options then afterShown
+  mutation committed as shape Change queue refreshes chat, home, library, notify, options then afterCommit
+  mutation named as shape Edited queue refreshes chat, home then afterNamed
+  mutation renamed as shape Edited queue refreshes chat, home then afterRename
   // A write needs no read of its own after it: the Mac's change ends the read that waits for one (see `following`).
   mutation queued as shape Made refreshes chat, home then afterQueued
   mutation sent as shape Ack queue refreshes chat, home then afterSent
-  // A choice on a blocker shows at once with Undo (`chosen`), and `answered` sends it once the Undo has passed. Both are
-  // queues, so a choice on a second blocker waits for the first instead of letting it go.
-  mutation chosen as shape Made queue refreshes chat, home, inbox then afterChoose
-  mutation answered as shape Ack queue refreshes chat, home, inbox
-  mutation undone as shape Ack refreshes chat, home, inbox
-  mutation hurried as shape Ack
   mutation woken as shape Ack then afterWake
   mutation unpaired as shape Ack then afterUnpair
-  mutation repliedBlocker as shape Replied queue refreshes inbox, home, chat then afterReplied
-  // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
-  mutation draftSaved as shape Edited refreshes chat, home, inbox then afterDraftSave
   mutation pastedNow as shape Pasted queue then tookPaste
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
@@ -407,9 +356,8 @@ component Coconut
   derive tabPageId = match tabPages.filter(p => not p.fromSpace).concat(tabPages.filter(p => p.fromSpace)).at(0) { case some(p) => p.id, case none => (mode == "live" and library.loaded and not libraryFailed ? tabKey(nav.tab) : "") }
   derive tabPageKept = match pagesKept.filter(f => f.id == tabPageId).at(0) { case some(f) => f.path, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => (oneBar ? "" : tabPageId) }
-  // The tab bar hides under a chat, the photos, a file, the editor of a draft and the page of a blocker, which have
-  // their own bars.
-  derive barHidden = oneBar or ["chat", "photo", "file", "draft", "card", "issue", "recent", "home"].includes(top(nav).name)
+  // The tab bar hides under a chat, the photos, a file and the page of an issue, which have their own bars.
+  derive barHidden = oneBar or ["chat", "photo", "file", "issue", "recent", "home"].includes(top(nav).name)
   derive unreadChats = home.chats.filter(c => c.unread > 0).length
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
@@ -424,10 +372,6 @@ component Coconut
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
   derive queuedId = match queued { case some(q) => q.id, case none => "" }
-  derive chosenId = match chosen { case some(c) => c.id, case none => "" }
-  derive draftSavedOk = match draftSaved { case some(e) => e.ok, case none => false }
-  derive draftSaveError = match draftSaved { case some(e) => e.error, case none => "" }
-  derive canSaveDraft = editTo.trim() != "" and editBody.trim() != "" and not pending(draftSaved)
   // The agent of the bar is the agent of the person's space (the first space agent of the Mac), else the person's main
   // agent; `barChat` is its one-to-one chat.
   derive barAgent = match home.spaceAgents.at(0) { case some(p) => p, case none => home.main }
@@ -443,13 +387,11 @@ component Coconut
   derive barMotion = still ? "opacity 200ms ease" : "translate 300ms ease"
   // Send of every field waits while a paste copies, so a pasted picture goes with the words.
   derive barCanSend = (tellDraft.trim() != "" or attached.length > 0) and not pending(pastedNow)
-  derive onBlocker = top(nav).name == "card"
-  // What the words of the one bar are about while its field has focus: the blocker of its page, or the page shown.
+  // What the words of the one bar are about while its field has focus: the page shown.
   // Its x (`aboutOffAt`) makes the words of that visit of the screen generic, as from Home; a new visit brings it back.
-  derive barBlocker = onBlocker and aboutOffAt != top(nav).id
-  derive barAbout = not barFocus or aboutOffAt == top(nav).id ? "" : (onBlocker ? (match blockerItems.filter(i => i.ref == top(nav).params.id).at(0) { case some(i) => i.blocker.title, case none => "" }) : aboutPageTitle)
+  derive barAbout = not barFocus or aboutOffAt == top(nav).id ? "" : aboutPageTitle
   // The field in sight: a chat's, a page's, else the bar. A photo or a file over it keeps it.
-  derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "card" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
+  derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" ? `chat:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
   derive filesHere = attachedAt == attachPlace
   // Pins: the pages pinned in the Library. In progress: the chats whose agent runs a turn now. Recent: the 20
   // newest chats by their last message, with none that has no message yet (the list of Home puts the main chat first, whatever its age).
@@ -458,12 +400,12 @@ component Coconut
   derive theme = viewport.prefersColorScheme == "dark" ? "dark" : "light"
   derive openedPages = sortBy(library.pages.filter(p => pagesOpened.includes(p.id)), p => pagesOpened.indexOf(p.id), "asc")
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
-  // The search of the bar (BarFound): while the bar has words on Home, Recent or All pages, the chats, blockers and pages
+  // The search of the bar (BarFound): while the bar has words on Home, Recent or All pages, the chats and pages
   // whose names have every word, without case, at most 5 of each, and the messages that app.ts finds.
   // Focus on the empty field of Home, Recent or All pages opens the search with no words (barBegan), which shows the
   // recent chats and pages; leaving the field with no words closes it (endBarFocus), and so does its x (clearBar).
   // Only words typed on this visit of Home, Recent or All pages search (`searchAt`, set by editBar there). A draft that
-  // the person wrote on a page or a blocker and did not send stays a draft here: no search shows it, and no result clears it.
+  // the person wrote on a page and did not send stays a draft here: no search shows it, and no result clears it.
   derive searching = searchAt == top(nav).id and (tellDraft.trim() != "" or barFocus)
   derive searchHere = ["home", "recent", "library"].includes(top(nav).name)
   // The words of the search, for every section and the message search (app.ts, findMessages): split at any space, line
@@ -478,23 +420,17 @@ component Coconut
   derive foundReserve = `calc(var(--exact-safe-area-inset-bottom) + 150px + min(${tellDraft.split("\n").length - 1 + floor(tellDraft.length / 16)} * min(1.194rem, 26.3px), 4.78rem) + ${attached.length} * 44px + ${barOpen and top(nav).name == "home" ? 60 : 0}px)`
   // With no words the search shows the three newest chats; the pins over the field lead to the pages.
   derive foundChats = findWords.length == 0 ? recentChats.slice(0, 3) : home.chats.filter(c => hasWords(c.title, findWords)).slice(0, 5)
-  derive foundBlockers = findWords.length == 0 ? [] : blockerItems.filter(i => hasWords(i.blocker.title, findWords)).slice(0, 5)
   derive foundPages = library.pairs != pairsRead or findWords.length == 0 ? [] : library.pages.filter(p => hasWords(p.title, findWords)).slice(0, 5)
   // A chat that left the list (archived) while the search reads again shows no row.
   derive foundHits = found.q == tellDraft.trim() ? found.messages.filter(h => home.chats.filter(c => c.id == h.chat).length > 0) : []
   // The one bar names who writes only in a chat where more than one other party writes (a space chat).
   derive oneVoice = chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
-  // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the blocker that the person sees
-  // (the open blocker of Home, or its one blocker), and the person's places (the pinned pages, six more pages and eight
-  // chats), as lines of fields apart by tabs, each value made one field by `field`. A screen with no blocker in sight (a page, Recent, All pages) sends
-  // no blocker: the words cannot answer a blocker the person does not see.
+  // What the one call of the bar reads (docs/exact.md, "POST /v1/decide"): the screen, and the person's places (the
+  // pinned pages, six more pages and eight chats), as lines of fields apart by tabs, each value made one field by `field`.
   derive decideScreen = top(nav).name == "page" ? "a page" : "the Inbox"
-  derive decideBlocker = match decideItems.at(0) { case some(it) => `${field(it.ref)}\t${field(it.agent)}\t${field(it.blocker.title)}`, case none => "" }
-  derive decideOptions = match decideItems.at(0) { case some(it) => it.blocker.options.map(o => `${field(o.id)}\t${field(o.label)}\t${field(o.explanation)}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
   derive decideGo = pinPages.map(p => `pin\t${field(p.id)}\t${field(p.title)}`).concat(library.pages.filter(p => not p.pinned).slice(0, 6).map(p => `page\t${field(p.id)}\t${field(p.title)}`)).concat(home.chats.slice(0, 8).map(c => `chat\t${field(c.id)}\t${field(c.title)}`)).join("\n")
-  derive decision = match decided { case some(d) => d.action, case none => "" }
+  derive decidedAction = match decided { case some(d) => d.action, case none => "" }
   derive decidedWords = match decided { case some(d) => d.sentence, case none => "" }
-  derive decidedOption = match decided { case some(d) => d.option, case none => "" }
   derive decidedTarget = match decided { case some(d) => d.target, case none => "" }
   derive decidedKind = match decided { case some(d) => d.targetKind, case none => "" }
   derive decidedReason = match decided { case some(d) => d.reason, case none => "" }
@@ -506,25 +442,8 @@ component Coconut
   // The answer of the Undo of a layout change: the file after it, and why it did not happen.
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
-  // The blockers that wait for the person, from every agent.
-  derive blockerItems = inbox.items.filter(i => not i.blocker.waiting and not i.blocker.sending)
-  // The blockers in the order of Home, and the place of the open one, as Mail moves between messages.
-  derive blockerRefs = blockerItems.map(i => i.ref)
-  // Reassign: the other members of the space of the open blocker, and its ref.
-  derive reassignPeers = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).map(i => i.peers).flat()
-  derive reassignRef = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).map(i => i.ref).join("")
-  derive blockerAt = onBlocker ? blockerRefs.indexOf(top(nav).params.id) : -1
-  // What an armed pull opens on release, in the gap it opened: the title of that blocker, or Home past an end.
-  derive pullHint = pullArmed == 0 ? "" : (match (blockerAt + pullArmed < 0 ? none : blockerItems.at(blockerAt + pullArmed)) { case some(i) => i.blocker.title, case none => "Home" })
-  // The blocker that the one Decisions call names: the blocker of the page on top (`card`); none elsewhere. Home is a
-  // list, so its words answer no blocker.
-  derive decideItems = barBlocker ? blockerItems.filter(i => i.ref == top(nav).params.id) : []
-  // The blockers name the agent that asks only when they come from more than one agent.
-  derive manyAskers = blockerItems.filter(i => i.agent != (match blockerItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
-  // The photos to load: the open chat's, else the previews of the blocker on top, else those of the first blocker.
-  derive mediaItem = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).concat(blockerItems).at(0)
-  derive inboxMissing = match mediaItem { case some(i) => i.blocker.previews.filter(p => p.state == "loading").length, case none => 0 }
-  derive mediaChat = openId != "" ? openId : (inboxMissing > 0 ? (match mediaItem { case some(i) => i.chat, case none => "" }) : "")
+  // The photos to load: those of the open chat.
+  derive mediaChat = openId
   // The times of Messages: the rows follow the finger with a resistance that settles near 56 points for a long drag,
   // and the times fade in by the square of how far they came (Expo chat-demo ui-metrics.md, "Timestamp reveal travel").
   derive timeTravel = timePull > 0 ? 66 * (1 - 1 / (1 + timePull / 66)) : 0
@@ -603,7 +522,7 @@ component Coconut
     if heardChat == chat.id and chat.heard != heardId and chat.heard != "" and chat.heardAt > heardAt and page.visibilityState == "visible" and top(nav).name == "chat" and performanceNow() - awakeAt > 3000
       haptic("impact-soft")
     // A message that comes into the chat on the screen, with the transcript at its end and no sheet over it, is read up
-    // to the newest reply that the chat shows (`readTo`, never a question or a blocker), so the Mac sends no
+    // to the newest reply that the chat shows (`readTo`), so the Mac sends no
     // notification of it. The same `opened` keeps the New line.
     if heardChat == chat.id and chat.heard != heardId and chat.heard != "" and chatSeen and not transcriptAway and chat.readTo > 0
       send shown = markRead(chat.id, opened, chat.readTo)
@@ -673,12 +592,8 @@ component Coconut
 
   // The open chat asks the Mac for its next photo once the last answer is in, while it misses some and the socket is
   // open. A photo that did not load counts no more, and an update waits for no photo.
-  task fetchingMedia when mode == "live" and mediaChat != "" and (openId != "" ? chat.missing > 0 : inboxMissing > 0) and sock.status == "open" and not pending(media) and not delivery.staged
+  task fetchingMedia when mode == "live" and mediaChat != "" and chat.missing > 0 and sock.status == "open" and not pending(media) and not delivery.staged
     every(500, nextMedia)
-  task photoKept when mediaChat != "" and openId == "" key=media.n
-    after(1, readInboxAgain)
-  action readInboxAgain
-    inboxPhotos = inboxPhotos + 1
   action nextMedia
     mediaRound = mediaRound + 1
 
@@ -785,16 +700,7 @@ component Coconut
     transcriptAway = false
     focusRow = ""
     replyMsg = ""
-  // A blocker chat (Reply in chat of a blocker of a space agent) closes itself when the person leaves it (Back, or
-  // another chat over it) and it waits for nothing: no unread message, no work, no blocker, the agent's message last
-  // (app.ts, closeBlockerChat). Never while it shows, and no other chat.
-  task leaving when mode != "pair" key=openId
-    change(leaveChat)
-  action leaveChat
-    if shownChat != ""
-      send closed = closeBlockerChat(shownChat)
-    shownChat = openId
-  // A notification opens its chat at its row (ConversationRoute with a messageId, decisionChatRoute).
+  // A notification opens its chat at its row (ConversationRoute with a messageId).
   action openAt(id: string, row: string)
     openChat(id)
     focusRow = row
@@ -807,7 +713,7 @@ component Coconut
     scrollIntoView("transcript", focusRow, block="center")
   // A tap on a notification opens its chat by the payload's `navigate` (backend/coconut/push.py, chat_location): warm
   // through goTo, cold as the launch location, which passes no action. So the open chat with `from=push` on top does
-  // what openChat does, and shows the reply of `row` or the blocker of `card` as openAt does. Both wait until the chat
+  // what openChat does, and shows the reply of `row` as openAt does. Both wait until the chat
   // has loaded, since markRead knows no chat before. The first is a timer, not a change: the read moves `opened`, which
   // loads the chat again, and a change task may not do that to its own gate (analyze-change-cycle). A second run of the
   // timer writes the same values.
@@ -820,21 +726,7 @@ component Coconut
     after(1, focusTapped)
   action focusTapped
     tapLoaded = tapAt
-    focusRow = searchParam(top(nav), "row") != "" ? searchParam(top(nav), "row") : (match chat.messages.filter(m => m.kind == "blocker" and m.blocker.filter(c => c.ref == searchParam(top(nav), "card")).length > 0).at(0) { case some(m) => m.id, case none => "" })
-  // A tap on a notification of a blocker opens the page of the blocker in place of its chat.
-  task tapBlocker when oneBar and tapAt != "" and searchParam(top(nav), "card") != "" key=tapAt
-    after(1, openTapped)
-  // The page of a blocker that a notification opened waits for a read of the Mac that ends after the tap (`tapReads`): the
-  // Inbox of an app that slept in the background may not hold a new blocker yet, and "closed" needs a fresh one. A
-  // closed socket gives way to a new round at once, as `retryingNow` does for a round that read the Mac before.
-  state tapCard = ""
-  state tapReads = 0
-  action openTapped
-    tapCard = searchParam(top(nav), "card")
-    tapReads = live.reads
-    nav = replace(nav, path("card", searchParam(top(nav), "card")))
-    if sock.status == "closed" and not pending(live)
-      reconnectNow()
+    focusRow = searchParam(top(nav), "row")
   task tapRead when tapAt != "" and tapLoaded == tapAt key=tapAt
     change(readTapped)
   action readTapped
@@ -846,9 +738,7 @@ component Coconut
   derive goneChat = tapOld or openId.startsWith("team-") or (openId.startsWith("dm-") and not openId.startsWith("dm-t-"))
   task leaveGone when goneChat key=openId
     after(1, back)
-  action showWaiting
-    scrollIntoView("transcript", chat.waiting, block="center")
-  // A page of the Library full screen (DocumentPage), from a pin, All pages, its blocker in a chat or a link.
+  // A page of the Library full screen (DocumentPage), from a pin, All pages, its row in a chat or a link.
   action openPage(id: string)
     nav = push(nav, path("page", id))
     pagesOpened = [id].concat(pagesOpened.filter(p => p != id)).slice(0, 20)
@@ -908,8 +798,8 @@ component Coconut
   action pageAsked(frame: string, data: string)
     send pageAsk = readPageAsk(data, frame)
   // A link that passed the checks of readPageAsk opens at once in the browser: a button acts, and its label says what.
-  // A link of the app acts at once too, with no question: a page or a chat opens; words for an agent and the answer of
-  // a blocker wait 4 seconds with Undo in one line at the bottom, then go.
+  // A link of the app acts at once too, with no question: a page or a chat opens; words for an agent wait 4 seconds
+  // with Undo in one line at the bottom, then go.
   action askPage
     if askedType == "scroll"
       pageY = askedY
@@ -933,7 +823,7 @@ component Coconut
         openPage(askedPage)
     else if askedType == "chat"
       openChat(askedChat)
-    else if askedType == "ask" or askedType == "blocker"
+    else if askedType == "ask"
       if actUrl != ""
         send pageActed = actOnPage(actUrl, actPage)
       actUrl = askedUrl
@@ -988,7 +878,7 @@ component Coconut
     if not committedOk
       noteChange(committedWhere, committedError)
   // Why a change did not happen, where the person sees it: over the composer of the chat, on the page or All pages, on
-  // Notifications, else in the line of the bar. A change with its own place (a blocker's row, a line of the chat) has
+  // Notifications, else in the line of the bar. A change with its own place (a line of the chat) has
   // no `where`.
   action noteChange(where: string, why: string)
     if where == "chat" and openId != ""
@@ -1002,15 +892,13 @@ component Coconut
   // handler does it. Each other location, also the platform's Back, goes as the router's own `go`: Back from
   // Notifications pops to Settings.
   action goTo(url: string)
-    // The widget opens Home, where the blockers wait; with the tab bar they wait on Chat.
+    // The widget opens Home, which shows the inbox; with the tab bar the inbox is on Chat.
     if url == "/?from=widget"
       nav = oneBar ? open(nav, "/") : select(nav, "chats")
     else if url == "/do/back"
       back()
     else if url == "/settings" and not settingsShown
       openSettings()
-    else if url == "/do/save-draft"
-      saveDraft()
     else if url == "/do/save-held"
       saveHeld()
     else if url == "/do/save-name"
@@ -1043,21 +931,19 @@ component Coconut
     openURL("app-settings:")
   action pickMain(id: string)
     mainPick = id
-  // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide), and that chat opens (toChat).
+  // Words of the bar start a new chat, which opens; words that did not go come back to the bar.
   action afterStart
     if startedId == ""
       // The bar is one bar: the words and the files come back together to it where the person is now, in front of a newer draft.
-      barNote = attachPlace == sendFrom ? (sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again.") : (sendPlace.startsWith("card:") ? "Your earlier reply did not go. It is back in the field." : "Your earlier words did not go. They are back in the field.")
+      barNote = attachPlace == sendFrom ? "The words did not go. Try again." : "Your earlier words did not go. They are back in the field."
       tellDraft = barWords == "" ? tellDraft : tellDraft == "" ? barWords : `${barWords}\n\n${tellDraft}`
       // A chat has its own field and no bar: the words wait in the bar with the note, and the files of the send drop.
       if not attachPlace.startsWith("chat:")
         attached = filesHere ? barFiles.concat(attached) : barFiles
         photos = filesHere ? barPhotos.concat(photos) : barPhotos
         attachedAt = attachPlace
-    else if onBlocker and sendPlace == `card:${top(nav).params.id}`
-      toChat(startedId)
-    // Words of the bar start a new chat, which opens; the demo's agent answers in it (demoReply, then demoFollow).
-    else if not sendPlace.startsWith("card:")
+    // The demo's agent answers in the new chat (demoReply, then demoFollow).
+    else
       // A file that the person picked for the next message stays: that chat does not open over it.
       if top(nav).id == sendRoute and attached.length == 0
         leaveBar()
@@ -1066,35 +952,6 @@ component Coconut
         send demoReplied = demoReply(startedId)
     barFiles = []
     barPhotos = []
-  // Reassign a blocker to another member of its space: one typed reply to its asker, as a reply from the page of the
-  // blocker. The drawer closes first and the reply goes when it reports `close`; a drag down or a tap outside sends nothing.
-  action openReassign
-    showModal("reassign-sheet")
-  action reassignPick(name: string)
-    reassignWho = name
-  action reassignClosed
-    if reassignWho != ""
-      reassignSend()
-  action reassignSend
-    match blockerItems.filter(i => i.ref == reassignRef and i.peers.length > 0).at(0)
-      case some(it)
-        if not pending(started) and not pending(decided) and not pending(repliedBlocker)
-          let words = `Reassign this blocker to ${reassignWho}.`
-          barWords = words
-          decideRef = it.ref
-          sendPlace = `card:${it.ref}`
-          // The path of a typed answer of this blocker: its asker's chat, or on a Mac without a person its own reply.
-          if it.asker != ""
-            send started = startChat(it.asker, words, performanceNow(), it.ref, attached.slice(0, 0), photos.slice(0, 0), "", "")
-          else
-            send repliedBlocker = replyBlocker(it.ref, words, it.blocker.revision)
-      case none
-        barNote = "This blocker closed."
-    reassignWho = ""
-  // A choice on the page of a blocker: Undo takes it back for 10 seconds.
-  action inboxPick(chatId: string, ref: string, option: string, revision: number)
-    inboxChoice = ref
-    pickOption(chatId, ref, option, revision)
   // A drag of the transcript to the left shows the times; letting go springs the rows back, as Messages.
   action dragTimes(dx: number, dy: number)
     timePull = max(0, timePull - dx)
@@ -1102,14 +959,6 @@ component Coconut
   action releaseTimes(vx: number, vy: number)
     timePull = 0
     timeDragging = false
-  task undoing when undoRef != "" key=undoRef
-    after(10000, endUndo)
-  action endUndo
-    undoRef = ""
-  action undoLast
-    if undoRef != "" and undoIsAnswer
-      takeBack(undoRef)
-    undoRef = ""
 
   // The bar. Its field in use, and its words.
   // The pins row stays a moment after the field ends, so a tap on a pin lands before the row goes.
@@ -1170,7 +1019,7 @@ component Coconut
     barNote = ""
     searchAt = searchHere and (v.trim() != "" or barFocus) ? top(nav).id : -1
   // Words typed on Home, Recent or All pages search there. Any way off that screen (a notification, a result, Back,
-  // Settings) clears them, so they never wait in the field of a blocker or a page as an answer the person did not write
+  // Settings) clears them, so they never wait in the field of a page as words the person did not write
   // for it. A timer, not a change: the action moves `searchAt`, the gate of the task (analyze-change-cycle).
   task leftSearch when searchAt != -1 and searchAt != top(nav).id key=top(nav).id
     after(1, dropSearch)
@@ -1187,10 +1036,6 @@ component Coconut
     leaveBar()
     clearBar()
     openAt(id, row)
-  action foundBlocker(ref: string)
-    leaveBar()
-    clearBar()
-    openBlocker(ref)
   action foundPage(id: string)
     leaveBar()
     clearBar()
@@ -1204,43 +1049,24 @@ component Coconut
     barAsk(aboutOffAt == top(nav).id ? "" : aboutPageTitle, aboutOffAt == top(nav).id ? "" : aboutPageKey)
   action dropBarAbout
     aboutOffAt = top(nav).id
-  // Words alone, away from the chat, go to the one Decisions call first: a change of the layout, the answer
-  // of the top blocker, a place to open, or work for the agent. A reply in the chat, and words with files, go to
-  // the agent at once.
+  // Words alone, away from the chat, go to the one call of the bar first: a change of the layout, a place to open, or
+  // work for the agent. Words with files go to the agent at once.
   action barAsk(title: string, key: string)
-    if barCanSend and not sending and not pending(decided) and not pending(started) and not pending(repliedBlocker)
+    if barCanSend and not sending and not pending(decided) and not pending(started)
       barNote = ""
       layoutBefore = ""
       askTitle = title
       askKey = key
       barTo = barChat
-      sendPlace = onBlocker and not barBlocker ? "bar" : attachPlace
       sendFrom = attachPlace
       sendRoute = top(nav).id
       barWords = tellDraft.trim()
-      // Words with files on the page of a blocker go to its chat and name the blocker (app.ts, queueMessage).
-      // The line says whether they went when the queue answers (afterQueued).
-      if barBlocker and attached.length > 0
-        match decideItems.at(0)
-          case some(it)
-            send queued = queueMessage(it.chat, tellDraft.trim(), filesHere ? attached : [], filesHere ? photos : [], performanceNow(), it.row)
-            sentWords = tellDraft.trim()
-            sentChat = it.chat
-            sentFiles = filesHere ? attached : []
-            sentPhotos = filesHere ? photos : []
-            tellDraft = ""
-            attached = []
-            photos = []
-          case none
-            barNote = "This question closed. Your words were not sent."
-      else if attached.length > 0 or tellDraft.trim() == ""
+      if attached.length > 0 or tellDraft.trim() == ""
         let words = tellDraft.trim()
         tellDraft = ""
         toAgent(words, title, key, true, barChat)
       else
-        decideRef = match decideItems.at(0) { case some(it) => it.ref, case none => "" }
-        decideRev = match decideItems.at(0) { case some(it) => it.blocker.revision, case none => 0 }
-        send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideBlocker, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json, sizeNow)
+        send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideGo, arrangementJson != "" ? arrangementJson : layout.json, sizeNow)
         tellDraft = ""
   // The words go to the agent in a new chat, which opens at once (afterStart), with the files, as a Send of Home. The words
   // and the files go as they were at Send: what the person writes or picks after it is the next draft, which this never
@@ -1256,15 +1082,15 @@ component Coconut
       barNote = most == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
       tellDraft = words
     else
-      send started = startChat(to, words, performanceNow(), "", withFiles and filesHere ? attached : [], withFiles and filesHere ? photos : [], title, key)
+      send started = startChat(to, words, performanceNow(), withFiles and filesHere ? attached : [], withFiles and filesHere ? photos : [], title, key)
       barFiles = withFiles and filesHere ? attached : []
       barPhotos = withFiles and filesHere ? photos : []
       attached = withFiles ? [] : attached
       photos = withFiles ? [] : photos
-  // What the app does with each decision (docs/exact.md, "POST /v1/decide").
+  // What the app does with each answer of the call (docs/exact.md, "POST /v1/decide").
   action afterDecide
     // The new text size shows at once, and the Mac's file takes it next (`saveLayout`). A refusal puts the size back.
-    if decision == "layout" and decidedJson != ""
+    if decidedAction == "layout" and decidedJson != ""
       let before = arrangementJson != "" ? arrangementJson : layout.json
       layoutBefore = before
       sizeBefore = sizeNow
@@ -1272,50 +1098,17 @@ component Coconut
       barNote = "Changed your layout"
       arrangeSent = arrangeSent + 1
       send arrangedNow = saveLayout(decidedJson, before, mode == "live")
-    else if decision == "layout"
+    else if decidedAction == "layout"
       barNote = decidedReason
-    else if decision == "answer"
-      match blockerItems.filter(i => i.ref == decideRef).at(0)
-        // Words choose only an option that the Mac takes from words (`typed`), on a blocker that did not change while the
-        // call ran. Else the page of the blocker stays, and a tap there chooses.
-        case some(it)
-          if it.blocker.revision != decideRev
-            barNote = "The card changed. Read it again, then choose."
-          else if it.blocker.options.filter(o => o.id == decidedOption and not o.typed).length > 0
-            barNote = "Read the card, then tap your choice there."
-          else
-            barPick(it.chat, it.ref, decidedOption, decideRev, it.blocker.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
-        // The blocker closed while the call ran (another device answered it): the answer goes nowhere.
-        case none
-          barNote = "This card closed. Your answer was not sent."
-    else if decision == "care"
-      barNote = "This moves money or sends a message. Choose it on the card."
-    else if decision == "open" and decidedKind == "chat"
+    else if decidedAction == "open" and decidedKind == "chat"
       openChat(decidedTarget)
-    else if decision == "open"
+    else if decidedAction == "open"
       openPin(decidedTarget)
     // Work for an agent when the phone has none yet: the words come back to an empty field.
     else if barTo == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
       if tellDraft == ""
         tellDraft = barWords
-    // Words that are no choice, from the page of a blocker, answer it as Reply in chat does: a blocker of a space agent
-    // starts the answer to its ask (app.ts, askedOf), another blocker takes the words as its reply. The blocker
-    // is the one of the route at Send (`sendPlace`), never the screen of now, and the reply names the revision that
-    // the person saw then: a blocker that changed during the call takes no reply.
-    else if sendPlace.startsWith("card:")
-      match blockerItems.filter(i => sendPlace == `card:${i.ref}`).at(0)
-        case some(it)
-          if it.blocker.revision != decideRev
-            barNote = "The card changed. Read it again, then choose."
-            if tellDraft == ""
-              tellDraft = barWords
-          else if it.asker != ""
-            send started = startChat(it.asker, decidedWords, performanceNow(), it.ref, attached.slice(0, 0), photos.slice(0, 0), "", "")
-          else
-            send repliedBlocker = replyBlocker(it.ref, decidedWords, decideRev)
-        case none
-          barNote = "This question closed. Your words were not sent."
     else
       toAgent(decidedWords, askTitle, askKey, false, barTo)
   // Undo of a change of the layout by a sentence: the file before it. The line and its Undo stay until the Mac takes
@@ -1352,86 +1145,11 @@ component Coconut
     after(1, settleSize)
   action settleSize
     sizeHeld = ""
-  // A blocker answered by its pill: `inboxPick`, which holds the answer for 10 seconds, so Undo takes
-  // it back. The line of the answer stays for 10 seconds.
-  action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
-    barAnswer = label
-    barAnswerRef = ref
-    inboxPick(chatId, ref, option, revision)
-    // The next blocker in the order of Home comes in; after the last one, Home.
-    if onBlocker
-      moveBlocker(1)
-  // The blocker before or after the open one; past the last one, Home.
-  // Before the first one, Home too: `at` of a number below 0 counts from the end.
-  action moveBlocker(step: number)
-    match (blockerAt + step < 0 ? none : blockerRefs.at(blockerAt + step))
-      case some(ref)
-        leaveBar()
-        nav = open(nav, path("card", ref))
-      case none
-        toHome()
-  // A pull on the page of a blocker, as iOS's pull to refresh at both ends: UIKit's bounce follows the finger with
-  // its resistance, and the offset past the top or the end arms the move at 64 points with one haptic. A pull back
-  // under 64 disarms it with no haptic; letting go armed moves, letting go unarmed leaves the page as it was.
-  action pullBegan
-    pullDragging = true
-    pullArmed = 0
-  action pullMoved(x: number, y: number, e: ScrollEvent)
-    barScrolled(x, y, e)
-    if pullDragging
-      let past = e.scrollTop < -64 ? -1 : e.scrollTop - (e.scrollHeight - e.clientHeight) > 64 ? 1 : 0
-      if past != 0 and pullArmed == 0
-        haptic("selection")
-      pullArmed = past
-  action pullEnded
-    pullDragging = false
-    let step = pullArmed
-    pullArmed = 0
-    if step != 0
-      moveBlocker(step)
-  // After an answer the page of the blocker goes, and Home shows the answer. With the tab bar the person goes back
-  // to where the blocker opened (Chat shows the answer).
-  action toHome
-    nav = oneBar ? open(nav, "/") : back(nav)
-  // A written answer that the Mac took: the page of the blocker goes, and the chat that shows the words opens over Home
-  // at its newest message, so Back goes to Home. A choice by a tap keeps its line on Home and its Undo (barPick).
-  // One route change: a second assignment of `nav` in the same action reads the route before the first.
-  action toChat(id: string)
-    leaveBar()
-    nav = oneBar ? (id != "" ? push(open(nav, "/"), path("chat", id)) : open(nav, "/")) : (id != "" ? replace(nav, path("chat", id)) : back(nav))
-    if id != ""
-      showChat(id)
-  // A typed reply from the page of a blocker that the Mac took opens the chat that shows the words (app.ts,
-  // replyBlocker), else Home. One that did not go keeps the page, which shows why, and the words come back to an empty field.
-  action afterReplied
-    if onBlocker and sendPlace == `card:${top(nav).params.id}`
-      if (match repliedBlocker { case some(e) => e.ok, case none => false })
-        toChat(match repliedBlocker { case some(e) => e.chat, case none => "" })
-      else
-        // The Mac's own reason when it gives one, else a plain one.
-        let why = match repliedBlocker { case some(e) => e.error, case none => "" }
-        barNote = why != "" ? why : "Your reply did not go. Try again."
-        if tellDraft == ""
-          tellDraft = barWords
-  // An answer that waits for its Undo goes at once when the app leaves the screen.
-  task hurrying when page.visibilityState == "hidden"
-    after(1, hurry)
-  action hurry
+  // When the app left the screen: `wake` reads how long it was away.
+  task leavingApp when page.visibilityState == "hidden"
+    after(1, leftApp)
+  action leftApp
     hiddenAt = time.epochAtZero + performanceNow()
-    send hurried = hurryAnswers()
-  task barAnswering when barAnswerRef != "" key=barAnswerRef
-    after(10000, endBarAnswer)
-  action endBarAnswer
-    barAnswerRef = ""
-  action undoBar
-    undoLast()
-    // On the blockers, Undo brings the answered blocker back in view.
-    if onBlocker
-      nav = open(nav, path("card", barAnswerRef))
-    barAnswerRef = ""
-  action openBlocker(ref: string)
-    leaveBar()
-    nav = push(nav, path("card", ref))
   // An issue of the inbox opens as a page, with an empty comment field.
   action openIssue(key: string)
     commentDraft = ""
@@ -1524,29 +1242,17 @@ component Coconut
       attached = []
       photos = []
     focus(`chat-input-${top(nav).id}`)
-  // Words of the bar that did not go say so in the bar; the whole chat shows why under the message.
-  // The words and files come back only to an empty field of the same chat or Ask, while the person is there.
+  // A message that did not go says why under its rows in the chat.
+  // The words and files come back only to an empty field of the same chat, while the person is there.
   action afterSent
-    if onBlocker and (match sent { case some(a) => not a.ok, case none => false })
-      barNote = "Not sent. Open the chat to see why."
-      if tellDraft == "" and attached.length == 0 and attachPlace == sendPlace
-        tellDraft = sentWords
-        giveBack()
-    else if attachPlace == `chat:${sentChat}` and chatDraft == "" and attached.length == 0 and (match sent { case some(a) => not a.ok, case none => false })
+    if attachPlace == `chat:${sentChat}` and chatDraft == "" and attached.length == 0 and (match sent { case some(a) => not a.ok, case none => false })
       chatDraft = sentWords
       giveBack()
   action giveBack
     attached = sentFiles
     photos = sentPhotos
     attachedAt = attachPlace
-  // On the page of a blocker the bar stays, so its line says whether the words and files went. A queue that takes
-  // nothing (a space chat without files, or a message to it still going) gives them back to an empty field.
   action afterQueued
-    if onBlocker and sendPlace == attachPlace
-      barNote = queuedId != "" ? "Sent with your files." : "Not sent: this chat takes no files, or a message to it still goes."
-      if queuedId == "" and tellDraft == "" and attached.length == 0
-        tellDraft = sentWords
-        giveBack()
     if queuedId != ""
       send sent = sendMessage(queuedId)
       // The demo's space agent answers in two messages while its sign shows (demoReply, then demoFollow).
@@ -1649,73 +1355,16 @@ component Coconut
     renameLine = ""
   action deleteHeld(id: string)
     send shown = removeQueued(chat.id, id)
-  // A blocker: a choice, its Undo, and the X that dismisses the blocker without an answer. The choice and the X name the
-  // revision of the blocker as it shows, so the Mac refuses them for a blocker that the agent changed meanwhile.
-  action pickOption(chatId: string, ref: string, option: string, revision: number)
-    send chosen = chooseOption(chatId, ref, option, revision)
-  action afterChoose
-    if chosenId != ""
-      send answered = answerBlocker(chat.id, chosenId)
-      if inboxChoice != ""
-        undoRef = inboxChoice
-        undoIsAnswer = true
-    inboxChoice = ""
-  action takeBack(ref: string)
-    send undone = undoAnswer(ref)
-  action closeBlocker(ref: string, revision: number)
-    send shown = dismissBlocker(chat.id, ref, revision)
-  // Edit of a draft blocker (MessageDraftEditor): its message in a sheet, where Save keeps the change on the Mac. The blocker
-  // keeps Send and Discard, and the message goes only with Send.
-  action openDraftOf(chatId: string, ref: string, d: Draft, revision: number)
-    editingChat = chatId
-    editingRef = ref
-    editRevision = revision
-    editVia = d.via
-    editFrom = d.from
-    editTo = d.to
-    editReplyTo = d.replyTo
-    editSubject = d.subject
-    editBody = d.body
-    editHasFrom = d.from != ""
-    editHasReplyTo = d.replyTo != ""
-    editError = ""
-    nav = push(nav, "/draft")
-  action editFromField(v: string)
-    editFrom = v
-  action editToField(v: string)
-    editTo = v
-  action editReplyToField(v: string)
-    editReplyTo = v
-  action editSubjectField(v: string)
-    editSubject = v
-  action editBodyField(v: string)
-    editBody = v
-  action saveDraft
-    if canSaveDraft
-      editError = ""
-      send draftSaved = saveBlockerDraft(editingChat, editingRef, editRevision, editFrom, editTo, editReplyTo, editSubject, editBody)
-  action afterDraftSave
-    // A swipe down can close Edit draft while its Save goes: its Cancel is a link, so no `navigationBack` control holds it.
-    if draftSavedOk and top(nav).name == "draft"
-      nav = back(nav)
-    else
-      editError = draftSaveError != "" ? draftSaveError : "Could not save the draft. Try again."
-  // The photos of a row or of a blocker, full screen, from the one that was tapped (PhotoViewer).
+  // The photos of a row, full screen, from the one that was tapped (PhotoViewer).
   action openPhotos(list: Photo[], at: number)
     viewed = list
     viewAt = at
     nav = push(nav, "/photo")
   action showPhoto(at: number)
     viewAt = at
-  // A link row of a blocker: a chat that started from it and a page of the Library open in the app, any other address
-  // in the browser (blockerBody checks the address).
-  action openLink(url: string, page: string, chat: string)
-    if chat != ""
-      openChat(chat)
-    else if page != ""
-      openPage(page)
-    else
-      openURL(url)
+  // Open on GitHub of an issue: its address opens in the browser.
+  action openLink(url: string)
+    openURL(url)
   action retryPhoto(key: string)
     send photoRetried = retryPhoto(key)
   // Model and Effort of the + menu: the model or the effort of every chat.
@@ -1889,18 +1538,6 @@ component Coconut
         for o in options.efforts key=o.value
           button role="menuitemradio" aria-checked=o.chosen press=chooseEffort(o.value) popovertarget="plus-menu" popovertargetaction="hide" testId=`effort-${o.value}`
             text o.title
-      // "Reassign" opens this drawer: its title and what a tap does, then the other members in one grouped list. A tap on a
-      // member closes it, and the reply goes when it reports that it closed (reassignClosed). A drag down or a tap outside
-      // closes it and sends nothing.
-      dialog id="reassign-sheet" background-color=ground() width="100%" box-sizing="border-box" closedby="any" close=reassignClosed navigationGrabber="visible" testId="reassign-sheet"
-        column gap=16 padding="24px 24px 16px"
-          column gap=4
-            text "Reassign to" role="heading" aria-level=2 font-size=28 font-weight=600 line-height=(32 / 28)
-            text "They get this blocker. It leaves your Inbox." font="-exact-footnote" color=quiet()
-          column
-            for n, i in reassignPeers key=n
-              button press=reassignPick(n) commandfor="reassign-sheet" command="close" appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=52 padding="0px" box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`reassign-${n}`
-                text n font="-exact-body" line-height=(24 / 17) color=primary()
       // Edit of a message that a task holds: its words in a sheet, with Cancel and Save.
       dialog id="held-edit" navigationDetent="medium" close=heldEditClosed width="100%" box-sizing="border-box" testId="held-edit"
         header
@@ -1926,13 +1563,13 @@ component Coconut
         for t in nav.tabs key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0 display=(nav.tab == t.name ? "flex" : "none")
             for e in t.stack key=e.id
-              // Home draws only with the one bar: with the tab bar its tab never shows, and Chat has its blockers.
+              // Home draws only with the one bar: with the tab bar its tab never shows, and Chat has the inbox.
               if e.name == "home" and oneBar
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "home-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="home-screen"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 24px 6px" testId="inbox-banner"
                   // Home, as Health's Summary: the large title of the bar, which goes into the bar on a scroll,
-                  // the blockers that need the person, then the work in progress. A tap opens a blocker as a page.
+                  // the inbox of the member, then the work in progress. A tap opens an issue as a page.
                   // Nothing is behind the list or the bar: no wash, no fade, no ground. The glass floats and the list scrolls under it.
                   // The toolbar of Home: the space of this phone at the trailing side, as Health puts the account (the
                   // leading side of iOS is for Back). A glass capsule as the plus button, the name and a small chevron; a
@@ -1948,33 +1585,32 @@ component Coconut
                       // The gap of the toolbar, so the first heading starts under it.
                       if mode != "pair"
                         view height=54 aria-hidden=true
-                      // No count under the title: "Needs you" heads the blockers (the owner, 2026-12-03). The line says only
-                      // that nothing needs the person while work is in progress.
-                      if blockerItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
-                        text "Nothing needs you" font="-exact-subheadline" color=quiet() padding="8px 24px 0px" min-height=20 position="relative" testId="inbox-need"
+                      // The inbox of the member (docs/issues.md), as the Chat tab shows it, then the work in progress.
+                      // With no item, the words of the Mac say why it could not read GitHub.
                       column padding="8px 0px 0px" position="relative"
-                        if barAnswerRef != "" or blockerItems.length > 0
-                          HomeSection(title="Needs you", more="", open=openRecent, still=still)
-                          column testId="home-blockers"
-                            if barAnswerRef != ""
-                              HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar, still=still)
-                            for it in blockerItems key=it.ref
-                              HomeBlocker(item=it, agent=(it.blocker.list != "" ? it.blocker.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=openBlocker(it.ref))
-                        else if not inbox.loaded
+                        if inboxShown
+                          HomeSection(title="Inbox", more="", open=openRecent, still=still)
+                          column testId="home-issues"
+                            if issues.items.length == 0
+                              text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px" class=Breaks testId="home-issues-fault"
+                            for it in issues.items key=it.id
+                              IssueLine(item=it, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`home-issue-${it.key}`)
+                        else if not issues.loaded
                           column align-items="center" padding="120px 16px 0px" testId="home-loading"
                             CoconutLoader(coconut=12, still=still, label="Loading")
                         if progChats.length > 0
-                          view height=32 aria-hidden=true
+                          if inboxShown
+                            view height=32 aria-hidden=true
                           HomeSection(title="In progress", more="Show All", open=openRecent, still=still)
                           column testId="home-progress"
                             for c in progChats key=c.id
                               HomeLine(title=c.title, status=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, open=openChat(c.id), test=`progress-${c.id}`)
-                        if inbox.loaded and barAnswerRef == "" and blockerItems.length == 0 and progChats.length == 0
+                        if issues.loaded and not inboxShown and progChats.length == 0
                           column align-items="center" gap=4 padding="152px 16px 0px" testId="home-empty"
-                            text "Nothing needs you" font="-exact-body" font-weight=600 text-align="center"
-                            text `${agentName} asks here when it needs you.` font="-exact-subheadline" color=quiet() text-align="center"
+                            text "Nothing here yet" font="-exact-body" font-weight=600 text-align="center"
+                            text `Ask ${agentName} in the field below.` font="-exact-subheadline" color=quiet() text-align="center"
                   if searching
-                    BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, answer=barAnswer, answered=(barAnswerRef != ""), canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar, top="62px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
+                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="62px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
                   // sit 10 points over the field and never move it; the row scrolls sideways to its last pin, and only
                   // sideways, so a drag never moves it up or down. Its foot holds the shadow of the pills, and that foot
@@ -1996,77 +1632,6 @@ component Coconut
                         FileChips(count=attached.length)
                           for n in attached key=n.path
                             FileChip(name=n.name, remove=detach(n.path), still=still)
-              // A blocker as a page of its own (`card`), from its row on Home or a notification: the blocker as the
-              // title, what the full blocker shows, and the options at the end, which scroll clear of the bar. The bar talks
-              // about this blocker: its words answer it or reply to it (afterDecide). A blocker that closed while its
-              // page is open says so, with Back, and the page has no action left.
-              if e.name == "card"
-                column navigationKey=`${e.id}` navigationScroll="blocker-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="blocker-screen"
-                  ::view-transition-new
-                    animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-                  // As Mail moves between messages: the place of the blocker in the order of Home, and Up and Down at the
-                  // right, each disabled at its end. A pull past the end shows the next blocker and a pull past the top the
-                  // one before (pullMoved); a swipe to the right is iOS's own Back.
-                  header display="flex" align-items="center" padding="8px 16px"
-                    if blockerAt >= 0 and blockerRefs.length > 1
-                      button press=moveBlocker(-1) disabled=(blockerAt == 0) aria-label="Previous question" testId="blocker-up"
-                        image "symbol:sf/chevron.up"
-                      button press=moveBlocker(1) disabled=(blockerAt == blockerRefs.length - 1) aria-label="Next question" testId="blocker-down"
-                        image "symbol:sf/chevron.down"
-                  match blockerItems.filter(i => i.ref == e.params.id).at(0)
-                    case some(it)
-                      // The gap of an armed pull names where the release goes, behind the page, which moves clear of it.
-                      if pullHint != ""
-                        text pullHint position="absolute" left=32 right=32 top=(pullArmed < 0 ? "116px" : "auto") bottom=(pullArmed > 0 ? (barNote != "" or barAnswerRef != "" ? "8.5rem" : "6.2rem") : "auto") text-align="center" font="-exact-footnote" color=quiet() line-clamp=1 pointer-events="none" testId="blocker-pull-hint"
-                      scroll id="blocker-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" scroll=pullMoved scrolldragstart=pullBegan scrolldragend=pullEnded testId="blocker-scroll"
-                        column padding-bottom=(barNote != "" or barAnswerRef != "" ? "7.5rem" : "5.2rem")
-                          BlockerPage(item=it, agent=(it.blocker.list != "" ? it.blocker.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, place=(blockerAt >= 0 and blockerRefs.length > 1 ? `${blockerAt + 1} of ${blockerRefs.length}` : ""), photo=openPhotos, retry=retryPhoto, link=openLink, offset=time.utcOffset)
-                            // The pictures that an approval needs; one that failed offers Try again.
-                            if it.blocker.previews.length > 0
-                              scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
-                                row gap=8
-                                  for p, i in it.blocker.previews key=p.key
-                                    PhotoTile(photo=p, wide=(it.blocker.previews.length == 1), still=still, open=openPhotos(it.blocker.previews, i), retry=retryPhoto(p.key))
-                            // A draft shows whole (who it goes to and its words) before Send can go, as on the full blocker.
-                            for d in it.blocker.drafts key=d.to
-                              DraftBox(draft=d)
-                            if it.blocker.error != ""
-                              text it.blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`blocker-error-${it.ref}`
-                            // The options are one group, 24 below the words; each is a button of its own, one under the other
-                            // (ControlOption). Another member of the space can take the blocker: a smaller capsule 16 under the last.
-                            column gap=16 margin-top=4
-                              column gap=8 testId="blocker-options"
-                                for o, i in it.blocker.options key=`${o.id}-${theme}`
-                                  ControlOption(option=o, first=(i == 0), disabled=(o.approve and not it.blocker.previewsReady), still=still, pick=barPick(it.chat, it.ref, o.id, it.blocker.revision, o.label))
-                              if it.peers.length > 0
-                                row
-                                  Control(first=false, small=true, still=still, disabled=false, pick=openReassign, slop="4px 0px", label="Reassign", test="blocker-reassign")
-                                    text "Reassign" font="-exact-subheadline" font-weight=600 color=ink()
-                      column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
-                        // The answer of the blocker before, with Undo while it waits (the page moved on after it).
-                        if barAnswerRef != "" and barAnswerRef != e.params.id
-                          BarNote(canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar, still=still)
-                            text `✓ ${barAnswer}` font="-exact-subheadline" line-clamp=1 class=Breaks testId="blocker-answered"
-                        AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(repliedBlocker)), placeholder=(barBlocker ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedBlocker) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
-                          if barAbout != ""
-                            AboutLine(title=barAbout, drop=dropBarAbout, still=still, test="bar-about")
-                          FileChips(count=attached.length)
-                            for n in attached key=n.path
-                              FileChip(name=n.name, remove=detach(n.path), still=still)
-                    // Only a state that the Mac answered can say the blocker closed: the state that the phone kept, or
-                    // none yet (a cold start from its notification), shows the loader with Connecting (`home.banner`).
-                    // The page that a notification opened says it only after a read that ends after the tap.
-                    case none
-                      if inbox.loaded and not pending(inbox) and home.banner == "" and (tapCard != e.params.id or live.reads > tapReads)
-                        column align-items="center" gap=8 padding="120px 16px 0px" testId="blocker-closed"
-                          text "This question closed." font="-exact-body" color=quiet()
-                          Control(first=false, small=true, still=still, disabled=false, pick=back, slop="4px 0px", label="Back", test="blocker-back")
-                            text "Back" font="-exact-subheadline" font-weight=600 color=ink()
-                      else
-                        column align-items="center" gap=8 padding="120px 16px 0px" testId="blocker-waiting"
-                          CoconutLoader(coconut=12, still=still, label="Loading")
-                          if home.banner != ""
-                            text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center"
               // An issue or a pull request of the inbox as a page (`issue`), from its row: the title, the body, the task
               // list as checkboxes and the comments (IssuePage), then Close issue (a pull request has none: it is merged or
               // closed on GitHub) and Open on GitHub. The field at the foot writes a comment. An item that left the inbox
@@ -2088,7 +1653,7 @@ component Coconut
                             else if issueTalk.id != it.id and it.comments > 0
                               text "Loading the comments…" font="-exact-footnote" color=quiet() testId="issue-comments-loading"
                             column gap=8 padding-top=8 border-top-width=0.5 border-top-style="solid" border-top-color=hair()
-                              button press=openLink(it.url, "", "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label="Open on GitHub, opens in the browser" testId="issue-open"
+                              button press=openLink(it.url) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label="Open on GitHub, opens in the browser" testId="issue-open"
                                 text "Open on GitHub" font="-exact-body" font-weight=600 flex=1 min-width=0
                                 column width=36 height=36 border-radius=18 backgroundMaterial="glass" flex-shrink=0 align-items="center" justify-content="center" aria-hidden=true
                                   image "symbol:link" font="-exact-footnote" font-weight=600 color=ink() position="relative"
@@ -2120,7 +1685,7 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "recent-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-                  scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0
+                  scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 testId="recent-list"
                     column gap=24 padding="8px 0px 88px"
                       text "Recent" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
                       if openedPages.length > 0
@@ -2143,7 +1708,7 @@ component Coconut
                       else
                         text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   if searching
-                    BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, answer="", answered=false, canUndo=false, undo=undoBar, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
+                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
                       if searching and tellDraft.trim() != ""
@@ -2223,42 +1788,6 @@ component Coconut
                                 ProcessRow(m=m)
                           else if m.kind == "handoff"
                             HandoffRow(m=m, open=openChat(m.detail))
-                          // The ask of a blocker of a space agent: a flat entry under a hairline, because
-                          // its blocker waits on Home; each option one gray line on the left edge of the ask, with no
-                          // list mark. The option that the person tapped is one small line under it.
-                          else if m.kind == "asked"
-                            column gap=4 padding="12px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() box-sizing="border-box" testId=`asked-${m.id}`
-                              text m.title font="-exact-subheadline" font-weight=600 class=Breaks
-                              for o in m.body.split("\n").filter(l => l.trim() != "") key=o
-                                text (o.startsWith("- ") or o.startsWith("* ") ? o.slice(2) : o) font="-exact-footnote" color="-exact-secondary-label" class=Breaks
-                          else if m.kind == "chose"
-                            text `You chose: ${m.body}` font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px" class=Breaks testId=`chose-${m.id}`
-                          else if m.kind == "blocker"
-                            // A blocker: its previews, its draft, then Send and Discard of a draft or the options of the rest.
-                            // The options show while the blocker waits and no choice is held for it.
-                            column gap=2 testId=`entry-${m.id}`
-                              if m.sender != ""
-                                SenderLine(sender=m.sender, mine=m.mine)
-                              for c in m.blocker key=c.ref
-                                BlockerView(blocker=c, dismiss=closeBlocker(c.ref, c.revision), undo=takeBack(c.ref), link=openLink, still=still, offset=time.utcOffset)
-                                  if c.previews.length == 1
-                                    for p in c.previews key=p.key
-                                      PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))
-                                  else if c.previews.length > 1
-                                    scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`previews-${c.ref}`
-                                      row gap=8
-                                        for p, i in c.previews key=p.key
-                                          PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i), retry=retryPhoto(p.key))
-                                  for d in c.drafts key=d.to
-                                    DraftBox(draft=d)
-                                  if c.pending and c.chosen == ""
-                                    // One rule for every blocker, as on its page: a button for each option, the full width,
-                                    // one under the other (ControlOption). Edit of a draft follows them.
-                                    column gap=8
-                                      for o, i in c.options key=`${o.id}-${theme}`
-                                        ControlOption(option=o, first=(i == 0), disabled=(o.approve and not c.previewsReady), still=still, pick=pickOption(chat.id, c.ref, o.id, c.revision))
-                                      for d in c.drafts key=d.to
-                                        DraftEdit(edit=openDraftOf(chat.id, c.ref, d, c.revision), still=still)
                           // A space agent's chat shows its typing sign; an agent of the Mac its phase and time.
                           else if chat.kind == "direct"
                             TypingDots(still=still)
@@ -2272,15 +1801,10 @@ component Coconut
                   // The transcript runs 72 points under the composer (the height of its one line), and ends with 72 points of space, so
                   // the last message rests clear of the field. No fade and no ground lie behind the field: the glass floats over the words.
                   column flex-shrink=0 margin-top=-72 padding=(viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) testId="composer-bar"
-                    // Why the Mac kept the old name of the chat, for 6 seconds. Else the one state of the chat that is not the
-                    // working line: a blocker of this chat waits for the person. A tap brings the blocker into view.
+                    // Why the Mac kept the old name of the chat, for 6 seconds.
                     if renameLine != ""
                       row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
                         text renameLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
-                    else if chat.waiting != ""
-                      row justify-content="center" padding-bottom=10
-                        Control(first=false, small=true, still=still, disabled=false, pick=showWaiting, slop="4px 0px", label="Waiting for you. Show the question.", test="waiting-pill")
-                          text "Waiting for you" font="-exact-subheadline" font-weight=600 color=ink()
                     // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
                     // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
                     // While a paste copies, Send shows without action, so a tap there never stops the agent.
@@ -2382,7 +1906,7 @@ component Coconut
                         text "One bar" flex=1
                         Switch(on=oneBar, change=chooseOneBar, label="One bar", id="settings-one-bar")
                       footer
-                        text (layoutNote != "" ? layoutNote : oneBar ? `No tab bar. Home shows what needs you, and one field asks ${agentName}. Turn it off for the tabs Finance, Product, Support and Chat.` : `Turn it on for no tab bar: Home shows what needs you, and one field asks ${agentName}.`) testId="settings-one-bar-note"
+                        text (layoutNote != "" ? layoutNote : oneBar ? `No tab bar. Home shows your inbox and the work in progress, and one field asks ${agentName}. Turn it off for the tabs Finance, Product, Support and Chat.` : `Turn it on for no tab bar: Home shows your inbox and the work in progress, and one field asks ${agentName}.`) testId="settings-one-bar-note"
                     // With the tab bar, every page of the Library opens from here.
                     if not oneBar
                       section
@@ -2447,7 +1971,7 @@ component Coconut
                           for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
                             ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
                   if searching
-                    BarFound(chats=foundChats, hits=foundHits, blockers=foundBlockers, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, answer="", answered=false, canUndo=false, undo=undoBar, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toBlocker=foundBlocker, toPage=foundPage)
+                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     if oneBar
                       AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
@@ -2456,40 +1980,6 @@ component Coconut
                         FileChips(count=attached.length)
                           for n in attached key=n.path
                             FileChip(name=n.name, remove=detach(n.path), still=still)
-              // Edit draft (MessageDraftEditor): Via as it is, From and Reply to where the draft has them, To, Subject and the
-              // message. Cancel and Save wait while a Save goes.
-              if e.name == "draft"
-                column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="draft-form" position="absolute" inset=0 display="flex" flex-direction="column" testId="draft-editor"
-                  header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                    button href="/do/back" disabled=pending(draftSaved) aria-label="Cancel" testId="draft-cancel"
-                      image "symbol:close"
-                    text "Edit draft" role="heading" font-weight=600
-                    button href="/do/save-draft" aria-label="Save" disabled=(not canSaveDraft) testId="draft-save"
-                      image "symbol:checkmark"
-                  list id="draft-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    section
-                      row
-                        text "Via" flex=1
-                        text editVia color="-exact-secondary-label" testId="draft-via"
-                      if editHasFrom
-                        row
-                          input value=editFrom input=editFromField placeholder="From" aria-label="From" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-sender-field" flex=1 min-width=0
-                      row
-                        input value=editTo input=editToField placeholder="To" aria-label="To" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-recipient-field" flex=1 min-width=0
-                      if editHasReplyTo
-                        row
-                          input value=editReplyTo input=editReplyToField placeholder="Reply to" aria-label="Reply to" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-reply-to-field" flex=1 min-width=0
-                      row
-                        input value=editSubject input=editSubjectField placeholder="Subject" aria-label="Subject" testId="draft-subject-field" flex=1 min-width=0
-                    section
-                      row
-                        textarea value=editBody input=editBodyField rows=10 field-sizing="content" min-height=220 aria-label="Message" testId="draft-body-field" flex=1 min-width=0
-                      footer
-                        text "Changes stay in the draft until you select Send."
-                    if editError != ""
-                      section
-                        row
-                          text editError color="light-dark(#d70015, #ff453a)" testId="draft-error"
               // The photos full screen on black (PhotoViewer): Close, which of them is in view, the photo whole, its caption,
               // and the next and the last one. Close and the arrows float over the photo as glass controls.
               if e.name == "photo"
@@ -2591,14 +2081,6 @@ component Coconut
                           text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px" class=Breaks testId="issues-fault"
                         for it in issues.items key=it.id
                           IssueLine(item=it, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
-                    // The blockers that need the person, as on Home of the one bar: a tap opens the page of one.
-                    if barAnswerRef != "" or blockerItems.length > 0
-                      column padding="8px 0px 16px" testId="chats-blockers"
-                        text "Needs you" role="heading" aria-level=3 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px"
-                        if barAnswerRef != ""
-                          HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar, still=still)
-                        for it in blockerItems key=it.ref
-                          HomeBlocker(item=it, agent=(it.blocker.list != "" ? it.blocker.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=openBlocker(it.ref))
                     if home.chats.filter(c => not c.empty).length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
@@ -2631,7 +2113,7 @@ component Coconut
           row testId="tell-capsule"
             Composer(field="tell-input", value=tellDraft, edit=editBar, paste=pastePhoto, placeholder=`Ask ${agentName}`, about=false, canSend=barCanSend, send=sendTell, busy=false, running=false, stop=sendTell, focus=true, keys=(viewport.keyboardHeight > 0), still=still, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
       // The tab bar (UITabBarController, iOS 26's glass): Finance, Product, Support and Chat. Chat counts its unread chats.
-      // It hides under a chat, the photos, a file, the editor of a draft and the page of a blocker, and the one bar
+      // It hides under a chat, the photos, a file and the page of an issue, and the one bar
       // has none.
       row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
         if oneBar
@@ -2713,16 +2195,17 @@ component Coconut
             Control(first=false, small=false, still=still, disabled=false, pick=useDemo, slop="0px", label="Try the demo", test="pair-demo")
               text "Try the demo" font="-exact-body" font-weight=600 color=ink() text-align="center"
 
-// The widget of Needs you (app.json `widgets`, the Lock Screen): the count of the blockers that wait, under its title. It
-// stands alone: the count is the one the app last kept (needsYou in app.ts). A tap opens Home, also at a cold launch.
-shape NeedsYouProps
+// The widget of the inbox (the Lock Screen, when app.json names it in `widgets`): the count of the issues of the inbox,
+// under its title. It stands alone: the count is the one the app last kept (shareInbox in app.ts). A tap opens Home,
+// also at a cold launch.
+shape InboxCountProps
   count: number
 
-component NeedsYou
+component InboxCount
   props
     count: number
   view
     link href="/?from=widget"
       column gap=2
-        text "Needs you" font="-exact-body" font-weight=600 line-clamp=1
+        text "Inbox" font="-exact-body" font-weight=600 line-clamp=1
         text `${count}` font="-exact-title3" font-variant-numeric="tabular-nums"

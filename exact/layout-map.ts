@@ -1,9 +1,9 @@
-// The parts of the interface that a sentence can change (the one Decisions call, docs/exact.md "POST /v1/decide").
-// Each element has an id, a plain name, other names a person may say, and the operations it allows. The decision
-// model chooses from these ids; it generates no interface. The local matcher below is the demo's decision, with no Mac.
+// The parts of the interface that a sentence can change (the one call of the bar, docs/exact.md "POST /v1/decide").
+// Each element has an id, a plain name, other names a person may say, and the operations it allows. The model
+// of the service chooses from these ids; it generates no interface. The local matcher below is the demo's answer, with no Mac.
 // The one bar applies `tab_bar`, `text_size` and `reset_all` (app.ts, layoutChange); the service's port names the rest.
 
-export const OPERATIONS = ['hide', 'show', 'move_first', 'move_last', 'bigger', 'smaller', 'compact', 'roomy', 'as_list', 'as_cards', 'one_column', 'recolor', 'reset_all'] as const;
+export const OPERATIONS = ['hide', 'show', 'move_first', 'move_last', 'bigger', 'smaller', 'compact', 'roomy', 'one_column', 'recolor', 'reset_all'] as const;
 export type Operation = (typeof OPERATIONS)[number];
 // The colors that `recolor` takes, as the page's tokens name them (page.css).
 export const COLORS = ['green', 'blue', 'purple', 'orange', 'pink', 'red'] as const;
@@ -16,15 +16,12 @@ const SEEN: Operation[] = ['hide', 'show'];
 
 // `tab` is the kind of a tab in the arrangement (exact/app.ts, KINDS), or `search` for the system search tab.
 export const ELEMENTS: Element[] = [
-  { id: 'tab_inbox', name: 'the Inbox tab', says: ['inbox', 'to-dos tab', 'cards tab'], ops: TAB_OPS, tab: 'inbox' },
+  { id: 'tab_inbox', name: 'the Inbox tab', says: ['inbox', 'to-dos tab'], ops: TAB_OPS, tab: 'inbox' },
   { id: 'tab_chats', name: 'the Chats tab', says: ['chats', 'chat tab', 'conversations', 'messages tab'], ops: TAB_OPS, tab: 'chats' },
   { id: 'tab_pages', name: 'the Pages tab', says: ['pages', 'pages tab', 'library'], ops: TAB_OPS, tab: 'pages' },
   { id: 'tab_search', name: 'the Search tab', says: ['search', 'magnifying glass'], ops: TAB_OPS, tab: 'search' },
   { id: 'tab_bar', name: 'the tab bar at the bottom; hide leaves only the Inbox and the Ask Coconut bar', says: ['tab bar', 'tabs at the bottom', 'one bar'], ops: SEEN },
   { id: 'ask_bar', name: 'the Ask Coconut bar above the tab bar', says: ['ask coconut', 'ask bar', 'the bar at the bottom', 'prompt bar'], ops: SEEN },
-  { id: 'inbox_hint', name: 'the hint line under the Inbox cards ("Swipe right to dismiss")', says: ['hint', 'swipe hint', 'instructions', 'the help line', 'swipe right to dismiss'], ops: SEEN },
-  { id: 'inbox_options', name: 'the answer options on each Inbox card; hide keeps only the recommended option', says: ['options', 'choices', 'answers', 'recommended', 'only the recommended'], ops: SEEN, look: 'inbox.options', values: { hide: 'recommended', show: '' } },
-  { id: 'inbox_cards', name: 'how the Inbox shows its cards: a stack of one card at a time, or a plain list of all cards', says: ['cards', 'stack', 'list', 'one at a time', 'all cards'], ops: ['as_list', 'as_cards'] },
   { id: 'chat_rows', name: 'the rows of the chat list: compact (one line each) or roomy (more space)', says: ['rows', 'chat list', 'denser', 'tighter', 'more space', 'airy'], ops: ['compact', 'roomy', 'show'], look: 'chats.rows', values: { compact: 'compact', roomy: 'roomy', show: '' } },
   { id: 'chat_preview', name: 'the preview line of each chat row (the last message); hide shows only the names', says: ['preview', 'last message', 'message preview', 'snippet', 'only the names', 'just the names'], ops: SEEN },
   { id: 'chat_faces', name: 'the faces (avatars) in the chat list', says: ['faces', 'avatars', 'icons in the chat list', 'pictures', 'photos'], ops: ['hide', 'show', 'bigger', 'smaller'], look: 'chats.faces', values: { bigger: 'big', smaller: '' } },
@@ -45,7 +42,6 @@ const OP_WORDS: [Operation, RegExp][] = [
   ['reset_all', /\b(show everything|put everything back|undo all|(reset|restore) (the )?(layout|look|screen|app|everything|text size)|back to (the )?(normal|default) (layout|look|text size))\b/i],
   ['compact', /\b(compact|denser|tighter)\b/i],
   ['roomy', /\b(roomy|more space|airy)\b/i],
-  ['as_list', /\b(as a list|in a list)\b/i],
   ['recolor', /\b(blue|purple|orange|pink|red|green)\b/i],
   ['move_first', /\b(first|leftmost|front|primero|primera|al principio)\b/i],
   ['move_last', /\b(last|rightmost|ultimo|último|ultima|última|al final)\b/i],
@@ -55,7 +51,7 @@ const OP_WORDS: [Operation, RegExp][] = [
   ['show', /\b(show|bring back|put back|add back|mostrar|muestra|vuelve|agrega)\b/i],
 ];
 
-export interface Decision {
+export interface LayoutMatch {
   element: string; operation: string; isLayout: number; color: string;
   probabilities: { element: number; operation: number }; ms: number; source: string;
 }
@@ -66,7 +62,7 @@ const asks = (t: string): boolean => /^(how|what|why|when|who|whom|whose|which|w
   || (t.endsWith('?') && !/^(can|could|would|will|please)\b/i.test(t));
 
 // The fallback: a keyword table, not a model. It takes no measurable time (a data source of Exact has no clock).
-export const matchLocally = (sentence: string, source: string): Decision => {
+export const matchLocally = (sentence: string, source: string): LayoutMatch => {
   const s = ` ${sentence.toLowerCase()} `;
   const operation = asks(sentence.trim()) ? 'none' : OP_WORDS.find(([, re]) => re.test(s))?.[0] ?? 'none';
   let element = 'none';

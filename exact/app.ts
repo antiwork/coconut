@@ -1,6 +1,6 @@
 // The data module of Coconut on Exact. Paired with a Mac, it answers the screens from the state of the Mac's Coconut,
 // read through the relay with the tunnel of the Mac (tunnel.ts, tunnel/, docs/relay-transport.md), and sends messages
-// with their files, answers, stops and reads back to it. Before a pairing it shows a pairing code; "Look around with
+// with their files, stops and reads back to it. Before a pairing it shows a pairing code; "Look around with
 // demo data" answers from preview.json, a copy of a preview fixture, and the Gumroad space of
 // its space preview (team-preview.json), in memory until the app launches again.
 //
@@ -40,11 +40,12 @@ const UPLOADS = 'app:/tmp/upload';
 const PASTED = `${UPLOADS}/pasted`;
 let pasteSwept = false;
 const CACHE = 'app:/data/coconut.db';
-// The count of Needs you for the widget (shareNeedsYou). A kept value, because only a write of one reloads the widget.
-const NEEDS_YOU = 'coconut-needs-you';
+// The count of the inbox for the widget (shareInbox). A kept value, because only a write of one reloads the widget.
+// The key keeps its first name: it is in the grants, and a new grant is a new binary.
+const INBOX_COUNT = 'coconut-needs-you';
 export const grants = [
   `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`, `secret.keep ${PUSH}`,
-  `secret.keep ${NEEDS_YOU}`, 'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
+  `secret.keep ${INBOX_COUNT}`, 'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
   // A pasted picture is a `doc:` file of this launch (pastePhotos). A binary built before this grant cannot take an update that has it.
   'fs.read doc:/',
   // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
@@ -59,9 +60,7 @@ type Chat = Result<'loadChat'>;
 type Agent = Home['agents'][number];
 type Row = Home['chats'][number];
 type Message = Chat['messages'][number];
-type Blocker = Message['blocker'][number];
 type Photo = Message['photos'][number];
-type Draft = Blocker['drafts'][number];
 type Turn = Chat['turn'];
 type Live = Result<'sync'>;
 type Sock = Result<'socket'>;
@@ -70,20 +69,11 @@ type FoundPage = PageList['pages'][number];
 type Notify = Result<'loadNotify'>;
 type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
-type Inbox = Result<'loadInbox'>;
 type Layout = Result<'loadArrangement'>;
-type InboxItem = Inbox['items'][number];
 type Found = Result<'findMessages'>;
 type Snippet = Found['messages'][number]['runs'];
 
 // The parts of the fixture that are read here.
-// `task`: the task that a tap of the option gives the person's own agent, and `task_hash` its hash (a space blocker, team_asks.py).
-interface FxOption { id: string; label: string; explanation: string; answer?: string; risk?: string | null; risk_level?: string | null; task?: string | null; task_hash?: string | null }
-interface FxDecision {
-  id: string; bot_id: string; task_id: string; title: string; explanation: string; consequences: string; proposal_preview: string;
-  status: string; created_at: string; options: FxOption[]; action_type?: string; resource?: string; context?: string; risk?: string;
-  risk_level?: string; uncertainty?: string; recommended_option_id?: string; sources?: Source[]; draft?: RawDraft; previews?: RawPreview[];
-}
 interface FxArtifact { id: string; task_id: string; title: string; preview: string }
 interface FxMessage { id: string; bot_id: string; task_id: string | null; kind: string; role: string; text: string; created_at: string }
 interface FxTask { id: string; bot_id: string; status: string; updated_at: string; phase?: string; phase_detail?: string; phase_started_at?: string; turn_started_at?: string }
@@ -100,7 +90,6 @@ interface Fixture {
   bots: FxBot[];
   messages: FxMessage[];
   tasks: FxTask[];
-  decisions: FxDecision[];
   artifacts: FxArtifact[];
   model_catalog: Catalog;
 }
@@ -136,35 +125,15 @@ const PHASES: Record<string, string> = {
 // A photo as the data module keeps it: a file of the Mac by its artifact id (`file`), or an address that the view loads
 // itself (`url`: a web address, or a picture of the app's assets in the demo).
 interface PhotoRef { key: string; file: string; url: string; caption: string; width: number; height: number }
-// The parts of a blocker that the Mac's state and the fixture both give.
-interface Source { kind: string; title: string; url?: string | null }
-interface RawDraft { channel: string; recipient: string; body: string; sender?: string | null; subject?: string | null; reply_to?: string | null }
-interface RawPreview { artifact_id: string; caption: string; width: number; height: number }
-interface Opt { id: string; label: string; explanation: string; recommended: boolean; risk: string; reason: string; answer: string; task?: string; taskHash?: string }
-// A blocker as a chat shows it, before the answer that the phone holds for it (`answers`).
-interface BlockerData {
-  ref: string; title: string; sources: string[]; diff: string; context: string[]; risk: string; reason: string; stale: boolean;
-  previews: PhotoRef[]; draft: Draft | null; options: Opt[]; status: string; refreshing: boolean; decidedBy: string; selected: string;
-  outcome: string; earlier: string; revised: boolean; revision: number; draftHash: string; previewsHash: string; agentTask?: string;
-  // The kind of the decision (`action_type`): a native approval needs a tap for any choice but no.
-  kind?: string;
-  // The list of the blocker (`RawDecision.kind`): finance, support or product.
-  list?: string;
-  // True for a blocker of priority high or urgent (team_asks.URGENT): its label line starts with "Urgent".
-  urgent?: boolean;
-}
 // A row of a chat. `from` joins the photos that one agent sent one after another into one row (Message.photoSender).
-// `reads` marks words that the person wrote in the chat, which read it (`unread.mark_read`): not a file, a photo or the
-// answer to a blocker.
+// `reads` marks words that the person wrote in the chat, which read it (`unread.mark_read`): not a file or a photo.
 interface Msg {
   id: string; kind: string; mine: boolean; author: string; at: number; title: string; body: string; detail: string; failed: boolean;
-  sender: string; quote: string; quoteAuthor: string; photos: PhotoRef[]; blocker: BlockerData | null; from: string; reads: boolean;
+  sender: string; quote: string; quoteAuthor: string; photos: PhotoRef[]; from: string; reads: boolean;
   reactions: string[];
   // The person's own reactions among `reactions`, in a chat with a space agent (absent: all of them).
   chosen?: string[];
-  // A blocker of a blocker or the tap answer of one (`quiet`): it counts only in Inbox, never in the row of its chat.
   // `entry` is the ID of a message of a chat with a space agent.
-  quiet?: boolean;
   // Words of an agent that still come: no reply goes to them yet, and they make no haptic until they end.
   // A row that the service takes no reply or reaction to: a Stop's note of the system shows as words.
   fixed?: boolean;
@@ -173,10 +142,9 @@ interface Msg {
 }
 // The newest message that came from another side and is whole (`heard` of a chat).
 const heardOf = (messages: Msg[]): Msg | undefined => [...messages].reverse().find((m) => !m.mine && !m.streaming && m.kind !== 'activity');
-// The read position (`first`) of the newest whole reply of the other side in a chat with a space agent: never a question
-// or a blocker row, so an automatic read stops before them (`readTo` of a chat).
+// The read position (`first`) of the newest whole reply of the other side in a chat with a space agent (`readTo` of a chat).
 const replyRead = (chat: ChatState): number => {
-  const replies = new Set(chat.messages.filter((m) => !m.mine && !m.streaming && m.kind !== 'asked' && m.kind !== 'blocker').map((m) => m.entry));
+  const replies = new Set(chat.messages.filter((m) => !m.mine && !m.streaming).map((m) => m.entry));
   return (directOf(chat.id)?.messages ?? []).reduce((most, m) => (replies.has(m.id) ? Math.max(most, m.first) : most), 0);
 };
 // A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`). `turnAt` is the start of
@@ -213,22 +181,15 @@ interface ChatState {
   // "Conversations with an agent"): `main`, the ID of one that the person started, or '' on a Mac without them.
   directAgent?: string;
   thread?: string;
-  // The Mac's mark of a blocker chat: true for one, false for a chat about a page, absent from an older
-  // Mac (blockerTitleOf then reads the old rule).
-  blockerChat?: boolean;
-  // The blockers that messages of the person in this chat answer (`reply_to` of a chat with a space agent): the chat
-  // started from each of them (chatsOf).
-  answers?: string[];
+  // The Mac's mark (`card` of a chat of the Mac) of a chat that an earlier version of the app closed by itself: an
+  // archived one is no chat that the person deleted (loadHome).
+  selfClosed?: boolean;
 }
-// A blocker that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
-// later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
-interface Wait { ref: string; chat: string; at: number; later: number }
 interface State {
   // The epoch of time 0: null for the fixture, whose 0 is the launch; the server_time of a state of the Mac.
   zero: number | null;
   chats: Map<string, ChatState>;
   agents: Agent[];
-  waits: Wait[];
   // The name of the first space of the Mac, or empty: the title of the people in the list of agents.
   spaceName: string;
   counter: number;
@@ -242,16 +203,14 @@ const message = (id: string, kind: string, mine: boolean, at: number, body: stri
   const about = kind === 'text' && mine ? aboutOf(body) : null;
   return {
     id, kind, mine, author: '', at, title: '', body: about ? about.words : body, detail: about ? `About: ${about.title}` : '', failed: false,
-    sender: '', quote: '', quoteAuthor: '', photos: [], blocker: null, from: '', reads: false, reactions: [], ...extra,
+    sender: '', quote: '', quoteAuthor: '', photos: [], from: '', reads: false, reactions: [], ...extra,
   };
 };
 
 // What the person was looking at when they used Ask Coconut, as one plain line that the agent reads after the words.
-// It names a page by its title, key and agent, or a blocker by its blocker and agent.
+// It names a page by its title, key and agent.
 const ABOUT = '(The person was looking at ';
-const aboutLine = (kind: string, title: string, key: string, agent: string): string => (kind === 'page'
-  ? `${ABOUT}the page "${title}", key ${key}${agent === '' ? '' : `, written by ${agent}`}.)`
-  : `${ABOUT}the to-do "${title}" of ${agent}.)`);
+const aboutLine = (title: string, key: string, agent: string): string => `${ABOUT}the page "${title}", key ${key}${agent === '' ? '' : `, written by ${agent}`}.)`;
 const aboutOf = (text: string): { words: string; title: string } | null => {
   const at = text.lastIndexOf(`\n\n${ABOUT}`);
   if (at < 0 || !text.trimEnd().endsWith('.)')) return null;
@@ -260,151 +219,7 @@ const aboutOf = (text: string): { words: string; title: string } | null => {
   return title === '' ? null : { words: text.slice(0, at), title };
 };
 
-// MARK: Blockers
-
-// A decision of the Mac's state or of the fixture, as far as a blocker reads it.
-interface RawDecision {
-  id: string; title: string; status: string; options: FxOption[]; revision?: number; explanation?: string | null;
-  context?: string | null; uncertainty?: string | null; risk?: string | null; risk_level?: string | null; assessment_stale?: boolean | null;
-  action_type?: string; resource?: string | null; recommended_option_id?: string | null; sources?: Source[] | null;
-  merge_pr_url?: string | null; merge_pr_diff?: { additions: number; deletions: number; changed_files: number } | null;
-  draft?: RawDraft | null; draft_hash?: string | null; previews?: RawPreview[] | null; previews_hash?: string | null;
-  agent_task_id?: string | null; selected_option_id?: string | null; selected_option_label?: string | null; outcome?: string | null; decided_by?: string | null;
-  previous_decision_id?: string | null; replaced_by_decision_id?: string | null; source_refreshing?: boolean | null;
-  // The list of the blocker that its blocker file names (`Kind: finance|support|product`).
-  kind?: string | null;
-  // The priority of the blocker (low, medium, high or urgent). An older service sends none, and the blocker shows no mark.
-  priority?: string | null;
-}
-
-// DecisionRisk.label.
-const riskLabel = (level: string | null | undefined): string => (level === 'low' ? 'Low risk' : level === 'medium' ? 'Medium risk'
-  : level === 'high' ? 'High risk' : level === 'not_assessed' ? 'Risk not assessed' : 'Risk');
-const SOURCE_LABELS: Record<string, string> = { email: 'Email', issue: 'Issue', pull_request: 'PR' };
-const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const said = (text: string | null | undefined): string => (text ?? '').trim();
-
-// Decision.cardSources: each source once, with a title, and the pull request of a merge blocker when no source names it.
-// A line names its kind and title (DecisionSources); the app opens no link yet.
-const sourceLines = (d: RawDecision): string[] => {
-  const sources = [...(d.sources ?? [])];
-  const pr = /^https:\/\/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)$/.exec(d.merge_pr_url ?? '');
-  if (pr && !sources.some((s) => s.url === d.merge_pr_url)) sources.push({ kind: 'pull_request', title: `${pr[1]} #${pr[2]}`, url: d.merge_pr_url });
-  const lines: string[] = [];
-  for (const s of sources) {
-    const line = `${SOURCE_LABELS[s.kind] ?? 'Source'} · ${s.title.trim()}`;
-    if (s.title.trim() !== '' && !lines.includes(line)) lines.push(line);
-  }
-  return lines;
-};
-
-// Decision.cardContext in paragraphs: the context, else the explanation unless it repeats the title, then an unknown
-// that the context does not name, and the resource of a native approval.
-const contextOf = (d: RawDecision): string[] => {
-  const recap = said(d.context);
-  const text = recap === '' ? said(d.explanation) : recap;
-  let summary = text === d.title ? '' : text;
-  const unknown = said(d.uncertainty);
-  if (d.assessment_stale !== true && unknown !== '' && !summary.toLowerCase().includes(unknown.toLowerCase())) {
-    summary = [summary, unknown].filter((part) => part !== '').join('\n\n');
-  }
-  const resource = said(d.resource);
-  if (d.action_type === 'native_approval' && resource !== '' && !summary.includes(resource)) {
-    summary = [summary, resource].filter((part) => part !== '').join('\n');
-  }
-  return summary === '' ? [] : summary.split('\n\n').map((part) => part.trim()).filter((part) => part !== '');
-};
-
-// Decision.cardOptions: the recommended option first. A file blocker without options takes Save file and Do not save, and
-// a draft blocker takes Send and Discard (MessageDraftActions), whatever options it names.
-const optionsOf = (d: RawDecision): Opt[] => {
-  const stale = d.assessment_stale === true;
-  if (d.draft) {
-    return [
-      { id: 'send', label: 'Send', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
-      { id: 'discard', label: 'Discard', explanation: '', recommended: false, risk: '', reason: '', answer: 'reject' },
-    ];
-  }
-  const raw: FxOption[] = d.options.length === 0 && d.action_type === 'create_file'
-    ? [{ id: 'save-file', label: 'Save file', explanation: `Create ${said(d.resource)} on the Mac.`, answer: 'approve' },
-      { id: 'do-not-save', label: 'Do not save', explanation: 'Create no file.', answer: 'reject' }]
-    : d.options;
-  const options = raw.map((o): Opt => ({
-    id: o.id, label: o.label, explanation: o.explanation ?? '', recommended: o.id === d.recommended_option_id,
-    risk: !stale && said(o.risk) !== '' ? riskLabel(o.risk_level) : '', reason: stale ? '' : said(o.risk), answer: o.answer ?? 'approve',
-    task: o.task ?? '', taskHash: o.task_hash ?? '',
-  }));
-  const first = options.findIndex((o) => o.recommended);
-  return first > 0 ? [options[first], ...options.slice(0, first), ...options.slice(first + 1)] : options;
-};
-
-// A blocker from a decision. `all` names the blockers of the state, for the earlier choice of a follow-up.
-const blockerOf = (d: RawDecision, all: Map<string, RawDecision>): BlockerData => {
-  const stale = d.assessment_stale === true;
-  const diff = d.merge_pr_url && d.merge_pr_diff
-    ? `+${thousands(d.merge_pr_diff.additions)} −${thousands(d.merge_pr_diff.deletions)} · ${thousands(d.merge_pr_diff.changed_files)} ${d.merge_pr_diff.changed_files === 1 ? 'file' : 'files'}`
-    : '';
-  const previous = d.previous_decision_id ? all.get(d.previous_decision_id) : undefined;
-  const draft = d.draft ? {
-    via: d.draft.channel ?? '', from: said(d.draft.sender), to: d.draft.recipient ?? '', replyTo: said(d.draft.reply_to),
-    subject: said(d.draft.subject), body: d.draft.body ?? '',
-  } : null;
-  return {
-    ref: d.id, title: d.title, sources: sourceLines(d), diff, context: contextOf(d), stale,
-    risk: !stale && said(d.risk) !== '' ? riskLabel(d.risk_level) : '', reason: stale ? '' : said(d.risk),
-    previews: (d.previews ?? []).map((p) => ({ key: `file:${p.artifact_id}`, file: p.artifact_id, url: '', caption: p.caption ?? '', width: p.width ?? 0, height: p.height ?? 0 })),
-    draft, options: optionsOf(d), status: d.status, refreshing: d.status === 'refreshing' || (d.status === 'pending' && d.source_refreshing === true),
-    decidedBy: d.decided_by ?? '', selected: d.selected_option_label ?? '', outcome: said(d.outcome),
-    earlier: previous && previous.status !== 'replied' && previous.selected_option_label ? `Earlier choice: ${previous.selected_option_label}` : '',
-    revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '', agentTask: d.agent_task_id ?? '', kind: d.action_type ?? '', list: said(d.kind),
-    urgent: ['high', 'urgent'].includes(said(d.priority).toLowerCase()),
-  };
-};
-
-// The answers that the phone holds for blockers, by blocker (OutgoingAnswer): the option, its label, the request as the
-// person made it at the tap (AnswerRequest: the answer, the option that it names, the revision and the hashes of the
-// blocker that showed), and whether it still waits for its Undo or goes to the Mac. `failures` say why the last answer to a blocker did not go.
-interface Answering {
-  id: string; option: string; label: string; answer: string; optionId: string | null; revision: number; draftHash: string; previewsHash: string;
-  taskHash: string; sending: boolean; undone: boolean;
-}
-const answers = new Map<string, Answering>();
-let choices = 0;
-// The answers that go without the rest of their wait, because the app left the screen.
-const hurried = new Set<string>();
-const failures = new Map<string, string>();
-// The Idempotency-Key of a reply in words to a blocker, by blocker and words, until the Mac answers it (replyBlocker).
-const replyKeys = new Map<string, string>();
-// How long an answer waits for its Undo before it goes (AppStore.answerUndoSeconds).
-const UNDO_WAIT = 10000;
-
-// DecisionSelection: the receipt of a blocker that is not pending, its mark, and whether it is dimmed.
-const SERVICE_DECIDERS = new Set(['cancellation', 'archive', 'workflow_permission']);
-const CHOICES = new Set(['approved', 'executed', 'rejected', 'modified', 'replied']);
-// The status of the turn of an option's task, as the receipt names it.
-const AGENT_TASK: Record<string, string> = { completed: 'done', failed: 'failed', cancelled: 'stopped', needs_you: 'asks you' };
-const receiptOf = (c: BlockerData, gone: boolean, choosing: string): { label: string; mark: string; dim: boolean; note: string } => {
-  const byService = SERVICE_DECIDERS.has(c.decidedBy);
-  const pending = c.status === 'pending' && !c.refreshing;
-  const check = CHOICES.has(c.status) && !byService;
-  const told = c.outcome === '' ? '' : c.outcome.length <= 80 && !c.outcome.includes('\n') ? c.outcome : 'Closed';
-  let label: string;
-  if (gone) label = 'Dismissed';
-  else if (byService) label = told || 'Closed';
-  else if (c.draft) {
-    label = ['pending', 'approved', 'executed'].includes(c.status) ? 'Approved for sending' : c.status === 'rejected' ? 'Discarded'
-      : c.status === 'failed' ? 'Could not finish' : told || 'Closed';
-  } else if (choosing !== '') label = choosing;
-  else if (c.selected !== '') label = c.selected;
-  else if (c.status === 'resolved' && told !== '') label = told;
-  else label = c.status.slice(0, 1).toUpperCase() + c.status.slice(1);
-  const mark = gone ? 'symbol:close' : c.status === 'failed' ? 'symbol:alert' : pending ? 'symbol:sf/arrow.up' : check ? 'symbol:checkmark' : '';
-  // The tap of an option with a task started a turn of the person's own agent (team_asks.py): the line under the receipt
-  // gives the status of that turn, never the agent's words.
-  const turn = !c.agentTask ? undefined : latest?.tasks.find((t) => t.id === c.agentTask);
-  return { label, mark, dim: !gone && c.status !== 'pending' && c.status !== 'failed' && !check,
-    note: turn ? `Your agent: ${AGENT_TASK[turn.status] ?? 'working'}` : '' };
-};
 
 // MARK: Photos
 
@@ -458,8 +273,8 @@ const photoOf = (p: PhotoRef): Photo => {
 
 // MARK: Messages
 
-// TranscriptPresentation.visibleMessages: what a chat leaves out. A reply still streaming without words, a blocker that the
-// person answered in words (the answer shows in its place), reactions, the silence marker, settings notices, a generic
+// TranscriptPresentation.visibleMessages: what a chat leaves out. A reply still streaming without words,
+// reactions, the silence marker, settings notices, a generic
 // "Working" or "Done" beside a real result, empty texts, the marker of a message of files alone, and the second copy of
 // an answer that older workers kept as a file.
 const GENERIC_PROGRESS = new Set(['working', 'working on your request', 'preparing an answer']);
@@ -480,17 +295,13 @@ const build = (): State => {
   const rel = (iso: string): number => parse(iso) - server;
   const chats = new Map<string, ChatState>();
   const agents: Agent[] = [];
-  const waits: Wait[] = [];
   const bySent = (a: FxMessage, b: FxMessage): number => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
-  const all = new Map<string, RawDecision>(fx.decisions.map((d) => [d.id, d]));
 
   for (const bot of fx.bots) {
     const messages = fx.messages.filter((m) => m.bot_id === bot.id).sort(bySent).map((m): Msg => {
       const at = rel(m.created_at);
-      // A blocker and a file are messages with no words: the task they belong to names them.
-      const blockerRow = m.kind === 'decision' ? fx.decisions.find((d) => d.task_id === m.task_id) : undefined;
+      // A file is a message with no words: the task it belongs to names it.
       const artifact = m.kind === 'artifact' ? fx.artifacts.find((a) => a.task_id === m.task_id) : undefined;
-      if (blockerRow) return message(m.id, 'blocker', false, at, '', { blocker: blockerOf(blockerRow, all) });
       if (artifact) return message(m.id, 'artifact', false, at, artifact.preview, { title: artifact.title });
       return message(m.id, m.kind === 'activity' ? 'activity' : 'text', m.role === 'user', at, m.text, { reads: m.role === 'user' && m.kind === 'text' });
     });
@@ -504,11 +315,8 @@ const build = (): State => {
       label, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '',
       queue: [], coconut: false, renamable: true,
     });
-    for (const d of fx.decisions) {
-      if (d.bot_id === bot.id && d.status === 'pending') waits.push({ ref: d.id, chat: bot.id, at: rel(d.created_at), later: 0 });
-    }
   }
-  demoExtras(chats, rel, waits);
+  demoExtras(chats, rel);
   // The demo's main agent, Coconut: the fixture has none.
   agents.unshift({ id: DEMO_MAIN, name: 'Coconut' });
   chats.set(DEMO_MAIN, {
@@ -520,22 +328,8 @@ const build = (): State => {
       message('demo-main-3', 'text', true, -50 * MINUTE, 'Find out which sellers the Friday refunds touched.', { reads: true }),
       message('demo-main-4', 'text', false, -49 * MINUTE, 'I am matching the refunds to their sellers now.'),
       message('demo-main-6', 'page', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
-      // The blocker of an ask of the space agent Gumclaw, as the Mac makes it in the Coconut chat.
-      message('demo-main-7', 'blocker', false, -12 * MINUTE, '', {
-        quiet: true,
-        blocker: {
-          ref: 'demo-team-ask', list: 'support', title: 'Refund the two orders of Studio A?', sources: [], diff: '', context: ['Gumclaw asks you in Antiwork.', 'Two refunds wait. Both are under $50.'],
-          risk: '', reason: '', stale: false, previews: [], draft: null, status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '',
-          revised: false, revision: 1, draftHash: '', previewsHash: '',
-          options: [
-            { id: '0', label: 'Refund both', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
-            { id: '1', label: 'Wait for Monday', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
-          ],
-        },
-      }),
     ],
   });
-  waits.push({ ref: 'demo-team-ask', chat: DEMO_MAIN, at: -12 * MINUTE, later: 0 });
 
   // A task that works is the running turn of its agent, with its newest step: the phase, its detail and its start, as
   // AppStore.runningPhase reads them. A task without a step yet starts at its last update and thinks.
@@ -562,12 +356,11 @@ const build = (): State => {
     }
   }
 
-  // The first agent has a blocker that waits for 5 hours, and a turn before it that stopped on an error of the model's
+  // The first agent has a turn that stopped on an error of the model's
   // service: the stop stays where it happened, and the row of the agent shows no state for it.
   const first = fx.bots.find((b) => !b.archived && !b.chat_of);
   const releases = first ? chats.get(first.id) : undefined;
   if (first && releases) {
-    for (const w of waits) if (w.chat === first.id) w.at = -5 * HOUR;
     const at = (releases.messages[0]?.at ?? 0) - 10 * MINUTE;
     releases.messages.unshift(
       message('demo-stopped-1', 'text', true, at, 'Ship the retry fix.', { reads: true }),
@@ -593,77 +386,42 @@ const build = (): State => {
         '| Account | Held | Decision | Why |\n| --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | The seller changed the bank account twice this month. The second change came one day before the payout. |\n| studio-a | $420 | Release | Both refunds are under $50 and the buyers wrote to us. |',
         '| Account | Held | Decision | Country | Since | Owner |\n| --- | --- | --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | Ireland | Nov 2 | Support |\n| studio-a | $420 | Release | Germany | Oct 11 | Finance |\n| norah.k | $1.2k | Hold stands | Kenya | Dec 1 | Support |',
       ].map((body, i) => message(`${DEMO_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Gumclaw' })),
-      // An ask of a blocker, which waits in Inbox (`demo-team-ask` of the Coconut chat).
-      message(`${DEMO_SPACE_AGENT}-3`, 'asked', false, -12 * MINUTE, '- Refund both\n- Wait for Monday', { title: 'Refund the two orders of Studio A?', author: 'Gumclaw', quiet: true, entry: 'demo-ask-refund' }),
     ],
   });
-  // A chat that the person started with the space agent, with a blocker that the person answered by a tap.
+  // A chat that the person started with the space agent, with a question of an earlier version of the app and the answer that the person tapped: plain messages now.
   const offsite = `${DEMO_SPACE_AGENT}-demooffsite`;
   chats.set(offsite, {
     ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id: offsite, title: 'Plan the team offsite', label: 'Plan the team offsite', unread: 0, thread: 'demooffsite',
     messages: [
       message(`${offsite}-1`, 'text', true, -3 * HOUR, 'Plan the team offsite\nTwo days in May, for 8 people.', { reads: true }),
       message(`${offsite}-2`, 'text', false, -3 * HOUR + MINUTE, 'Two hotels have rooms for 8 on 14 and 15 May. **Lakeside** is quieter, **City Center** is closer to the office.', { author: 'Gumclaw' }),
-      message(`${offsite}-3`, 'asked', false, -3 * HOUR + MINUTE, '- Lakeside\n- City Center', { title: 'Which hotel?', author: 'Gumclaw', quiet: true }),
-      message(`${offsite}-4`, 'chose', true, -3 * HOUR + 3 * MINUTE, 'Lakeside', { quiet: true }),
+      message(`${offsite}-3`, 'text', false, -3 * HOUR + MINUTE, 'Which hotel?\n- Lakeside\n- City Center', { author: 'Gumclaw' }),
+      message(`${offsite}-4`, 'text', true, -3 * HOUR + 3 * MINUTE, 'Chose: Lakeside', { reads: true }),
       message(`${offsite}-5`, 'text', false, -3 * HOUR + 4 * MINUTE, 'Booked **Lakeside** for 14 and 15 May. I will send the agenda tomorrow.', { author: 'Gumclaw' }),
     ],
   });
-  // A blocker chat that the Mac marks (`card: true`), which waits for nothing: leaving it closes it. And a
-  // chat about a page (`card: false`), which stays.
-  for (const [thread, title, blocker, asked, told] of [
-    ['democard', 'Pause the payout emails?', true, 'Pause them until Monday.', 'Paused until Monday at 9.'],
-    ['demopage', 'Weekly summary', false, 'Add the refunds to the weekly summary.', 'Added. The page shows them under Highlights.'],
-  ] as const) {
-    const id = `${DEMO_SPACE_AGENT}-${thread}`;
-    chats.set(id, {
-      ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id, title, label: title, unread: 0, thread, blockerChat: blocker,
-      messages: [
-        message(`${id}-1`, 'text', true, -5 * HOUR, asked, { reads: true }),
-        message(`${id}-2`, 'text', false, -5 * HOUR + MINUTE, told, { author: 'Gumclaw' }),
-      ],
-    });
-  }
-  // Chats that started from a blocker (chatsOf). The Mac names the chat of a blocker by its ID and moves its ask into it;
-  // a reply of the person names its blocker (`answers`). One chat for the fees blocker, one with a title of its own for the
-  // summary blocker, three for the merge blocker, and a fourth of it that the person deleted, which does not show.
-  for (const [thread, title, ref, at, asked, told, archived] of [
-    ['demosummary', 'Who gets the summary?', 'demo-team-page-0', -2 * HOUR, 'Who gets the summary?', 'Everyone in the team channel, each Monday at 9.', false],
-    ['demo-team-fees', 'Merge the one-sentence fix of the fees page?', 'demo-team-fees', -40 * MINUTE, 'Which sentence does the fix change?', 'The line under Fees: it now says 10% plus 30¢.', false],
-    ['demomerge1', 'When does the Friday run end?', 'demo-team-merge', -20 * MINUTE, 'When does the Friday run end?', 'At about 15:10 UTC. The last batch is the largest.', false],
-    ['demomerge2', 'Who reviewed the retry fix?', 'demo-team-merge', -3 * HOUR, 'Who reviewed the retry fix?', 'Two reviewers approved it this morning.', false],
-    ['demomerge3', 'Hold the merge until Monday', 'demo-team-merge', -26 * HOUR, 'Hold the merge until Monday', 'Noted. I keep the pull request open until Monday.', false],
-    ['demomerge4', 'Test the fix on a copy first', 'demo-team-merge', -50 * HOUR, 'Test the fix on a copy first', 'The copy paid each seller once.', true],
-  ] as const) {
-    const id = `${DEMO_SPACE_AGENT}-${thread}`;
-    chats.set(id, {
-      ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id, title, label: title, unread: 0, thread, answers: [ref], archived,
-      messages: [
-        ...(thread === ref ? [message(`${id}-0`, 'asked', false, at - MINUTE, '', { title, author: 'Gumclaw', quiet: true, entry: ref })] : []),
-        message(`${id}-1`, 'text', true, at, asked, { reads: true }),
-        message(`${id}-2`, 'text', false, at + MINUTE, told, { author: 'Gumclaw' }),
-      ],
-    });
-  }
-  return { zero: null, chats, agents, waits, spaceName: demoSpace.name, counter: 0, mainId: DEMO_MAIN };
+  // A chat about a page.
+  const summary = `${DEMO_SPACE_AGENT}-demopage`;
+  chats.set(summary, {
+    ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id: summary, title: 'Weekly summary', label: 'Weekly summary', unread: 0, thread: 'demopage', selfClosed: false,
+    messages: [
+      message(`${summary}-1`, 'text', true, -5 * HOUR, 'Add the refunds to the weekly summary.', { reads: true }),
+      message(`${summary}-2`, 'text', false, -5 * HOUR + MINUTE, 'Added. The page shows them under Highlights.', { author: 'Gumclaw' }),
+    ],
+  });
+  return { zero: null, chats, agents, spaceName: demoSpace.name, counter: 0, mainId: DEMO_MAIN };
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
-// Library, a draft blocker and two long blockers in Payouts, and a background process that finished and a blocker with a source, a risk, a recommended option and a
-// preview in a chat of Releases. The pictures are in the app's assets (assets/demo), charts of the numbers that the
+// Library, and a background process that finished
+// in a chat of Releases. The pictures are in the app's assets (assets/demo), charts of the numbers that the
 // fixture's messages give.
-const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number, waits: Wait[]): void => {
+const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number): void => {
   const add = (chatId: string, row: Msg): void => {
     const chat = chats.get(chatId);
     if (!chat) return;
     chat.messages = [...chat.messages, row].sort((a, b) => a.at - b.at);
-    if (row.blocker?.status === 'pending') waits.push({ ref: row.blocker.ref, chat: chatId, at: row.at, later: 0 });
   };
-  const blocker = (ref: string, extra: Partial<BlockerData>): BlockerData => ({
-    ref, title: '', sources: [], diff: '', context: [], risk: '', reason: '', stale: false, previews: [], draft: null, options: [],
-    status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '', revised: false, revision: 1, draftHash: '',
-    previewsHash: '', ...extra,
-  });
   const payouts = '00000000-0000-4000-8000-000000000003';
   add(payouts, message('demo-photo-payouts', 'photos', false, rel('2026-09-08T11:21:00Z'), '', {
     photos: [{ key: 'url:assets/demo/failed-payouts.png', file: '', url: 'assets/demo/failed-payouts.png', caption: 'Failed payouts by reason', width: 1260, height: 810 }],
@@ -672,65 +430,6 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   add(payouts, message('demo-page-payouts', 'page', false, rel('2026-09-08T11:23:00Z'), '', {
     title: 'Revenue by category', detail: 'preview-revenue', from: `assistant:${payouts}`,
   }));
-  add(payouts, message('demo-card-payouts', 'blocker', false, rel('2026-09-08T11:26:00Z'), '', {
-    blocker: blocker('demo-draft-payouts', {
-      title: 'Reply to the seller about the missing payout?', list: 'support',
-      context: ['A seller asked why today\'s payout did not arrive. Their bank rejected the account number on file, so the reply says how to fix it before the next run.'],
-      draft: {
-        via: 'Gmail', from: 'payouts@example.com', to: 'seller@example.com', replyTo: '', subject: 'Re: Where is my payout?',
-        body: 'Hello,\n\nYour bank rejected the account number on file, so today\'s payout did not reach you. Update it in Settings → Payments, and the next payout run will send the money.\n\nThe payouts team',
-      },
-      options: [
-        { id: 'send', label: 'Send', explanation: 'Send this exact message.', recommended: false, risk: '', reason: '', answer: 'approve' },
-        { id: 'discard', label: 'Discard', explanation: 'Send nothing.', recommended: false, risk: '', reason: '', answer: 'reject' },
-      ],
-    }),
-  }));
-  // A long blocker in the form that the Mac sends (team_phone_cards): who asks, then the agent's words with their
-  // line breaks and a link, then one line "- <option>: <what the agent then does>" for each option.
-  add(payouts, message('demo-card-merge', 'blocker', false, rel('2026-09-08T11:30:00Z'), '', {
-    blocker: blocker('demo-team-merge', {
-      list: 'finance', urgent: true, title: 'Merge the payout retry fix now, or wait until the Friday payout run has finished?', sources: [], diff: '',
-      context: ['Gumclaw asks you in Antiwork.',
-        'The retry fix is ready, and all 212 payout specs pass.\nIt keeps the idempotency key after a timeout, so a second try pays once.\n'
-        + 'The Friday run starts at 14:00 UTC and pays about 1,200 sellers.\nA deploy during the run restarts the payout workers once.\n'
-        + 'Review it here: [PR 9375: Keep the idempotency key on retry](https://example.com/pull/9375)',
-        '- Merge it: I merge the pull request now, watch the deploy and the first hundred payouts, and close this card when the run is clean.\n'
-        + '- Wait for the run: I hold the merge until the Friday run ends, then merge it and tell you how the deploy went.\n'
-        + '- Split it: I ask the author to split the change into two smaller pull requests and send you both links to review.\n'
-        + '- Leave the page: I keep the pull request open and ask you again tomorrow morning with fresh numbers.'],
-      options: ['Merge it', 'Wait for the run', 'Split it', 'Leave the page'].map((label, i) => ({ id: `${i}`, label, explanation: '', recommended: i === 0, risk: '', reason: '', answer: 'approve' })),
-    }),
-  }));
-  // A blocker about a pull request: a short body, and the link with the size of the change on a line of its own,
-  // which shows as a reference row.
-  add(payouts, message('demo-card-fees', 'blocker', false, rel('2026-09-08T11:55:00Z'), '', {
-    blocker: blocker('demo-team-fees', {
-      list: 'product', title: 'Merge the one-sentence fix of the fees page?', sources: [], diff: '',
-      context: ['Gumclaw asks you in Antiwork.',
-        'The fees page says the fee is 10% plus 50¢.\nThe checkout takes 10% plus 30¢.\nThe fix changes one sentence of the page.\n'
-        + 'Two sellers asked about it this week. The checks are green.\n'
-        + '[PR 9381: Correct the fixed fee on the fees page](https://example.com/acme/storefront/pull/9381) +1 −1',
-        '- Merge it: I merge the pull request now and tell you when the page shows the new sentence.\n'
-        + '- Reword it: I ask you for the words you want, change the pull request and ask you again.\n'
-        + '- Build the email: I write an email to the two sellers about the fee and show it to you before it goes.\n'
-        + '- Leave the page: I close the pull request and keep the page as it is.'],
-      options: ['Merge it', 'Reword it', 'Build the email', 'Leave the page'].map((label, i) => ({ id: `${i}`, label, explanation: '', recommended: i === 0, risk: '', reason: '', answer: 'approve' })),
-    }),
-  }));
-  // Two blockers about a page: a link to a page of the Library, and one to a page that the Library does not list.
-  for (const [i, title, line, words] of [
-    [0, 'Send the weekly summary to the team?', '[Weekly summary](coconut://page/weekly-summary)', 'The summary now shows the refunds under Highlights.'],
-    [1, 'Keep the refund report after this month?', '[Refund report](coconut://page/refund-report)', 'Nobody opened the report in four weeks.'],
-  ] as const) {
-    add(payouts, message(`demo-card-page-${i}`, 'blocker', false, rel(`2026-09-08T12:0${i}:00Z`), '', {
-      blocker: blocker(`demo-team-page-${i}`, {
-        list: 'finance', title,
-        context: ['Gumclaw asks you in Antiwork.', `${words}\n${line}`],
-        options: ['Yes', 'No'].map((label, j) => ({ id: `${j}`, label, explanation: '', recommended: j === 0, risk: '', reason: '', answer: 'approve' })),
-      }),
-    }));
-  }
   const sidekiq = '00000000-0000-4000-8000-000000000004';
   // A long reply of Releases, in several bubbles: a line, a list with its lead-in, a code block and a closing question.
   add('00000000-0000-4000-8000-000000000001', message('demo-long-releases', 'text', false, rel('2026-09-08T11:40:00Z'),
@@ -739,19 +438,6 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   add(sidekiq, message('demo-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in store · 4s', {
     title: 'bin/rails runner Jobs.queues', detail: 'cd ~/store && bin/rails runner \'Jobs.queues.each { |q| puts "#{q.name} #{q.size}" }\'',
     from: `assistant:${sidekiq}`,
-  }));
-  add(sidekiq, message('demo-card-webhooks', 'blocker', false, rel('2026-09-08T09:07:00Z'), '', {
-    blocker: blocker('demo-webhooks', {
-      title: 'Turn off webhooks for the seller\'s endpoint?', list: 'support',
-      sources: ['Issue · Webhook retries fill the low queue'],
-      context: ['The paused retries go to one seller\'s endpoint, which answers 502. Turning off its webhooks drops the 41 retries for good, and the store emails the seller how to turn them back on.'],
-      risk: 'Medium risk', reason: 'The seller gets no sale webhooks until they turn them back on.',
-      previews: [{ key: 'url:assets/demo/webhook-answers.png', file: '', url: 'assets/demo/webhook-answers.png', caption: 'Answers of the endpoint, last 24 hours', width: 1260, height: 810 }],
-      options: [
-        { id: 'off', label: 'Turn off webhooks', explanation: 'Drops the 41 retries and emails the seller.', recommended: true, risk: '', reason: '', answer: 'approve' },
-        { id: 'keep', label: 'Keep them paused', explanation: 'The retries start again once the endpoint answers 200.', recommended: false, risk: 'Low risk', reason: 'The low queue keeps the 41 jobs until then.', answer: 'approve' },
-      ],
-    }),
   }));
 };
 
@@ -765,7 +451,7 @@ const ensure = (): State => {
   if (!demoState) demoState = build();
   return demoState;
 };
-const emptyState = (): State => ({ zero: null, chats: new Map(), agents: [], waits: [], spaceName: '', counter: 0, mainId: '' });
+const emptyState = (): State => ({ zero: null, chats: new Map(), agents: [], spaceName: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
 const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
@@ -846,8 +532,6 @@ const taken = new Set<string>();
 
 // The newest message that is no notice: the age and the place of the row of a chat.
 const newest = (chat: ChatState): number => chat.messages.reduce((t, m) => (m.kind === 'notice' ? t : Math.max(t, m.at)), -Infinity);
-// The newest message of the talk of a chat: a blocker and its tap answer do not move its row.
-const newestTalk = (chat: ChatState): number => chat.messages.reduce((t, m) => (m.kind === 'notice' || m.quiet ? t : Math.max(t, m.at)), -Infinity);
 
 // The words of a message without its table rows and the dash of a list item; a message that is only a table gives the words of its
 // first row.
@@ -881,9 +565,8 @@ const untabled = (body: string): string => {
 const lastLine = (chat: ChatState): string => {
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i];
-    // The Coconut chat shows its last answer, not the person's words. A blocker and its tap answer count only in
-    // Inbox.
-    if ((chat.coconut && m.mine) || m.quiet) continue;
+    // The Coconut chat shows its last answer, not the person's words.
+    if (chat.coconut && m.mine) continue;
     const photo = m.kind === 'photos' ? m.photos[m.photos.length - 1] : undefined;
     const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? untabled(m.body) : '';
     if (text === '') continue;
@@ -895,14 +578,13 @@ const lastLine = (chat: ChatState): string => {
 
 // The line under the name of a chat (BotRowSubtitle): one fact in bold, then the last message, as the second line of
 // Messages. The fact is only about now: Working… while a turn runs. A turn that stopped is a row of its chat where it happened, never a fact of the row (the
-// owner, 2026-12-01: a failure of the morning showed "Blocked or failed." all day). A blocker that waits is no fact of a
-// row: it counts only in Inbox (the owner, 2026-12-01). `status` is working or idle. A working
+// owner, 2026-12-01: a failure of the morning showed "Blocked or failed." all day). `status` is working or idle. A working
 // row times its turn (`step`), as BotContactRow does.
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
   const status = chat.run ? 'working' : 'idle';
   const [lead, line] = chat.run ? ['Working…', lastLine(chat)]
     : ['', lastLine(chat)];
-  const at = newestTalk(chat);
+  const at = newest(chat);
   return {
     // One row is one chat: an agent's main chat is titled by the agent, a further one by its topic with
     // the agent's name under it (`agent`). So is a space agent's.
@@ -926,7 +608,6 @@ const ordered = (s: State): Agent[] => {
 // MARK: The Mac's state
 
 // The parts of the Mac's state (`GET /v1/state` with recent content) that are read here.
-interface LvOption { id: string; label: string; explanation: string; answer: string; risk?: string | null; risk_level?: string | null; task?: string | null; task_hash?: string | null }
 interface LvBot {
   id: string; name: string; avatar: string; archived: boolean; pinned: boolean; project?: boolean; profile: string; status: string;
   unread_count: number; chat_of?: string | null; chat_title?: string | null; last_read_message_id?: string | null; notifications?: boolean;
@@ -952,10 +633,6 @@ interface LvTask {
   phase_started_at?: string | null; turn_started_at?: string | null; queued_messages?: LvQueued[] | null; conversation_bot_id?: string | null; source_bot_id?: string | null; scheduled_at?: string | null;
   source_task_id?: string | null; parent_task_id?: string | null;
 }
-interface LvDecision extends RawDecision {
-  bot_id: string; created_at: string; revision: number; options: LvOption[]; task_id?: string | null; inbox_deferred_at?: string | null;
-  inbox_swipe_id?: string | null;
-}
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
 // An issue or a pull request of the inbox of the member, as GitHub has it (docs/issues.md), a checkbox of the task list
 // of its body, and a comment.
@@ -966,7 +643,8 @@ interface LvIssue {
 }
 interface LvIssueComment { id: number | string; author: string; body: string; url: string; created_at: string }
 // `has.issues`, `issues` and `issues_fault`: the inbox of the member (docs/issues.md). An older Mac sends none of them.
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string; has?: { issues?: boolean }; issues?: LvIssue[]; issues_fault?: string }
+// A Mac may send more keys (an older list of questions for the person): the app reads none of them.
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; artifacts: LvArtifact[]; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[]; device?: string; has?: { issues?: boolean }; issues?: LvIssue[]; issues_fault?: string }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -978,10 +656,8 @@ interface Page {
   tasks?: LvTask[];
   messages?: LvMessage[];
   removed_messages?: string[];
-  decisions?: LvDecision[];
   artifacts?: LvArtifact[];
   collection_deltas?: boolean;
-  removed_decisions?: string[];
   removed_artifacts?: string[];
   settings_changed?: boolean;
   documents_changed?: boolean;
@@ -1015,29 +691,28 @@ interface LvDirectSummary { member: string; member_name: string; bot?: string; b
 // `members`: the other members of the space, by name (the service leaves out the reader); `bot_only` marks an agent.
 interface LvMember { member?: string; name: string; this_mac?: boolean; bot_only?: boolean }
 interface LvRoom { room: string; name: string; state: string; members?: LvMember[]; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean }
-// `people`: the other members of the space, for Reassign (a space whose Mac names no members has none).
-interface LiveSpace { space: string; name: string; people: string[]; directs: LiveDirect[] }
+interface LiveSpace { space: string; name: string; directs: LiveDirect[] }
 // A direct chat of this Mac's person with a space agent that runs on another Mac (docs/team-log.md, "Direct chat with an
 // agent"). `other` is its space bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
-// `card` is `ask` for the ask of a blocker and `answer` for the option that the person tapped (only with `thread`).
+// `card` marks a question or a tapped answer of an earlier version of the app: both show as plain messages.
 interface LvDirectMessage {
   id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null; reply?: { this_mac: boolean; text: string } | null;
-  // The message that this one answers: a reply to a blocker names its question, the ID of the blocker.
+  // The message that this one answers.
   reply_to?: string | null;
   reactions?: LvReaction[] | null;
   // The photos and files of the message, from a Mac that takes them in this chat (`direct_files` of the space).
   files?: Array<{ id: string; name: string; type: string | null; size: number; width: number | null; height: number | null }> | null;
 }
 // A chat with a space agent of `GET <chat>/threads`, newest first.
-// `typing`: the seconds left of the agent's sign in this chat; `card`: true for a blocker chat, false for
-// a chat about a page, absent from an older Mac.
+// `typing`: the seconds left of the agent's sign in this chat; `card`: true for a chat that an earlier version of the
+// app closed by itself (`selfClosed`), false for a chat about a page, absent from an older Mac.
 // `changed` (a Mac from 2026-12-07 on) differs whenever a message of the chat or a reaction on one does.
 interface LvThread { id: string; title: string | null; unread: number; typing?: number | null; card?: boolean; archived?: boolean; changed?: string }
 // One chat with a space agent. A Mac with chats names each of them
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
   id: string; space: string; other: string; name: string; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
-  typing: boolean; files?: boolean; blockerChat?: boolean;
+  typing: boolean; files?: boolean; selfClosed?: boolean;
   // The `changed` of the Mac's list when the phone read these messages.
   changed?: string;
 }
@@ -1056,37 +731,6 @@ const hasThreads = (c: ChatState): boolean => c.kind === 'direct' && c.directAge
 const isAgentMain = (c: ChatState): boolean => c.kind === 'direct' && c.id.startsWith('dm-t-') && !isAgentThread(c);
 // A further chat with a space agent, which the person started.
 const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread !== undefined && c.thread !== '' && c.thread !== 'main';
-// A blocker chat: a further chat with a space agent that Reply in chat of a blocker started. The Mac marks it
-// (`card`), and its title is its name; `card: false` is a chat about a page. A Mac that sends no mark keeps the
-// old rule: the first message (the chat is the entry ID of that message) is the person's answer to an ask
-// of the agent, so it quotes the ask, whose first line is the blocker's title. '' for any other chat, and for one
-// whose first message is older than the page that the phone read.
-const blockerTitleOf = (c: ChatState): string => {
-  if (c.blockerChat !== undefined) return c.blockerChat ? c.title : '';
-  const first = isAgentThread(c) ? c.messages.find((m) => m.entry === c.thread) : undefined;
-  return first && first.mine && first.quote !== '' && first.quoteAuthor === c.agentName ? first.quote : '';
-};
-const named = (c: ChatState): ChatState => {
-  const blocker = blockerTitleOf(c);
-  return blocker === '' ? c : { ...c, title: blocker, label: blocker };
-};
-// A blocker chat waits for nothing when its newest message is the agent's, nothing of it is unread, the agent
-// does not work, and no blocker in it waits in Inbox. Then leaving it closes it (`closeBlockerChat`).
-// An agent that asks again with the key of its blocker changes that blocker, so of the asks with the title of pending
-// blockers only the newest ones, one for each blocker, wait; an older form of the ask waits for nothing. A blocker of a Mac
-// without a person waits by its entry: its ask in the chat, or a reply of this phone to it.
-const settled = (s: State, c: ChatState): boolean => {
-  const refs = new Set(s.waits.map((w) => w.ref));
-  const last = [...c.messages].reverse().find((m) => !m.quiet && m.kind !== 'notice');
-  const titles = s.waits.map((w) => blockerIn(s, w.ref)?.blocker).filter((d) => d?.status === 'pending').map((d) => d?.title.trim() ?? '');
-  const asked = [...s.chats.values()].filter((d) => d.kind === 'direct' && d.id.startsWith('dm-t-'))
-    .flatMap((d) => d.messages).filter((m) => m.kind === 'asked').sort((a, b) => b.at - a.at);
-  const waiting = new Set(asked.filter((m, i) => titles.filter((t) => t === m.title.trim()).length
-    > asked.slice(0, i).filter((n) => n.title.trim() === m.title.trim()).length));
-  return !!last && !last.mine && c.unread === 0 && !c.run && !(useLive && directOf(c.id)?.typing)
-    && !c.messages.some((m) => waiting.has(m) || refs.has(m.entry ?? ''))
-    && !(useLive && directOf(c.id)?.messages.some((m) => m.this_mac && refs.has(m.reply_to ?? '')));
-};
 
 // False while no read of the spaces ended. A read ends only after all its requests, so a read that failed, or that a new
 // round let go, leaves the spaces as they were; the next round then reads them again, also with no space change.
@@ -1160,7 +804,7 @@ const readSpacesNow = async (mac: Tunnel): Promise<boolean> => {
   const failed = { list: false };
   // The spaces, their agents and their chats keep the order of the Mac's lists, whichever answer comes first.
   const listed: LiveSpace[] = await allEnded(spaces.map(async (r) => ({
-    space: r.room, name: r.name, people: [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))],
+    space: r.room, name: r.name,
     directs: await directsOf(ask, r, archived, failed),
   })));
   // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing, and
@@ -1233,14 +877,14 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
     const chats = await allEnded((((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []).map(async (t): Promise<LiveDirect | null> => {
       // Deleted chats needs only the title of a deleted chat, so its messages load after Restore.
       if (t.archived === true) {
-        archived.set(threadChatId(d.other, t.id), { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, blockerChat: t.card, messages: [] });
+        archived.set(threadChatId(d.other, t.id), { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '', unread: 0, typing: false, selfClosed: t.card, messages: [] });
         return null;
       }
       const into = t.id === 'main' ? d : { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '' };
       // A Mac that names the typing of each chat; an older Mac names only the agent's (`bot_directs`).
       into.typing = t.typing !== undefined ? (t.typing ?? 0) > 0 : d.typing;
       into.unread = t.unread ?? 0;
-      into.blockerChat = t.card;
+      into.selfClosed = t.card;
       // The messages that the phone holds stay while the Mac's `changed` and unread count are those of its copy: only a
       // chat that changed asks for its page. A Mac without `changed` gets every page, as before.
       const had = liveSpaces.find((l) => l.space === r.room)?.directs.find((h) => h.id === into.id);
@@ -1266,29 +910,24 @@ const threadMessages = async (ask: Ask, base: string, thread: string, id: string
 const directOf = (chatId: string): LiveDirect | undefined => liveSpaces.flatMap((t) => t.directs).find((d) => d.id === chatId) ?? archivedThreads.get(chatId);
 // The chat that a write names: none on a Mac without chats.
 const threadOf = (d: LiveDirect): { thread?: string } => (d.thread === '' ? {} : { thread: d.thread });
-// A message of a direct chat as a row. The ask of a blocker is a quiet blocker row (`asked`: its first line is the
-// title, the rest under it), and the option that the person tapped one small line under it (`chose`).
-const CHOSE = 'Chose: ';
+// A message of a direct chat as a row. A question of an earlier version of the app (`card: ask`) is the agent's words,
+// and the answer that the person tapped then (`card: answer`, "Chose: <option>") the person's words.
 const SEAT = /^(Coconut, for [^:\n]{1,80}): /;
 const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   const id = `${d.id}-${m.id}`;
-  if (m.card === 'ask') {
-    const [title, ...rest] = m.text.split('\n');
-    return message(id, 'asked', false, at, rest.join('\n').trim(), { title: title.trim(), author: d.name, quiet: true, entry: m.id });
-  }
-  if (m.card === 'answer') return message(id, 'chose', true, at, m.text.startsWith(CHOSE) ? m.text.slice(CHOSE.length) : m.text, { quiet: true, entry: m.id });
-  // A message that answers another one quotes its first line, as a reply to a blocker does.
+  const mine = m.this_mac || m.card === 'answer';
+  // A message that answers another one quotes its first line.
   const quote = { ...(m.reply ? { quote: m.reply.text.split('\n')[0], quoteAuthor: m.reply.this_mac ? 'You' : d.name } : {}), ...reactionView(m.reactions) };
   // A message that the Coconut agent wrote for the person (team_directs.team_seat) names it over the bubble.
   const seat = m.this_mac ? SEAT.exec(m.text) : null;
   if (seat) return message(id, 'text', true, at, m.text.slice(seat[0].length), { author: seat[1], entry: m.id, ...quote });
   // An agent's message that is one Markdown image of a web address is a photo, as in an agent chat. A Mac without a person
   // keeps no file of the Mac (`coconut-file://`): such a line stays text.
-  const photo = m.this_mac || m.reply ? null : photoIn(m.text);
+  const photo = mine || m.reply ? null : photoIn(m.text);
   if (photo && photo.address.startsWith('https:')) {
     return message(id, 'photos', false, at, '', { author: d.name, entry: m.id, photos: [photoRef(photo.address, photo.caption)], from: `assistant ${d.other}` });
   }
-  return message(id, 'text', m.this_mac, at, m.text, { author: m.this_mac ? '' : d.name, entry: m.id, ...quote });
+  return message(id, 'text', mine, at, m.text, { author: mine ? '' : d.name, entry: m.id, ...quote });
 };
 // The photos of a chat with a space agent: the files that the phone can make a tile of (FileRules.isImageName).
 const PHOTO_TYPE = /^image\/(png|jpe?g|gif|webp|hei[cf])$/i;
@@ -1296,7 +935,7 @@ const PHOTO_TYPE = /^image\/(png|jpe?g|gif|webp|hei[cf])$/i;
 const directPaths = new Map<string, string>();
 // The route and the name of each other file of a chat with a space agent, by the id of its row (openFile).
 const directFiles = new Map<string, { path: string; name: string }>();
-// A message of a direct chat with its files: its words, one row of its photos, and a blocker for each other file.
+// A message of a direct chat with its files: its words, one row of its photos, and a file row for each other file.
 const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   const files = m.files ?? [];
   if (files.length === 0) return [directRow(d, m, at)];
@@ -1353,22 +992,15 @@ const applying = (page: Page, snap: Snapshot): Snapshot | null => {
     next.messages = merge(page.messages ?? [], snap.messages).filter((m) => !gone.has(m.id));
   }
   if (page.collection_deltas) {
-    const blockers = new Set(page.removed_decisions ?? []);
     const files = new Set(page.removed_artifacts ?? []);
-    next.decisions = merge(page.decisions ?? [], snap.decisions).filter((d) => !blockers.has(d.id));
     next.artifacts = merge(page.artifacts ?? [], snap.artifacts).filter((a) => !files.has(a.id));
-  } else {
-    if (page.decisions) next.decisions = page.decisions;
-    if (page.artifacts) next.artifacts = page.artifacts;
-  }
+  } else if (page.artifacts) next.artifacts = page.artifacts;
   if (page.has_issues !== undefined) next.has = { ...snap.has, issues: page.has_issues };
   if (page.issues) next.issues = page.issues;
   if (page.issues_fault !== undefined) next.issues_fault = page.issues_fault;
   return next;
 };
 
-// The decisions of the Mac's state, for the writes: a blocker's options and revision.
-const blockerRows = new Map<string, LvDecision>();
 // The messages of the Mac that the search leaves out (OmniSearch.localMessages): one that streams, and one of another
 // kind than text, which its row may still show as words.
 const unsearched = new Set<string>();
@@ -1448,7 +1080,8 @@ const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvM
   return messages.filter((m) => {
     const text = m.text.trim();
     if (m.streaming && (text === '' || '[SILENT]'.startsWith(text))) return false;
-    if (m.kind === 'decision' && m.decision_id && blockerRows.get(m.decision_id)?.status === 'replied') return false;
+    // A question for the person of an earlier version of the app has no words of its own: it makes no row.
+    if (m.kind === 'decision' && text === '') return false;
     if (m.reaction_event) return false;
     if (['text', 'bot_exchange'].includes(m.kind) && (m.role === 'assistant' || !!m.sender_bot_id) && !m.decision_id && !m.artifact_id && text === '[SILENT]') return false;
     if (m.role === 'system' && !m.decision_id && !m.artifact_id && !(m.recipient_bot_ids ?? []).length && !m.streaming
@@ -1485,7 +1118,7 @@ const stoppedLine = (summary: string): string => {
   return `This turn stopped: ${/^[A-Z][a-z]/.test(first) ? first[0].toLowerCase() + first.slice(1) : first}`;
 };
 
-// A message of the Mac as a row of its chat (TranscriptMessageRow): a photo, a blocker, a file, a page of the Library, a
+// A message of the Mac as a row of its chat (TranscriptMessageRow): a photo, a file, a page of the Library, a
 // background process that ended, an activity line or a bubble. `names` are the names of the Mac's agents.
 const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifact>, names: Map<string, string>, handoff?: (m: LvMessage) => { id: string; title: string } | null): Msg => {
   // A hand-off of an agent to another one in its own chat: a link row to the chat that took the work.
@@ -1500,20 +1133,9 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   const sender = from !== '' && names.has(from) && (from !== m.bot_id || recipients.length > 0)
     ? `${names.get(from)}${toNames === '' ? '' : ` → ${toNames}`}`
     : from !== '' && from !== m.bot_id ? 'Deleted agent' : mine && toNames !== '' ? `To ${toNames}` : '';
-  // The message that this one answers: a blocker that the person answered in words, or a quoted message or page.
-  let quote = '';
-  let quoteAuthor = '';
-  const blocker = m.decision_id ? blockerRows.get(m.decision_id) : undefined;
-  if (mine && m.decision_id && m.reply_to?.message_id === m.decision_id) {
-    quote = m.reply_to.text;
-    quoteAuthor = m.reply_to.author;
-  } else if (mine && blocker?.status === 'replied') {
-    quote = blocker.title;
-    quoteAuthor = names.get(blocker.bot_id) ?? 'Agent';
-  } else if (m.reply_to) {
-    quote = m.reply_to.text;
-    quoteAuthor = m.reply_to.role === 'document' ? 'Library page' : m.reply_to.author;
-  }
+  // The message that this one answers: a quoted message or page.
+  const quote = m.reply_to?.text ?? '';
+  const quoteAuthor = !m.reply_to ? '' : m.reply_to.role === 'document' ? 'Library page' : m.reply_to.author;
   const base = { sender, quote, quoteAuthor, from: `${m.role} ${[m.sender_bot_id ?? m.bot_id, ...recipients].join(' ')}`, reactions: m.reactions ?? [], streaming: m.streaming === true };
   // An image that the person attached shows as the image, and so does a reply of an agent that is one image.
   const artifact = m.artifact_id ? artifacts.get(m.artifact_id) : undefined;
@@ -1523,7 +1145,6 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   const photo = !mine && m.role === 'assistant' && m.kind === 'text' && !m.streaming && !m.decision_id && !m.artifact_id && !m.reply_to && !m.work_context
     ? photoIn(m.text) : null;
   if (photo) return message(m.id, 'photos', false, at, '', { ...base, photos: [photoRef(photo.address, photo.caption)] });
-  if (m.kind === 'decision' && blocker) return message(m.id, 'blocker', false, at, '', { ...base, blocker: blockerOf(blocker, blockerRows), quiet: true });
   if (artifact) return message(m.id, 'artifact', mine, at, artifact.preview, { ...base, title: artifact.title });
   if (m.kind === 'document') return message(m.id, 'page', false, at, '', { ...base, title: m.text.trim() || 'Library page', detail: m.document_id ?? '' });
   const notice = m.role === 'assistant' ? m.process_notice : null;
@@ -1541,9 +1162,8 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   // The Mac's note of a turn that failed (an agent's `status` message; a Stop's is the system's) is a quiet line where it
   // happened, not words of the agent.
   if (m.kind === 'status' && m.role === 'assistant') return message(m.id, 'activity', false, at, stoppedLine(m.text), base);
-  // The tap answer of a blocker is quiet; words that answer it are talk.
   return message(m.id, 'text', mine, at, m.text, {
-    ...base, reads: mine && m.kind === 'text' && !m.decision_id, quiet: mine && !!m.decision_id && blocker?.status !== 'replied',
+    ...base, reads: mine && m.kind === 'text',
     fixed: m.kind !== 'text' || (m.role !== 'user' && m.role !== 'assistant'),
   });
 };
@@ -1557,13 +1177,8 @@ const fromSnapshot = (snap: Snapshot): State => {
   const agentById = new Map(bots.filter((b) => !b.chat_of).map((b) => [b.id, b]));
   const agentOfProfile = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
   const artifacts = new Map(snap.artifacts.map((a) => [a.id, a]));
-  blockerRows.clear();
-  for (const d of snap.decisions) blockerRows.set(d.id, d);
   unsearched.clear();
   for (const m of snap.messages) if (m.kind !== 'text' || m.streaming) unsearched.add(m.id);
-  // An answer that went, a dismissal and a failure end once the Mac no longer has the blocker pending.
-  for (const [ref, holding] of answers) if (holding.sending && blockerRows.get(ref)?.status !== 'pending') answers.delete(ref);
-  for (const ref of failures.keys()) if (blockerRows.get(ref)?.status !== 'pending') failures.delete(ref);
   const byBot = new Map<string, LvMessage[]>();
   for (const m of snap.messages) {
     const list = byBot.get(m.bot_id);
@@ -1585,7 +1200,6 @@ const fromSnapshot = (snap: Snapshot): State => {
   };
   const chats = new Map<string, ChatState>();
   const agents: Agent[] = [];
-  const waits: Wait[] = [];
   const names = new Map(bots.map((b) => [b.id, b.name]));
   const mainId = bots.find((b) => b.coconut === true)?.id ?? '';
   const queues = snap.tasks.filter((t) => (t.queued_messages ?? []).length > 0);
@@ -1614,12 +1228,8 @@ const fromSnapshot = (snap: Snapshot): State => {
     for (const send of sends) for (const row of send.rows) messages.push({ ...row, at: row.at - server });
     // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a starred chat always show. An
     // archived one shows only under Deleted chats of You.
-    // A blocker and its tap answer count only in Inbox: they make no row and no unread of the chat.
-    // The messages after the read mark (all of them for a chat never read; none known when the mark is older than them).
-    const mark = messages.findIndex((m) => m.id === bot.last_read_message_id);
-    const after = !bot.last_read_message_id ? messages : mark < 0 ? [] : messages.slice(mark + 1);
-    const unread = Math.max(0, bot.unread_count - after.filter((m) => m.quiet && !m.mine).length);
-    if (messages.every((m) => m.quiet) && queue.length === 0 && unread === 0 && bot.status === 'idle' && !bot.pinned && !!bot.chat_of) continue;
+    const unread = bot.unread_count;
+    if (messages.length === 0 && queue.length === 0 && unread === 0 && bot.status === 'idle' && !bot.pinned && !!bot.chat_of) continue;
     // A further chat of an agent has a title of its own, which the list names after the agent (Bot.listName).
     // A chat that opened with files alone has the title `[attachment]` on the Mac: its files name it, as in the chat that the phone made.
     const lead: Array<{ name: string; type: string }> = [];
@@ -1671,23 +1281,15 @@ const fromSnapshot = (snap: Snapshot): State => {
     // A space agent of another Mac works while its typing sign shows (`typing`: the seconds left of the sign).
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
     const run = typingIn.get(d.other) === d ? { startedAt: newest ? rel(newest.created_at) : 0, phase: PHASES.working, detail: '' } : null;
-    chats.set(d.id, named({
+    chats.set(d.id, {
       id: d.id, kind: 'direct', agentId: '', agentName: d.name, title: label, label,
       run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
-      archived: archivedThreads.has(d.id), directAgent: d.other, thread: d.thread, blockerChat: d.blockerChat,
-      answers: d.messages.flatMap((m) => (m.this_mac && m.reply_to ? [m.reply_to] : [])),
-    }));
+      archived: archivedThreads.has(d.id), directAgent: d.other, thread: d.thread, selfClosed: d.selfClosed,
+    });
   }
-  // A blocker waits in the chat that it names. A phone of a space without agents on the Mac has none of that Mac: the blocker of a space
-  // agent names the direct chat with it (team_phone_cards.py), so the blockers come after the direct chats.
-  for (const d of snap.decisions) {
-    if (d.status === 'pending' && chats.has(d.bot_id)) {
-      waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
-    }
-  }
-  const state: State = { zero: server, chats, agents, waits, spaceName: liveSpaces[0]?.name ?? '', counter: 0, mainId };
+  const state: State = { zero: server, chats, agents, spaceName: liveSpaces[0]?.name ?? '', counter: 0, mainId };
   for (const [key, shown] of showing) if (!shown.apply(state) || (shown.left -= 1) <= 0) showing.delete(key);
   return state;
 };
@@ -1805,8 +1407,6 @@ let tunnelKey = '';
 let version = 0;
 // Each update of the Mac that says a page of the Library changed: the open page and a page tab read it again.
 let pagesChanged = 0;
-// Each read that the Mac answered, with or without a change: a page that waits for a fresh state counts them (`tapReads`).
-let reads = 0;
 let lastError = '';
 // Whether the last error only says that a socket ended after its round read the Mac: no fault that the screens show.
 let quiet = false;
@@ -1959,19 +1559,6 @@ const write = async (method: string, path: string, body: unknown, key?: string):
 // Whether a write failed with no reply of the Mac: the connection ended, was refused or never opened, or the Mac did not
 // answer in time. A refusal of the Mac has a `status`. This is the one place that tells the two apart.
 const cut = (error: unknown): boolean => error instanceof Error && !('status' in error);
-// An answer of a blocker that a cut ended, and the one try that follows. Both tries carry the same `Idempotency-Key`, so a
-// Mac that took the first answer returns its saved reply and answers nothing twice (service.py `mutate`; the same key
-// of a space or phone blocker: team_asks.py, team_phone_cards.py). `write` waits for the connection by itself. The answer
-// of the Mac comes back: a phone blocker names the conversation of the reply (`bot_id` and `thread`).
-type Answered = { bot_id?: string; thread?: string };
-const answerSent = async (body: Record<string, unknown>, ref: string, key: string = crypto.randomUUID()): Promise<Answered> => {
-  try {
-    return (await write('POST', `/v1/decisions/${ref}/answer`, body, key)) as Answered;
-  } catch (error) {
-    if (!cut(error)) throw error;
-    return (await write('POST', `/v1/decisions/${ref}/answer`, body, key)) as Answered;
-  }
-};
 
 // MARK: The queue of the demo
 
@@ -2293,17 +1880,17 @@ const openKept = async (store: Store, storage: Storage): Promise<void> => {
 // The answer of `sync` for the round of `key`. A round whose session read the Mac and then ended gives way to the next
 // one soon (`quick`), so a connection that drops comes back within seconds; a round that never reached the Mac waits
 // the longer time of `retrying`.
-const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged, reads });
+const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
 
 const none: Agent = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
-  id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
+  id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false,
   heard: '', heardAt: 0, readTo: 0, files: 0,
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
-  quote: '', quoteAuthor: '', photos: [], blocker: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
+  quote: '', quoteAuthor: '', photos: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
 };
 
 // MARK: Markdown in a bubble
@@ -2490,7 +2077,7 @@ const choose = (catalog: Catalog, pick: (s: Selection) => Selection): Change => 
   return done;
 };
 
-// MARK: The chat's blockers and photos
+// MARK: The chat's photos
 
 // The read mark that each chat opened with (UnreadMark): the view counts its openings, and the first source that a new
 // opening asks (the chat or its read) takes the mark before the read clears the count.
@@ -2502,226 +2089,12 @@ const markOf = (chat: ChatState, opened: number): void => {
   newLines.set(chat.id, chat.unread > 0 ? chat.readMark : '');
 };
 
-// Whether words may choose an option, or only a tap on the blocker. It mirrors the follow-up rule of the Mac
-// (decision_inbox.py, answer of a reply): a native approval takes only "no" from words; an approval of a blocker with
-// pictures, of a draft, or of a decision that is not a question needs the tap; and so does a task for the person's agent.
-const typedOk = (c: BlockerData, o: Opt): boolean => !(
-  (o.task ?? '') !== ''
-  || (c.kind === 'native_approval' && o.answer !== 'reject')
-  || (o.answer === 'approve' && (c.previews.length > 0 || c.draft !== null || (c.kind ?? 'question') !== 'question')));
-// The words of a blocker as its page shows them. The line that names who asks ("<agent> asks you in <team>.", which
-// askerOf reads) does not show. A line "- <option>: <what it does>" of an option without an explanation becomes that
-// option's explanation and leaves the words. A line of one Markdown link, with at most the size of a change after it
-// ("+12 −3"), is a reference row that opens it (refOf); a paragraph of one Markdown image is a photo; such rows or
-// photos in sequence are one list or one row of photos. A link inside a sentence and other words stay Markdown.
-const ASKED_LINE = /^.+? asks you in [^\n]+\.$/;
-const OPTION_LINE = /^[-*]\s+(?:\*\*)?(.+?)(?:\*\*)?:\s+(.+)$/;
-const LINK_LINE = /^\[((?:\\.|[^\]\\])+)\]\(<?([^\s<>]+?)>?\)\s*(.*)$/;
-const DIFF = /\+\s?([\d,]+)\s+[−-]\s?([\d,]+)/;
-// A reference row by what any address says, for every host: the title is the link's words without a leading name of
-// the number ("PR 9375: "); the line under it is the first two parts of the path as "owner/repo" when the path has
-// three parts or more, else the host, then the last number of the path as "#9375"; the size of the change comes from
-// the words or the rest of the line.
-// A link to a page of the app (`coconut://page/<key>`, as appLink reads it) is a row of that page: the Library's title
-// of the page, else the link's words.
-const PAGE_LINK = /^coconut:\/\/page\/([a-z0-9][a-z0-9-]{0,63})\/?$/i;
-const refOf = (line: string): Blocker['body'][number]['links'][number] | null => {
-  const m = LINK_LINE.exec(line);
-  const key = m && m[3] === '' ? PAGE_LINK.exec(m[2])?.[1].toLowerCase() : undefined;
-  if (m && key) {
-    const page = (useLive ? pageList : demoPages).find((d) => d.key === key) ?? keyedPages.get(key);
-    return {
-      key: '', url: m[2], title: page?.title ?? m[1].replace(/\\(.)/g, '$1'), detail: 'Page', plus: '', minus: '',
-      page: page?.id ?? '', at: page ? parse(page.updated_at) : 0, why: page ? '' : 'Cannot open: not shared with you, or deleted', chat: '', count: 0,
-    };
-  }
-  const host = m ? hostOf(m[2]) : '';
-  if (!m || host === '' || (m[3] !== '' && !new RegExp(`^[(,·]?\\s*${DIFF.source}\\s*\\)?\\.?$`).test(m[3]))) return null;
-  const words = m[1].replace(/\\(.)/g, '$1');
-  const parts = m[2].replace(/^[a-z]+:\/\/[^/]+/i, '').split(/[?#]/)[0].split('/').filter((x) => x !== '');
-  const number = [...parts].reverse().find((x) => /^\d+$/.test(x)) ?? '';
-  const named = new RegExp(`^[A-Za-z]{0,12}\\s*#?${number}\\s*[:—–-]\\s+(.+)$`).exec(words);
-  const diff = DIFF.exec(m[3]) ?? DIFF.exec(words);
-  return {
-    key: '', url: m[2], title: number !== '' && named ? named[1] : words,
-    detail: [parts.length >= 3 ? `${parts[0]}/${parts[1]}` : host, number !== '' ? `#${number}` : ''].filter((x) => x !== '').join(' '),
-    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '', page: '', at: 0, why: '', chat: '', count: 0,
-  };
-};
-const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<string, string> } => {
-  const open = new Map(c.options.filter((o) => o.explanation === '').map((o) => [o.label.trim().toLowerCase(), o.id]));
-  const explained = new Map<string, string>();
-  const blocks: Blocker['body'] = [];
-  c.context.forEach((paragraph, i) => {
-    if (i === 0 && ASKED_LINE.test(paragraph)) return;
-    const text = paragraph.split('\n').filter((line) => {
-      const m = OPTION_LINE.exec(line.trim());
-      const id = m ? open.get(m[1].trim().toLowerCase()) : undefined;
-      if (!m || id === undefined || explained.has(id)) return true;
-      explained.set(id, m[2].trim());
-      return false;
-    }).join('\n').trim();
-    if (text === '') return;
-    const push = (kind: string, words: string): Blocker['body'][number] => {
-      const last = blocks[blocks.length - 1];
-      const block = last && last.kind === kind && kind !== 'text' ? last : { key: `${blocks.length}`, kind, paras: kind === 'text' ? parasOf(words) : [], links: [], photos: [] };
-      if (block !== last) blocks.push(block);
-      return block;
-    };
-    const photo = photoIn(text);
-    if (photo) {
-      push('photos', '').photos.push(photoOf(photoRef(photo.address, photo.caption)));
-      return;
-    }
-    // The lines between reference rows stay one paragraph of words.
-    let words: string[] = [];
-    const flush = (): void => {
-      if (words.join('').trim() !== '') push('text', words.join('\n').trim());
-      words = [];
-    };
-    for (const line of text.split('\n')) {
-      const ref = refOf(line.trim());
-      if (!ref) {
-        words.push(line);
-        continue;
-      }
-      flush();
-      const block = push('links', '');
-      block.links.push({ ...ref, key: `${block.links.length}` });
-    }
-    flush();
-  });
-  return { blocks, explained };
-};
-// The chats that started from a blocker, newest first, as link rows with the time of their last message. Only the record
-// links them: the Mac files each reply to a blocker into the chat of the blocker, whose ID is the ID of the blocker
-// unless the blocker has a key (team_phones.py, _phone_blocker_thread), and the reply names the blocker (`reply_to`).
-// A deleted chat does not show. The Mac names the chat of a blocker after the blocker: such a row says only "Chat".
-// A chat whose messages the phone does not hold has no count and no time, and one of which it holds only the newest
-// page has no count.
-const chatsOf = (s: State, ref: string, title: string, zero: number): Blocker['chats'] => [...s.chats.values()]
-  .filter((c) => isAgentThread(c) && !c.archived && (c.thread === ref || (c.answers ?? []).includes(ref)))
-  .map((c) => ({ c, at: newestTalk(c), count: useLive && (directOf(c.id)?.messages.length ?? 0) >= SPACE_PAGE ? 0 : c.messages.filter((m) => m.kind !== 'notice' && !m.quiet).length }))
-  .sort((a, b) => b.at - a.at)
-  .map(({ c, at, count }) => {
-    const same = Number.isFinite(at) && c.label.trim() === title.trim();
-    return { key: c.id, url: '', title: same ? 'Chat' : c.label, detail: same ? '' : 'Chat', plus: '', minus: '', page: '', at: Number.isFinite(at) ? zero + at : 0, why: '', chat: c.id, count };
-  });
-// A blocker as the chat shows it, with the answer that the phone holds for it. A blocker of a space (`space`) has no
-// Dismiss: the Mac of a space refuses it.
-const blockerView = (c: BlockerData, space: boolean, chats: Blocker['chats']): Blocker => {
-  const holding = answers.get(c.ref);
-  const body = blockerBody(c);
-  const gone = c.status === 'dismissed';
-  const open = c.status === 'pending' && !c.refreshing && !gone;
-  const receipt = receiptOf(c, gone, holding?.sending ? holding.label : '');
-  const previews = c.previews.map(photoOf);
-  return {
-    ref: c.ref, title: c.title, sources: c.sources, diff: c.diff, context: c.context, risk: c.risk, reason: c.reason, stale: c.stale, previews,
-    previewsReady: previews.every((p) => p.state === 'ready'), drafts: c.draft ? [c.draft] : [],
-    body: body.blocks, chats,
-    options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: body.explained.get(o.id) ?? o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
-      task: o.task ?? '', typed: typedOk(c, o) })),
-    pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding && !space, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
-    waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
-    outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',
-    revision: c.revision, list: (c.list ?? '').replace(/^./, (x) => x.toUpperCase()), urgent: c.urgent === true,
-  };
-};
-
-// The blocker of `ref` in the state that the screens read, its chat, and the row of the chat that shows it.
-const blockerIn = (s: State, ref: string): { chat: ChatState; blocker: BlockerData; row: string } | null => {
-  for (const chat of s.chats.values()) {
-    for (const m of chat.messages) if (m.blocker?.ref === ref) return { chat, blocker: m.blocker, row: m.id };
-  }
-  return null;
-};
-
-// The ask of a blocker of a space agent, by the words that the Mac gives the blocker ("<agent> asks you in <team>.") and
-// its title: the newest ask of that agent in its direct chats, and the original chat of the
-// agent. None for another blocker, or on a Mac that does not mark the asks (no `card` on its messages): Reply in
-// chat then opens the blocker's own chat, as before.
-const ASKS = /^(.+?) asks you in /;
-const askerOf = (s: State, blocker: BlockerData): { chat: string; entry: string } | null => {
-  const name = ASKS.exec(blocker.context.join('\n'))?.[1];
-  if (!name) return null;
-  let found: { chat: string; entry: string; at: number } | null = null;
-  for (const c of s.chats.values()) {
-    if (c.kind !== 'direct' || !c.id.startsWith('dm-t-') || c.agentName !== name) continue;
-    for (const m of c.messages) {
-      if (m.kind === 'asked' && m.title === blocker.title.trim() && m.entry && (!found || m.at > found.at)) found = { chat: `dm-${c.directAgent ?? ''}`, entry: m.entry, at: m.at };
-    }
-  }
-  return found && s.chats.has(found.chat) ? { chat: found.chat, entry: found.entry } : null;
-};
-// The ask that a reply to a blocker answers, for every reply path of a blocker (Inbox, Home, the new chat): its
-// direct chat and the entry of the ask. On a Mac without a person the blocker is the ask itself
-// (team_phone_cards.py): its `bot_id` is the direct chat and its ID the entry, also when the ask is older than the
-// messages that the phone holds. Else the blocker names a space agent, and its title finds the ask (askerOf).
-const askedOf = (s: State, ref: string, blocker: BlockerData | null): { chat: string; entry: string } | null => {
-  const chat = blockerRows.get(ref)?.bot_id ?? blockerIn(s, ref)?.chat.id ?? '';
-  if (s.chats.get(chat)?.kind === 'direct') return { chat, entry: ref };
-  return blocker ? askerOf(s, blocker) : null;
-};
-
-// MARK: Inbox
-
-// The words of the person's newest reply to a blocker without a choice: a reply in words leaves the blocker open, and its
-// card names the words in its `earlier` line. Live, the newest message of this phone that answers the blocker; in the
-// demo, the words that replyBlocker and a reply to an ask keep.
-const demoReplies = new Map<string, string>();
-const repliedWith = (ref: string): string => (useLive
-  ? liveSpaces.flatMap((t) => t.directs).flatMap((d) => d.messages).filter((m) => m.this_mac && m.reply_to === ref && m.card !== 'answer').sort((a, b) => b.first - a.first)[0]?.text ?? ''
-  : demoReplies.get(ref) ?? '');
-
-// The other members of the space of a blocker (the space of its asker chat, or of the direct chat that a Mac without
-// a person names as the chat of the blocker), for Reassign: none in a space whose Mac names no members, and none for a
-// blocker that no space agent asks.
-const peersOf = (asker: string): string[] => {
-  if (!useLive) return asker.startsWith(`dm-t-${demoSpace.room}-`) ? demoSpace.people : [];
-  return liveSpaces.find((t) => t.space === directOf(asker)?.space)?.people ?? [];
-};
-
-// The blockers that wait, as Inbox shows them: the urgent ones, then the oldest first, then those kept for later. A blocker whose message the
-// phone does not hold comes from the Mac's decision. A blocker that its agent refreshes, or that the person dismissed,
-// does not show; a choice that waits for its Undo or goes to the Mac keeps its blocker. A blocker that the person
-// answered in words stays, and its `earlier` line says so.
-const inboxItems = (s: State, zero: number): InboxItem[] => {
-  const rows: Array<{ item: InboxItem; at: number; later: number }> = [];
-  for (const w of s.waits) {
-    const where = blockerIn(s, w.ref);
-    const mac = blockerRows.get(w.ref);
-    const data = where?.blocker ?? (mac ? blockerOf(mac, blockerRows) : null);
-    if (!data) continue;
-    const chat = where?.chat ?? s.chats.get(w.chat);
-    const shown = blockerView(data, chat?.kind === 'direct' || s.chats.get(mac?.bot_id ?? '')?.kind === 'direct', chatsOf(s, w.ref, data.title, zero));
-    if (!shown.pending && !shown.waiting && !shown.sending) continue;
-    const said = repliedWith(w.ref);
-    const blocker = said === '' ? shown : { ...shown, earlier: `You replied: ${said}` };
-    const asker = s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : askedOf(s, w.ref, data)?.chat ?? '';
-    rows.push({
-      item: {
-        ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.agentName ?? 'Agent',
-        // A blocker of a Mac without a person is the ask itself (team_phone_cards.py): the Mac's answer route takes
-        // a typed reply, also for an ask in the chat of a linked member, which a reply_to of this chat cannot name.
-        blocker, later: w.later > 0, at: zero + w.at,
-        asker, peers: peersOf(asker !== '' ? asker : mac?.bot_id ?? ''),
-      },
-      at: w.at, later: w.later,
-    });
-  }
-  // An urgent blocker comes first in its group (the owner, 2026-12-07). Home and the pager of a blocker read this one order.
-  return rows.sort((a, b) => Number(a.later > 0) - Number(b.later > 0) || Number(b.item.blocker.urgent) - Number(a.item.blocker.urgent) || (a.later > 0 ? a.later - b.later : a.at - b.at)).map((r) => r.item);
-};
-
-// The files of the Mac that the photos of a chat and the previews of its blockers show, the newest first.
+// The files of the Mac that the photos of a chat show, the newest first.
 const filesOf = (chat: ChatState): string[] => {
   const files: string[] = [];
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i];
-    // With the photos in the words of a blocker (blockerBody).
-    const written = (m.blocker?.context ?? []).map(photoIn).flatMap((p) => (p ? [photoRef(p.address, p.caption)] : []));
-    for (const p of [...m.photos, ...(m.blocker?.previews ?? []), ...written]) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
+    for (const p of m.photos) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
   }
   return files;
 };
@@ -2803,7 +2176,7 @@ const tidyPhotos = async (storage: Storage, chat: ChatState): Promise<void> => {
 
 // MARK: The search of the bar
 
-// The bar finds the names of chats, blockers and pages in the view. Here it finds the text messages that the phone holds
+// The bar finds the names of chats and pages in the view. Here it finds the text messages that the phone holds
 // and that have every word of the bar, without case (OmniSearch.localMessages): the newest 3 of each chat, the newest
 // 12 in all. The words are the bar's own (findWords of app.contract), so every section matches the same words. A long
 // search reads in turns of SEARCH_TURN characters of work, because the harness refuses a turn over 100 ms (#599): each
@@ -2853,7 +2226,7 @@ const findMessages = async (s: State, zero: number, query: string, words: string
     let kept = 0;
     for (let i = chat.messages.length - 1; i >= 0 && kept < HITS_PER_CHAT; i--) {
       const m = chat.messages[i];
-      if (m.kind !== 'text' || m.quiet) continue;
+      if (m.kind !== 'text') continue;
       // The raw words first, as they are cheap; then the plain text, which the line shows.
       const lower = m.body.toLowerCase();
       read += m.body.length * (1 + words.length);
@@ -3020,15 +2393,15 @@ const parsedOf = (json: string): RawArrangement => {
 // The layout as the view reads it: the text size, the one bar, and the file as JSON (the phone keeps it).
 const layoutOf = (a: RawArrangement): Layout => ({ textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium', oneBar: a.oneBar === true, json: JSON.stringify(a) });
 
-// MARK: The one Decisions call of the one bar
+// MARK: The one call of the one bar
 
 // The steps of the text size, as shares of the system's size (Exact's setRootFontSize), so Dynamic Type still counts.
 const TEXT_STEPS = ['smaller', 'normal', 'bigger', 'biggest'];
 const TEXT_SIZES: Record<string, string> = { smaller: '87.5%', normal: 'medium', bigger: '115%', biggest: '130%' };
-// How long the bar waits for the Mac's decision before the words go to the agent as they are.
+// How long the bar waits for the Mac's answer before the words go to the agent as they are.
 const DECIDE_WAIT = 2500;
 
-// A change of the layout that a decision names, for the one part that the app changes: the text size, and its reset.
+// A change of the layout that the answer names, for the one part that the app changes: the text size, and its reset.
 // Anything else answers why it cannot change.
 const layoutChange = (a: RawArrangement, element: string, operation: string): RawArrangement | string => {
   if (operation === 'reset_all') return arrangementOf({ ...a, text: 'normal' });
@@ -3044,14 +2417,12 @@ const layoutChange = (a: RawArrangement, element: string, operation: string): Ra
 // Lines of fields apart by tabs, as the view sends the context.
 const fieldsOf = (lines: string): string[][] => lines.split('\n').filter((l) => l.trim() !== '').map((l) => l.split('\t'));
 
-// The demo's decision, with no Mac: the keyword matcher of the layout, an option of the blocker whose label the words
-// hold, a place whose name holds a word of the words (not for a question), else work for the agent.
-const demoDecision = (sentence: string, blocker: string, options: string, go: string): Record<string, unknown> => {
+// The demo's answer, with no Mac: the keyword matcher of the layout,
+// a place whose name holds a word of the words (not for a question), else work for the agent.
+const demoAnswer = (sentence: string, go: string): Record<string, unknown> => {
   const layout = matchLocally(sentence, 'demo');
   if (layout.isLayout) return { action: 'layout', element: layout.element, operation: layout.operation };
   const said = sentence.toLowerCase();
-  const option = blocker === '' ? undefined : fieldsOf(options).find(([, label]) => label && said.includes(label.toLowerCase()));
-  if (option) return { action: 'answer', option: option[0] };
   // A question is work for the agent, even when it names a place ("How many orders did we get this week?").
   if (said.trim().endsWith('?') || /^(how|what|why|when|who|which|where|is|are|do|did|does|can|could|should|will)\b/.test(said.trim())) return { action: 'ask' };
   const place = placeOf(sentence, go);
@@ -3065,9 +2436,9 @@ const placeOf = (sentence: string, go: string): string[] | undefined => {
   const words = all.filter((w) => w.length > 3);
   return fieldsOf(go).find(([, , name]) => name?.trim() && (all.includes(name.trim().toLowerCase()) || words.some((w) => name.toLowerCase().includes(w))));
 };
-// Words that are surely for the agent, with no blocker in sight: no word of the layout, no name of a place, and no verb
-// that asks to go somewhere ("Go to R&D"). Off a blocker only `open` and `layout` can change what the app does with them,
-// so they go to the agent with no Decisions call.
+// Words that are surely for the agent: no word of the layout, no name of a place, and no verb
+// that asks to go somewhere ("Go to R&D"). Only `open` and `layout` can change what the app does with words,
+// so these go to the agent with no call.
 const surelyAsk = (sentence: string, go: string): boolean => {
   const own = matchLocally(sentence, 'live');
   return !own.isLayout && own.probabilities.element === 0 && own.probabilities.operation === 0 && !placeOf(sentence, go)
@@ -3141,11 +2512,11 @@ const pageAskOf = (data: string, pageId = ''): PageAsk => {
   }
 };
 
-// A link of the app on a page (skills/coconut/references/pages.md): `coconut://page/<key>`, `coconut://chat/<agent>`,
-// `coconut://ask[/<agent>]?text=<words>` and `coconut://todo/<id>?answer=<option>`. The agent is a name or an ID. It
+// A link of the app on a page (skills/coconut/references/pages.md): `coconut://page/<key>`, `coconut://chat/<agent>`
+// and `coconut://ask[/<agent>]?text=<words>`. The agent is a name or an ID. It
 // answers what the app does: open a page or a chat at once, or send after the Undo of the line (`line`, and `chat`,
 // which a tap on the line opens). Any other link is `unknown`, and the app says so.
-const APP_LINK = /^coconut:\/\/(page|chat|ask|todo)(?:\/([^/?#]+))?\/?(?:\?([^#]*))?$/i;
+const APP_LINK = /^coconut:\/\/(page|chat|ask)(?:\/([^/?#]+))?\/?(?:\?([^#]*))?$/i;
 const NOT_KNOWN = 'This page asked for something the app does not know.';
 // The agent of a name or an ID: an agent of this Mac (`id`, its chat), or a space agent (`space`, its space ID,
 // and its bot ID). None for a name that no agent has.
@@ -3196,18 +2567,11 @@ const appLink = (url: string, pageId: string): PageAsk => {
     const chat = !agent ? '' : agent.space ? directWith(s, agent) : agent.id;
     return chat && s.chats.has(chat) ? { ...none, type: 'chat', url, line: '', chat } : none;
   }
-  if (kind === 'ask') {
-    const words = (query.get('text') ?? '').trim();
-    const page = pageOf(pageId);
-    const agent = target ? agentOf(s, target) : page ? writerOf(s, page) : null;
-    if (!agent || words === '' || words.length > 4000) return none;
-    return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.space ? directWith(s, agent) : agent.id };
-  }
-  const where = blockerIn(s, target);
-  const choice = (query.get('answer') ?? '').trim().toLowerCase();
-  const option = where?.blocker.status === 'pending' ? where.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice) : undefined;
-  if (!where || !option) return none;
-  return { ...none, type: 'blocker', url, line: `Answered: ${option.label}`, chat: where.chat.id };
+  const words = (query.get('text') ?? '').trim();
+  const page = pageOf(pageId);
+  const agent = target ? agentOf(s, target) : page ? writerOf(s, page) : null;
+  if (!agent || words === '' || words.length > 4000) return none;
+  return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.space ? directWith(s, agent) : agent.id };
 };
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
@@ -3229,8 +2593,7 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 
 // A new chat with a space agent (the pencil's menu): its first Send starts it on the Mac (`thread: "new"`), and
 // the chat takes the place of the new chat. A Mac without chats gets the words in the one chat
-// with the agent, with no error shown, as a Mac that takes no new chat of an agent of its own. Reply in chat of a blocker
-// of the agent (`ref`) starts it as the answer to the ask (`reply_to`), and the Mac closes the blocker.
+// with the agent, with no error shown, as a Mac that takes no new chat of an agent of its own.
 // The send of a new chat that no answer ended: its key and its uploaded files, kept for the retry (startThread).
 // The empty chat that a send of the bar made on the Mac before its upload or message failed, for the retry (startChat).
 // One record for the send of a new chat, whichever path it takes: its key, its uploaded files and the chat that it made.
@@ -3257,11 +2620,8 @@ const takesThreads = async (d: LiveDirect): Promise<boolean> => {
   if (status !== 200 && status !== 404) throw new Error('Your Mac did not answer. Try again.');
   return status === 200;
 };
-const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native: NativeModule | null | undefined, files: PickedFile[], photos: string[], heading: string): Promise<{ id: string }> => {
+const startThread = async (s: State, main: ChatState, words: string, at: number, store: Store, storage: Storage, native: NativeModule | null | undefined, files: PickedFile[], photos: string[], heading: string): Promise<{ id: string }> => {
   const directAgent = main.directAgent ?? main.id.slice(3);
-  const held = ref === '' ? null : blockerIn(s, ref)?.blocker ?? (blockerRows.get(ref) ? blockerOf(blockerRows.get(ref) as LvDecision, blockerRows) : null);
-  const asked = ref === '' ? null : askedOf(s, ref, held);
-  const askedEntry = asked && asked.chat === main.id ? asked.entry : '';
   s.counter += 1;
   let thread = `demo${s.counter}`;
   if (useLive) {
@@ -3276,12 +2636,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       return { id: '' };
     }
     if (!threads) {
-      // Reply in chat of a blocker answers its ask in the one chat, so the Mac closes the blocker there too.
-      // The entry goes as `reply_to` also when the phone does not hold the ask.
-      const asking = askedEntry ? main.messages.find((m) => m.entry === askedEntry)?.id ?? '' : '';
-      if ((await sources.queueMessage([main.id, words, files, photos, at, asking], store, storage, native)).id === '') return { id: '' };
-      const queued = unsent.get(main.id);
-      if (queued && askedEntry) queued.reply = askedEntry;
+      if ((await sources.queueMessage([main.id, words, files, photos, at, ''], store, storage, native)).id === '') return { id: '' };
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     // Files go up first, one upload each, and only to a Mac that takes them (`direct_files`).
@@ -3292,12 +2647,12 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       const spaceBase = `/v1/team/rooms/${encodeURIComponent(direct.space)}`;
       // A retry of the same send, after an answer that was lost, keeps its key and its uploaded files, so the Mac
       // starts one chat and one run (a key of the Mac saves its reply).
-      const sig = `${direct.space}|${directAgent}|${ref}|${words}|${files.map((f) => f.path).join(',')}`;
+      const sig = `${direct.space}|${directAgent}|${words}|${files.map((f) => f.path).join(',')}`;
       again = startOf(sig);
       again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, spaceFile(spaceBase), again.got);
       const ids = again.ids;
       const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(directAgent)}/messages`, {
-        text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}), ...(ids.length > 0 ? { files: ids } : {}),
+        text: words, thread: 'new', ...(ids.length > 0 ? { files: ids } : {}),
       }, again.key)) as { thread?: string; message?: LvDirectMessage };
       if (!made.thread) return { id: '' };
       thread = made.thread;
@@ -3313,7 +2668,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     // (`wrote`: a read that started before cannot take it off).
     wrote();
     if (!directOf(threadChatId(directAgent, thread))) {
-      liveSpaces.find((t) => t.space === direct.space)?.directs.push({ ...direct, id: threadChatId(directAgent, thread), thread, title: heading, messages: [], unread: 0, typing: false, blockerChat: false });
+      liveSpaces.find((t) => t.space === direct.space)?.directs.push({ ...direct, id: threadChatId(directAgent, thread), thread, title: heading, messages: [], unread: 0, typing: false, selfClosed: false });
     }
     if (first) await tookMessage(direct, { thread, message: first });
     if (latest) liveState = fromSnapshot(latest);
@@ -3323,18 +2678,15 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   const state = ensure();
   // Until the Mac lists it (and always in the demo), the chat is its first message.
   if (!state.chats.get(id)?.messages.length) {
-    const quote = held && askedEntry ? { quote: held.title, quoteAuthor: main.agentName } : {};
     const sentAt = localAt(state, at);
-    state.chats.set(id, named({
+    state.chats.set(id, {
       ...main, id, title: heading, label: heading,
-      messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, sentAt, words, { reads: true, entry: thread, ...quote })]), ...fileRows(`${id}-f`, sentAt, files)],
-      // The demo's agent answers (demoReply) a send of the bar, so its sign shows from the first message. A reply to a blocker has no answer.
-      run: useLive || ref !== '' ? null : { startedAt: sentAt, phase: PHASES.working, detail: '' }, unread: 0, readMark: '',
-      archived: false, directAgent, thread, answers: askedEntry ? [askedEntry] : [],
-    }));
+      messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, sentAt, words, { reads: true, entry: thread })]), ...fileRows(`${id}-f`, sentAt, files)],
+      // The demo's agent answers (demoReply) a send of the bar, so its sign shows from the first message.
+      run: useLive ? null : { startedAt: sentAt, phase: PHASES.working, detail: '' }, unread: 0, readMark: '',
+      archived: false, directAgent, thread, selfClosed: false,
+    });
   }
-  // The words leave the blocker open, as on the Mac (team_phone_cards.py): its card names them.
-  if (!useLive && held && askedEntry) demoReplies.set(ref, words);
   return { id };
 };
 
@@ -3491,7 +2843,8 @@ const issueTicks = new Map<string, { checked: boolean; n: number }>();
 const issueKeys = new Map<string, string>();
 // The answer of POST /v1/issues/act: the item after the write, or `closed`.
 type IssueAnswer = { id?: string; closed?: boolean; item?: LvIssue | null };
-// One act on an issue, and the one try that follows a cut, with the same `Idempotency-Key` (as answerSent).
+// One act on an issue, and the one try that follows a cut, with the same `Idempotency-Key`: a Mac that took the
+// first try returns its saved reply and writes nothing twice.
 const issueActSent = async (body: Record<string, unknown>, key: string): Promise<IssueAnswer> => {
   try {
     return (await write('POST', '/v1/issues/act', body, key)) as IssueAnswer;
@@ -3866,7 +3219,6 @@ const sources: Sources = {
         await saveCache(storage, paired.route, { ...next, titles: Object.fromEntries(openedTitle), spaces: liveSpaces, device: paired.deviceId });
       }
       await settingsRead;
-      reads += 1;
       settle('');
       return status(key);
     } catch (error) {
@@ -3911,13 +3263,13 @@ const sources: Sources = {
       mainAgent: !live,
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut chat is always the first row; then the newest (the owner, 2026-11-30: Chats).
-      // A direct chat shows once it holds talk: a blocker ask or its tap answer makes no row.
-      chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.some((m) => !m.quiet))).map((c) => rowOf(s, c, at))
+      // A direct chat shows once it holds a message.
+      chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.length > 0)).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
-      // A blocker chat closes itself, so it is no chat that the person deleted: search finds it, and a new message
-      // brings it back.
-      deleted: Array.from(s.chats.values()).filter((c) => c.archived && blockerTitleOf(c) === '').map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
+      // A chat that an earlier version of the app closed by itself (`selfClosed`) is no chat that the person deleted:
+      // search finds it, and a new message brings it back.
+      deleted: Array.from(s.chats.values()).filter((c) => c.archived && c.selfClosed !== true).map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
       live,
       banner,
     };
@@ -3950,7 +3302,7 @@ const sources: Sources = {
   readPageAsk: ([data, pageId]): PageAsk => pageAskOf(data, pageId),
 
   // What a link of the app on a page asks, once the Undo of its line passed (`appLink`): words for an agent, with the
-  // page as context, or the answer of a blocker as a tap gives it. An agent of this Mac gets the words in its
+  // page as context. An agent of this Mac gets the words in its
   // chat through Ask Coconut's path, with the line that names the page. A space agent gets them in its direct
   // chat with the person, with the page (`about_document_id`) when it wrote that page.
   actOnPage: async ([url, pageId], store, storage, native): Promise<{ ok: boolean; error: string }> => {
@@ -3987,25 +3339,13 @@ const sources: Sources = {
         // The words go to the agent's chat, with one line for the agent about the page (`aboutLine`), after
         // its newest row, in the times of the launch.
         const writer = page ? writerOf(s, page) : null;
-        const said = page ? `${words}\n\n${aboutLine('page', page.title, page.key ?? '', writer?.name ?? '')}` : words;
+        const said = page ? `${words}\n\n${aboutLine(page.title, page.key ?? '', writer?.name ?? '')}` : words;
         const main = s.chats.get(agent.id);
         const last = main ? newest(main) : Number.NaN;
         const at = (Number.isFinite(last) ? last : 0) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
         const sent = !!main && (await sources.queueMessage([agent.id, said, [], [], at, ''], store, storage, native)).id !== ''
           && (await sources.sendMessage([agent.id], store, storage, native)).ok;
         return sent ? { ok: true, error: '' } : { ok: false, error: `Not sent to ${agent.name}. Open the chat to try again.` };
-      }
-      if (ask.type === 'blocker') {
-        const ref = decodeURIComponent(found[2] ?? '');
-        const where = blockerIn(s, ref);
-        const choice = (query.get('answer') ?? '').trim().toLowerCase();
-        const option = where?.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice);
-        // A link shows no task: only a tap on the blocker that shows it gives it to the agent.
-        if (option?.task) return { ok: false, error: 'Open the card to approve this task.' };
-        const pick = where && option ? await sources.chooseOption([where.chat.id, ref, option.id, where.blocker.revision], store, storage, native) : { id: '' };
-        if (pick.id === '') return { ok: useLive ? false : true, error: useLive ? 'This to-do no longer takes that answer.' : '' };
-        const sent = await sources.answerBlocker([where?.chat.id ?? '', pick.id], store, storage, native);
-        return { ok: sent.ok, error: sent.ok ? '' : failures.get(ref) ?? 'The answer did not go. Open the to-do to try again.' };
       }
       return { ok: false, error: NOT_KNOWN };
     } catch (error) {
@@ -4175,26 +3515,25 @@ const sources: Sources = {
       const time = at + m.at;
       const day = dayOf(time);
       const photos = m.photos.map(photoOf);
-      const blocker = m.blocker ? [blockerView(m.blocker, chat.kind === 'direct', chatsOf(s, m.blocker.ref, m.blocker.title, at))] : [];
-      missing += photos.filter((p) => p.state === 'loading').length + blocker.reduce((n, c) => n + c.previews.filter((p) => p.state === 'loading').length, 0);
+      missing += photos.filter((p) => p.state === 'loading').length;
       // Photos that one agent sent one after another on one day are one row (TranscriptEntry.grouped).
       const last = lines[lines.length - 1];
       if (m.kind === 'photos' && previous?.kind === 'photos' && previous.from === m.from && last && dayOf(last.at) === day && time - (at + previous.at) < 15 * MINUTE) {
         lines[lines.length - 1] = { ...last, photos: [...last.photos, ...photos] };
       } else {
         // As Messages: a time in the middle above a row of a new day or after a quiet hour, and rows of one side
-        // close together until the other side speaks, a blocker or a notice comes, or a time shows.
+        // close together until the other side speaks, a notice comes, or a time shows.
         const stamped = day !== lastDay || !previous || time - (at + previous.at) > HOUR;
         const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity';
         const follows = !stamped && !!last && last.mine === m.mine && plain(last.kind) && plain(m.kind);
         lines.push({
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail,
           failed: m.failed, startsDay: day !== lastDay, stamped, follows, tail: true, newLine: read && !m.mine,
-          sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, blocker,
+          sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos,
           receipt: '', held: editable.has(m.id), reactions: m.reactions, chosen: m.chosen ?? m.reactions,
           // A saved text, whole (not still streaming): in a chat with a space agent one that the Mac has (`entry`), or one of
           // the demo.
-          react: m.kind === 'text' && !m.failed && !m.streaming && !m.fixed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !m.quiet && (!useLive || !!m.entry)),
+          react: m.kind === 'text' && !m.failed && !m.streaming && !m.fixed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !useLive || !!m.entry),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
           bubbles: m.kind !== 'text' ? [] : m.mine ? [{ key: '0', paras: parasOf(m.body) }] : bubblesOf(parasOf(m.body)),
         });
@@ -4241,8 +3580,6 @@ const sources: Sources = {
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
       canDelete: chat.kind === 'agent' && chat.id === chat.agentId && !chat.coconut,
       canRename: chat.kind === 'agent' && chat.renamable === true,
-      // The newest blocker of this chat that waits for the person, which "Waiting for you" brings into view.
-      waiting: [...lines].reverse().find((l) => l.kind === 'blocker' && l.blocker.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
       readTo: replyRead(chat),
@@ -4259,10 +3596,7 @@ const sources: Sources = {
     const chat = ensure().chats.get(id);
     if (!chat || !useLive || !connected()) return { n: mediaCount, missing: 0 };
     await tidyPhotos(storage, chat);
-    // With the files of the chat's rows, the previews of its blockers that wait, which Inbox shows also when the phone
-    // does not hold their rows.
-    const previews = [...blockerRows.values()].filter((d) => d.bot_id === id && d.status === 'pending').flatMap((d) => (d.previews ?? []).map((p) => p.artifact_id));
-    const wanted = [...new Set([...filesOf(chat), ...previews])].filter((file) => !kept.has(file) && !unloadable.has(file));
+    const wanted = filesOf(chat).filter((file) => !kept.has(file) && !unloadable.has(file));
     for (const file of wanted) {
       if (looked.has(file)) continue;
       looked.add(file);
@@ -4356,40 +3690,6 @@ const sources: Sources = {
     });
   },
 
-  // A blocker chat closes itself (the owner, 2026-12-01): when the person leaves it and it waits for nothing
-  // (`settled`), it is archived as a Delete archives it, and a new message in it shows it again (the Mac's list). The
-  // Mac's list of the agent's chats is read once more first, so a message that came since the last read keeps
-  // it open. Any other chat stays.
-  closeBlockerChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
-    const s = ensure();
-    const chat = s.chats.get(id);
-    // A chat of the cache, or one while the spaces are read, has no typing sign that the phone can trust: it stays.
-    if (!chat || chat.archived || blockerTitleOf(chat) === '' || !settled(s, chat) || (useLive && !spacesRead)) return { ok: false, error: '' };
-    const direct = useLive ? directOf(id) : undefined;
-    const archive = async (on: boolean): Promise<{ ok: boolean; error: string }> => {
-      const error = await archiveThread(chat, on);
-      return { ok: error === '', error };
-    };
-    if (!direct) return archive(true);
-    const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
-    // The `first` of the newest message of the chat, also an ask or an answer of a blocker.
-    const newestNow = async (): Promise<number> => (((await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/messages?limit=1&thread=${encodeURIComponent(direct.thread)}`, headers('GET')))) as { messages?: LvDirectMessage[] }).messages ?? [])
-      .reduce((most, m) => Math.max(most, m.first), 0);
-    let checked = 0;
-    try {
-      const listed = (await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/threads`, headers('GET')))) as { threads?: Array<LvThread & { last_message?: { this_mac: boolean } }> };
-      const t = (listed.threads ?? []).find((x) => x.id === direct.thread);
-      // A chat that the Mac marks as not a blocker (`card: false`) stays in Recent, and so does one whose agent works.
-      if (!t || t.card === false || t.unread !== 0 || (t.typing ?? 0) > 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
-      checked = await newestNow();
-    } catch {
-      return { ok: false, error: '' };
-    }
-    const closed = await archive(true);
-    // A message that came between the check and the archive: the archive would hide it, so the chat shows again.
-    if (closed.ok && (await newestNow().catch(() => -1)) !== checked) return archive(false);
-    return closed;
-  },
 
   // Rename of an agent of the demo or of a further chat of one ("..." of its chat): the new name shows at once
   // everywhere (`nameChat`). A space has no such chat, so `renameChat` sends nothing.
@@ -4447,14 +3747,14 @@ const sources: Sources = {
 
   // A message of the bar starts a new chat with the agent, titled by the first line of its words (a Photo, or the name of
   // the file, when it has files only), and its agent starts a turn. `title` and `key` name the page that the person
-  // looked at, as one line after the words (`aboutLine`); a blocker's reply (`blocker`) starts as its answer.
-  startChat: async ([agentId, said, at, blocker, files, photos, title, key], store, storage, native) => {
+  // looked at, as one line after the words (`aboutLine`).
+  startChat: async ([agentId, said, at, files, photos, title, key], store, storage, native) => {
     const s = ensure();
     // Files with no words carry no page line: the Mac would take that line as the title of the chat.
-    const words = title === '' || said === '' ? said : `${said}\n\n${aboutLine('page', title, key, '')}`;
+    const words = title === '' || said === '' ? said : `${said}\n\n${aboutLine(title, key, '')}`;
     const heading = said.split('\n')[0].trim() || filesTitle(files);
     const agentMain = s.chats.get(agentId);
-    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, blocker, store, storage, native, files, photos, heading);
+    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, store, storage, native, files, photos, heading);
     // Exactly the agent that the bar named at Send: one that is gone since then gets no words that were for another.
     // A space has no agent of this Mac (`bots` of GET /v1/state is empty): only the demo starts such a chat.
     const agent = s.agents.find((p) => p.id === agentId);
@@ -4482,13 +3782,10 @@ const sources: Sources = {
     if (!chat || (typed === '' && files.length === 0) || unsent.has(chatId)) return { id: '' };
     // A reply (a swipe on a message, or Reply in its menu) quotes the first line of the message, as the Mac's
     // `_reply_reference` does, and the Mac gets the message's ID (an agent's chat) or entry (a chat with a space agent).
-    // An agent's chat takes only a text message as the target (service.py, _interaction_target): words about a blocker
-    // (the page of a blocker) name it in the about line instead, which the bubble shows as "About: <title>".
+    // An agent's chat takes only a text message as the target (service.py, _interaction_target).
     const target = replyId ? chat.messages.find((m) => m.id === replyId) : undefined;
     const to = target && (chat.kind !== 'agent' || target.kind === 'text') ? target : undefined;
-    const blocker = to ? undefined : target?.blocker;
-    const about = blocker ? `\n\n${aboutLine('blocker', blocker.title, '', chat.agentName)}` : '';
-    const words = typed + about;
+    const words = typed;
     const reply = !to ? '' : chat.kind === 'agent' ? to.id : to.entry ?? '';
     const quoted = !to ? {} : {
       quote: to.body.split('\n')[0], quoteAuthor: to.mine ? 'You' : to.author || (chat.kind === 'agent' ? chat.label : ''),
@@ -4632,43 +3929,6 @@ const sources: Sources = {
     return done;
   },
 
-  // A choice on a blocker shows at once, with Undo, and `answerBlocker` sends it after the wait (AnswerUndoRow): the person
-  // can take back a choice made by mistake, and nothing reaches the Mac before then. The reply names this one choice, so
-  // a choice made again after an Undo goes once. The choice keeps the revision of the blocker as it showed (`seen`), as
-  // the Decision of DecisionCard does, and the hashes of the draft and the previews of that revision: the Mac changes a
-  // draft or previews only with a new revision, so a blocker of another revision has no hashes that the person saw, and
-  // the Mac refuses its older revision (409). The demo holds its answer for Undo too, and refuses a blocker that changed.
-  chooseOption: ([chatId, ref, optionId, seen]) => {
-    const s = ensure();
-    // Inbox shows a blocker of the Mac whose row the phone does not hold: its decision gives the blocker.
-    const mac = useLive ? blockerRows.get(ref) : undefined;
-    const found = blockerIn(s, ref) ?? (mac ? { chat: s.chats.get(chatId), blocker: blockerOf(mac, blockerRows), row: '' } : null);
-    const option = found?.blocker.options.find((o) => o.id === optionId);
-    if (!found || !found.chat || !option || found.chat.id !== chatId || answers.has(ref) || found.blocker.status !== 'pending') return { id: '' };
-    failures.delete(ref);
-    if (!useLive && found.blocker.revision !== seen) {
-      failures.set(ref, 'This decision changed. Review it before answering.');
-      return { id: '' };
-    }
-    choices += 1;
-    const id = `${choices} ${ref}`;
-    const same = found.blocker.revision === seen;
-    const draftHash = same ? found.blocker.draftHash : '';
-    const previewsHash = same ? found.blocker.previewsHash : '';
-    // The hash of the task that the option showed: the Mac gives the agent only this text (team_asks.py).
-    const taskHash = same ? option.taskHash ?? '' : '';
-    // A blocker without options of its own takes an answer that names none.
-    const named = !useLive || (blockerRows.get(ref)?.options.length ?? 0) > 0 ? option.id : null;
-    answers.set(ref, { id, option: option.id, label: option.label, answer: option.answer, optionId: named, revision: seen, draftHash, previewsHash, taskHash, sending: false, undone: false });
-    return { id };
-  },
-
-  // The app goes to the background: the answers that wait for their Undo go at once.
-  hurryAnswers: () => {
-    for (const holding of answers.values()) hurried.add(holding.id);
-    return { ok: true };
-  },
-
   // The app came back after a time away: a new round replaces the open socket of this round, and only while no write
   // waits for its answer. A round that still connects is left to finish.
   wakeRound: () => ({ ok: writing === 0 && conn !== null && conn.open && conn.ended === '' && conn.key === roundKey }),
@@ -4679,81 +3939,6 @@ const sources: Sources = {
     await Promise.race([unregisterPush(write).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
     forget(store, storage);
     return { ok: true };
-  },
-
-  undoAnswer: ([ref]) => {
-    const holding = answers.get(ref);
-    if (!holding || holding.sending) return { ok: false };
-    holding.undone = true;
-    answers.delete(ref);
-    return { ok: true };
-  },
-
-  // The answer that `chooseOption` holds goes once its Undo has passed: on the Mac with the revision of the blocker that
-  // the person saw at the tap, and for a blocker with a draft or previews the hash of what the person saw (AnswerRequest),
-  // which the Mac compares before it approves. A blocker that the agent changed since gets a refusal of the Mac, not the
-  // answer, and the chat says why an answer did not go.
-  answerBlocker: async ([_chat, choice]) => {
-    const ref = choice.slice(choice.indexOf(' ') + 1);
-    const holding = answers.get(ref);
-    if (!holding || holding.id !== choice || holding.sending) return { ok: false };
-    for (let waited = 0; waited < UNDO_WAIT && !hurried.has(holding.id); waited += 250) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 250));
-      if (holding.undone || answers.get(ref) !== holding) return { ok: false };
-    }
-    holding.sending = true;
-    hurried.delete(holding.id);
-    if (!useLive) {
-      answers.delete(ref);
-      const found = blockerIn(ensure(), ref);
-      const option = found?.blocker.options.find((o) => o.id === holding.option);
-      if (!found || !option) return { ok: false };
-      found.blocker.status = option.answer === 'reject' ? 'rejected' : found.blocker.draft ? 'approved' : 'executed';
-      found.blocker.selected = option.label;
-      ensure().waits = ensure().waits.filter((w) => w.ref !== ref);
-      return { ok: true };
-    }
-    // The request is the one of the tap. A blocker that lost the option or closed during the wait gets the Mac's refusal.
-    const body: Record<string, unknown> = { choice: holding.answer, revision: holding.revision, option_id: holding.optionId };
-    if (holding.draftHash) body.draft_hash = holding.draftHash;
-    if (holding.previewsHash) body.previews_hash = holding.previewsHash;
-    if (holding.taskHash) body.task_hash = holding.taskHash;
-    try {
-      await answerSent(body, ref);
-    } catch (error) {
-      answers.delete(ref);
-      failures.set(ref, cut(error) ? 'Your answer did not go. Your Mac was out of reach. Choose it again.' : failed(error));
-      return { ok: false };
-    }
-    // The answer stays until a state of the Mac shows the blocker answered.
-    return { ok: true };
-  },
-
-  // A dismissal is no answer: the blocker closes, and the agent goes on without one (the X of DecisionCard). Only the
-  // demo has it: a blocker of a space has no Dismiss (`blockerView`). The demo refuses a blocker that changed since
-  // it showed (`seen`).
-  dismissBlocker: ([chatId, ref, seen]) => {
-    const s = ensure();
-    const found = blockerIn(s, ref);
-    if (!found || found.chat.id !== chatId || answers.has(ref)) return refused('');
-    failures.delete(ref);
-    if (useLive) return refused('');
-    if (found.blocker.revision !== seen) {
-      failures.set(ref, 'Dismissal not confirmed. Try again.');
-      return refused('');
-    }
-    found.blocker.status = 'dismissed';
-    s.waits = s.waits.filter((w) => w.ref !== ref);
-    return done;
-  },
-
-  // Inbox: the blockers that wait, one at a time (DecisionInboxView). The oldest first, and the ones that the person kept
-  // for later at the end, in the order they were kept.
-  loadInbox: ([live, _version, _media, zero]): Inbox => {
-    useLive = live;
-    launchAt = zero;
-    const s = ensure();
-    return { items: inboxItems(s, zeroOf(s, zero)), loaded: !live || liveState !== undefined };
   },
 
   // The inbox of the member: its issues and pull requests in the order of the Mac (the newest change first). `enabled`
@@ -4840,80 +4025,32 @@ const sources: Sources = {
     return id;
   },
 
-  // The count of the blockers of Home (`blockerItems` of app.contract), for the widget.
-  shareNeedsYou: ([count], store) => {
+  // The count of the issues of the inbox (`inboxShared` of app.contract), for the widget.
+  shareInbox: ([count], store) => {
     try {
-      store.set(NEEDS_YOU, String(count));
+      store.set(INBOX_COUNT, String(count));
     } catch {
       // The widget keeps its last count.
     }
     return count;
   },
 
-  // Reply… of an Inbox blocker (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the blocker stays open for a choice. The demo puts the words in the
-  // chat under a quote of the blocker. `chat` is the chat that shows the words: the Mac moves a reply into the chat of its
-  // blocker (team_phones.py, _phone_blocker_thread) and names it in its answer (`thread`).
-  replyBlocker: async ([ref, words, seen]) => {
-    const text = words.trim();
-    if (text === '') return { ok: false, error: '', chat: '' };
-    const s = ensure();
-    if (answers.has(ref)) return { ok: false, error: '', chat: '' };
-    failures.delete(ref);
-    if (!useLive) {
-      const found = blockerIn(s, ref);
-      if (!found || found.blocker.status !== 'pending' || found.blocker.revision !== seen) return { ok: false, error: 'This decision changed. Review it before answering.', chat: '' };
-      demoReplies.set(ref, text);
-      s.counter += 1;
-      const at = newest(found.chat);
-      found.chat.messages = [...found.chat.messages, message(`${found.chat.id}-r${s.counter}`, 'text', true, Number.isFinite(at) ? at + SECOND : 0, text, {
-        quote: found.blocker.title, quoteAuthor: found.chat.agentName, reads: true,
-      })];
-      return { ok: true, error: '', chat: found.chat.id };
-    }
-    // A send again of the same words after a cut keeps the key, so a Mac that took them takes them once.
-    const said = `${ref}\n${text}`;
-    const key = replyKeys.get(said) ?? crypto.randomUUID();
-    replyKeys.set(said, key);
-    let sent: Answered;
-    try {
-      sent = await answerSent({ choice: 'reply', revision: seen, correction: text }, ref, key);
-    } catch (error) {
-      // A cut leaves no line on the row: the words stay in the bar, and the note there says what to do.
-      const why = cut(error) ? 'Your reply did not go. Your Mac was out of reach. Send it again.' : failed(error);
-      if (!cut(error)) {
-        failures.set(ref, why);
-        replyKeys.delete(said);
-      }
-      return { ok: false, error: why, chat: '' };
-    }
-    replyKeys.delete(said);
-    wrote();
-    await readSpaces(tunnel as Tunnel).catch(() => undefined);
-    if (latest) liveState = fromSnapshot(latest);
-    version += 1;
-    // A Mac without `thread` in its answer is older: the read of the spaces finds the reply.
-    const chat = sent.bot_id && sent.thread !== undefined ? threadChatId(sent.bot_id.slice(3), sent.thread)
-      : liveSpaces.flatMap((t) => t.directs).find((d) => d.messages.some((m) => m.this_mac && m.reply_to === ref))?.id ?? '';
-    return { ok: true, error: '', chat };
-  },
-
-  // The one Decisions call of the one bar (docs/exact.md, "The Decisions call"; backend/coconut/decide.py): one route
-  // of the Mac decides what the words want. `answer` picks an option of the blocker, `choose` with `care` opens the blocker,
-  // `open` opens a place, `layout` changes the layout here. `edit`, `ask`, `choose` with `unsure`, a Mac without the
+  // The one call of the one bar (docs/exact.md, "POST /v1/decide"; backend/coconut/decide.py): one route
+  // of the Mac says what the words want. `open` opens a place, `layout` changes the layout here. Any other answer, a Mac without the
   // route (404), one without its settings file (503), any other failure and an answer that takes over DECIDE_WAIT give
-  // `agent`: the words go to the agent as they are. The demo decides with its keyword matcher.
-  decideWords: async ([sentence, live, screen, blocker, options, go, json, shown]) => {
-    const agent = { sentence, action: 'agent', reason: '', option: '', target: '', targetKind: '', json: '', size: '' };
+  // `agent`: the words go to the agent as they are. The demo answers with its keyword matcher.
+  decideWords: async ([sentence, live, screen, go, json, shown]) => {
+    const agent = { sentence, action: 'agent', reason: '', target: '', targetKind: '', json: '', size: '' };
     let d: Record<string, unknown> | null = null;
-    if (!live) d = demoDecision(sentence, blocker, options, go);
+    if (!live) d = demoAnswer(sentence, go);
     // The route takes 1 to 1,000 characters and a context of at most 32 KiB: longer words go to the agent at once. So do
-    // words that are surely for the agent off a blocker (`surelyAsk`): no call waits before their chat starts.
-    else if (sentence.length > 1000 || new TextEncoder().encode(screen + blocker + options + go).length > 32 * 1024) return agent;
-    else if (blocker === '' && surelyAsk(sentence, go)) return agent;
+    // words that are surely for the agent (`surelyAsk`): no call waits before their chat starts.
+    else if (sentence.length > 1000 || new TextEncoder().encode(screen + go).length > 32 * 1024) return agent;
+    else if (surelyAsk(sentence, go)) return agent;
     else {
       try {
         d = (await Promise.race([
-          write('POST', '/v1/decide', { sentence, screen, card: blocker, options, go, peek: false }),
+          write('POST', '/v1/decide', { sentence, screen, go, peek: false }),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), DECIDE_WAIT)),
         ])) as Record<string, unknown> | null;
       } catch {
@@ -4929,8 +4066,6 @@ const sources: Sources = {
     }
     const str = (v: unknown): string => (typeof v === 'string' ? v : '');
     const action = d.action as string;
-    if (action === 'answer' && str(d.option) !== '' && str(d.option) !== 'none') return { ...agent, action, option: str(d.option) };
-    if (action === 'choose' && d.reason === 'care') return { ...agent, action: 'care' };
     if (action === 'open' && str(d.target) !== '') return { ...agent, action, target: str(d.target), targetKind: str(d.targetKind) };
     if (action !== 'layout') return agent;
     // The step counts from the layout and the text size that the phone shows (`shown`, also during an Undo), so the new
@@ -5060,21 +4195,6 @@ const sources: Sources = {
     undoField = null;
     lastArranged = JSON.stringify(one.now);
     return { json: lastArranged, error: '' };
-  },
-
-  // Save of Edit draft (MessageDraftEditor): only a blocker of the demo has a draft, which changes in memory, as the
-  // preview does. From and Reply to change only where the draft has them. The demo refuses a blocker that changed since
-  // the sheet opened (`opened`). A blocker of a space has no draft (team_phone_cards.py).
-  saveBlockerDraft: async ([chatId, ref, opened, from, to, replyTo, subject, body]) => {
-    const changed = 'This draft changed. Open it again before editing.';
-    const found = blockerIn(ensure(), ref);
-    const draft = found?.blocker.draft;
-    if (!found || !draft || found.chat.id !== chatId || found.blocker.status !== 'pending' || answers.has(ref)) return { ok: false, error: changed };
-    if (to.trim() === '' || body.trim() === '') return { ok: false, error: '' };
-    if (useLive || found.blocker.revision !== opened) return { ok: false, error: changed };
-    found.blocker.draft = { via: draft.via, from: draft.from !== '' ? from : draft.from, to, replyTo: draft.replyTo !== '' ? replyTo : draft.replyTo, subject, body };
-    found.blocker.revision += 1;
-    return { ok: true, error: '' };
   },
 
   // Model and Effort change the model and the effort of every chat of the demo, in the fixture's catalog. A space has

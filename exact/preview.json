@@ -118,50 +118,6 @@
     }
   ],
   "cursor": 0,
-  "decisions": [
-    {
-      "action_type": "create_file",
-      "bot_id": "00000000-0000-4000-8000-000000000001",
-      "consequences": "Creates the local file you choose. No remote repository changes.",
-      "created_at": "2026-09-08T11:42:00Z",
-      "explanation": "The payout job reuses its idempotency key after a payment timeout. All 212 payout specs pass.",
-      "id": "00000000-0000-4000-8000-000000000031",
-      "options": [
-        {
-          "action": {
-            "content": "--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Payout.create(params, idempotency_key: payout.external_id)\n",
-            "filename": "payout-retry-fix.patch",
-            "type": "create_file"
-          },
-          "answer": "approve",
-          "explanation": "Save the small patch for direct review.",
-          "id": "00000000-0000-4000-8000-000000000061",
-          "label": "Patch only"
-        },
-        {
-          "action": {
-            "content": "# Payout retry fix\n\nReuse the idempotency key after a payment timeout. All 212 payout specs pass.\n\n--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Payout.create(params, idempotency_key: payout.external_id)\n",
-            "filename": "payout-retry-fix-notes.md",
-            "type": "create_file"
-          },
-          "answer": "approve",
-          "explanation": "Save a Markdown file with the patch and its check results.",
-          "id": "00000000-0000-4000-8000-000000000062",
-          "label": "Patch with notes"
-        }
-      ],
-      "proposal_preview": "--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Payout.create(params, idempotency_key: payout.external_id)\n",
-      "recommended": "approve",
-      "recommended_option_id": "00000000-0000-4000-8000-000000000061",
-      "resource": "store/web",
-      "revision": 1,
-      "status": "pending",
-      "task_id": "00000000-0000-4000-8000-000000000021",
-      "title": "Save the payout retry fix?",
-      "kind": "product",
-      "urgency": "normal"
-    }
-  ],
   "messages": [
     {
       "bot_id": "00000000-0000-4000-8000-000000000001",
@@ -216,18 +172,6 @@
       "streaming": false,
       "task_id": "00000000-0000-4000-8000-000000000021",
       "text": "The fix is ready. One decision needs you.",
-      "thread_id": "00000000-0000-4000-8000-000000000021"
-    },
-    {
-      "bot_id": "00000000-0000-4000-8000-000000000001",
-      "created_at": "2026-09-08T11:42:00Z",
-      "decision_id": "00000000-0000-4000-8000-000000000031",
-      "id": "D64DA9B1-8B44-41A2-BECB-FCB5271B5D67",
-      "kind": "decision",
-      "role": "assistant",
-      "streaming": false,
-      "task_id": "00000000-0000-4000-8000-000000000021",
-      "text": "",
       "thread_id": "00000000-0000-4000-8000-000000000021"
     },
     {
