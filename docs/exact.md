@@ -378,19 +378,24 @@ space has no draft. While a choice waits for its Undo, the blocker has no Edit.
 ## Live data
 
 Pairing. Without a pairing the app shows `pair <code>`, a one-time code of 16 random bytes, and makes the rendezvous box
-of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPhone"). The person sends that line to
-Coconut on the Mac, whose agent runs `coconut pair <code>`, which seals a setup into the box. The app opens it, pairs
+of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPhone"). What the cell copies, and what
+Share gives the system share sheet, is the whole sentence an agent can act on in any chat, `pairPrompt`: "Pair my iPhone
+with Coconut on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." The person sends it
+to Coconut on the Mac, whose agent runs `coconut pair <code> <member>`, which seals a setup into the box. The app opens it, pairs
 with Noise IKpsk2 and `POST /v1/pair` (device name "Coconut on Exact"), and keeps the Mac's route and key, its own key,
-the device token and the relay's client token in the Keychain (`secret.keep coconut-pairing`). A link of the Mac
-(`coconut://pair/...`) would open the Swift app, so the Exact app takes the code. "Try the demo" shows the fixture
-instead.
+the device token and the relay's client token in the Keychain (`secret.keep coconut-pairing`). The other way round, the
+Mac makes the link (`coconut pair-link`, `docs/install-and-update.md` "Pair the iPhone"): the app owns the `coconut`
+scheme (`app.json` `host.ios.urlSchemes`), so the link opens it at the `pair` route, which takes the token as the setup
+in place of the answer in the box (`takeLink`), and the same link pasted into the field of the pairing screen does the
+same. "Try the demo" shows the fixture instead.
 
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
 the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconut on your Mac"
 with "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac."; "Send this command" with the command in a cell (monospaced, one line at the
-usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds); "This iPhone connects" with
+usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds) and, under it, "Share" and the
+note "Copy and Share give the whole sentence, with the code in it."; "This iPhone connects" with
 the live state ("Waiting for your Mac…" with the spinner, "This code ended.", or what went wrong with its cause). At
-the bottom one primary button, "Copy the command" ("New code" once a code ended and no new one came, "Try again" when
+the bottom one primary button, "Copy the sentence" ("New code" once a code ended and no new one came, "Try again" when
 the iPhone could not make a code), and the plain "Try the demo". A code that ends gets a new one by itself. The pairing
 code is a resource keyed by the launch, so a code of an earlier launch, which the Mac no longer waits for, never
 shows. The rows scroll on a small iPhone and at the largest text sizes; the buttons stay.
