@@ -17,13 +17,12 @@ none of its tables. `coconut settings team-phones on|off` of the Mac app writes 
   never go into the log: the other members and their Macs do not see that the chat exists.
 - Each route reads and writes only the chat of the member of the device. A route names the agent, never the member.
 
-A question of an agent for the member is a blocker of the phone (team_phone_cards.py). The pages of the agents are in
-team_phone_pages.py.
+A question of an agent for the member is a GitHub issue (docs/issues.md), as for each member: the phone has no question
+of its own. The pages of the agents are in team_phone_pages.py.
 
 A chat has conversations, as a chat with an agent of another Mac (team_directs.py): the routes take `thread`, and
 `GET .../threads` and `PUT .../threads/<id>` list and archive them. The turn of a message in a conversation has the
-session `...:direct:<member>:<thread>`. Each answered blocker has a conversation of its own (_phone_blocker_thread), named
-by the question of the blocker. An app without conversations sends and reads without `thread`, so it sees each
+session `...:direct:<member>:<thread>`. An app without conversations sends and reads without `thread`, so it sees each
 message of the chat in one list.
 
 While a turn of an agent for the member waits or runs, the chat has `typing` (_phone_typing). The member reacts on a
@@ -48,8 +47,7 @@ from uuid import UUID
 from .agent_chats import TITLE_SETTINGS, chat_title, model_title
 from .pairing import SCHEMA as PAIRING_SCHEMA, device_for_token, issue_pairing_code, migrate_device_peers, pair_device
 from .service_base import TEAM_MODE, ServiceError, digest, folder_mode, instant, now
-from .team_asks import ASK_SECONDS
-from .team_directs import BOT_SILENT, CHOOSE_PAGE, MAIN, NO_THREAD, card_kind, thread_field
+from .team_directs import BOT_SILENT, CHOOSE_PAGE, MAIN, NO_THREAD, thread_field
 from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
@@ -84,11 +82,6 @@ def checked_key(repeat: str) -> None:
             UUID(repeat)
         except ValueError:
             raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
-
-
-def copy_entry(room: str, member: str, card: str) -> str:
-    """The entry of the copy of a question of a linked member in the chat of the phone member (_phone_blocker_thread)."""
-    return digest(f'{room}:{member}:card:{card}')[:32]
 
 
 def phones_on(data_dir) -> bool:
@@ -131,8 +124,8 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
     - A name of a member of the log (a member with a Mac of their own) makes a new member with the same name. The
       chat of the phone starts empty, and the old direct chat stays on that Mac. The agent gets one note
       (team_phone_people.py).
-    - `of`, the member ID of a member of the log, links a new member to that person: the phone shows and answers the
-      blockers of that member too (team_phone_cards.py). Only the operator makes a link, never a name."""
+    - `of`, the member ID of a member of the log, links a new member to that person: the phone is that person in the
+      list of the space, with one row in place of two. Only the operator makes a link, never a name."""
     from .team import checked_name
     given = name.strip().lower() if isinstance(name, str) and MEMBER_ID.fullmatch(name.strip().lower()) else None
     name = name if given else checked_name(name, 'the name of the member', person=True)
@@ -172,7 +165,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                     raise ServiceError(409, f'A phone member of this team has the name {found[0][1]}: member ID '
                                             f'{found[0][0]}. To pair one more phone of that member, give this member ID '
                                             'in place of the name. For another person, choose another name.')
-                # Open with a link (docs/team-log.md, known limits): a failed close, a quote of a blocker copy.
+                # Open with a link (docs/team-log.md, known limits): a failed close, a quote of a copy.
                 linked = of and db.execute('SELECT name FROM team_members WHERE room=? AND member=? AND member!=? '
                                            'AND bot_only=0', (space, of, spaces[0][2])).fetchone()
                 if of and not linked:
@@ -181,7 +174,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                 db.execute('INSERT INTO team_phones (room, member, name, created_at, of) VALUES (?, ?, ?, ?, ?)',
                            (space, member, name, now(), of))
                 note = linked and (f'This phone of {name} is linked to {linked[0]}, a member of this team with a Mac: '
-                                   f'it shows and answers each card of the agents for {linked[0]}.')
+                                   f'it shows once in the list, as {linked[0]}.')
                 # The turn and the quoted context take the name of the person from team_names, as for a member of
                 # the log. The entry is the member ID: no entry of the log has 64 characters.
                 db.execute("INSERT OR REPLACE INTO team_names (room, entry, member, kind, name) "
@@ -222,7 +215,6 @@ class TeamPhones:
         self._phones_number = self._phones_start = int(time.time() * 1000)
         self._phones_changed: dict[tuple[str, str], int] = {}
         self._phones_decides: dict[str, list[float]] = {}
-        self._phones_expiry: dict[str, float] = {}
         # One title call at a time for the service (_phone_model_title). A busy call keeps the first-line title.
         self._phones_titling = threading.Lock()
 
@@ -248,27 +240,22 @@ class TeamPhones:
         moment = instant(row[0]) if row else None
         return int(moment.timestamp() * 1000) if moment else None
 
-    def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
+    def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, thread=None) -> str:
         """A message of an agent in the chat of a phone member goes into `team_directs` of this Mac only. Each other
         direct message goes into the log (TeamTurns._team_say). The checks are those of the log: the agent still answers there,
         and the request still stands."""
         with self.lock:
             phone = direct is not None and self._phone_space_of(direct) == room
         if not phone:
-            return super()._team_say(room, bot, trigger, part, text, request, direct, **options)
+            return super()._team_say(room, bot, trigger, part, text, request, direct, thread)
         entry = reply_entry(room, trigger, bot, part)
-        request_direct = options.get('request_direct', ...)
         with self.transaction():
             if self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone():
                 return SAID
-            if options.get('check') is not None:
-                options['check'](refresh=True)
-            share = self._team_share(room, bot, trigger if request else None,
-                                     direct if request_direct is ... else request_direct)
+            share = self._team_share(room, bot, trigger if request else None, direct)
             if share is None:
                 return NOT_SAID
-            self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text,
-                              thread=options.get('thread'), ask=options.get('ask'))
+            self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text, thread=thread)
         return SAID
 
     # The routes of a phone
@@ -311,14 +298,13 @@ class TeamPhones:
         if (method, path) == ('GET', '/v1/state'):
             with self._phones_changes:
                 cursor = self._phones_cursor(space, member)
-            # A phone of a member has no agent or task of this Mac: only its chats with the agents of the space, and the
-            # questions of those agents for the member as blockers (team_phone_cards.py).
+            # A phone of a member has no agent or task of this Mac: only its chats with the agents of the space. A
+            # question for the member is a GitHub issue, so a phone has no decisions.
             with self.lock:
-                blockers = self._phone_cards(space, member)
                 row = self.team_store.room(space)
             # `has` and `space_name` tell the app what this space has and the name that it shows (Service.has).
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
-                    'decisions': blockers, 'artifacts': [], 'has': self.has,
+                    'artifacts': [], 'has': self.has,
                     'space_name': row['name'] if row and row['state'] == ACTIVE else ''}
         if (method, path) == ('GET', '/v1/updates'):
             return self._phone_updates(space, member, data)
@@ -340,8 +326,6 @@ class TeamPhones:
             with self.lock:
                 row = self.team_store.room(space)
                 return {'rooms': [self._phone_space(row, member)] if row else []}
-        if method == 'POST' and len(parts) == 4 and parts[:2] == ['v1', 'decisions'] and parts[3] == 'answer':
-            return self._phone_answer(space, member, parts[2], data, repeat)
         pages = self._phone_pages(space, member, method, parts, data, repeat)
         if pages is not None:
             return pages
@@ -353,7 +337,7 @@ class TeamPhones:
         if (method, rest) == ('GET', ['messages']):
             return self._phone_messages(space, member, share, data)
         if (method, rest) == ('POST', ['messages']):
-            return self._phone_reply(space, member, share, data, repeat)
+            return self._phone_send(space, member, share, data, repeat)
         if (method, rest) == ('POST', ['read']):
             return self._phone_read(space, member, share, data)
         if (method, rest) == ('GET', ['threads']):
@@ -466,23 +450,9 @@ class TeamPhones:
         """The messages as the app gets them, with `thread` when the request names one. The views of a person's Mac
         (TeamDirects._team_direct_views) take the member of the phone as "this Mac", so `this_mac` is true for the
         messages of the member. A quote (`reply`) comes from the chat of the member, with the checks of a send: the
-        agent of this Mac is not of `member`, so the views of a person's Mac find no quote. The answer to the
-        blocker of a linked member quotes the copy of its question (_phone_blocker_thread). The caller holds the service
+        agent of this Mac is not of `member`, so the views of a person's Mac find no quote. The caller holds the service
         lock."""
-        views = self._team_direct_views(dict(self.team_store.room(space), member=member), member, share, rows, threads)
-        answered = [row['reply_to'] for row in rows if row['reply_to']]
-        answered += [copy_entry(space, member, entry) for entry in answered]
-        quoted = {row['entry']: row for row in self._phone_rows(
-            space, member, share, 'AND d.entry IN (SELECT value FROM json_each(?))', (json.dumps(answered),),
-            len(answered))} if answered else {}
-        for view, own in zip(views, rows):
-            row = quoted.get(view['reply_to']) or quoted.get(view['reply_to'] and copy_entry(space, member,
-                                                                                             view['reply_to']))
-            view['reply'] = row and {'id': row['entry'], 'this_mac': row['writer'] == member,
-                                     'text': row['text'][:PREVIEW]}
-            # A question of a blocker and its answer show as blocker rows (team_phone_cards.py).
-            view['card'] = card_kind(own)
-        return views
+        return self._team_direct_views(dict(self.team_store.room(space), member=member), member, share, rows, threads)
 
     def _phone_messages(self, space: str, member: str, share: str, data: dict) -> dict:
         before = query_number(data, 'before', None, 1, MAX_NUMBER, 'Use a whole number for before.')
@@ -496,17 +466,12 @@ class TeamPhones:
         return {'room': space, 'bot': team_id(space, share), **thread_field(thread), 'messages': messages,
                 'before': rows[limit - 1]['first'] if len(rows) > limit else None}
 
-    def _phone_send(self, space: str, member: str, share: str, data: dict, repeat: str, answer: str | None = None,
-                    check=None) -> dict:
+    def _phone_send(self, space: str, member: str, share: str, data: dict, repeat: str) -> dict:
         """A message of the member to the agent, and its trigger. With an `Idempotency-Key`, the entry ID comes from
         the space, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in Team.team_request. `thread` names the conversation (`main`, `new` or one of
-        the chat), and a reply to a question of a blocker goes to the conversation of the blocker (_phone_blocker_thread) in
-        its place. A message about a page (`about_document_id`, the ID of a space page of the agent) or
-        about an open blocker before its answer (`about_card_id`) goes to the conversation of that page or blocker
-        (_phone_about), and the blocker stays open. A blocker answer (team_phone_cards.py) gives
-        the option in `answer`, and `check` runs in the transaction before the write, in place of the check that the
-        answered message is in this chat: the blocker of a linked member is in the chat of that member."""
+        the chat). A message about a page (`about_document_id`, the ID of a space page of the agent) goes to the
+        conversation of that page (_phone_about)."""
         # With files (team_phone_files.py), the text can be empty.
         files = data.get('files')
         text = '' if files and not str(data.get('text') or '').strip() else message_text(data.get('text'))
@@ -514,26 +479,21 @@ class TeamPhones:
         if reply_to is not None and not entry_id(reply_to):
             raise ServiceError(400, GONE_MESSAGE)
         checked_key(repeat)
-        about_card, page = data.get('about_card_id'), team_ids(data.get('about_document_id'))
-        if (about_card is not None and not entry_id(about_card) or about_card is not None and page
-                or data.get('about_document_id') is not None and (page is None or page[0] != space)):
-            raise ServiceError(400, 'Name one page or one card of this chat that the message is about.')
-        about = about_card or (page and page[1])
+        page = team_ids(data.get('about_document_id'))
+        if data.get('about_document_id') is not None and (page is None or page[0] != space):
+            raise ServiceError(400, 'Name one page of this chat that the message is about.')
+        about = page and page[1]
         entry = digest(f'{space}:phone:{member}:{repeat}')[:32] if repeat else token_hex(16)
         named, asked = False, data.get('thread')
         with self.transaction():
             first = self.db.execute('''SELECT member, writer, bot, text, reply_to, page, thread FROM team_directs
                 WHERE room=? AND entry=?''', (space, entry)).fetchone()
             # A repeat names the conversation of the first write, or `new` for a conversation that it started. A
-            # reply to a question can have gone to the conversation of its blocker (_phone_blocker_thread) in place of the
-            # one that it named, and so can a message about a page or a blocker.
+            # message about a page can have gone to the conversation of that page in place of the one that it named.
             if first is not None and (tuple(first[:6]) != (member, member, share, text, reply_to, about)
                                       or not self._phone_files_same(member, entry, files)
                                       or asked not in (None, first[6] or MAIN)
-                                      and not (asked == 'new' and first[6] == entry) and not about
-                                      and not (reply_to and self.db.execute(
-                                          'SELECT 1 FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
-                                          (space, reply_to)).fetchone())):
+                                      and not (asked == 'new' and first[6] == entry) and not about):
                 raise ServiceError(409, 'This idempotency key belongs to a different request.')
             if first is None:
                 room_row = self.team_store.room(space)
@@ -542,27 +502,16 @@ class TeamPhones:
                 agents = [agent for agent, entry_of in self.team_store.answering(space) if entry_of == share]
                 if not agents:
                     raise ServiceError(409, BOT_SILENT)
-                if reply_to is not None and not check and not self._phone_rows(space, member, share, 'AND d.entry=?',
-                                                                                (reply_to,)):
+                if reply_to is not None and not self._phone_rows(space, member, share, 'AND d.entry=?', (reply_to,)):
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
-                if check:
-                    check()
-                # A blocker answer, or a quoted reply to an open blocker, ends the blocker, so it must start a turn: with a
-                # full queue, the phone retries later.
-                closes = check or reply_to is not None and any(
-                    blocker['id'] == reply_to for blocker in self._phone_cards(space, member))
-                if closes and any(self.team_store.full(space, agent) for agent in agents):
-                    raise ServiceError(503, 'The agent has too many messages that wait. Try again in a minute.')
-                thread = self._phone_blocker_thread(space, member, share, reply_to) if closes else \
-                    self._phone_about(space, member, share, agents, about_card, about) if about else None
+                thread = self._phone_about(space, member, share, agents, about) if about else None
                 if thread is None:
                     thread = self._phone_thread(space, member, share, asked, entry)
                 if thread and thread == entry:
                     self.db.execute('''INSERT INTO team_direct_threads (room, member, bot, thread, title)
                         VALUES (?, ?, ?, ?, ?)''', (space, member, share, thread, chat_title(text) or None))
                     named = chat_title(text) and os.path.lexists(self.root / TITLE_SETTINGS)
-                self._phone_write(space, entry, member, member, share, text, reply_to, thread or None, answer=answer,
-                                  page=about)
+                self._phone_write(space, entry, member, member, share, text, reply_to, thread or None, page=about)
                 self._phone_files_bind(space, member, entry, files)
                 for agent in agents:
                     self.team_store._queue(space, agent, entry)
@@ -629,49 +578,10 @@ class TeamPhones:
             raise ServiceError(404, NO_THREAD)
         return '' if value == MAIN else value
 
-    def _phone_blocker_thread(self, space: str, member: str, share: str, blocker: str) -> str | None:
-        """The conversation of a reply to a question of a blocker (team_phone_cards.py), or None for another message. A
-        keyed question goes to the conversation of its key. A question without a key gets a conversation of its own,
-        with the ID of the question, so two blockers never share one. The question moves into it from the conversation
-        where the agent asked, so it is the first message and the title. The blocker of a linked member is in the chat
-        of that member, so each of its questions comes in once as a message of the agent (copy_entry). The member read it on the blocker, so the copy gives no notice and, when nothing before it waits, no
-        unread count. The caller holds the transaction."""
-        row = self.db.execute(f'''SELECT d.member, {THREAD_OF}, d.ask, d.text FROM team_directs d WHERE d.room=?
-            AND d.entry=? AND d.bot=? AND d.ask IS NOT NULL''', (space, blocker, share)).fetchone()
-        ask = row and json.loads(row[2])
-        if row is None or 'closed' in ask or row[0] not in (member, self._team_phone_of(space, member)):
-            return None
-        # A keyed blocker has one conversation, wherever the agent asked. Each other blocker has its own. A linked phone can
-        # have a blocker of a key for itself and one for its member of the log, so the ID names the person asked.
-        thread = digest(f'{space}:{member}:{share}:card:{row[0]}:{ask["key"]}')[:32] if 'key' in ask else blocker
-        if row[0] == member and row[1] == thread:
-            return thread
-        self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
-            VALUES (?, ?, ?, ?, ?)''', (space, member, share, thread, chat_title(ask['title'])))
-        copy = copy_entry(space, member, blocker)
-        if row[0] == member:
-            self.db.execute('UPDATE team_directs SET thread=? WHERE room=? AND entry=?', (thread, space, blocker))
-        elif not self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (space, copy)).fetchone():
-            waiting = self._phone_unread(space, member, share, thread)
-            # TeamPhones._phone_write: the write of TeamPhonePush would notify.
-            TeamPhones._phone_write(self, space, copy, self.team_store.room(space)['member'], member, share, row[3],
-                                    thread=thread)
-            if not waiting:
-                self.db.execute('UPDATE team_direct_threads SET read=(SELECT first FROM team_directs WHERE room=? AND '
-                                'entry=?) WHERE room=? AND member=? AND bot=? AND thread=?',
-                                (space, copy, space, member, share, thread))
-        return thread
-
-    def _phone_about(self, space: str, member: str, share: str, agents: list[str], blocker: str | None, entry: str) -> str:
-        """The conversation of a message about an open blocker of the member (`about_card_id`, passed as `blocker`, _phone_blocker_thread) or about a
-        space page of the agent of the chat (`entry`): one conversation for each page and member, with the title of the
-        page. The blocker stays open: only an answer closes it. The caller holds the transaction."""
+    def _phone_about(self, space: str, member: str, share: str, agents: list[str], entry: str) -> str:
+        """The conversation of a message about a space page of the agent of the chat (`entry`): one conversation for
+        each page and member, with the title of the page. The caller holds the transaction."""
         from .documents import expired
-        if blocker is not None:
-            if not any(item['id'] == blocker and item['bot_id'] == f'dm-{team_id(space, share)}'
-                       for item in self._phone_cards(space, member)):
-                raise ServiceError(409, 'This question closed. Ask the agent in the chat.')
-            return self._phone_blocker_thread(space, member, share, blocker)
         page = next((page for page, of in self.team_store.page_entries(space).items() if of == entry), None)
         page = self._pages.get(page) if page else None
         # Only a space page: a page that its agent made private keeps its entry ID (TeamPages._team_publish).
@@ -684,10 +594,9 @@ class TeamPhones:
         return thread
 
     def _phone_threads(self, space: str, member: str, share: str, archived_too: bool = False) -> dict:
-        """GET .../threads: the conversations of the chat, newest first,
-        each with `typing` (_phone_typing) and `card` (true for the conversation of a blocker, false for one about a page,
-        _phone_about). The title is the one in team_direct_threads: the first line of the first message, the model
-        title (_phone_model_title) or the title of the blocker. The original conversation has none. With
+        """GET .../threads: the conversations of the chat, newest first, each with `typing` (_phone_typing). The title
+        is the one in team_direct_threads: the first line of the first message, the model title (_phone_model_title) or
+        the title of the page (_phone_about). The original conversation has none. With
         `?archived=include` (`archived_too`), the conversations that the member deleted come too, each with
         `archived: true`, for the Deleted chats of Settings. `changed` differs whenever a message of the conversation
         differs (a new row of any kind, an edit, a removal, a move to another conversation) or a reaction on one does, so
@@ -702,20 +611,13 @@ class TeamPhones:
                 gone = bool(rows) and archived is not None and rows[0]['first'] <= archived
                 if not rows or gone and not archived_too:
                     continue
-                last = next((row for row in rows if not card_kind(row)), rows[0])
-                # A conversation that the member started has the ID of its first message, and the conversation of a
-                # page has the ID of page_thread. Each other one is the conversation of a blocker (_phone_blocker_thread).
-                pages = self.db.execute('''SELECT DISTINCT page FROM team_directs WHERE room=? AND member=? AND bot=?
-                    AND thread=? AND page IS NOT NULL''', (space, member, share, thread)).fetchall()
-                blocker = bool(thread) and not self.db.execute(
-                    'SELECT 1 FROM team_directs WHERE room=? AND entry=? AND writer=?', (space, thread, member)
-                ).fetchone() and not any(page_thread(space, member, share, page) == thread for (page,) in pages)
-                items.append({'id': thread or MAIN, 'card': blocker, 'title': titles.get(thread) or None,
+                last = rows[0]
+                items.append({'id': thread or MAIN, 'title': titles.get(thread) or None,
                               'unread': self._phone_unread(space, member, share, thread),
                               'typing': self._phone_typing(space, member, share, thread),
                               'last_message': {'first': last['first'], 'this_mac': last['writer'] == member,
-                                               'text': last['text'][:PREVIEW], 'created_at': last['created_at'],
-                                               'card': card_kind(last)}, 'changed': changed.get(thread or '', ''),
+                                               'text': last['text'][:PREVIEW], 'created_at': last['created_at']},
+                              'changed': changed.get(thread or '', ''),
                               **({'archived': True} if gone else {})})
         items.sort(key=lambda item: item['last_message']['first'], reverse=True)
         return {'room': space, 'bot': team_id(space, share), 'threads': items}
@@ -820,18 +722,16 @@ class TeamPhones:
         return {'room': space, 'bot': team_id(space, share), 'message': message}
 
     def _phone_write(self, room: str, entry: str, writer: str, member: str, share: str, text: str,
-                     reply_to: str | None = None, thread: str | None = None, ask: dict | None = None,
-                     answer: str | None = None, page: str | None = None) -> None:
-        """One row of the chat of a phone member, after the newest one: a question of the agent has `ask`, an answer
-        to it has the option in `answer` (team_phone_cards.py), and a message about a page or a blocker has its entry in
-        `page`. The caller holds the transaction."""
+                     reply_to: str | None = None, thread: str | None = None, page: str | None = None) -> None:
+        """One row of the chat of a phone member, after the newest one. A message about a page has its entry in
+        `page`. The columns `ask` and `answer` stay for the rows of an older version: this Mac writes neither. The
+        caller holds the transaction."""
         first = self.db.execute('''SELECT COALESCE(MAX(first), 0) + 1 FROM team_directs WHERE room=? AND member=?
             AND bot=?''', (room, member, share)).fetchone()[0]
         at = now()
         self.db.execute('''INSERT INTO team_directs (room, entry, first, writer, member, text, reply_to, created_at,
             updated_at, edited, bot, thread, ask, answer, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)''',
-                        (room, entry, first, writer, member, text, reply_to, at, at, share, thread,
-                         ask and json.dumps(ask), answer, page))
+                        (room, entry, first, writer, member, text, reply_to, at, at, share, thread, None, None, page))
         self._phones_tell(member)
 
     def _phones_tell(self, member: str | None = None, room: str | None = None) -> None:
@@ -858,26 +758,12 @@ class TeamPhones:
             after, wait = int(data.get('after', '0')), float(data.get('wait', '0'))
         except ValueError:
             raise ServiceError(400, 'after and wait must contain numbers.')
-        # A blocker ends after ASK_SECONDS, and no write marks it: the end of the nearest blocker is a change of the member.
-        # The poll stops at it, and the first poll after it, also of a phone that was away, moves the cursor.
-        if time.time() >= self._phones_expiry.pop(member, math.inf):
-            self._phones_tell(member=member)
-        with self.lock:
-            ends = min((instant(blocker['created_at']).timestamp() + ASK_SECONDS
-                        for blocker in self._phone_cards(space, member)), default=math.inf)
-        self._phones_expiry[member] = ends
-        deadline = time.monotonic() + min(max(wait, 0), WAIT_SECONDS, max(ends - time.time(), 0))
+        deadline = time.monotonic() + min(max(wait, 0), WAIT_SECONDS)
         with self._phones_changes:
             while self._phones_cursor(space, member) == after and time.monotonic() < deadline:
                 self._phones_changes.wait(deadline - time.monotonic())
-            if time.time() >= ends and self._phones_expiry.pop(member, None) is not None:
-                self._phones_tell(member=member)
             cursor = self._phones_cursor(space, member)
-            page = {'after': after, 'cursor': cursor, 'server_time': now(), 'collection_deltas': True}
+            page = {'after': after, 'cursor': cursor, 'server_time': now()}
             if cursor != after:
                 page['team_changed'] = True
-        if cursor != after:
-            # The blockers of the member, as a whole list (team_phone_cards.py): the app takes it in place of its own.
-            with self.lock:
-                page.update(collection_deltas=False, decisions=self._phone_cards(space, member))
         return page
