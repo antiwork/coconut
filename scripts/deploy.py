@@ -39,6 +39,9 @@ SERVICE_MODES = ('managed', 'manual', 'stopped', 'app')
 # LaunchAgent.
 APP_MANAGED = 'COCONUT_APP_MANAGED'
 APP_SERVICE_LABEL = 'com.gumroad.coconut.service'
+# A preview of Coconut.app (`Coconut.app --preview <folder>`) sets this variable. The install then starts and stops no
+# service and touches no login item: the preview runs the service as its own child. It installs only into a new folder.
+PREVIEW = 'COCONUT_PREVIEW'
 # The service answers its health check after startup finishes.
 HEALTH_WAIT_SECONDS = 300
 # A probe whose failure is expected, such as the check for an already restored service, waits only this long.
@@ -470,6 +473,8 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
 
     def install(self, root):
         """Start the service of a first install. Return its mode."""
+        if os.environ.get(PREVIEW) == '1':
+            return 'stopped'
         if os.environ.get(APP_MANAGED) == '1':
             # The app registered its login item before the install. Its tool waits for the source, so start it again now.
             self.command(['/bin/launchctl', 'kickstart', '-k', f'gui/{os.getuid()}/{APP_SERVICE_LABEL}'], root,
@@ -777,6 +782,9 @@ def install_package(root, package, *, operations=None):
     marker = read_marker(root)
     runtime_receipt, runtime_present = check_runtime_receipt(root, marker)
     operations = operations or Operations()
+    if os.environ.get(PREVIEW) == '1' and marker is not None:
+        # An update stops and starts the service with launchd, which a preview must never touch.
+        raise DeployError('A preview folder is installed once. Use a new folder for a new source.')
     operations.preflight(root, package)
     if marker is None and root.exists() and any(root.iterdir()):
         raise DeployError('This destination is no longer empty.')

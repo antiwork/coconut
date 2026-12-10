@@ -144,16 +144,17 @@ def app_rebuild(data_dir: Path) -> None:
     print('Restarted the tunnel sidecar of Coconut.app.')
 
 
-def register(data_dir: Path) -> None:
+def register(data_dir: Path, relay: str = RELAY_URL) -> None:
     """Register a route with the relay once."""
     if not (data_dir.resolve() / 'tunnel/route.json').is_file():
-        setup(data_dir, saved_relay(data_dir) or RELAY_URL)
+        setup(data_dir, saved_relay(data_dir) or relay)
 
 
-def route(data_dir: Path) -> None:
+def route(data_dir: Path, relay: str = RELAY_URL) -> None:
     """Register a route with the relay once. `coconut settings team-phones on` runs this. It also gives the Mac the
-    sender key of its notifications (`<data>/push/sender.key`, backend/coconut/team_phone_push.py)."""
-    register(data_dir)
+    sender key of its notifications (`<data>/push/sender.key`, backend/coconut/team_phone_push.py). `relay` is for a
+    relay on this Mac, in a test or a preview."""
+    register(data_dir, relay)
     try:
         build_encryption(data_dir.resolve() / 'push')
     except (OSError, subprocess.SubprocessError, SystemExit):
@@ -193,7 +194,7 @@ def main() -> None:
         elif args.command == 'rebuild':
             rebuild(args.data_dir)
         elif args.command == 'route':
-            route(args.data_dir)
+            route(args.data_dir, args.relay)
         elif args.command == 'install':
             install(args.data_dir, args.relay)
         elif args.command == 'uninstall':
