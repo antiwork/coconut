@@ -112,7 +112,7 @@ def member_rules(root: Path, member: str, home: str, direct: bool) -> str:
     try:
         if folder.resolve().is_relative_to(Path(home).resolve()):
             return rules
-        for path in (folder.parent, folder, folder / 'calendar', folder / 'blockers', folder / 'pages'):
+        for path in (folder.parent, folder, folder / 'calendar', folder / 'pages'):
             path.mkdir(mode=0o700, exist_ok=True)
     except (OSError, RuntimeError):
         return rules

@@ -695,18 +695,18 @@ The request has strings only, and the app sends its own data. The context has at
 
 - `sentence`: the words, 1 to 1,000 characters.
 - `screen`: what the person looks at, for example `the Inbox` or `a page`.
-- `card` and `options`: a question to the person and its options, of an earlier version of the app. The route still
-  takes them, and the app sends neither (the route reads an absent one as empty).
+- An app before 2026-12-10 also sent `card` and `options`, a question to the person and its options. The route reads
+  neither, as each other key that it does not know.
 - `go`: one line for each place: `kind<TAB>id<TAB>name`, where `kind` is `pin`, `page` or `chat`.
 - `peek`: true at a pause in typing. The route ignores it.
 
 The answer (200):
 
-- `action`: `open`, `layout`, `edit`, `ask` or `choose`; `answer` only for a request with `card`, which the app never sends.
-- `reason` of `choose`: `unsure`, `care` (the sentence moves money or sends something), `error`, or empty.
-- `intent`, `option` (an option ID or `none`), `target`, `targetKind` and `targetName` (the place to open).
-- `element`, `operation` and `color`: the change of the layout (the ids of `exact/proto/layout-map.ts`).
-- `scores`: `intent`, `option`, `target`, `layout` and `care`, each from 0 to 1.
+- `action`: `open`, `layout`, `edit`, `ask` or `choose`.
+- `reason` of `choose`: `unsure`, `error`, or empty.
+- `intent`, `target`, `targetKind` and `targetName` (the place to open).
+- `element`, `operation` and `color`: the change of the layout (the ids of `exact/layout-map.ts`).
+- `scores`: `intent`, `target` and `layout`, each from 0 to 1.
 - `ms`: the time of the model call. `error`: empty, or why the model gave no answer. With an error the answer has only
   `action` (`choose`), `reason` (`error`), `ms` and `error`, and the app uses its own match. The service gives this
   answer when the model takes more than 2 seconds for the whole call, answers with a redirect or an HTTP error, or
@@ -723,10 +723,9 @@ Other answers: 503 when the Mac has no settings file, 400 for a bad request, 401
 ```json
 {"sentence": "open the revenue", "screen": "the Inbox",
  "go": "pin\tpreview-week\tRevenue this week\nchat\trefunds\tFriday refunds sent twice", "peek": false}
-{"intent": "open", "option": "none", "target": "preview-week", "targetKind": "pin", "targetName": "Revenue this week",
+{"intent": "open", "target": "preview-week", "targetKind": "pin", "targetName": "Revenue this week",
  "element": "none", "operation": "none", "color": "none", "reason": "",
- "scores": {"intent": 0.97, "option": 0.0, "target": 0.93, "layout": 0.02, "care": 0.01}, "action": "open", "ms": 312,
- "error": ""}
+ "scores": {"intent": 0.97, "target": 0.93, "layout": 0.02}, "action": "open", "ms": 312, "error": ""}
 ```
 
 The provider is a setting of the Mac: `<data>/connections/decide.json`, mode 0600, with `url` (an `https` endpoint that
@@ -845,7 +844,7 @@ What the app does with each answer:
 |---|---|
 | `open` | Opens the page (`pin`, `page`) or the chat (`chat`) |
 | `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). The new size shows at once: the step counts from the layout that the phone shows (`decideWords`). Then `saveLayout` writes that size as a value with `PUT /v1/arrangement`, and changes only its own field of the file as the Mac has it just before, so the other fields of `layout.json` stay. When the Mac does not answer that read, answers that it cannot read its file (`error`), or refuses the write, the size goes back, and the bar says why. Undo also shows the old size at once. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A space without the ability `layout` keeps no layout on its Mac: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
-| `ask`, `edit`, `choose` `unsure` or `care`, and any other answer | The words go to the agent, as in the chat |
+| `ask`, `edit`, `choose` `unsure`, and any other answer (`answer` or `choose` `care` of a Mac before 2026-12-10) | The words go to the agent, as in the chat |
 | `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
 | 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |
 
