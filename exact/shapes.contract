@@ -388,15 +388,25 @@ shape Edited
 shape Made
   id: string
 
-// The pairing that this phone keeps (app.ts keeps the keys in the Keychain): whether there is one, the name of the Mac,
-// and the ID that the Mac gave this phone (a tap on a notification of an older pairing opens nothing). `answered` is
-// false while the phone cannot tell whether it is paired: before the first answer, and after a read that failed.
-// `fixture` is true only in a build for the tests (app.ts, `FIXTURE`).
+// One space of this phone: the pairing that the Keychain keeps under an ID that its Mac gave this phone, and the two
+// names that the person sees. `name` is the name that the person gave the space, else the name of its Mac.
+shape Space
+  id: string
+  name: string
+  mac: string
+
+// The pairings that this phone keeps, one space each (app.ts keeps the keys in the Keychain): whether there is one, the
+// name of the Mac of the open one, the ID that its Mac gave this phone (a tap on a notification of an older pairing
+// opens nothing), and every space of the phone, the open one named by `current`. `answered` is false while the phone
+// cannot tell whether it is paired: before the first answer, and after a read that failed. `fixture` is true only in a
+// build for the tests (app.ts, `FIXTURE`).
 shape Saved
   answered: bool
   paired: bool
   macName: string
   deviceId: string
+  current: string
+  spaces: Space[]
   fixture: bool
 
 // The pairing code that this phone shows: the person sends `pair <code>` to their agent, which seals a setup for the

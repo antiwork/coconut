@@ -96,13 +96,23 @@ chats, the work hours and All pages, and shows the main agent only in the fixtur
 `github` and `mail` are null; team_phone_push.py).
 
 The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
-holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`):
-the name that the space gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
+holds a glass capsule, as the plus button, with the name of the open space and a small chevron (`spaceName`): the
+name that the person gave the space ("Work", "Personal"; `name` of the pairing), else the name that the space
+gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
 (`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
-Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
-present space with a checkmark, a divider, and Settings. There is no "Add a space" (the owner hid it, 2026-12-04): the
-phone keeps one pairing, and the state of the app, its cache and its files are not kept per Mac, so a second Mac is
-not a small change. The row is 54 points high under the 8-point lead of the list, so "Inbox" is as far under the capsule as "Recent" is under its Back.
+Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons:
+every space of this phone (the open one with a checkmark, each a `menuitemradio`), a divider, "Rename this space",
+"Pair another Mac", a divider, and Settings. The row is 54 points high under the 8-point lead of the list, so "Inbox" is as far under the capsule as "Recent" is under its Back.
+
+Several spaces on one phone (Sahil, 2026-12-09: "one Work which is gumclaw for me, and one Personal which would be a
+way to hit an agent on my work mac"). The Keychain keeps one secret, `coconut-pairing`, which holds the open pairing at
+the top level (as before: `modules/apple/notification-service` reads `deviceId` there) and every pairing beside it in
+`spaces`. `readPairings` reads both, so a phone from an earlier build keeps its one pairing as one space. A space opens
+with `pickSpace`, which ends the socket of the one before it, drops what the screens held of it (`clearSpace`: the state,
+the snapshot, the cache, the files and the photos) and connects with its own keys (`openAgain`), so the chats, pages,
+inbox and notifications are the ones of the space that shows. The name of a space is a field of its pairing
+(`nameSpace`, 40 characters at most), and `spaceLabel` gives it to every sentence that names the Mac, so a Mac that
+stops answering is named: "Work does not answer. Check that it is awake."
 
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, the permission of notifications when iOS has not given it, and the build line on one line ("0.1.0 (1) · update 0": the update number names the
@@ -123,10 +133,12 @@ with Try again. The Mac sends every notification: `notifies` of `notification_se
 `of_device` of `push_schedule.py` gives every device the schedule with no work hours. A pause, a choice of what
 notifies and the work hours that an older app saved stay stored and do nothing; the routes
 (`PUT /v1/settings/notifications`, `schedule` of `PUT /v1/device/push`) still answer an older app. Focus and the
-app's notification settings of iOS do the rest. There is no second pairing
-yet. The last row of a paired phone, "Unpair this iPhone", asks once, sends `DELETE /v1/device/push` (it waits at
-most 2 seconds and ignores a failure), and then forgets the pairing as a revoked phone does: the phone shows a new
-code. The Mac keeps its row of the phone, but the phone no longer has the key. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
+app's notification settings of iOS do the rest. Settings also pairs another Mac ("Pair another Mac", at all times):
+the pairing screen opens over the space that is open, a code that lands becomes a new space, and the new space has the
+name of its Mac until the person names it. The last row of a paired phone, "Unpair this iPhone", asks once, sends
+`DELETE /v1/device/push` (it waits at most 2 seconds and ignores a failure), and then drops that space as a revoked
+phone is dropped: the other spaces of the phone stay and the next one opens, else the phone shows a new code. The Mac
+keeps its row of the phone, but the phone no longer has the key. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
 
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it to each notification of
@@ -459,7 +471,9 @@ the live state ("Waiting for your Mac…" with the spinner, "This code ended.", 
 the bottom one primary button, "Copy the sentence" ("New code" once a code ended and no new one came, "Try again" when
 the iPhone could not make a code). A code that ends gets a new one by itself. The pairing
 code is a resource keyed by the launch, so a code of an earlier launch, which the Mac no longer waits for, never
-shows. The rows scroll on a small iPhone and at the largest text sizes; the buttons stay.
+shows. The rows scroll on a small iPhone and at the largest text sizes; the buttons stay. A paired phone opens the
+same screen from the space menu or from Settings ("Pair another Mac"), with Back at the top left: the space that was
+open stays paired behind it, and the code that lands opens as a new space.
 
 Connection. Exact's sockets send no headers, so the relay gives a socket ticket for the client token
 (`POST /v1/tunnels/<route>/client-ticket`, one use, 60 seconds) and the app opens `/client?ticket=`. A round is one

@@ -13,7 +13,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Space, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -133,8 +133,19 @@ component Coconut
   // that the Mac marks).
   derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
   state mainPick = "" persist
-  // The name in the space button at the top of Home: the name that the space gives (`space_name`), else the name of the paired Mac.
-  derive spaceName = home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac")
+  // The spaces of this phone (app.ts keeps every pairing in the Keychain, one space each): the one that is open, and
+  // whether the pairing screen is on for another Mac while a space stays open behind it. A phone has always a way to
+  // pair, so the pairing screen never costs the pairings it has.
+  state addingSpace = false
+  state spaceBefore = ""
+  // The space whose name the sheet changes, and the words of its field.
+  state namingSpace = ""
+  state spaceDraft = ""
+  // The name that the person gave the open space, when there is one.
+  derive spaceChosen = match saved.spaces.filter(s => s.id == saved.current).at(0) { case some(s) => s.name, case none => "" }
+  // The name in the space button at the top of Home: the name that the person gave the open space, else the name that
+  // the space gives (`space_name`), else the name of the paired Mac.
+  derive spaceName = spaceChosen != "" ? spaceChosen : (home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac"))
   // Notifications have no settings in the app: iOS manages them (the owner, 2026-12-09). Settings has only iOS's
   // permission and the line that says when notifications do not reach this phone. Each opening of Settings reads that
   // again (`notifyRound`).
@@ -251,8 +262,12 @@ component Coconut
   resource viewport = exactViewport() as shape Viewport
   resource page = exactPage() as shape Page
   resource saved = loadSaved(pairsRead) as shape Saved else empty()
-  resource code = pairCode(codeRound, time.epochAtZero) when noPairing as shape PairCode else empty()
-  resource pairing = pairWait(code.id, poll) when mode == "pair" and code.id != "" as shape PairState else empty()
+  // The pairing screen shows before the first pairing, and over the open space while the person pairs another Mac. A
+  // pairing that lands moves the open space, so the screen goes at once and the next round is the new space's. Until the
+  // Keychain answers the phone cannot tell whether it is paired (`noPairing`), so no screen and no code show.
+  derive pairScreen = noPairing or (addingSpace and saved.current == spaceBefore)
+  resource code = pairCode(codeRound, time.epochAtZero) when pairScreen as shape PairCode else empty()
+  resource pairing = pairWait(code.id, poll) when pairScreen and code.id != "" as shape PairState else empty()
   mutation linked as shape PairLinked then afterLink
   derive linkedOk = match linked { case some(a) => a.ok, case none => false }
   derive linkedError = match linked { case some(a) => a.error, case none => "" }
@@ -356,6 +371,10 @@ component Coconut
   mutation sent as shape Ack queue refreshes chat, home then afterSent
   mutation woken as shape Ack then afterWake
   mutation unpaired as shape Ack then afterUnpair
+  // The spaces of this phone: one opens (`picked`), and one takes the name that the person gives it (`spaceNamed`).
+  mutation picked as shape Ack then afterPicked
+  mutation spaceNamed as shape Ack then afterSpaceNamed
+  derive spaceNamedOk = match spaceNamed { case some(a) => a.ok, case none => false }
   mutation pastedNow as shape Pasted queue then tookPaste
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
@@ -366,7 +385,7 @@ component Coconut
   // What the round connects for: the Mac's state, or the pairing of a setup that came into the box of the code. An
   // update that applies brings a new data module, which has no socket or handshake of the old one, so the number of the
   // update is part of the round.
-  derive connectKey = mode == "live" ? `token:${delivery.seq}:${round}` : mode == "pair" and pairing.status == "ready" ? `pair:${pairing.id}` : ""
+  derive connectKey = mode == "live" and not pairScreen ? `token:${delivery.seq}:${round}` : pairScreen and pairing.status == "ready" ? `pair:${pairing.id}` : ""
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
   // What Copy and Share carry: a whole instruction that an agent can act on in any chat, with the code in it. The person
   // puts their own name in place of `<my name>`. The bare command sits inside it, so one sentence serves both.
@@ -616,7 +635,7 @@ component Coconut
     send subscribed = subscribePush()
 
   // The box answers a long poll within 25 seconds; a poll that found nothing asks again.
-  task polling when mode == "pair" and pairing.status == "waiting" and not pending(pairing)
+  task polling when pairScreen and pairing.status == "waiting" and not pending(pairing)
     every(500, pollAgain)
   action pollAgain
     poll = poll + 1
@@ -676,7 +695,7 @@ component Coconut
     if pairPrompt != ""
       share(title="Pair my iPhone with Coconut", text=pairPrompt)
   // A code that ended gets a new one by itself; "This code ended." shows only while the new one comes.
-  task renewing when mode == "pair" and pairing.status == "expired" key=code.id
+  task renewing when pairScreen and pairing.status == "expired" key=code.id
     after(1, newCode)
   task copying when copiedCode key=copiedRound
     after(2000, endCopied)
@@ -949,6 +968,8 @@ component Coconut
       saveHeld()
     else if url == "/do/save-name"
       saveName()
+    else if url == "/do/save-space-name"
+      saveSpaceName()
     else if not (url.includes("device=") and saved.deviceId != "" and not url.includes(`device=${saved.deviceId}`))
       nav = go(nav, url)
   // Settings: the Mac of this phone and its notifications, a screen on the stack. The space menu of Home opens it.
@@ -966,9 +987,57 @@ component Coconut
   action afterUnpair
     nav = open(nav, "/")
     pairsRead = pairsRead + 1
-  // The present space in the space menu: a tap keeps it, on Home. (iOS shows a row of a menu only with a press.)
-  action keepSpace
+  // A space of the menu opens: its Mac connects in place of the one that was open (`pickSpace`), and the screens show
+  // that space's chats, pages and inbox. Home is where a tap on the menu goes.
+  action openSpace(id: string)
+    if id != saved.current
+      send picked = pickSpace(id)
     nav = open(nav, "/")
+  action afterPicked
+    pairsRead = pairsRead + 1
+    // The open space changed, so the next round connects with its keys: the socket of the old one ended in app.ts.
+    round = round + 1
+  // A space's name, in a sheet: Cancel and Save. It stays with the pairing, so a launch shows it.
+  action askSpaceName
+    namingSpace = saved.current
+    spaceDraft = spaceChosen
+    showModal("space-name")
+    selectText("space-name-field")
+  action typeSpaceName(v: string)
+    spaceDraft = v
+  action saveSpaceName
+    if spaceDraft.trim() != "" and namingSpace != ""
+      send spaceNamed = nameSpace(namingSpace, spaceDraft)
+    close("space-name")
+  action afterSpaceNamed
+    if spaceNamedOk
+      pairsRead = pairsRead + 1
+  action spaceNameClosed
+    namingSpace = ""
+    spaceDraft = ""
+  // Pair another Mac: the pairing screen opens over the space that is open, which stays paired and keeps its place
+  // for Back. A phone always has this way to pair, before the first pairing and after any.
+  action addSpace
+    spaceBefore = saved.current
+    addingSpace = true
+    codeRound = codeRound + 1
+  action cancelAddSpace
+    addingSpace = false
+    spaceBefore = ""
+    nav = open(nav, "/")
+    // The space that was open behind the pairing screen connects again, with a round of its own.
+    round = round + 1
+  // The pairing screen of another Mac ended (its Back, or the pairing landed): the space that was open shows again, and
+  // a space that landed opens by itself.
+  action spaceAdded
+    if addingSpace and saved.current != spaceBefore
+      addingSpace = false
+      spaceBefore = ""
+      // The space that landed connects on a round of its own: the key of the one that was open before does not come back.
+      round = round + 1
+  // The pairing of another Mac landed: the phone keeps the new space, which opens, so the pairing screen goes.
+  task spaceLanded when addingSpace and spaceBefore != "" and saved.current != spaceBefore key=saved.current
+    after(1, spaceAdded)
   // Try again (no route to this phone): asks the relay once more.
   action retryNotify
     send phonePushed = registerPhonePush(pushToken, attestState, true)
@@ -1627,11 +1696,18 @@ component Coconut
         button press=showTabs popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-show-tabs"
           image "symbol:sf/dock.rectangle"
           text "Show the tab bar"
-      // The space menu of Home, with no title and no icons, so every label starts in one column after the check:
-      // the space of this phone, checked, then Settings. A second space waits for a second pairing of the phone.
+      // The space menu of Home, with no title and no icons, so every label starts in one column after the check: every
+      // space of this phone, the open one checked, then the rows that act (its name, another Mac, Settings). A phone
+      // from before named spaces shows one row here, the name of its Mac.
       column id="space-menu" popover="auto" role="menu"
-        button role="menuitemradio" aria-checked=true press=keepSpace popovertarget="space-menu" popovertargetaction="hide" testId="space-current"
-          text spaceName
+        for s in saved.spaces key=s.id
+          button role="menuitemradio" aria-checked=(s.id == saved.current) press=openSpace(s.id) popovertarget="space-menu" popovertargetaction="hide" testId=(s.id == saved.current ? "space-current" : `space-${s.id}`)
+            text s.name
+        hr
+        button press=askSpaceName popovertarget="space-menu" popovertargetaction="hide" testId="space-rename"
+          text "Rename this space"
+        button press=addSpace popovertarget="space-menu" popovertargetaction="hide" testId="space-add"
+          text "Pair another Mac"
         hr
         button press=openSettings popovertarget="space-menu" popovertargetaction="hide" testId="space-settings"
           text "Settings"
@@ -1679,6 +1755,18 @@ component Coconut
             text "Save"
         column padding="8px 16px"
           input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
+      // The name of the open space ("Work", "Personal"), in the same sheet as Rename: a space that the person names on
+      // this phone keeps that name, and the Mac that runs it is beside it.
+      dialog id="space-name" navigationDetent="medium" close=spaceNameClosed width="100%" box-sizing="border-box" testId="space-name"
+        header
+          button commandfor="space-name" command="close" testId="space-name-cancel"
+            text "Cancel"
+          text "Name this space" role="heading" font-weight=600 aria-level=2
+          button href="/do/save-space-name" disabled=(spaceDraft.trim() == "") testId="space-name-save"
+            text "Save"
+        column padding="8px 16px" gap=6
+          input id="space-name-field" value=spaceDraft input=typeSpaceName submit=saveSpaceName maxlength=40 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name of this space" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="space-name-field"
+          text (spaceChosen != "" ? "This iPhone shows this name in place of the name of the Mac." : "A name says which Mac this is: Work, Personal. Without one, this space shows the name of its Mac.") font="-exact-footnote" color="-exact-secondary-label" class=Breaks
       input type="file" id="attach-file" multiple=true display="none" change=pickedFiles testId="attach-file"
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
       column flex=1 min-height=0 position="relative"
@@ -2033,8 +2121,14 @@ component Coconut
                   list id="settings-list" appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
                     section
                       column gap=2 padding-top=6 padding-bottom=6
-                        text (home.mac != "" ? home.mac : "Your Mac") font="-exact-body" font-weight=600 line-clamp=1 testId="settings-mac"
+                        text spaceName font="-exact-body" font-weight=600 line-clamp=1 testId="settings-mac"
                         text (home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label" testId="settings-connection"
+                      // Another Mac of this phone, from here as from the space menu: a phone always has a way to pair, and
+                      // the space that is open stays behind the pairing screen.
+                      if mode == "live"
+                        button press=addSpace testId="settings-space-add"
+                          text "Pair another Mac" flex=1
+                          image "symbol:add" width=13 height=13 color="-exact-secondary-label" aria-hidden=true
                     // GitHub: the login name of the person there, or Sign in. The row opens the sign-in (`github`).
                     section
                       button press=openGithub testId="settings-github"
@@ -2310,15 +2404,23 @@ component Coconut
       // left about 145 points down, then three rows of a 34-point symbol and a medium title with its text, 22 points
       // apart; the empty space; one primary button at the bottom, 38 points from the sides. Row 2
       // holds the command, which copies at a tap; row 3 says what the pairing does now. A code that ends gets a new
-      // one by itself. The words scroll on a small iPhone and at the largest text sizes; the buttons stay.
+      // one by itself. The words scroll on a small iPhone and at the largest text sizes; the buttons stay. A paired
+      // phone opens the same screen for another Mac, and Back returns to the space that was open.
       // Until the Keychain answers, the phone cannot tell whether it is paired: the ground alone, as the launch screen,
       // with a spinner once a read failed. No pairing screen and no code show.
       if mode == "pair" and not noPairing
         column position="absolute" inset=0 z-index=10 align-items="center" justify-content="center" background-color=ground() testId="launch"
           if savedTries > 0
             progress aria-label="Opening Coconut" testId="launch-wait"
-      if noPairing
+      if pairScreen
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
+          // Paired already: this screen is another Mac, and Back returns to the space that stays open. A phone with no
+          // space has no Back: the pairing is the only screen that it has.
+          if addingSpace
+            row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 4px)" left=8 z-index=1 pointer-events="auto"
+              button press=cancelAddSpace appearance="none" display="flex" flex-direction="row" align-items="center" gap=4 min-height=44 padding="0px 12px" testId="pair-back"
+                image "symbol:back" font="-exact-body" font-weight=600 color=ink()
+                text "Back" font="-exact-subheadline" font-weight=600 color=ink()
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
               text "Pair with your Mac" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28)

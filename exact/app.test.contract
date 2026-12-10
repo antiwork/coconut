@@ -443,6 +443,57 @@ test "the space menu of Home opens Settings"
   // The fixture has no Mac to unpair from.
   expect tree missing "settings-unpair"
 
+// A phone always has a way to pair: the space menu of Home opens the pairing screen over the space that is open, and
+// Back returns to it. The fixture is no Mac, so the row of Settings that pairs another one shows only in a live
+// space (`mode == "live"`), and this test uses the menu.
+test "the space menu pairs another Mac, and Back returns to the space"
+  stored fixture true
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
+  tap "space-button"
+  clock settle
+  expect tree has "space-add"
+  tap "space-add"
+  clock settle
+  clock data
+  expect tree has "pair"
+  expect tree has "pair-back"
+  tap "pair-back"
+  clock settle
+  clock data
+  expect tree missing "pair"
+  expect tree has "space-button"
+
+// The name of a space, in a sheet from the space menu: a name says which Mac is which when a phone keeps several.
+test "Rename this space opens the name of the open space"
+  stored fixture true
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
+  tap "space-button"
+  clock settle
+  tap "space-rename"
+  clock settle
+  clock data
+  // The field of the sheet exists (typing into it fails otherwise), Cancel leaves it empty.
+  type "space-name-field" "Work"
+  clock settle
+  expect state spaceDraft == "Work"
+  tap "space-name-cancel"
+  clock settle
+  expect state spaceDraft == ""
+
 // Settings has no screen for notifications: iOS manages them (the owner, 2026-12-09).
 test "Settings has no Notifications screen"
   stored fixture true

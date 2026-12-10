@@ -1302,8 +1302,8 @@ const fromSnapshot = (snap: Snapshot): State => {
 
 // MARK: The pairing
 
-// What this phone keeps of its pairing, in the Keychain (secret.keep): the Mac's route and key, the phone's key, the
-// device token of the Mac's Coconut and the relay's client token.
+// One pairing of this phone, which is one space: the Mac's route and key, the phone's key, the device token of the Mac's
+// Coconut and the relay's client token. `name` is the name that the person gave this space (empty: the name of its Mac).
 interface Pairing {
   route: string;
   macKey: string;
@@ -1313,36 +1313,87 @@ interface Pairing {
   client: string;
   privateKey: string;
   publicKey: string;
+  name: string;
 }
 
-// The pairing that a read of the Keychain found, or null once this run forgot it (`forget`). A read that found none or
-// failed leaves it undefined, so the next call reads the Keychain again: a Keychain that does not answer at a launch
-// answers later.
+// What the Keychain keeps under SAVED: the open pairing at the top level, which is the one that a build which knows a
+// single pairing reads (modules/apple/notification-service reads `deviceId` there), and every pairing of the phone in
+// `spaces`, the open one included. One secret name, so a phone of an earlier build takes the update.
+interface KeptPairings { spaces?: Pairing[] }
+
+// The pairing that is open: `undefined` until the Keychain is read, then null when this phone has none or once this run
+// forgot it (`forget`). A read that failed leaves it null with `pairingFailed` set, so the phone says that it cannot
+// tell and asks again: a Keychain that does not answer at a launch answers later.
 let pairing: Pairing | null | undefined;
+// Every pairing of this phone, the open one included, in the order that the person made them: one space each.
+let pairings: Pairing[] = [];
 // The last read of the Keychain failed: the phone cannot tell whether it is paired.
 let pairingFailed = false;
 // What this run of the app last sent to PUT /v1/device/push (registerPhonePush).
 let pushedAs = '';
-const loadPairing = (store: Store): Pairing | null => {
-  if (pairing === undefined) {
-    let value: string | null = null;
-    try {
-      value = store.get(SAVED);
-      pairingFailed = false;
-    } catch {
-      pairingFailed = true;
-    }
-    try {
-      if (value) pairing = JSON.parse(value) as Pairing;
-    } catch {
-      // A damaged value is no pairing.
-    }
+
+// A pairing as the Keychain keeps it: its own fields, with no list of pairings inside one.
+const bare = (p: Pairing): Pairing => ({
+  route: p.route, macKey: p.macKey, macName: p.macName, deviceId: p.deviceId, token: p.token, client: p.client,
+  privateKey: p.privateKey, publicKey: p.publicKey, name: p.name ?? '',
+});
+// The pairings of this phone, the open one by `pairing`. A phone from before named spaces has one pairing at the top
+// level and no list, which reads as a list of one.
+const readPairings = (store: Store): Pairing[] => {
+  if (pairing !== undefined) return pairings;
+  pairings = [];
+  let value: string | null = null;
+  try {
+    value = store.get(SAVED);
+    pairingFailed = false;
+  } catch {
+    // The Keychain did not answer: the phone cannot tell whether it is paired, and the next read asks again.
+    pairingFailed = true;
+    return pairings;
   }
+  try {
+    const kept = value ? (JSON.parse(value) as Pairing & KeptPairings) : null;
+    if (kept && typeof kept === 'object') {
+      const listed = Array.isArray(kept.spaces) ? kept.spaces.filter((p) => p && p.route && p.deviceId).map(bare) : [];
+      const open = kept.route && kept.deviceId ? bare(kept) : null;
+      pairings = open && !listed.some((p) => p.deviceId === open.deviceId) ? [open, ...listed] : listed;
+      pairing = open ?? pairings[0] ?? null;
+    }
+  } catch {
+    // A damaged value is no pairing, and the next read asks again.
+  }
+  return pairings;
+};
+const loadPairing = (store: Store): Pairing | null => {
+  readPairings(store);
   return pairing ?? null;
 };
-// A phone that is no longer paired keeps nothing of the Mac: not its keys, its state, its cache or its models.
-const forget = (store: Store, storage: Storage): void => {
-  pairing = null;
+// How the screens name the Mac of a space: the name that the person gave the space, else the name of its Mac, else
+// "your Mac". With several spaces the name says which Mac, so a stale one is never taken for another.
+const spaceLabel = (p: Pairing | null): string => (p ? (p.name || p.macName || 'your Mac') : 'your Mac');
+// The Keychain keeps the open pairing at the top level and the whole list beside it. The open one is the same pairing
+// in `pairings`, so a field that a round changes (a new token) is kept with it.
+const writePairings = (store: Store): void => {
+  const open = pairing;
+  if (!open) {
+    try {
+      store.forget(SAVED);
+    } catch {
+      // Nothing kept.
+    }
+    return;
+  }
+  const at = pairings.findIndex((p) => p.deviceId === open.deviceId);
+  if (at >= 0) pairings[at] = bare(open);
+  else pairings.unshift(bare(open));
+  try {
+    store.set(SAVED, JSON.stringify({ ...bare(open), spaces: pairings.map(bare) }));
+  } catch {
+    // A write that the Keychain refused: the next one tries again.
+  }
+};
+// What the screens hold of one space goes, and the files of it: the space that opens next starts with its own.
+const clearSpace = (storage: Storage): void => {
   liveState = undefined;
   macNotify = undefined;
   macSchedule = null;
@@ -1372,7 +1423,17 @@ const forget = (store: Store, storage: Storage): void => {
   kept.clear();
   unloadable.clear();
   macSpace = '';
+  // The cache of the Mac that leaves: this launch reads the cache of the space that opens.
+  cacheTries = 0;
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
+};
+
+// A phone that is no longer paired keeps nothing of any Mac: not the keys of any space, its state, its cache or its
+// models.
+const forget = (store: Store, storage: Storage): void => {
+  pairing = null;
+  pairings = [];
+  clearSpace(storage);
   pairs += 1;
   try {
     store.forget(SAVED);
@@ -1380,6 +1441,37 @@ const forget = (store: Store, storage: Storage): void => {
     // Nothing kept.
   }
   void withCache(storage, (db) => db.execute('DELETE FROM snapshot')).catch(() => undefined);
+};
+
+// Another space of this phone opens: the screens drop what they hold of the one that was open, and the next round
+// connects with the keys of the new one. The socket of the old space ends first, so the round that replaced it says
+// nothing about it (a round whose pairing is no longer the open one drops its answer, `sync`).
+const openAgain = (store: Store, storage: Storage, next: Pairing): void => {
+  if (pairing?.deviceId === next.deviceId) return;
+  if (conn) end(conn, 'The space of this phone changed.');
+  conn = null;
+  tunnel = null;
+  tunnelKey = '';
+  plan = null;
+  clearSpace(storage);
+  pairing = next;
+  writePairings(store);
+  pairs += 1;
+};
+
+// The open space goes, because the person unpaired it or because its Mac no longer knows this phone: the other spaces
+// of the phone stay, and one of them opens, else the phone keeps nothing.
+const dropSpace = (store: Store, storage: Storage): void => {
+  readPairings(store);
+  const gone = pairing?.deviceId ?? '';
+  pairings = pairings.filter((p) => p.deviceId !== gone);
+  const next = pairings[0];
+  if (next && gone !== '') {
+    pairing = null;
+    openAgain(store, storage, next);
+  } else {
+    forget(store, storage);
+  }
 };
 
 // The code that this phone shows, and the setup that the Mac sealed into its box.
@@ -1401,6 +1493,8 @@ interface Conn {
   socket: StreamSocket | null;
   open: boolean;
   ended: string;
+  // The Mac of the space that this socket connects to, as the screens name it: the words of an error say which one.
+  mac: string;
   queue: Uint8Array[];
   waiters: Array<{ resolve: (bytes: Uint8Array) => void; reject: (error: Error) => void }>;
   n: number;
@@ -1451,15 +1545,16 @@ const pause: Pause = () => {
   return scheduler ? scheduler.yield() : noPause();
 };
 
-const RELAY_ERRORS: Record<string, string> = {
-  mac_offline: 'Your Mac does not answer. Check that it is awake.',
-  host_reconnected: 'Your Mac connected again.',
-  revoked: 'This phone is no longer paired with your Mac.',
-  closed: 'Your Mac closed the connection.',
-};
-// Why a socket ended without a word of the relay: it had opened, or the relay refused it before it opened.
-const LOST = 'The connection to your Mac ended.';
-const REFUSED = 'Coconut could not connect to your Mac.';
+// The words of the relay's own errors: each names the Mac of the open space, so a phone that keeps several spaces says
+// which one stopped answering (`spaceLabel`).
+const relayErrors = (mac: string): Record<string, string> => ({
+  mac_offline: `${mac} does not answer. Check that it is awake.`,
+  host_reconnected: `${mac} connected again.`,
+  revoked: `This phone is no longer paired with ${mac}.`,
+  closed: `${mac} closed the connection.`,
+});
+const lostWords = (mac: string): string => `The connection to ${mac} ended.`;
+const refusedWords = (mac: string): string => `Coconut could not connect to ${mac}.`;
 
 const end = (c: Conn, reason: string): void => {
   if (c.ended !== '') return;
@@ -3100,11 +3195,38 @@ const sources: Sources = {
       // The Keychain may have answered while the storage was read.
       if (!loadPairing(store) && pairing !== null) {
         if (!pairingFailed) doubts += 1;
-        return { answered: false, paired: false, macName: '', deviceId: '', fixture: FIXTURE === '1' };
+        return { answered: false, paired: false, macName: '', deviceId: '', current: '', spaces: [], fixture: FIXTURE === '1' };
       }
     }
     const saved = loadPairing(store);
-    return { answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '', fixture: FIXTURE === '1' };
+    return {
+      answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '',
+      current: saved?.deviceId ?? '',
+      spaces: pairings.map((p) => ({ id: p.deviceId, name: p.name || p.macName, mac: p.macName })),
+      fixture: FIXTURE === '1',
+    };
+  },
+
+  // A space of the menu opens: its keys are the open pairing, and the next round connects with them (`openAgain`). The
+  // Mac of another space answers its own state, so the screens show the space that the person picked.
+  pickSpace: async ([id], store, storage) => {
+    readPairings(store);
+    const next = pairings.find((p) => p.deviceId === String(id ?? ''));
+    if (!next) return { ok: false };
+    openAgain(store, storage, next);
+    return { ok: true };
+  },
+
+  // The name that the person gives a space, in its menu ("Work", "Personal"). The name of its Mac stands while it has
+  // none. It stays with the pairing in the Keychain, so a launch shows it.
+  nameSpace: async ([id, name], store) => {
+    readPairings(store);
+    const said = String(name ?? '').trim().slice(0, 40);
+    const found = pairings.find((p) => p.deviceId === String(id ?? ''));
+    if (!found) return { ok: false };
+    if (said !== '') found.name = said;
+    if (pairing?.deviceId === found.deviceId) pairing = found;
+    writePairings(store);
   },
 
   // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
@@ -3243,8 +3365,11 @@ const sources: Sources = {
       }
       const minted = await fetch(`${RELAY}/v1/tunnels/${next.route}/client-ticket`, { method: 'POST', headers: { Authorization: authorization }, exactTimeout: PATIENCE });
       if (minted.status === 401 || minted.status === 404) {
-        if (next.kind === 'token') forget(store, storage);
-        throw new Error(next.kind === 'token' ? 'This phone is no longer paired with your Mac.' : 'This code no longer works.');
+        // The Mac of this space no longer knows this phone: that space goes, and the other spaces of the phone stay.
+        // The words name the Mac, so a phone with several spaces says which one lost it.
+        const gone = next.kind === 'token' ? `This phone is no longer paired with ${spaceLabel(loadPairing(store))}.` : 'This code no longer works.';
+        if (next.kind === 'token') dropSpace(store, storage);
+        throw new Error(gone);
       }
       if (!minted.ok) throw new Error(minted.status === 429 ? 'Coconut is busy and tries again soon.' : `Coconut could not connect (error ${minted.status}). It tries again soon.`);
       const { ticket } = (await minted.json()) as { ticket: string };
@@ -3264,7 +3389,7 @@ const sources: Sources = {
     tickets.delete(key);
     if (!entry) throw new Error('Connect again.');
     if (conn) end(conn, 'A new connection replaced this one.');
-    const c: Conn = { key, socket: null, open: false, ended: '', queue: [], waiters: [], n: 0 };
+    const c: Conn = { key, socket: null, open: false, ended: '', mac: spaceLabel(pairing ?? null), queue: [], waiters: [], n: 0 };
     conn = c;
     plan = entry.plan;
     tunnel = null;
@@ -3282,7 +3407,7 @@ const sources: Sources = {
             // The relay's own words: an error before it closes the socket, or a pong.
             try {
               const said = JSON.parse(event.data) as { type?: string; code?: string };
-              if (said.type === 'error') end(c, RELAY_ERRORS[said.code ?? ''] ?? 'The connection to your Mac ended.');
+              if (said.type === 'error') end(c, relayErrors(c.mac)[said.code ?? ''] ?? lostWords(c.mac));
             } catch {
               // A pong.
             }
@@ -3293,9 +3418,9 @@ const sources: Sources = {
             else c.queue.push(bytes);
           }
         } else if (event.type === 'close' || event.type === 'error') {
-          end(c, c.open ? LOST : REFUSED);
+          end(c, c.open ? lostWords(c.mac) : refusedWords(c.mac));
           // No read waits on a socket that never opened, so the screens learn why from here.
-          if (!c.open && conn === c) settle(REFUSED);
+          if (!c.open && conn === c) settle(refusedWords(c.mac));
         }
         c.n += 1;
         return { key, status: c.ended !== '' ? 'closed' : c.open ? 'open' : 'connecting', n: c.n };
@@ -3332,9 +3457,11 @@ const sources: Sources = {
         const kept: Pairing = {
           route: plan.route, macKey: toBase64Url(plan.macKey), macName: setup.name, deviceId: made.device_id, token: made.token,
           client: clientToken(mac.session.handshakeHash), privateKey: toBase64Url(plan.keys.privateKey), publicKey: toBase64Url(plan.keys.publicKey),
+          name: '',
         };
-        store.set(SAVED, JSON.stringify(kept));
+        // A phone keeps every Mac that it paired with, one space each: this one opens, and the others stay.
         pairing = kept;
+        writePairings(store);
         setup = null;
         box = null;
         pairKeys = null;
@@ -3348,8 +3475,11 @@ const sources: Sources = {
       // that follows a failure clears it at once.
       const decoded = async (reply: Reply): Promise<unknown> => {
         if (reply.status === 401) {
-          forget(store, storage);
-          throw new Error('This phone is no longer paired with your Mac.');
+          // The Mac of the open space no longer knows this phone: that space goes, and the other spaces of the phone
+          // stay, the next one open.
+          const gone = `This phone is no longer paired with ${spaceLabel(pairing ?? null)}.`;
+          dropSpace(store, storage);
+          throw new Error(gone);
         }
         if (reply.status !== 200) throw new Error(failureOf(reply));
         return jsonOf(reply);
@@ -3406,7 +3536,8 @@ const sources: Sources = {
       const c = conn;
       // A round that a newer one replaced (`wake`) says nothing: the newer round tells.
       if (c !== null && c.key !== key) return status(key);
-      settle(failed(error), polled === key && c !== null && c.key === key && c.ended !== '' && c.ended !== RELAY_ERRORS.revoked);
+      settle(failed(error), polled === key && c !== null && c.key === key && c.ended !== ''
+        && c.ended !== relayErrors(c.mac).revoked);
       return status(key);
     }
   },
@@ -3417,7 +3548,7 @@ const sources: Sources = {
     const s = ensure();
     const at = zeroOf(s, zero);
     // A state from the cache says so until the Mac answers. A quiet error shows nothing while the next round connects.
-    const banner = !live ? '' : lastError !== '' && !quiet ? lastError : liveState && !cached ? '' : `Connecting to ${pairing?.macName ?? 'your Mac'}…`;
+    const banner = !live ? '' : lastError !== '' && !quiet ? lastError : liveState && !cached ? '' : `Connecting to ${spaceLabel(pairing ?? null)}…`;
     // The agents of the person, the main agent first: the pencil of Chats starts a chat with one of them.
     // The person can choose another main agent on this phone (You); else it is the one that the Mac marks.
     const mainId = s.agents.some((p) => p.id === chosenMain) ? chosenMain : s.mainId;
@@ -4109,11 +4240,12 @@ const sources: Sources = {
   // waits for its answer. A round that still connects is left to finish.
   wakeRound: () => ({ ok: writing === 0 && conn !== null && conn.open && conn.ended === '' && conn.key === roundKey }),
 
-  // Unpair this iPhone: the Mac stops its notifications to this phone if it answers within 2 seconds (a failure counts
-  // for nothing), then the phone keeps nothing of the Mac, as after a revoked pairing. The Mac keeps its row of the phone.
+  // Unpair the open space: the Mac stops its notifications to this phone if it answers within 2 seconds (a failure
+  // counts for nothing), then the phone keeps nothing of that Mac, as after a revoked pairing, and opens another space
+  // of the phone, else the pairing screen. The Mac keeps its row of the phone.
   unpair: async (_args, store, storage) => {
     await Promise.race([unregisterPush(write).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
-    forget(store, storage);
+    dropSpace(store, storage);
     return { ok: true };
   },
 
