@@ -18,7 +18,7 @@ in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: Home, the page of a blocker, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
+| `app.contract` | The root: the tab bar with Grow, Support, Ship and Chat and Ask above it, Home, the page of a blocker, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
 | `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the blocker with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
@@ -29,15 +29,37 @@ in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-The app opens on Home, the root of one stack: the one bar (below). A chat, a page, the photos, the editor of a draft,
-All pages, Recent, Settings and the page of a blocker open on that stack (`push`). A swipe right goes back. There is
-no tab bar and no second layout (the owner, 2026-12-05: "it's the only path"). The layout does not depend
-on the Mac: a Mac for one person and a Mac for a space show the same screens.
+The app opens on a tab bar with four tabs, Grow, Support, Ship and Chat, in that order (the owner, 2026-12-09: "ship
+support grow and chat tabs as the approach for now", after the one bar was the only layout from 2026-12-05). This is
+the default. The other layout is the one bar (below): Home at the root, no tab bar. A chat, a page, the photos, the
+editor of a draft, All pages, Settings and the page of a blocker open on the stack of the tab that shows (`push`). A
+swipe right goes back. The layout does not depend on the Mac: a Mac for one person and a Mac for a space show the same
+screens.
 
-Grow, Support and Ship are pages that an agent writes, not app code (AGENTS.md, the design rules). Such a page is a
-page of the Library like any other. A person opens it from a pin on Home or from All pages, if an agent pinned it or
-wrote it. The app has no tile, blocker row, breach row or wait row of its own, and asks no route of the service for
-figures.
+Grow, Support and Ship are pages that an agent writes, not app code (AGENTS.md, the design rules). Each tab shows the
+page of the Library with the key `grow`, `support` or `ship`, as a link `coconut://page/<key>` finds it: the page of
+the Library's list with that key, a page of this Mac before a page of a space; else the Mac looks for the key, which
+also finds a page that the list leaves out. The page shows in the frame of a page, under the bar of the tab: the
+person button at the left, which opens Settings, and the name of the tab. A tab whose page does not exist stays a tab
+and says "There is no Grow page yet", and that an agent writes it as a page with that key. A list of the Library that
+did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
+there. Only the tab that shows draws its page. The app has no tile, blocker row, breach row or wait row of its own,
+and asks no route of the service for figures. In the demo the three pages are `assets/demo/pages/preview-grow.html`,
+`preview-support.html` and `preview-ship.html`.
+
+Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
+the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge.
+
+Ask is above the tab bar on every tab (`navigationTabAccessory`, UIKit's tab bar accessory on iOS 26). It looks like a
+field and is a button, which opens the field over the screen. Send goes the way of the bar's Send (`barAsk`): the
+words start a new chat with the agent of the bar, and that chat opens. A line of the bar (a send that did not go, a
+changed layout) shows on the button. The sheet has no choice of agent: `asks` of `loadHome`, which the first tab
+layout read, is gone. The tab bar and Ask hide under a chat, the photos, a file, the editor of a draft and the page of
+a blocker.
+
+One bar is one switch in Settings, and Show the tab bar in the plus menu of the bar is the way back. Each is one write
+of `oneBar` (`setOneBar`), with no agent. With the tab bar, Settings has a row All pages. With the tab bar, a tap on
+the notification of a blocker opens its chat; with the one bar, the page of the blocker.
 
 Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
 under "Pages", and then the chats under "Chats" (One bar). With no page opened, the band and both
@@ -58,8 +80,8 @@ of two people, no named chat and no notice board here.
 The layout. The person's options are one file of their own: `layout.json` in the folder of the Coconut agent
 (`backend/coconut/arrangement.py`; while it is missing Coconut reads the older `arrangement.json`, which it never moves
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
-name and answer, byte for byte, as older apps and Macs call them). The app reads only `text`, the text size, and keeps the other fields of the Mac's file as they are. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
-older file with `tabs`, `opens`, `preset` or `oneBar` loads with no fault: those fields do nothing. The app reads the file each round of the connection and keeps a copy
+name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `oneBar`, and keeps the other fields of the Mac's file as they are. `oneBar` counts only in a file with `"version": 2`; the switch writes both. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
+older file with `tabs`, `opens`, `preset` or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). The demo, a read that fails and a space without the ability
 `layout` keep the layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
@@ -103,7 +125,9 @@ iPhone's, in its zone (no picker): a change sends the last registration again wi
 them keeps them. Before the phone sent its token, the When rows say "Turn on notifications to choose when this iPhone
 notifies." A Mac without the settings gets "Update Coconut on your Mac to change what notifies you." Keywords, the
 "Notify my iPhone" delay, Delivery and "What counts as urgent?" are not in this app yet. There is no second pairing
-yet. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
+yet. The last row of a paired phone, "Unpair this iPhone", asks once, sends `DELETE /v1/device/push` (it waits at
+most 2 seconds and ignores a failure), and then forgets the pairing as a revoked phone does: the phone shows a new
+code. The Mac keeps its row of the phone, but the phone no longer has the key. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
 
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it to each notification of
@@ -658,11 +682,11 @@ has no usage record, so it keeps nothing of a call. The key is in no log, answer
 
 ## One bar
 
-The one bar is the layout of the app, the only one, for one agent and one person: no tab bar, a Home, the pages, and one field at
+The one bar is the second layout of the app (the switch One bar in Settings), for one agent and one person: no tab bar, a Home, the pages, and one field at
 the foot of every screen. It is the prototype of the branch `proto-live-layout` (the canvas "Coconut: one bar" v5,
 accepted 2026-12-03), with live data in place of the prototype's own model calls. The owner deleted the tab layout on
-2026-12-04, a tab layout came back that night, and he deleted it again on 2026-12-05. A `oneBar` field of a `layout.json`
-does nothing.
+2026-12-04, a tab layout came back that night, it was deleted again on 2026-12-05, and the owner asked for the tabs
+back as the default on 2026-12-09. `oneBar: true` in a `layout.json` of version 2 turns the one bar on.
 
 The agent of the bar is the agent of the person's space: the first space agent of the Mac (`home.spaceAgents`, the space
 agents of `GET /v1/team/rooms`). A Mac with no space gives the person's main agent. No name is in the code.
@@ -1265,11 +1289,12 @@ sooner once its parts are ready, and the Mac keeps December 31.
 
 The tabs (Sahil, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Grow, Support, Ship and Chat
 (`HomeTab`, issue #628), and on 2026-12-02 the two starting arrangements Manager and Maker. The owner deleted the tab
-layout on 2026-12-04, a tab layout came back as the default the same night, and on 2026-12-05 he deleted it for good:
-the one bar is the only layout. The tabs, the native Grow, Support and Ship, their blockers and their detail pages, the
-Inbox stack, the Search tab, the presets and Ask Coconut above the tab bar stay gone from `exact/`; the commits that
-deleted them have the code (`84134c54` added the last tab layout). A screen for one company is a page that its agent
-writes (AGENTS.md, the design rules), not app code.
+layout on 2026-12-04, a tab layout came back as the default the same night, and it was deleted on 2026-12-05. On
+2026-12-09 the owner asked for the four tabs back as the default. The native Grow, Support and Ship, their blockers
+and their detail pages, the Inbox stack, the Search tab, the presets and the choice of agent in Ask stay gone from
+`exact/`; the commits that deleted them have the code. A screen for one company is a page that its agent writes
+(AGENTS.md, the design rules), not app code: the tabs Grow, Support and Ship show the pages with the keys `grow`,
+`support` and `ship`.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.

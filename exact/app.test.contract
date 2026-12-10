@@ -1,20 +1,165 @@
 // The app boots and its data lands; add this app's own assertions.
 test "the app opens"
 
-// The demo opens on Home with the bar: one bar is the only layout, with no tab bar.
-test "the demo opens on Home with the bar"
+// The default layout (the owner, 2026-12-04 and 2026-12-09): four tabs, Grow, Support, Ship and Chat, with Ask above
+// them. Grow opens first and shows the page of the Library with the key `grow` under its own title.
+test "the app starts on Grow, Support, Ship and Chat"
   tap "pair-demo"
+  clock data
+  clock settle
+  expect tree has "tab-finance"
+  expect tree has "tab-support"
+  expect tree has "tab-product"
+  expect tree has "tab-chats"
+  expect tree missing "tab-home"
+  expect text "finance-title" == "Grow"
+  expect tree has "tab-page-frame"
+  expect tree missing "tab-page-missing"
+  expect tree has "tell"
+
+test "Support and Ship each show their page"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tab-support"
+  clock settle
+  clock data
+  clock settle
+  expect text "support-title" == "Support"
+  expect tree has "tab-page-frame"
+  tap "tab-product"
+  clock settle
+  clock data
+  clock settle
+  expect text "product-title" == "Ship"
+  expect tree has "tab-page-frame"
+
+// A tab whose page is not in the Library says so and stays a tab: here the person deletes the page of Grow.
+test "a tab whose page is missing says that an agent writes it"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-library"
+  clock settle
+  clock data
+  tap "all-page-preview-grow"
+  clock settle
+  clock data
+  tap "page-actions"
+  clock settle
+  tap "page-delete-preview-grow"
+  clock settle
+  tap "delete-page-confirm"
+  clock data
+  clock settle
+  tap "tab-finance"
+  clock settle
+  clock data
+  clock settle
+  expect text "finance-title" == "Grow"
+  expect tree has "tab-page-missing"
+  expect tree missing "tab-page-frame"
+  expect tree has "tab-support"
+
+// One bar is one switch in Settings: on, the tab bar goes and Home shows; the plus menu of the bar brings the tabs back.
+test "One bar in Settings takes the tab bar away, and Show the tab bar brings it back"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   expect tree has "home"
   expect tree has "bar-field"
-  expect tree missing "tabs"
+  expect tree missing "tab-finance"
+  expect tree missing "tell"
+  tap "bar-plus"
+  clock settle
+  tap "bar-show-tabs"
+  clock data
+  clock settle
+  expect tree has "tab-finance"
+  expect tree has "tab-chats"
+  expect text "finance-title" == "Grow"
+
+// Ask above the tab bar: its field takes the words, and Send starts a chat with the agent, which opens.
+test "Ask above the tabs starts a chat with the agent"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tell"
+  clock settle
+  type "tell-input" "Is the queue quiet?"
+  tap "tell-send"
+  clock data
+  clock settle
+  expect tree has "chat-input"
+
+// Chat: the blockers that need the person, then the chats in sections. A blocker opens as its page, and Back
+// goes to Chat.
+test "Chat has the blockers that need the person and its chats in sections"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect text "chats-title" == "Chat"
+  expect tree has "chats-blockers"
+  expect tree has "chats-section-chats"
+  expect tree has "chat-demo-coconut"
+  tap "home-blocker-demo-team-merge"
+  clock settle
+  clock data
+  expect tree missing "tell"
+  back
+  clock settle
+  expect text "chats-title" == "Chat"
+
+// With the tab bar, every page of the Library opens from Settings.
+test "All pages opens from Settings"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-library"
+  clock settle
+  clock data
+  expect text "pages-title" == "All pages"
+
+// With One bar on, the demo shows Home with the bar, and no tab bar.
+test "One bar: the demo shows Home with the bar"
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
+  expect tree has "home"
+  expect tree has "bar-field"
+  expect tree missing "tab-finance"
   expect tree missing "tell"
 
 // A blocker of priority high or urgent shows "Urgent" before its kind, on Home and on its page, and comes first. A
 // medium one shows none.
 test "an urgent blocker shows Urgent before its kind and comes first, and another blocker shows none"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   expect text "home-urgent-demo-team-merge" == "Urgent"
@@ -36,6 +181,12 @@ test "an urgent blocker shows Urgent before its kind and comes first, and anothe
 // deleted one does not show, and a blocker with no such chat shows no rows.
 test "a blocker shows the chats that started from it, and a tap opens one"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "home-blocker-demo-team-merge"
@@ -83,6 +234,12 @@ test "the pin All pages opens every page"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   tap "pin-all-pages"
@@ -93,6 +250,12 @@ test "the pin All pages opens every page"
 // Pin in the menu of a page adds its pin over the field, and Unpin in the menu of the page of that pin takes it away.
 test "Pin in the menu of a page adds its pin, and Unpin takes it away"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "bar-field"
@@ -138,6 +301,12 @@ test "Pin after Cancel of Delete keeps the page open, and Delete goes back"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   tap "pin-all-pages"
@@ -172,6 +341,12 @@ test "the pin Recent opens Recent, which holds only chats"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   tap "pin-recent"
@@ -185,6 +360,12 @@ test "the space menu of Home opens Settings"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   expect text "space-button" == "Demo"
   tap "space-button"
   clock settle
@@ -193,13 +374,21 @@ test "the space menu of Home opens Settings"
   clock data
   expect text "settings-title" == "Settings"
   expect tree has "settings-build"
-  expect tree missing "settings-one-bar"
+  expect tree has "settings-one-bar"
   expect tree missing "settings-people"
+  // The demo has no Mac to unpair from.
+  expect tree missing "settings-unpair"
 
 // Notifications in the demo: the row of Settings says the work hours, the screen shows the demo's choices, and a choice and
 // a pause go at once, with no Save.
 test "Notifications show the demo's settings and a pause goes at once"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "space-button"
@@ -238,6 +427,12 @@ test "a swipe right on a message quotes it, and the reply carries the quote"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   tap "pin-recent"
@@ -268,6 +463,12 @@ test "a drag left on the chat shows the times of its messages"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   tap "pin-recent"
@@ -284,6 +485,12 @@ test "a drag left on the chat shows the times of its messages"
 // The long press on a message: Reply comes first in its menu, and it quotes the message in the composer.
 test "Reply in the menu of a held message quotes it"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "bar-field"
@@ -308,6 +515,12 @@ test "a closed hold sheet leaves the chat seen, and Reply still quotes"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   tap "pin-recent"
@@ -326,6 +539,12 @@ test "a closed hold sheet leaves the chat seen, and Reply still quotes"
 
 test "Cancel of an edit of a held message leaves the chat seen"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "bar-field"
@@ -352,6 +571,12 @@ test "Save of an edit of a held message changes its words and leaves the chat se
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   tap "pin-recent"
@@ -376,6 +601,12 @@ test "Save of an edit of a held message changes its words and leaves the chat se
 
 test "Rename of a chat saves its name, and Cancel leaves the chat seen"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "bar-field"
@@ -412,6 +643,12 @@ test "hey from the bar opens a new chat"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   type "bar-field" "hey"
@@ -427,6 +664,12 @@ test "hey from the bar opens a new chat"
 // Clear brings Home back.
 test "words in the bar find chats, messages, blockers and pages"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "bar-field"
@@ -457,6 +700,12 @@ test "a draft from a blocker is no search on Home"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "home-blocker-demo-team-merge"
   clock settle
   tap "bar-field"
@@ -475,6 +724,12 @@ test "a draft from a blocker is no search on Home"
 // words as Send does, and a chat shows no search.
 test "a found message opens its chat, and the Ask offer opens a new chat with the words"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "bar-field"
@@ -513,6 +768,12 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
 // reply, and a tap still chooses. Both paths: the blocker's own reply, and the ask of a space agent.
 test "a written answer to a blocker opens its chat, and Back goes to Home"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "home-blocker-demo-webhooks"
@@ -566,6 +827,12 @@ test "bigger text from the bar changes the text size, and Undo takes it back"
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "bar-field"
   clock settle
   type "bar-field" "bigger text"
@@ -587,6 +854,12 @@ test "bigger text from the bar changes the text size, and Undo takes it back"
 // it must pop, not open a second Settings over Notifications.
 test "Back from Notifications leaves Settings, and a second Back leaves Settings"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "space-button"
@@ -612,6 +885,12 @@ test "a pull past the end of a blocker arms it, and the release opens the next" 
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "home-blocker-demo-team-ask"
   clock settle
   expect tree has "blocker-page-demo-team-ask"
@@ -622,6 +901,12 @@ test "a pull past the end of a blocker arms it, and the release opens the next" 
 
 test "a pull past the top of a blocker opens the one before" on ios
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   tap "home-blocker-demo-team-ask"
@@ -635,6 +920,12 @@ test "a pull past the end that goes back under the mark leaves the blocker" on i
   tap "pair-demo"
   clock data
   clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
   tap "home-blocker-demo-team-ask"
   clock settle
   tap "blocker-scroll" drag 0 -420 from 180 500 over 600 then 0 400 over 600 hold 300
@@ -646,6 +937,12 @@ test "a pull past the end that goes back under the mark leaves the blocker" on i
 // nothing, and each new screen, Home after Back too, shows the bar.
 test "a scroll down on Home hides the bar, and a scroll up shows it"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   expect state barAway == false
@@ -673,6 +970,12 @@ test "a scroll down on Home hides the bar, and a scroll up shows it"
 // Words filter it as before; the x closes it. The search has no space capsule. On a page the field keeps its About line and opens no search.
 test "focus on the empty field shows the recent chats and pages, and words filter them"
   tap "pair-demo"
+  clock data
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
   clock data
   clock settle
   expect tree missing "found"
