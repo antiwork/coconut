@@ -73,7 +73,7 @@ The Worker `coconut-updates` (`updates/`) serves the feed. See `updates/README.m
 
 The release agent starts `.github/workflows/mac-release.yml` twice a day. It runs these steps in the GitHub environment `mac-release`.
 
-The version is in `mac/VERSION`. The build number is the commit count of `main`. A release does these steps:
+The version is the day of the build in UTC, as `2026.12.9`, like the iPhone app. The build number is the commit count of `main`. A release does these steps:
 
 1. It checks that `SPARKLE_ED_PRIVATE_KEY` belongs to `SUPublicEDKey`.
 2. It imports the Developer ID Application identity into a temporary keychain.

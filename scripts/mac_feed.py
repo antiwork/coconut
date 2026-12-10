@@ -13,7 +13,7 @@ The Worker keeps no files between deployments, so each release builds the comple
 
   mac_feed.py latest-build
   printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | mac_feed.py check-key
-  mac_feed.py publish --archive Coconut-0.1.0-512.zip --signature <EdDSA> --output updates/public
+  mac_feed.py publish --archive Coconut-2026.12.9-512.zip --signature <EdDSA> --output updates/public
 
 The feed has one channel: every Mac gets every build. An item has no <sparkle:channel>, and Sparkle shows an item without
 a channel to every app.

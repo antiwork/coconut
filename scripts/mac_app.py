@@ -22,7 +22,8 @@ Store Connect API key, staples the ticket, and makes the zip archive that Sparkl
   mac_app.py notarize --key AuthKey.p8 --key-id <id> --issuer <issuer>
   mac_app.py archive
 
-The version is in mac/VERSION. The build number is the commit count of HEAD.
+The version is the day of the build in UTC, as 2026.12.9, like the iPhone app (.github/workflows/exact-testflight.yml).
+The build number is the commit count of HEAD.
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 
 from team import SOURCES as TEAM_HELPER_SOURCES
 from tunnel import SOURCES as SIDECAR_SOURCES
@@ -64,7 +66,10 @@ def run(arguments: list, **options) -> subprocess.CompletedProcess:
 
 
 def version() -> str:
-    return (MAC / 'VERSION').read_text().strip()
+    """The day of the build in UTC: year, month and day without leading zeros. Sparkle orders updates by the build
+    number, so two builds of one day share this version and differ in the build."""
+    day = time.gmtime()
+    return f'{day.tm_year}.{day.tm_mon}.{day.tm_mday}'
 
 
 def build_number() -> str:
@@ -293,7 +298,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', choices=['build', 'notarize', 'archive'])
     parser.add_argument('--output', type=Path, default=ROOT / 'build/mac', help='The folder of Coconut.app.')
-    parser.add_argument('--version', help='build: CFBundleShortVersionString. Defaults to mac/VERSION.')
+    parser.add_argument('--version', help='build: CFBundleShortVersionString. Defaults to the day of the build in UTC, as 2026.12.9.')
     parser.add_argument('--build', help='build: CFBundleVersion. Defaults to the commit count of HEAD.')
     parser.add_argument('--identity', default='-', help='build: a codesign identity. Defaults to an ad-hoc signature.')
     parser.add_argument('--key', type=Path, help='notarize: the App Store Connect API key file (.p8).')

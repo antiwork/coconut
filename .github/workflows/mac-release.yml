@@ -3,7 +3,7 @@ name: Mac release
 # Builds Coconut.app, signs it with the Developer ID Application certificate, notarizes it, staples the ticket, and
 # publishes it in the Sparkle feed of the Worker coconut-updates (updates/). Pushes coalesce into at most one update
 # per hour. The hourly run picks up changes that arrived during the cooldown. An explicit urgent manual run skips it.
-# The version is in mac/VERSION. The build number is the commit count of main.
+# The version is the day of the build in UTC (scripts/mac_app.py). The build number is the commit count of main.
 #
 # The environment `mac-release` accepts only the main branch. It holds these secrets:
 #   MAC_DEVELOPER_ID_P12, MAC_DEVELOPER_ID_P12_PASSWORD   the Developer ID Application identity, base64 .p12
@@ -61,11 +61,6 @@ jobs:
         id: plan
         run: |
           set -euo pipefail
-          version="$(cat mac/VERSION)"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::mac/VERSION must have the form 1.2.3."
-            exit 1
-          fi
           skip="${{ steps.gate.outputs.skip }}"
           build="$(git rev-list --count HEAD)"
           live="$(python3 scripts/mac_feed.py latest-build)"
