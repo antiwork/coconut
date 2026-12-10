@@ -7,13 +7,13 @@
 // the working line, and the composer. Paired with a Mac, app.ts answers it from
 // the Mac's Coconut through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
 // socket, `deliver` lets the answers that wait for it go on, and `live` is the handshake and the sync.
-// Before a pairing the app shows a pairing code; "Try the demo" answers from preview.json, a copy of a preview
-// fixture. The colours are black and white (app.forma) with the tokens of the one bar
+// Before a pairing the app shows a pairing code and nothing else. The tests have no Mac: a build for them answers
+// from preview.json, a copy of a preview fixture (`fixture`). The colours are black and white (app.forma) with the tokens of the one bar
 // (parts.contract): the platform's roles (`-exact-background`, `-exact-label`, …) wherever a role exists, and the
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -134,7 +134,7 @@ component Coconut
   derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
   state mainPick = "" persist
   // The name in the space button at the top of Home: the name that the space gives (`space_name`), else the name of the paired Mac.
-  derive spaceName = mode == "demo" ? "Demo" : (home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac"))
+  derive spaceName = home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac")
   // Notifications have no settings in the app: iOS manages them (the owner, 2026-12-09). Settings has only iOS's
   // permission and the line that says when notifications do not reach this phone. Each opening of Settings reads that
   // again (`notifyRound`).
@@ -175,8 +175,10 @@ component Coconut
   state pasteMiss = ""
   // The time since launch, written once a second: the age of a chat and the seconds of a turn read it.
   state since = 0
-  // The demo answers from the fixture. A round is one connection to the Mac; `refresh` asks for its next read.
-  state demo = false
+  // The tests read the fixture in place of a Mac: a test starts with `stored fixture true`. It counts only in a build
+  // for the tests (`saved.fixture`), and no action writes it, so no tap and no link reaches the fixture.
+  state fixture = false persist
+  // A round is one connection to the Mac; `refresh` asks for its next read.
   state round = 0
   state refresh = 0
   state codeRound = 0
@@ -305,7 +307,7 @@ component Coconut
   // reason why the last read of GitHub failed, or the list. Signed in with nothing assigned, it does not show.
   derive inboxShown = issues.loaded and (not issues.signedIn or issues.items.length > 0 or issues.fault != "")
   // The count of the widget is the number of issues of the inbox, once they have loaded: a cold launch keeps the last. An
-  // unpaired phone (also after the demo) shows none.
+  // unpaired phone shows none.
   resource inboxShared = shareInbox(mode == "pair" ? 0 : issues.items.length) when noPairing or issues.loaded as shape number else empty()
   // The chat that the person sees: the reads of updates name it, so the Mac holds the notification of its messages.
   resource onScreen = viewChat(mode == "live" and chatSeen ? openId : "") as shape string
@@ -319,10 +321,8 @@ component Coconut
   // The layout: the Mac's layout.json (arrangement.json before), read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
-  // The one bar: the mark before its first send, and the demo's answer (a Mac's agent answers by itself).
+  // The one bar: the mark before its first send.
   mutation decided as shape Decided queue then afterDecide
-  mutation demoReplied as shape DemoReply queue refreshes chat, home then afterDemoReply
-  mutation demoFollowed as shape Ack queue refreshes chat, home
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when settingsShown and mode != "pair" as shape Notify else empty()
   mutation pageText as shape PageWords then sharePageText
   // A photo that did not load, tapped: the open chat asks the Mac for it again.
@@ -330,7 +330,7 @@ component Coconut
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk queue then askPage
   mutation pageActed as shape Edited queue then afterPageAct
-  // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo. It reads again when the
+  // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the fixture. It reads again when the
   // Mac says that a page changed, and the old file shows until the new one is ready.
   resource pageFile = openPage(pageId, mode == "live", pageRound, live.pages) when pageId != "" and mode != "pair" as shape PageFile else empty()
   // A file of a chat with a space agent, full screen (openFile).
@@ -359,7 +359,7 @@ component Coconut
   mutation pastedNow as shape Pasted queue then tookPaste
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
-  derive mode = demo ? "demo" : saved.paired ? "live" : "pair"
+  derive mode = saved.fixture and fixture ? "fixture" : saved.paired ? "live" : "pair"
   // The Keychain answered, and it holds no pairing. Until then the phone cannot tell (the read runs, or it failed):
   // `mode` is "pair" so that nothing of a Mac loads, and the screen shows neither the pairing screen nor a code.
   derive noPairing = mode == "pair" and saved.answered
@@ -380,7 +380,7 @@ component Coconut
   derive oneBar = mode != "pair" and (layout.json != "" ? layout.oneBar : arrangementJson.includes("\"oneBar\":true"))
   // The page of the tab that shows, as a link `coconut://page/<key>` finds it: the page of the Library with that key,
   // a page of this Mac before a page of a space; else the Mac looks for the key, which also finds a page that the
-  // Library does not list. Empty on Chat, in the demo without such a page, and until the Library has loaded.
+  // Library does not list. Empty on Chat, in the fixture without such a page, and until the Library has loaded.
   derive tabPages = library.pages.filter(p => p.key != "" and p.key == tabKey(nav.tab))
   derive tabPageId = match tabPages.filter(p => not p.fromSpace).concat(tabPages.filter(p => p.fromSpace)).at(0) { case some(p) => p.id, case none => (mode == "live" and library.loaded and not libraryFailed ? tabKey(nav.tab) : "") }
   derive tabPageKept = match pagesKept.filter(f => f.id == tabPageId).at(0) { case some(f) => f.path, case none => "" }
@@ -684,8 +684,6 @@ component Coconut
     copiedCode = false
   action newCode
     codeRound = codeRound + 1
-  action useDemo
-    demo = true
 
   // A tab. Finance, Product and Support read the Library's list again each time they show, so a page that an agent just
   // wrote is there.
@@ -990,14 +988,11 @@ component Coconut
         attached = filesHere ? barFiles.concat(attached) : barFiles
         photos = filesHere ? barPhotos.concat(photos) : barPhotos
         attachedAt = attachPlace
-    // The demo's agent answers in the new chat (demoReply, then demoFollow).
     else
       // A file that the person picked for the next message stays: that chat does not open over it.
       if top(nav).id == sendRoute and attached.length == 0
         leaveBar()
         openChat(startedId)
-      if mode != "live"
-        send demoReplied = demoReply(startedId)
     barFiles = []
     barPhotos = []
   // A drag of the transcript to the left shows the times; letting go springs the rows back, as Messages.
@@ -1241,7 +1236,7 @@ component Coconut
         issueNote = ""
     fetchIssues()
   // One read of the inbox from GitHub: once the phone is signed in, when the Chat tab or Home of the one bar shows,
-  // once a minute while it shows, and after each act. The demo reads nothing.
+  // once a minute while it shows, and after each act. The fixture reads nothing.
   derive issuesWatched = mode == "live" and github.signedIn and (oneBar or nav.tab == "chats") and page.visibilityState == "visible"
   action fetchIssues
     if mode == "live" and github.signedIn and not pending(issuesFetched)
@@ -1387,11 +1382,6 @@ component Coconut
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)
-      // The demo's space agent answers in two messages while its sign shows (demoReply, then demoFollow).
-      if mode != "live" and queuedId == chat.id and chat.kind == "direct"
-        send demoReplied = demoReply(queuedId)
-  action afterDemoReply
-    send demoFollowed = demoFollow(match demoReplied { case some(a) => a.chat, case none => "" })
   // Reply to one message (Messages' swipe to the right, or Reply in its menu): the composer quotes it and takes the
   // focus, and the next message answers it. Only a message that takes a reaction takes a reply: the Mac refuses the
   // others (service.py, _interaction_target).
@@ -2035,7 +2025,7 @@ component Coconut
                           for n in attached key=n.path
                             FileChip(name=n.name, remove=detach(n.path), still=still)
               // Settings: only what works for the Mac of this phone. The Mac with its connection, Notifications, the main
-              // agent in the demo, and the deleted chats (Restore has no other place). The build line at the foot.
+              // agent in the fixture, and the deleted chats (Restore has no other place). The build line at the foot.
               if e.name == "settings"
                 column navigationKey=`${e.id}` navigationScroll="settings-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="settings-sheet"
                   header display="flex" align-items="center" gap=10 padding="8px 16px"
@@ -2043,8 +2033,8 @@ component Coconut
                   list id="settings-list" appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
                     section
                       column gap=2 padding-top=6 padding-bottom=6
-                        text (home.mac != "" ? home.mac : "Demo data") font="-exact-body" font-weight=600 line-clamp=1 testId="settings-mac"
-                        text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label" testId="settings-connection"
+                        text (home.mac != "" ? home.mac : "Your Mac") font="-exact-body" font-weight=600 line-clamp=1 testId="settings-mac"
+                        text (home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label" testId="settings-connection"
                     // GitHub: the login name of the person there, or Sign in. The row opens the sign-in (`github`).
                     section
                       button press=openGithub testId="settings-github"
@@ -2318,7 +2308,7 @@ component Coconut
                 text `${unreadChats}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
       // Pairing, as the welcome screen of Fitness (measured, exact-look/metrics.md): a heading in the Title 1 style on the
       // left about 145 points down, then three rows of a 34-point symbol and a medium title with its text, 22 points
-      // apart; the empty space; one primary button and one plain button at the bottom, 38 points from the sides. Row 2
+      // apart; the empty space; one primary button at the bottom, 38 points from the sides. Row 2
       // holds the command, which copies at a tap; row 3 says what the pairing does now. A code that ends gets a new
       // one by itself. The words scroll on a small iPhone and at the largest text sizes; the buttons stay.
       // Until the Keychain answers, the phone cannot tell whether it is paired: the ground alone, as the launch screen,
@@ -2367,7 +2357,7 @@ component Coconut
                       progress aria-label="Waiting for your Mac"
                     text (pairStatus != "" ? pairStatus : "Waiting for your Mac…") font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0
           // One primary action: Copy the sentence; Try again when the iPhone could not make a code, New code once a
-          // code ended and no new one came. Then the plain Try the demo, its label 12 points under the button.
+          // code ended and no new one came.
           column gap=8 padding="8px 24px 0px" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
             if code.error != ""
               Control(first=true, small=false, still=still, disabled=false, pick=newCode, slop="0px", label="Try again", test="pair-new")
@@ -2378,8 +2368,6 @@ component Coconut
             else
               Control(first=true, small=false, still=still, disabled=false, pick=copyCode, slop="0px", label="Copy the sentence", test="pair-copy")
                 text "Copy the sentence" font="-exact-body" font-weight=600 color=onInk() text-align="center"
-            Control(first=false, small=false, still=still, disabled=false, pick=useDemo, slop="0px", label="Try the demo", test="pair-demo")
-              text "Try the demo" font="-exact-body" font-weight=600 color=ink() text-align="center"
 
 // The widget of the inbox (the Lock Screen, when app.json names it in `widgets`): the count of the issues of the inbox,
 // under its title. It stands alone: the count is the one the app last kept (shareInbox in app.ts). A tap opens Home,

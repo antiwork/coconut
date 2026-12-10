@@ -1,8 +1,11 @@
 // The data module of Coconut on Exact. Paired with a Mac, it answers the screens from the state of the Mac's Coconut,
 // read through the relay with the tunnel of the Mac (tunnel.ts, tunnel/, docs/relay-transport.md), and sends messages
-// with their files, stops and reads back to it. Before a pairing it shows a pairing code; "Look around with
-// demo data" answers from preview.json, a copy of a preview fixture, and the space of
-// its space preview (team-preview.json), in memory until the app launches again.
+// with their files, stops and reads back to it. Before a pairing it shows a pairing code and nothing else.
+//
+// The fixture. The tests have no Mac. A build with COCONUT_FIXTURE=1 (`bun exact.mjs test` and `verify` set it) answers
+// them from preview.json, a copy of a preview fixture, and the Acme space of its space preview
+// (team-preview.json), in memory until the app launches again. A build for a person has no such setting, so `FIXTURE`
+// is false there and no screen reads the fixture (docs/exact.md, "The fixture of the tests").
 //
 // The connection. The relay takes a socket without headers only with a socket ticket (`prepare` asks for it over
 // HTTPS), so `socket` opens a stream resource with `?ticket=`. Its mapper only queues the bytes that come and wakes the
@@ -26,8 +29,10 @@ import {
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
 } from './tunnel.ts';
 import preview from './preview.json';
-import demoSpace from './team-preview.json';
+import fixtureSpace from './team-preview.json';
 
+// Whether this build answers the tests from the fixture: a setting of the build (app.json `env`), not of a launch.
+const FIXTURE = import.meta.env.COCONUT_FIXTURE ?? '';
 // The relay of Coconut. A pairing setup that names another relay is refused, because the grants name this one.
 const RELAY = 'https://coconut-push.gumroad.workers.dev';
 const SAVED = 'coconut-pairing';
@@ -132,7 +137,7 @@ const PHASES: Record<string, string> = {
 };
 
 // A photo as the data module keeps it: a file of the Mac by its artifact id (`file`), or an address that the view loads
-// itself (`url`: a web address, or a picture of the app's assets in the demo).
+// itself (`url`: a web address, or a picture of the app's assets in the fixture).
 interface PhotoRef { key: string; file: string; url: string; caption: string; width: number; height: number }
 // A row of a chat. `from` joins the photos that one agent sent one after another into one row (Message.photoSender).
 // `reads` marks words that the person wrote in the chat, which read it (`unread.mark_read`): not a file or a photo.
@@ -202,7 +207,7 @@ interface State {
   // The name of the first space of the Mac, or empty: the title of the people in the list of agents.
   spaceName: string;
   counter: number;
-  // The main agent: the bot that the Mac marks `coconut` (coconut_chat.py), or the demo's Coconut.
+  // The main agent: the bot that the Mac marks `coconut` (coconut_chat.py), or the fixture's Coconut.
   mainId: string;
 }
 
@@ -293,8 +298,8 @@ const LEGACY_SETTINGS = 'New actions use this permission mode. An action already
 
 const kindName = (kind: string): string => kind.slice(0, 1).toUpperCase() + kind.slice(1);
 
-// The demo's main agent.
-const DEMO_MAIN = 'demo-coconut';
+// The fixture's main agent.
+const FIXTURE_MAIN = 'fixture-coconut';
 // The chat of the fixture that works, and its running task.
 const SUPPORT = '00000000-0000-4000-8000-000000000002';
 const SUPPORT_TASK = '00000000-0000-4000-8000-000000000023';
@@ -325,18 +330,18 @@ const build = (): State => {
       queue: [], coconut: false, renamable: true,
     });
   }
-  demoExtras(chats, rel);
-  // The demo's main agent, Coconut: the fixture has none.
-  agents.unshift({ id: DEMO_MAIN, name: 'Coconut' });
-  chats.set(DEMO_MAIN, {
-    id: DEMO_MAIN, kind: 'agent', agentId: DEMO_MAIN, agentName: 'Coconut', title: 'Coconut', label: 'Coconut',
+  fixtureExtras(chats, rel);
+  // The fixture's main agent, Coconut: preview.json has none.
+  agents.unshift({ id: FIXTURE_MAIN, name: 'Coconut' });
+  chats.set(FIXTURE_MAIN, {
+    id: FIXTURE_MAIN, kind: 'agent', agentId: FIXTURE_MAIN, agentName: 'Coconut', title: 'Coconut', label: 'Coconut',
     run: null, unread: 0, readMark: '', queue: [], coconut: true,
     messages: [
-      message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
-      message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
-      message('demo-main-3', 'text', true, -50 * MINUTE, 'Find out which sellers the Friday refunds touched.', { reads: true }),
-      message('demo-main-4', 'text', false, -49 * MINUTE, 'I am matching the refunds to their sellers now.'),
-      message('demo-main-6', 'page', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
+      message('fixture-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
+      message('fixture-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
+      message('fixture-main-3', 'text', true, -50 * MINUTE, 'Find out which sellers the Friday refunds touched.', { reads: true }),
+      message('fixture-main-4', 'text', false, -49 * MINUTE, 'I am matching the refunds to their sellers now.'),
+      message('fixture-main-6', 'page', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
     ],
   });
 
@@ -355,8 +360,8 @@ const build = (): State => {
   const support = chats.get(SUPPORT);
   if (support?.run) {
     support.queue = [
-      { id: 'demo-queued-1', task: SUPPORT_TASK, text: 'Add how much each seller was refunded.', files: [], state: 'queued' },
-      { id: 'demo-queued-2', task: SUPPORT_TASK, text: 'Use this list of sellers we already contacted.', files: [], state: 'queued' },
+      { id: 'fixture-queued-1', task: SUPPORT_TASK, text: 'Add how much each seller was refunded.', files: [], state: 'queued' },
+      { id: 'fixture-queued-2', task: SUPPORT_TASK, text: 'Use this list of sellers we already contacted.', files: [], state: 'queued' },
     ];
     const last = newest(support);
     for (const [i, h] of support.queue.entries()) {
@@ -365,29 +370,41 @@ const build = (): State => {
     }
   }
 
-  // A space has no chat of people (people write to people in Messages): the demo has its space agent only.
-  // The space agent of the demo space, in its one-to-one chat (`openDirect`).
-  chats.set(DEMO_SPACE_AGENT, {
-    id: DEMO_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Juno', title: 'Juno', label: 'Juno',
-    run: null, unread: 1, readMark: '', queue: [], coconut: false, directAgent: DEMO_SPACE_AGENT.slice(3), thread: 'main',
+  // The first agent has a turn that stopped on an error of the model's
+  // service: the stop stays where it happened, and the row of the agent shows no state for it.
+  const first = fx.bots.find((b) => !b.archived && !b.chat_of);
+  const releases = first ? chats.get(first.id) : undefined;
+  if (first && releases) {
+    const at = (releases.messages[0]?.at ?? 0) - 10 * MINUTE;
+    releases.messages.unshift(
+      message('fixture-stopped-1', 'text', true, at, 'Ship the retry fix.', { reads: true }),
+      message('fixture-stopped-2', 'activity', false, at + MINUTE, stoppedLine('The model provider returned a server error before this reply completed.')),
+    );
+  }
+
+  // A space has no chat of people (people write to people in Messages): the fixture has its space agent only.
+  // The space agent of the fixture space, in its one-to-one chat (`openDirect`).
+  chats.set(FIXTURE_SPACE_AGENT, {
+    id: FIXTURE_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Juno', title: 'Juno', label: 'Juno',
+    run: null, unread: 1, readMark: '', queue: [], coconut: false, directAgent: FIXTURE_SPACE_AGENT.slice(3), thread: 'main',
     messages: [
-      message(`${DEMO_SPACE_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
-      message(`${DEMO_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Juno' }),
+      message(`${FIXTURE_SPACE_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
+      message(`${FIXTURE_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Juno' }),
       // Two photos that the agent sent one after another, each with its caption: one row (directRows).
-      ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${DEMO_SPACE_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
-        author: 'Juno', from: `assistant ${DEMO_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/demo/${name}.png`, file: '', url: `assets/demo/${name}.png`, caption, width: 1260, height: 810 }],
+      ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${FIXTURE_SPACE_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
+        author: 'Juno', from: `assistant ${FIXTURE_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/fixture/${name}.png`, file: '', url: `assets/fixture/${name}.png`, caption, width: 1260, height: 810 }],
       })),
       // A table of the held payouts.
       ...[
         '| Account | Held | Decision |\n| --- | --- | --- |\n| paperhouse | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
-      ].map((body, i) => message(`${DEMO_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Juno' })),
-      message(`${DEMO_SPACE_AGENT}-4`, 'text', false, -23 * MINUTE + 10 * SECOND, 'Three holds stand until the sellers answer. I released three, and one is in review.', { author: 'Juno' }),
+      ].map((body, i) => message(`${FIXTURE_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Juno' })),
+      message(`${FIXTURE_SPACE_AGENT}-4`, 'text', false, -23 * MINUTE + 10 * SECOND, 'Three holds stand until the sellers answer. I released three, and one is in review.', { author: 'Juno' }),
     ],
   });
   // A chat that the person started with the space agent, with a question of an earlier version of the app and the answer that the person tapped: plain messages now.
-  const offsite = `${DEMO_SPACE_AGENT}-demooffsite`;
+  const offsite = `${FIXTURE_SPACE_AGENT}-fixtureoffsite`;
   chats.set(offsite, {
-    ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id: offsite, title: 'Plan the team offsite', label: 'Plan the team offsite', unread: 0, thread: 'demooffsite',
+    ...(chats.get(FIXTURE_SPACE_AGENT) as ChatState), id: offsite, title: 'Plan the team offsite', label: 'Plan the team offsite', unread: 0, thread: 'fixtureoffsite',
     messages: [
       message(`${offsite}-1`, 'text', true, -3 * HOUR, 'Plan the team offsite\nTwo days in May, for 8 people.', { reads: true }),
       message(`${offsite}-2`, 'text', false, -3 * HOUR + MINUTE, 'Two hotels have rooms for 8 on 14 and 15 May. **Lakeside** is quieter, **City Center** is closer to the office.', { author: 'Juno' }),
@@ -397,55 +414,55 @@ const build = (): State => {
     ],
   });
   // A chat about a page.
-  const summary = `${DEMO_SPACE_AGENT}-demopage`;
+  const summary = `${FIXTURE_SPACE_AGENT}-fixturepage`;
   chats.set(summary, {
-    ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id: summary, title: 'Weekly summary', label: 'Weekly summary', unread: 0, thread: 'demopage', selfClosed: false,
+    ...(chats.get(FIXTURE_SPACE_AGENT) as ChatState), id: summary, title: 'Weekly summary', label: 'Weekly summary', unread: 0, thread: 'fixturepage', selfClosed: false,
     messages: [
       message(`${summary}-1`, 'text', true, -5 * HOUR, 'Add the refunds to the weekly summary.', { reads: true }),
       message(`${summary}-2`, 'text', false, -5 * HOUR + MINUTE, 'Added. The page shows them under Highlights.', { author: 'Juno' }),
     ],
   });
-  return { zero: null, chats, agents, spaceName: demoSpace.name, counter: 0, mainId: DEMO_MAIN };
+  return { zero: null, chats, agents, spaceName: fixtureSpace.name, counter: 0, mainId: FIXTURE_MAIN };
 };
 
-// What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
+// What the fixture shows besides preview.json, so its chats have the parts that preview.json lacks: a photo, a page of the
 // Library, and a background process that finished
-// in a chat of Releases. The pictures are in the app's assets (assets/demo), charts of the numbers that the
+// in a chat of Releases. The pictures are in the app's assets (assets/fixture), charts of the numbers that the
 // fixture's messages give.
-const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number): void => {
+const fixtureExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number): void => {
   const add = (chatId: string, row: Msg): void => {
     const chat = chats.get(chatId);
     if (!chat) return;
     chat.messages = [...chat.messages, row].sort((a, b) => a.at - b.at);
   };
   const payouts = '00000000-0000-4000-8000-000000000003';
-  add(payouts, message('demo-photo-payouts', 'photos', false, rel('2026-09-08T11:21:00Z'), '', {
-    photos: [{ key: 'url:assets/demo/failed-payouts.png', file: '', url: 'assets/demo/failed-payouts.png', caption: 'Failed payouts by reason', width: 1260, height: 810 }],
+  add(payouts, message('fixture-photo-payouts', 'photos', false, rel('2026-09-08T11:21:00Z'), '', {
+    photos: [{ key: 'url:assets/fixture/failed-payouts.png', file: '', url: 'assets/fixture/failed-payouts.png', caption: 'Failed payouts by reason', width: 1260, height: 810 }],
     from: `assistant:${payouts}`,
   }));
-  add(payouts, message('demo-page-payouts', 'page', false, rel('2026-09-08T11:23:00Z'), '', {
+  add(payouts, message('fixture-page-payouts', 'page', false, rel('2026-09-08T11:23:00Z'), '', {
     title: 'Revenue by category', detail: 'preview-revenue', from: `assistant:${payouts}`,
   }));
   const sidekiq = '00000000-0000-4000-8000-000000000004';
   // A long reply of Releases, in several bubbles: a line, a list with its lead-in, a code block and a closing question.
-  add('00000000-0000-4000-8000-000000000001', message('demo-long-releases', 'text', false, rel('2026-09-08T11:40:00Z'),
+  add('00000000-0000-4000-8000-000000000001', message('fixture-long-releases', 'text', false, rel('2026-09-08T11:40:00Z'),
     'Here is the retry fix.\n\nWhat changed:\n- The job keeps its idempotency key after a timeout.\n- A second try reuses the key, so the payment goes out once.\n\n'
     + '```ruby\nkey = payout.idempotency_key ||= SecureRandom.uuid\n```\n\nAll 212 payout specs pass.\n\nShall I open the pull request?'));
-  add(sidekiq, message('demo-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in shop · 4s', {
-    title: 'bin/rails runner Jobs.queues', detail: 'cd ~/shop && bin/rails runner \'Jobs.queues.each { |q| puts "#{q.name} #{q.size}" }\'',
+  add(sidekiq, message('fixture-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in store · 4s', {
+    title: 'bin/rails runner Jobs.queues', detail: 'cd ~/store && bin/rails runner \'Jobs.queues.each { |q| puts "#{q.name} #{q.size}" }\'',
     from: `assistant:${sidekiq}`,
   }));
 };
 
 // The fixture's state is built once, when the first source asks, and not at the top of the module: the top of a data
 // module runs before the first frame. The Mac's state is the newest that `sync` read. `useLive` follows the screens.
-let demoState: State | undefined;
+let fixtureState: State | undefined;
 let liveState: State | undefined;
 let useLive = false;
 const ensure = (): State => {
   if (useLive) return liveState ?? emptyState();
-  if (!demoState) demoState = build();
-  return demoState;
+  if (!fixtureState) fixtureState = build();
+  return fixtureState;
 };
 const emptyState = (): State => ({ zero: null, chats: new Map(), agents: [], spaceName: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
@@ -485,13 +502,13 @@ const later = (where: string, send: () => Promise<string>): Change => {
   toSend.set(id, { where, send });
   return { id, ok: true, error: '', where };
 };
-// A change that is complete on the phone (the demo), and one that the phone refuses before it shows.
+// A change that is complete on the phone (the fixture), and one that the phone refuses before it shows.
 const done: Change = { id: '', ok: true, error: '', where: '' };
 const refused = (where: string, error = ''): Change => ({ id: '', ok: false, error, where });
 // What the Mac's state does not show yet. Each read of the Mac builds the state again (`fromSnapshot`), and each entry
 // changes it once more, in the order of the taps, until the state shows it by itself (`apply` answers false) or three
 // reads after the Mac took it. Each change owns its entry (the key that `showNow` answers), so a refusal takes back
-// only its own change: the screen then shows the Mac's state with the changes that still wait. The demo's state is
+// only its own change: the screen then shows the Mac's state with the changes that still wait. The fixture's state is
 // changed once, for good.
 const showing = new Map<string, { apply: (s: State) => boolean; left: number }>();
 let showCount = 0;
@@ -710,8 +727,8 @@ interface LiveDirect {
 }
 let liveSpaces: LiveSpace[] = [];
 const SPACE_PAGE = 50;
-// The demo's space agent, by the id that `openDirect` opens for the space bot ID `t-acme-juno`.
-const DEMO_SPACE_AGENT = 'dm-t-acme-juno';
+// The fixture's space agent, by the id that `openDirect` opens for the space bot ID `t-acme-juno`.
+const FIXTURE_SPACE_AGENT = 'dm-t-acme-juno';
 // A chat with a space agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
 const threadChatId = (agent: string, thread: string): string => (thread === '' || thread === 'main' ? `dm-${agent}` : `dm-${agent}-${thread}`);
 // The chats that the person deleted (archived on this Mac): the list of the Mac leaves them out, so the phone
@@ -1005,22 +1022,22 @@ const modelName = (id: string): string => id.split('-').reduce((name, part) => {
   return `${name}${name === '' ? '' : ' '}${/^\d/.test(part) ? part : part.slice(0, 1).toUpperCase() + part.slice(1)}`;
 }, '');
 
-// The models of the demo: the fixture's, which `/model` and `/effort` change in memory. A space has no model to choose
+// The models of the fixture: those of preview.json, which `/model` and `/effort` change in memory. A space has no model to choose
 // (`main_agent` of `has` is false, and GET /v1/state/settings sends no `model_catalog`).
 // The time on the Mac of the last read of its settings: they are read again at most once a
 // minute, and at once when an update says that they changed. `settingsGot`: a read of this pairing answered.
 let settingsAt = -Infinity;
 let settingsGot = false;
-let demoCatalog: Catalog | null = null;
+let fixtureCatalog: Catalog | null = null;
 const catalogNow = (): Catalog | null => {
   if (useLive) return null;
-  if (!demoCatalog) demoCatalog = { default: { ...fx.model_catalog.default }, models: fx.model_catalog.models };
-  return demoCatalog;
+  if (!fixtureCatalog) fixtureCatalog = { default: { ...fx.model_catalog.default }, models: fx.model_catalog.models };
+  return fixtureCatalog;
 };
 const entryOf = (catalog: Catalog, s: Selection): CatalogModel | undefined => catalog.models.find((m) => m.id === s.model && m.provider === s.provider);
 // A model in the Model menu: its provider and its id, as ModelCatalogEntry.selectionKey.
 const keyOf = (m: { provider: string; id: string }): string => `${m.provider}\u001f${m.id}`;
-// The name of the model of a chat, as the working line shows it: the demo's default.
+// The name of the model of a chat, as the working line shows it: the fixture's default.
 const modelOfChat = (): string => {
   const catalog = catalogNow();
   const selection = catalog?.default;
@@ -1559,7 +1576,7 @@ const write = async (method: string, path: string, body: unknown, key?: string):
 // answer in time. A refusal of the Mac has a `status`. This is the one place that tells the two apart.
 const cut = (error: unknown): boolean => error instanceof Error && !('status' in error);
 
-// MARK: The queue of the demo
+// MARK: The queue of the fixture
 
 // A queued message of a chat, as the screens read it now.
 const queuedIn = (chatId: string, id: string): { chat: ChatState | undefined; held: Held | undefined } => {
@@ -2048,7 +2065,7 @@ const REACTIONS = ['👍', '👎', '❤️', '😄', '🎉', '👀'];
 // emoji replaces it, and the same emoji again takes it back (PUT <chat>/messages/<entry>/reaction, as
 // AppStore.reactToTeamMessage). A tap on the reaction of another person under the bubble changes nothing.
 const SPACE_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-// The reaction shows at once (the demo keeps it so), and the Mac's answer replaces it; a refusal puts the old one back.
+// The reaction shows at once (the fixture keeps it so), and the Mac's answer replaces it; a refusal puts the old one back.
 const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Change => {
   const before = m.chosen?.[0] ?? '';
   const after = on ? emoji : before === emoji ? '' : before;
@@ -2087,7 +2104,7 @@ const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Cha
 
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-// The model and the effort of every chat of the demo. `pick` makes the choice from the selection on the screen.
+// The model and the effort of every chat of the fixture. `pick` makes the choice from the selection on the screen.
 const choose = (catalog: Catalog, pick: (s: Selection) => Selection): Change => {
   const selection = pick(catalog.default);
   catalog.default = { ...selection, reasoning_effort: selection.reasoning_effort ?? entryOf(catalog, selection)?.default_reasoning_effort ?? null };
@@ -2275,9 +2292,9 @@ interface LvDocument {
   id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null;
   team?: { room?: string; name?: string } | null; teams?: { room: string; name: string }[] | null;
 }
-// The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages.
-// Delete and a share change the demo's list for the launch.
-let demoPages: LvDocument[] = [
+// The pages of the fixture (BotDocument.previews), which page_index.py wrote into assets/fixture/pages.
+// Delete and a share change the fixture's list for the launch.
+let fixturePages: LvDocument[] = [
   // A page in the newest look (tiles, a chart, a table, a callout), as the one bar's Home pins it.
   { id: 'preview-week', key: 'revenue-week', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue this week', summary: '$95,000, up 6% on last week', version: 1, updated_at: '2026-11-30T12:00:00Z', pinned: true, teams: [] },
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
@@ -2319,7 +2336,7 @@ let kitOfMac = '';
 let pageAgents: { id: string; name: string; team?: { room: string; name: string } | null }[] = [];
 // The pages that a link opened by their keys, which the Library does not list (a space page of support-* or todos-*).
 const keyedPages = new Map<string, LvDocument>();
-const pageOf = (id: string): LvDocument | undefined => (useLive ? pageList : demoPages).find((d) => d.id === id) ?? keyedPages.get(id);
+const pageOf = (id: string): LvDocument | undefined => (useLive ? pageList : fixturePages).find((d) => d.id === id) ?? keyedPages.get(id);
 let pageListOpens = -1;
 // The spaces of this Mac (GET /v1/team/rooms), read with the list, for the share items of a page. A Mac without spaces,
 // or without the route, has none.
@@ -2370,8 +2387,8 @@ const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
 
-// The spaces that a page can go to: the Mac's, or in the demo the space of its space preview.
-const spacesNow = (): { room: string; name: string; state: string }[] => (useLive ? spaceRows : [{ room: demoSpace.room, name: demoSpace.name, state: 'active' }]);
+// The spaces that a page can go to: the Mac's, or in the fixture the Acme space of its space preview.
+const spacesNow = (): { room: string; name: string; state: string }[] => (useLive ? spaceRows : [{ room: fixtureSpace.room, name: fixtureSpace.name, state: 'active' }]);
 
 // The share items of a page (PageShareItem.items): one for each active space of this Mac, Stop for a space that has the
 // page, in the order of the names. A space page of another Mac has none, and so has a page of an older Mac.
@@ -2391,7 +2408,7 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 // the old word. The app reads `text`, a step of the text size that a sentence set, and `oneBar`, the layout with no tab
 // bar, which counts only in a file of `version` 2: an older file (tabs, a preset, a `oneBar` from before 2026-12-04)
 // shows the tab bar and keeps its text size. The app keeps the other fields of the Mac's file as they are. The
-// demo, a space without `layout` and a Mac without the route keep the layout on the phone.
+// fixture, a space without `layout` and a Mac without the route keep the layout on the phone.
 interface RawArrangement { version?: number; oneBar?: boolean; text?: string }
 const VERSION = 2;
 const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -2434,10 +2451,10 @@ const layoutChange = (a: RawArrangement, element: string, operation: string): Ra
 // Lines of fields apart by tabs, as the view sends the context.
 const fieldsOf = (lines: string): string[][] => lines.split('\n').filter((l) => l.trim() !== '').map((l) => l.split('\t'));
 
-// The demo's answer, with no Mac: the keyword matcher of the layout,
+// The fixture's answer, with no Mac: the keyword matcher of the layout,
 // a place whose name holds a word of the words (not for a question), else work for the agent.
-const demoAnswer = (sentence: string, go: string): Record<string, unknown> => {
-  const layout = matchLocally(sentence, 'demo');
+const fixtureAnswer = (sentence: string, go: string): Record<string, unknown> => {
+  const layout = matchLocally(sentence, 'fixture');
   if (layout.isLayout) return { action: 'layout', element: layout.element, operation: layout.operation };
   const said = sentence.toLowerCase();
   // A question is work for the agent, even when it names a place ("How many orders did we get this week?").
@@ -2543,7 +2560,7 @@ const agentOf = (s: State, named: string): { id: string; name: string; space: st
   if (own) return { id: own.id, name: own.name, space: '' };
   const pageAgent = pageAgents.find((b) => b.id === named || b.name.toLowerCase() === want);
   if (pageAgent) return { id: pageAgent.id, name: pageAgent.name, space: pageAgent.team?.room ?? '' };
-  // A space agent that takes direct messages has its one-to-one chat (`dm-t-<room>-<entry>`), also in the demo.
+  // A space agent that takes direct messages has its one-to-one chat (`dm-t-<room>-<entry>`), also in the fixture.
   const direct = [...s.chats.values()].find((c) => isAgentMain(c) && (c.id === `dm-${named}` || c.agentName.toLowerCase() === want));
   return direct ? { id: direct.id.slice(3), name: direct.agentName, space: direct.id.split('-')[2] ?? '' } : null;
 };
@@ -2575,7 +2592,7 @@ const appLink = (url: string, pageId: string): PageAsk => {
   if (kind === 'page') {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(target)) return none;
     // A key that the Library lists opens that page; another key asks the Mac, which also finds a hidden space page.
-    const listed = (useLive ? pageList : demoPages).find((d) => d.key === target);
+    const listed = (useLive ? pageList : fixturePages).find((d) => d.key === target);
     return { ...none, type: 'page', url, line: '', page: listed ? listed.id : useLive ? target : '' };
   }
   if (kind === 'chat') {
@@ -2640,7 +2657,7 @@ const takesThreads = async (d: LiveDirect): Promise<boolean> => {
 const startThread = async (s: State, main: ChatState, words: string, at: number, store: Store, storage: Storage, native: NativeModule | null | undefined, files: PickedFile[], photos: string[], heading: string): Promise<{ id: string }> => {
   const directAgent = main.directAgent ?? main.id.slice(3);
   s.counter += 1;
-  let thread = `demo${s.counter}`;
+  let thread = `fixture${s.counter}`;
   if (useLive) {
     const direct = directOf(main.id);
     if (!direct) return { id: '' };
@@ -2693,14 +2710,13 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   }
   const id = threadChatId(directAgent, thread);
   const state = ensure();
-  // Until the Mac lists it (and always in the demo), the chat is its first message.
+  // Until the Mac lists it (and always in the fixture), the chat is its first message.
   if (!state.chats.get(id)?.messages.length) {
     const sentAt = localAt(state, at);
     state.chats.set(id, {
       ...main, id, title: heading, label: heading,
       messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, sentAt, words, { reads: true, entry: thread })]), ...fileRows(`${id}-f`, sentAt, files)],
-      // The demo's agent answers (demoReply) a send of the bar, so its sign shows from the first message.
-      run: useLive ? null : { startedAt: sentAt, phase: PHASES.working, detail: '' }, unread: 0, readMark: '',
+      run: null, unread: 0, readMark: '',
       archived: false, directAgent, thread, selfClosed: false,
     });
   }
@@ -2761,9 +2777,9 @@ let notifyRead = -1;
 // The last registration of this run (registerPhonePush): a change of the work hours sends it again with them, since
 // PUT /v1/device/push needs the token, and the route of the relay when the Mac keeps one (push.py registration).
 let lastPush: { subscription: PushSubscription; config: PushConfig; environment: 'development' | 'production'; route?: RelayRoute } | null = null;
-// The demo's settings, changed in memory.
-const demoNotify: NotifySettings = { paused_until: null, people: 'all', agents: 'all', github: 'mentions', mail: 'important' };
-const demoSchedule: Schedule = { enabled: true, start: '09:00', end: '18:00', timezone: '', weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
+// The fixture's settings, changed in memory.
+const fixtureNotify: NotifySettings = { paused_until: null, people: 'all', agents: 'all', github: 'mentions', mail: 'important' };
+const fixtureSchedule: Schedule = { enabled: true, start: '09:00', end: '18:00', timezone: '', weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 // "9:00" for "09:00" (NotificationSentence.time).
@@ -2849,7 +2865,7 @@ const pushNow = async (subscription: PushSubscription, environment: 'development
 type Issues = Result<'loadIssues'>;
 type Issue = Issues['items'][number];
 type IssueComments = Result<'loadIssueComments'>;
-// An item with its time: an ISO time of GitHub (`updated_at`, `created_at`), or in the demo `at`, milliseconds from the launch.
+// An item with its time: an ISO time of GitHub (`updated_at`, `created_at`), or in the fixture `at`, milliseconds from the launch.
 type IssueRow = LvIssue & { at?: number };
 type IssueSaid = LvIssueComment & { at?: number };
 // The item of each act that GitHub took (null: closed), until a list of GitHub shows the same, or three lists after
@@ -2870,8 +2886,8 @@ let githubItems: LvIssue[] = [];
 let githubRead = false;
 let githubFault = '';
 let githubWait = 0;
-// The demo is signed in from the start. `asked` is a sign-in of the demo that waits: its first ask signs in.
-const demoGithub = { signedIn: true, asked: false };
+// The fixture is signed in from the start. `asked` is a sign-in of the fixture that waits: its first ask signs in.
+const fixtureGithub = { signedIn: true, asked: false };
 const SIGN_IN_AGAIN = 'Sign in to GitHub again.';
 const OUT_OF_REACH = 'GitHub was out of reach.';
 // A refusal of GitHub, in words for the person. `status` 0 is a request that did not arrive. A rate limit (429) has
@@ -2989,10 +3005,10 @@ const issuesRead = (): void => {
     if (act.left <= 0 || (act.item === null ? !now : !!now && now.updated_at >= act.item.updated_at)) issueActs.delete(id);
   }
 };
-// The demo's inbox: an issue with a task list, a pull request, and an issue with a comment. Its acts change it in memory.
-let demoInbox: { items: IssueRow[]; said: Map<string, IssueSaid[]>; count: number } | null = null;
-const demoIssues = (): NonNullable<typeof demoInbox> => {
-  if (demoInbox) return demoInbox;
+// The fixture's inbox: an issue with a task list, a pull request, and an issue with a comment. Its acts change it in memory.
+let fixtureInbox: { items: IssueRow[]; said: Map<string, IssueSaid[]>; count: number } | null = null;
+const fixtureIssues = (): NonNullable<typeof fixtureInbox> => {
+  if (fixtureInbox) return fixtureInbox;
   const issue = (number: number, at: number, title: string, body: string, extra: Partial<IssueRow> = {}): IssueRow => ({
     id: `example/shop#${number}`, repo: 'example/shop', number, url: `https://example.com/shop/issues/${number}`, pull_request: false, title, body,
     tasks: issueTasks(body), state: 'open', labels: [], assignees: [], author: 'juno', comments: 0, created_at: '', updated_at: '', at, ...extra,
@@ -3008,10 +3024,10 @@ const demoIssues = (): NonNullable<typeof demoInbox> => {
       'The report goes out on **Monday at 09:00 UTC** now.\n\nComment with the day you want, or close this issue to keep Monday.', { comments: 1 }),
   ];
   const said = new Map<string, IssueSaid[]>([['example/shop#397', [
-    { id: 'demo-1', author: 'juno', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
+    { id: 'fixture-1', author: 'juno', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
   ]]]);
-  demoInbox = { items, said, count: 0 };
-  return demoInbox;
+  fixtureInbox = { items, said, count: 0 };
+  return fixtureInbox;
 };
 // The checkboxes of a body, as GitHub counts them: a checkbox inside a code block is text.
 const ISSUE_TASK = /^\s*[-*+] \[([ xX])\] (.*)$/;
@@ -3053,9 +3069,9 @@ const issueTicked = (body: string, index: number, words: string, on: boolean): s
   }
   throw new GithubError(409, 'This issue changed on GitHub. Read it again.');
 };
-// The items that the screens show now: the list of GitHub with the acts that it does not show yet, or the demo's.
+// The items that the screens show now: the list of GitHub with the acts that it does not show yet, or the fixture's.
 const issueRows = (): IssueRow[] => {
-  if (!useLive) return demoGithub.signedIn ? demoIssues().items : [];
+  if (!useLive) return fixtureGithub.signedIn ? fixtureIssues().items : [];
   return githubItems.flatMap((i) => {
     const act = issueActs.get(i.id);
     return !act ? [i] : act.item ? [act.item] : [];
@@ -3084,11 +3100,11 @@ const sources: Sources = {
       // The Keychain may have answered while the storage was read.
       if (!loadPairing(store) && pairing !== null) {
         if (!pairingFailed) doubts += 1;
-        return { answered: false, paired: false, macName: '', deviceId: '' };
+        return { answered: false, paired: false, macName: '', deviceId: '', fixture: FIXTURE === '1' };
       }
     }
     const saved = loadPairing(store);
-    return { answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '' };
+    return { answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '', fixture: FIXTURE === '1' };
   },
 
   // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
@@ -3115,8 +3131,8 @@ const sources: Sources = {
   // opening (`round`). `minute` is the minute since launch, so a pause that ended shows as ended.
   loadNotify: async ([live, _version, round, minute, zone, locale, zero], store): Promise<Notify> => {
     const now = zero + minute * MINUTE;
-    let settings: NotifySettings | null | undefined = demoNotify;
-    let schedule: Schedule = { ...demoSchedule, timezone: demoSchedule.timezone || zone };
+    let settings: NotifySettings | null | undefined = fixtureNotify;
+    let schedule: Schedule = { ...fixtureSchedule, timezone: fixtureSchedule.timezone || zone };
     let github = true, mail = false, registered = true, error = '', cut = false, why = '', sure = false;
     if (live) {
       if (round !== notifyRead) {
@@ -3421,7 +3437,7 @@ const sources: Sources = {
       spaceFiles: spaceAgents.length > 0 ? fileLimit(spaceAgents[0].id, 'direct', live) : 0,
       spaceName: live ? macSpace : s.spaceName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
-      // A space has no main agent to choose (`main_agent` of `has` is false): only the demo shows the choice.
+      // A space has no main agent to choose (`main_agent` of `has` is false): only the fixture shows the choice.
       mainAgent: !live,
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut chat is always the first row; then the newest (the owner, 2026-11-30: Chats).
@@ -3451,7 +3467,7 @@ const sources: Sources = {
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
+    if (!live) return { pages: fixturePages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
@@ -3481,7 +3497,7 @@ const sources: Sources = {
         if (agent.space) {
           const direct = directWith(s, agent);
           if (!useLive) {
-            // The demo's space agent gets the words in its one-to-one chat, as a send there.
+            // The fixture's space agent gets the words in its one-to-one chat, as a send there.
             const chat = s.chats.get(direct);
             if (chat) {
               const at = newest(chat) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
@@ -3541,13 +3557,13 @@ const sources: Sources = {
     }
   },
 
-  // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
+  // A page as one HTML file (DocumentPage): the fixture's from the app's assets, the Mac's from GET /v1/documents/<id>/page
   // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
   openPage: async ([id, live, _round, _changed], _store, storage): Promise<PageFile> => {
     useLive = live;
     if (!live) {
-      const page = demoPages.find((d) => d.id === id);
-      return page ? { id, key: '', title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false, gone: false } : pageFailed(id, '', 'This page is not in the demo.');
+      const page = fixturePages.find((d) => d.id === id);
+      return page ? { id, key: '', title: page.title, path: `assets/fixture/pages/${id}.html`, error: '', old: false, gone: false } : pageFailed(id, '', 'This page is not in the fixture.');
     }
     if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
     if (pageGate.id === id) await pageGate.open;
@@ -3584,7 +3600,7 @@ const sources: Sources = {
   },
 
   // The actions of a page (LibraryDocumentView's menu): Pin and Unpin (PATCH /v1/documents/<id> with `pinned`, a key in
-  // `pins` of the member's layout file). The demo also deletes a page and shares it with its space; a page of a space
+  // `pins` of the member's layout file). The fixture also deletes a page and shares it with its space; a page of a space
   // offers neither (`fromSpace`, no `shares`). Each change shows at once in every list of pages; a refusal puts the page
   // back and says why, in the Mac's words, on the page.
   changePage: ([op, id, space, on]) => {
@@ -3598,7 +3614,7 @@ const sources: Sources = {
       : null;
     if (!edit) return refused('');
     if (!useLive) {
-      demoPages = demoPages.flatMap((d) => (d.id !== id ? [d] : [edit(d)].filter((x): x is LvDocument => x !== null)));
+      fixturePages = fixturePages.flatMap((d) => (d.id !== id ? [d] : [edit(d)].filter((x): x is LvDocument => x !== null)));
       return done;
     }
     if (op !== 'pin') return refused('');
@@ -3624,11 +3640,11 @@ const sources: Sources = {
   },
 
   // The words of a page for the system share sheet (GET /v1/documents/<id>).
-  // The demo shares the title and the summary.
+  // The fixture shares the title and the summary.
   pageWords: async ([id]): Promise<{ id: string; title: string; text: string; error: string }> => {
     if (!useLive) {
-      const page = demoPages.find((d) => d.id === id);
-      if (!page) return { id, title: '', text: '', error: 'This page is not in the demo.' };
+      const page = fixturePages.find((d) => d.id === id);
+      if (!page) return { id, title: '', text: '', error: 'This page is not in the fixture.' };
       return { id, title: page.title, text: [page.title, page.summary ?? ''].filter((t) => t !== '').join('\n\n'), error: '' };
     }
     try {
@@ -3641,7 +3657,7 @@ const sources: Sources = {
     }
   },
 
-  // A reaction on a message, or its removal. A chat with a space agent sends it (reactInDirect); a chat of the demo's
+  // A reaction on a message, or its removal. A chat with a space agent sends it (reactInDirect); a chat of the fixture's
   // agents keeps it in memory. A space has no chat of an agent of this Mac (`bots` of GET /v1/state is empty).
   reactMessage: ([chatId, id, emoji, on]) => {
     const chat = ensure().chats.get(chatId);
@@ -3694,7 +3710,7 @@ const sources: Sources = {
           sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos,
           receipt: '', held: editable.has(m.id), reactions: m.reactions, chosen: m.chosen ?? m.reactions,
           // A saved text, whole (not still streaming): in a chat with a space agent one that the Mac has (`entry`), or one of
-          // the demo.
+          // the fixture.
           react: m.kind === 'text' && !m.failed && !m.streaming && !m.fixed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !useLive || !!m.entry),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
           bubbles: m.kind !== 'text' ? [] : m.mine ? [{ key: '0', paras: parasOf(m.body) }] : bubblesOf(parasOf(m.body)),
@@ -3711,7 +3727,7 @@ const sources: Sources = {
     // A row that the next row follows has no small corner: only the last bubble of a group has it.
     for (let i = 0; i + 1 < lines.length; i++) if (lines[i + 1].follows) lines[i] = { ...lines[i], tail: false };
     // Under the newest message of the person, as Messages: Sending… while it goes, Not Delivered when it failed, else
-    // Delivered (a chat with a space agent, or the demo); in an agent's chat the rule below says Read or Delivered.
+    // Delivered (a chat with a space agent, or the fixture); in an agent's chat the rule below says Read or Delivered.
     const newestMine = lines.map((l) => l.mine && (l.kind === 'text' || l.kind === 'photos')).lastIndexOf(true);
     if (newestMine >= 0) {
       const sends = outgoing.get(chat.id) ?? [];
@@ -3827,7 +3843,7 @@ const sources: Sources = {
   // Opening a chat reads it: its unread count goes, and the notices of a space are seen. The New line keeps the read mark
   // that the chat opened with.
   // Delete of a chat, and its Undo or Restore. A chat with a space agent goes by the archive of its chat, on this Mac
-  // only. The demo also deletes a chat or an agent of its own, in memory; it keeps the Coconut agent.
+  // only. The fixture also deletes a chat or an agent of its own, in memory; it keeps the Coconut agent.
   // The row leaves Recent (or Deleted chats) at once, and comes back with the reason when the Mac refuses.
   archiveChat: ([id, on]) => {
     const s = ensure();
@@ -3853,7 +3869,7 @@ const sources: Sources = {
   },
 
 
-  // Rename of an agent of the demo or of a further chat of one ("..." of its chat): the new name shows at once
+  // Rename of an agent of the fixture or of a further chat of one ("..." of its chat): the new name shows at once
   // everywhere (`nameChat`). A space has no such chat, so `renameChat` sends nothing.
   nameChat: async ([id, name]): Promise<{ ok: boolean; error: string }> => {
     const s = ensure();
@@ -3918,7 +3934,7 @@ const sources: Sources = {
     const agentMain = s.chats.get(agentId);
     if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, store, storage, native, files, photos, heading);
     // Exactly the agent that the bar named at Send: one that is gone since then gets no words that were for another.
-    // A space has no agent of this Mac (`bots` of GET /v1/state is empty): only the demo starts such a chat.
+    // A space has no agent of this Mac (`bots` of GET /v1/state is empty): only the fixture starts such a chat.
     const agent = s.agents.find((p) => p.id === agentId);
     if (!agent || useLive) return { id: '' };
     s.counter += 1;
@@ -3936,7 +3952,7 @@ const sources: Sources = {
   },
 
   // A message of a chat shows at once, with the files that were attached, and `sendMessage` then sends it: the words, a
-  // row of the photos, which show from the phone's copies, and a row for each other file (in the demo their names close
+  // row of the photos, which show from the phone's copies, and a row for each other file (in the fixture their names close
   // the words as a line of code). A chat of the Mac keeps its rows in `outgoing` until the Mac's state has them.
   queueMessage: ([chatId, typed, files, photos, at, replyId]) => {
     const s = ensure();
@@ -3964,7 +3980,7 @@ const sources: Sources = {
       // A message to an agent that works waits for its next turn, as a bubble with Delivered under it.
       if (chat.run && words !== '') {
         const id = `${chat.id}-q${s.counter}`;
-        const task = chat.queue[0]?.task ?? `demo-task-${chat.id}`;
+        const task = chat.queue[0]?.task ?? `fixture-task-${chat.id}`;
         chat.queue = [...chat.queue, { id, task, text: words, files: [], state: 'queued' }];
         everHeld.set(id, task);
         chat.messages = [...chat.messages, message(id, 'text', true, at, words, { reads: true, ...quoted })];
@@ -4048,19 +4064,17 @@ const sources: Sources = {
       version += 1;
       return { ok: true };
     }
-    // A space has only chats with its agents (`bots` of GET /v1/state is empty): another chat is the demo's.
+    // A space has only chats with its agents (`bots` of GET /v1/state is empty): another chat is the fixture's.
     if (useLive) return { ok: false };
     const s = ensure();
     const chat = s.chats.get(chatId);
     if (chat && chat.kind === 'agent' && !chat.run) chat.run = { startedAt: localAt(s, send.at), phase: PHASES.thinking, detail: '' };
-    // The demo's space agent types at once (demoReply).
-    if (chat && chat.kind === 'direct' && !useLive) chat.run = { startedAt: localAt(s, send.at), phase: PHASES.working, detail: '' };
     // A new message shows an archived chat with a space agent again, as the Mac's list does.
     if (chat && hasThreads(chat)) chat.archived = false;
     return { ok: true };
   },
 
-  // Stop of a turn of the demo: the working line goes. A space has no task of this Mac to stop (`tasks` of GET
+  // Stop of a turn of the fixture: the working line goes. A space has no task of this Mac to stop (`tasks` of GET
   // /v1/state is empty).
   stopTurn: ([chatId]) => {
     const chat = ensure().chats.get(chatId);
@@ -4069,7 +4083,7 @@ const sources: Sources = {
     return done;
   },
 
-  // Edit and Delete of a message that a task of the demo holds for its next turn (the long press on its bubble). A
+  // Edit and Delete of a message that a task of the fixture holds for its next turn (the long press on its bubble). A
   // space has no such message (`tasks` of GET /v1/state is empty).
   editQueued: ([chatId, id, text]) => {
     const words = text.trim();
@@ -4103,19 +4117,19 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // Whether this phone is signed in to GitHub, and as whom (`login`, empty when GitHub did not say). The demo is signed in.
+  // Whether this phone is signed in to GitHub, and as whom (`login`, empty when GitHub did not say). The fixture is signed in.
   loadGithub: ([live], store) => {
-    if (!live) return { signedIn: demoGithub.signedIn, login: demoGithub.signedIn ? 'demo' : '' };
+    if (!live) return { signedIn: fixtureGithub.signedIn, login: fixtureGithub.signedIn ? 'fixture' : '' };
     const kept = githubKept(store);
     return { signedIn: kept !== null, login: kept?.login ?? '' };
   },
 
   // The start of a sign-in (POST /login/device/code): the code that the person types on github.com, the address of
-  // that page and the seconds between two asks. The demo gives a code that GitHub does not know.
+  // that page and the seconds between two asks. The fixture gives a code that GitHub does not know.
   startGithub: async ([live]) => {
     const address = `${GITHUB_SITE}/login/device`;
     if (!live) {
-      demoGithub.asked = true;
+      fixtureGithub.asked = true;
       return { ok: true, code: 'WDJB-MJHT', address, interval: 2, error: '' };
     }
     githubAsk = null;
@@ -4137,8 +4151,8 @@ const sources: Sources = {
   pollGithub: async ([live], store) => {
     const idle = { status: 'idle', interval: 0, error: '' };
     if (!live) {
-      if (!demoGithub.asked) return idle;
-      [demoGithub.asked, demoGithub.signedIn] = [false, true];
+      if (!fixtureGithub.asked) return idle;
+      [fixtureGithub.asked, fixtureGithub.signedIn] = [false, true];
       return { ...idle, status: 'done' };
     }
     const ask = githubAsk;
@@ -4182,14 +4196,14 @@ const sources: Sources = {
 
   // Leaving the sign-in screen: the code of a sign-in that waits is dropped.
   dropGithubAsk: () => {
-    [githubAsk, demoGithub.asked] = [null, false];
+    [githubAsk, fixtureGithub.asked] = [null, false];
     return { ok: true };
   },
 
   // Sign out: the phone forgets the token. GitHub keeps the permission of the app until the person revokes it there.
   signOutGithub: ([live], store) => {
     if (live) githubOut(store);
-    else [demoGithub.signedIn, demoGithub.asked] = [false, false];
+    else [fixtureGithub.signedIn, fixtureGithub.asked] = [false, false];
     return { ok: true };
   },
 
@@ -4222,7 +4236,7 @@ const sources: Sources = {
   // that the person signs in again. `loaded` is false until the first read after a sign-in ends.
   loadIssues: ([live, _signedIn, zero], store): Issues => {
     useLive = live;
-    if (!live) return { signedIn: demoGithub.signedIn, items: issueRows().map((i) => issueView(i, zero)), fault: '', loaded: true };
+    if (!live) return { signedIn: fixtureGithub.signedIn, items: issueRows().map((i) => issueView(i, zero)), fault: '', loaded: true };
     const kept = githubKept(store);
     return { signedIn: kept !== null, items: kept ? issueRows().map((i) => issueView(i, zero)) : [], fault: githubFault, loaded: kept === null || githubRead || githubFault !== '' };
   },
@@ -4233,7 +4247,7 @@ const sources: Sources = {
     const view = (c: IssueSaid, i: number): IssueComments['comments'][number] => ({
       key: `${c.id ?? i}`, author: c.author, at: c.at !== undefined ? zero + c.at : parse(c.created_at), body: parasOf(c.body ?? ''),
     });
-    if (!live) return { id, comments: (demoIssues().said.get(id) ?? []).map(view), error: '' };
+    if (!live) return { id, comments: (fixtureIssues().said.get(id) ?? []).map(view), error: '' };
     try {
       const said: LvIssueComment[] = [];
       let next = issuePath(id) === '' ? '' : `${issuePath(id)}/comments?per_page=100`;
@@ -4260,7 +4274,7 @@ const sources: Sources = {
   // One act of the person on an item of the inbox, written to GitHub as the person: `comment` with the words (POST
   // .../comments, the words and nothing more), `tick` with the number of the checkbox, whether it is ticked and its
   // words as the phone showed them (the body is read fresh, that one checkbox changes, PATCH of the body), or `close`
-  // (PATCH: closed as completed, an issue only). `at` is the time of the act, for the demo. The list shows the item of
+  // (PATCH: closed as completed, an issue only). `at` is the time of the act, for the fixture. The list shows the item of
   // the answer at once. A refusal (the issue changed on GitHub) and a cut say why, and a tick goes back.
   actIssue: async ([id, act, words, index, checked, text, at], store) => {
     const tick = `${id} ${index}`;
@@ -4272,17 +4286,17 @@ const sources: Sources = {
     };
     if (!useLive) {
       ended();
-      const demo = demoIssues();
-      const item = demo.items.find((i) => i.id === id);
+      const kept = fixtureIssues();
+      const item = kept.items.find((i) => i.id === id);
       if (!item) return { ok: false, error: 'This issue is not in your inbox.', id, act, closed: false };
       const say = (body: string): void => {
-        demo.count += 1;
-        demo.said.set(id, [...(demo.said.get(id) ?? []), { id: `demo-said-${demo.count}`, author: 'you', body, url: '', created_at: '', at: at - launchAt }]);
+        kept.count += 1;
+        kept.said.set(id, [...(kept.said.get(id) ?? []), { id: `fixture-said-${kept.count}`, author: 'you', body, url: '', created_at: '', at: at - launchAt }]);
         item.comments += 1;
       };
       if (act === 'comment') say(words.trim());
       else if (act === 'tick') item.tasks = item.tasks.map((t) => (t.index === index ? { ...t, checked } : t));
-      else demo.items = demo.items.filter((i) => i.id !== id);
+      else kept.items = kept.items.filter((i) => i.id !== id);
       item.at = at - launchAt;
       return { ok: true, error: '', id, act, closed: act === 'close' };
     }
@@ -4331,11 +4345,11 @@ const sources: Sources = {
   // The one call of the one bar (docs/exact.md, "POST /v1/decide"; backend/coconut/decide.py): one route
   // of the Mac says what the words want. `open` opens a place, `layout` changes the layout here. Any other answer, a Mac without the
   // route (404), one without its settings file (503), any other failure and an answer that takes over DECIDE_WAIT give
-  // `agent`: the words go to the agent as they are. The demo answers with its keyword matcher.
+  // `agent`: the words go to the agent as they are. The fixture answers with its keyword matcher.
   decideWords: async ([sentence, live, screen, go, json, shown]) => {
     const agent = { sentence, action: 'agent', reason: '', target: '', targetKind: '', json: '', size: '' };
     let d: Record<string, unknown> | null = null;
-    if (!live) d = demoAnswer(sentence, go);
+    if (!live) d = fixtureAnswer(sentence, go);
     // The route takes 1 to 1,000 characters and a context of at most 32 KiB: longer words go to the agent at once. So do
     // words that are surely for the agent (`surelyAsk`): no call waits before their chat starts.
     else if (sentence.length > 1000 || new TextEncoder().encode(screen + go).length > 32 * 1024) return agent;
@@ -4396,30 +4410,7 @@ const sources: Sources = {
     return { json: lastArranged, error: '' };
   },
 
-  // The demo's space agent answers as a Mac's does: a short message after 2 seconds while its sign stays (demoReply),
-  // then the long one 6 seconds later, which ends the sign (demoFollow).
-  demoReply: async ([chatId]) => {
-    const chat = ensure().chats.get(chatId);
-    if (useLive || !chat || chat.kind !== 'direct') return { ok: false, chat: '' };
-    await new Promise<void>((resolve) => setTimeout(resolve, 2000));
-    const s = ensure();
-    s.counter += 1;
-    chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND, 'On it. I am checking the refunds now.', { author: chat.agentName })];
-    return { ok: true, chat: chatId };
-  },
-  demoFollow: async ([chatId]) => {
-    const chat = ensure().chats.get(chatId);
-    if (useLive || !chat || chat.kind !== 'direct') return { ok: false };
-    await new Promise<void>((resolve) => setTimeout(resolve, 6000));
-    const s = ensure();
-    s.counter += 1;
-    chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
-      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\n| Seller | Refund | State |\n| --- | --- | --- |\n| Studio A | $42 | Reversed |\n| Studio B | $38 | Reversed |\n\nThe check `refunds` found them:\n\n```\nrefunds --day friday --same-buyer --sellers all --since 2026-11-27\n```\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.agentName })];
-    chat.run = null;
-    return { ok: true };
-  },
-
-  // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The demo, a
+  // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The fixture, a
   // read that fails and a file that the Mac cannot read keep the phone's copy.
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
@@ -4490,7 +4481,7 @@ const sources: Sources = {
     return { json: lastArranged, error: '' };
   },
 
-  // Model and Effort change the model and the effort of every chat of the demo, in the fixture's catalog. A space has
+  // Model and Effort change the model and the effort of every chat of the fixture, in its catalog. A space has
   // no catalog, so it changes nothing. A new model takes its own default effort.
   setModel: ([_chatId, key]) => {
     const catalog = catalogNow();

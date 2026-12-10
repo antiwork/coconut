@@ -1,6 +1,6 @@
 // The parts of the interface that a sentence can change (the one call of the bar, docs/exact.md "POST /v1/decide").
 // Each element has an id, a plain name, other names a person may say, and the operations it allows. The model
-// of the service chooses from these ids; it generates no interface. The local matcher below is the demo's answer, with no Mac.
+// of the service chooses from these ids; it generates no interface. The local matcher below is the fixture's answer, with no Mac.
 // The one bar applies `tab_bar`, `text_size` and `reset_all` (app.ts, layoutChange); the service's port names the rest.
 
 export const OPERATIONS = ['hide', 'show', 'move_first', 'move_last', 'bigger', 'smaller', 'compact', 'roomy', 'one_column', 'recolor', 'reset_all'] as const;

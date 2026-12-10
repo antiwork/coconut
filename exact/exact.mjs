@@ -106,5 +106,9 @@ if (process.env.EXACT_REFRESH_FILE_DEPENDENCIES === EXACT) {
 const service = resolve(import.meta.dir, 'modules/apple/notification-service'), [verb, host] = process.argv.slice(2);
 rmSync(service, { recursive: true, force: true });
 if (!['mac', 'release'].includes(verb) && !['mac', 'macos'].includes(host)) cpSync(resolve(import.meta.dir, 'notification-service'), service, { recursive: true });
+// Coconut: the tests have no Mac, so `test` and `verify` build the app with the fixture (COCONUT_FIXTURE of app.json's
+// `env`, docs/exact.md "The fixture of the tests"). No other verb sets it: a build for a person has no fixture. Put
+// these lines back after `bun exact.mjs update` too.
+if (['test', 'verify'].includes(verb)) process.env.COCONUT_FIXTURE ??= '1';
 const { run } = await import(resolve(EXACT, 'scripts/app-cli.mjs'));
 process.exit(await run({ dir: import.meta.dir, name: "coconut", exact2: EXACT, args: process.argv.slice(2) }));

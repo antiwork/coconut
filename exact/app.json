@@ -41,6 +41,7 @@
     }
   },
   "before_build": ["bun", "install", "--frozen-lockfile"],
+  "env": ["COCONUT_FIXTURE"],
   "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Coconut",
   "short_name": "Coconut",
