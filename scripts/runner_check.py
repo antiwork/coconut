@@ -14,7 +14,11 @@ The harnesses are real code with a stand-in at the far end:
 - Claude Code is a script that speaks stream-json (FAKE_CLAUDE), found through COCONUT_CLAUDE.
 
 The wait after a start of the service (gateway_bridge.GRACE_SECONDS, 90 seconds) is GRACE seconds in the service of
-the check, so the check does not wait a minute and a half for each start. Nothing else of the bridge is changed.
+the check, so the check does not wait a minute and a half for each start. The service of the check also holds a poll
+for POLL seconds at most, not 25. The service holds the poll of a runner that ended until its time is over, and such a
+poll can take one turn, which the next poll of the living runner then takes again 5 seconds later
+(gateway_bridge.HANDOFF_SECONDS). That is how the bridge works for each adapter that restarts. The check stops runners
+on purpose, so it waits until such a poll is over before it gives the next turn. Nothing else of the bridge is changed.
 
 Each line of the output is one check. The exit status is 1 when a check fails.
 """
@@ -46,6 +50,8 @@ from coconut.usage import GATEWAY_USAGE, checked_usage  # noqa: E402
 
 # The wait after a start, in the service of this process (see above).
 GRACE = 4
+# The longest time for which the service of this process holds a poll (see above).
+POLL = 3
 OUTSIDE = 'from outside'
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
@@ -53,6 +59,8 @@ FAKE_CLAUDE = r'''#!/usr/bin/env python3
 import json, pathlib, subprocess, sys, time, uuid
 args = sys.argv[1:]
 here = pathlib.Path(__file__).parent
+if (here / 'crash').exists() and args[:2] != ['auth', 'status']:
+    sys.exit(1)  # as a process that ends before its first line, for example in an update
 if args[:2] == ['auth', 'status']:
     signed = not (here / 'signed-out').exists()
     print(json.dumps({'loggedIn': signed, 'authMethod': 'fake' if signed else 'none'}))
@@ -139,7 +147,7 @@ class ModelServer(ThreadingHTTPServer):
 
 class Check:
     def __init__(self):
-        self.failed = 0
+        self.failed: list[str] = []
         self.scratch = Path(tempfile.mkdtemp(prefix='coconut-runner-check-', dir='/tmp')).resolve()
         self.data, self.home = self.scratch / 'data', self.scratch / 'agent'
         self.home.mkdir()
@@ -153,6 +161,7 @@ class Check:
         self.usage: dict[str, dict] = {}
         self.child = self.service = None
         gateway_bridge.GRACE_SECONDS = GRACE
+        gateway_bridge.POLL_SECONDS = POLL
         self.open(self.data)
         self.home = self.declare(self.home)
 
@@ -192,6 +201,7 @@ class Check:
         if name:
             self.child = runner.RunnerChild(self.data, name)
             self.child.start()
+            self.bridge.bundled_on = True
             self.until(lambda: self.child.process is not None, 10)
         return name
 
@@ -203,13 +213,14 @@ class Check:
             return json.loads(response.read())
 
     def say(self, name: str, ok: bool, detail: str = '') -> None:
-        self.failed += not ok
+        if not ok:
+            self.failed.append(name)
         print(f'{"ok  " if ok else "FAIL"} {name}' + (f' ({detail})' if detail else ''), flush=True)
 
-    def ask(self, text: str, chat: str = 'chat-1') -> dict:
+    def ask(self, text: str, chat: str = 'chat-1', home: Path | None = None) -> dict:
         """Give one turn to the bridge and follow it in a thread. The answer has its events, each with its time."""
         turn = {'events': [], 'error': None, 'done': threading.Event()}
-        turn['id'] = self.bridge.submit_turn('check', str(self.home), chat, text, chat_name='Check', team={
+        turn['id'] = self.bridge.submit_turn('check', str(home or self.home), chat, text, chat_name='Check', team={
             'member': '', 'member_name': 'Ada', 'rules': 'You are in a check.', 'context': None},
             deadline=time.monotonic() + 120)
 
@@ -223,8 +234,8 @@ class Check:
         threading.Thread(target=follow, daemon=True).start()
         return turn
 
-    def answer(self, text: str, chat: str = 'chat-1', wait: float = 60) -> dict:
-        turn = self.ask(text, chat)
+    def answer(self, text: str, chat: str = 'chat-1', wait: float = 60, home: Path | None = None) -> dict:
+        turn = self.ask(text, chat, home)
         turn['done'].wait(wait)
         return turn
 
@@ -269,12 +280,23 @@ class Check:
     def start(self, name: str) -> None:
         # Only the file of the setting: `use`, which also empties the record of the outside adapters, has its own check.
         (self.data / runner.SETTING).write_text(name + '\n')
+        time.sleep(POLL + 0.5)  # The poll of a runner that the check stopped before is over.
         with self.bridge.lock:
             # The poll of a runner that the check stopped before does not count for this one.
             self.bridge.adapters.clear()
         self.child_start()
         self.say(f'{name}: the runner polls for the agent folder', self.until(
             lambda: self.child.process is not None and self.bridge.connected(str(self.home))))
+
+    def restarted(self, old: int) -> int:
+        """Wait for the runner that the child starts after the runner `old` ended, and for its first poll. Return its
+        process ID. A poll of the old runner that the service still holds does not count."""
+        self.until(lambda: self.child.process is not None and self.child.process.pid != old, 60)
+        time.sleep(POLL + 0.5)  # The poll of the old runner is over.
+        with self.bridge.lock:
+            self.bridge.adapters.clear()
+        self.until(lambda: self.bridge.connected(str(self.home)), 60)
+        return self.child.process.pid
 
     def harness(self, name: str, resumed: str, fresh: str, sign_out, sign_in, signed_out: str) -> None:
         self.start(name)
@@ -302,11 +324,8 @@ class Check:
         # The harness lost the session of the chat: the turn runs in a new one, and the chat is not broken for good.
         sessions = self.data / 'runner' / 'sessions.json'
         sessions.write_text(json.dumps({name: {'chat-1': '20200101-000000-gone'}}))
-        with self.bridge.lock:
-            self.bridge.adapters.clear()
-        os.kill(self.child.process.pid, signal.SIGTERM)  # The runner reads the map at its start.
-        self.until(lambda: self.bridge.connected(str(self.home)), 30)
-        pid = self.child.process.pid
+        os.kill(pid, signal.SIGTERM)  # The runner reads the map at its start.
+        pid = self.restarted(pid)
         lost = self.answer('after a lost session')
         self.say(f'{name}: a session that the harness lost starts a new one', self.ended(lost) == 'completed'
                  and any(fresh in text for text in self.texts(lost)) and len(self.shown(lost)) == 1
@@ -354,6 +373,15 @@ class Check:
         sign_in()
 
         if name == 'claude-code':
+            # A process that ends without a word is a failed turn, and the chat keeps its session.
+            sessions_before = sessions.read_text()
+            (self.fake.parent / 'crash').write_text('')
+            crashed = self.answer('the harness crashes')
+            (self.fake.parent / 'crash').unlink()
+            kept = self.answer('after the crash')
+            self.say(f'{name}: a process that ends without a word fails the turn and keeps the session',
+                     self.shown(crashed) == [UNFINISHED] and sessions.read_text() == sessions_before
+                     and any(resumed in text for text in self.texts(kept)), repr(self.shown(crashed) + self.texts(kept)))
             # Only the stand-in for Claude Code can start a command that outlives its turn.
             command = self.fake.parent / 'command.pid'
             done = self.answer('a command stays')
@@ -367,15 +395,11 @@ class Check:
             os.kill(pid, signal.SIGKILL)
             time.sleep(1)
             orphan = alive(left)
-            self.until(lambda: self.child.process.pid != pid, 20)
-            self.say(f'{name}: the next runner ends what the turn of a killed runner left',
-                     orphan and self.until(lambda: not alive(left), 20)
-                     and json.loads((self.data / 'runner' / 'running.json').read_text()) == {})
             self.bridge.cancel(hung['id'])
-            pid = self.child.process.pid
-            with self.bridge.lock:
-                self.bridge.adapters.clear()
-            self.until(lambda: self.bridge.connected(str(self.home)), 30)
+            pid = self.restarted(pid)
+            self.say(f'{name}: the next runner ends what the turn of a killed runner left',
+                     orphan and self.until(lambda: not alive(left), 20) and self.until(
+                         lambda: json.loads((self.data / 'runner' / 'running.json').read_text()) == {}, 10))
 
         hung = self.ask('hang', 'chat-3')
         running = self.until(lambda: self.below(pid) and self.bridge.turns[hung['id']].shown)
@@ -408,12 +432,12 @@ class Check:
         except (OSError, ValueError):
             return {}
 
-    def waits(self, text: str, seconds: float) -> tuple[dict, bool]:
+    def waits(self, text: str, seconds: float, home: Path | None = None) -> tuple[dict, bool]:
         """Give a turn and watch it for some seconds. Return it, and whether nobody took it in that time."""
-        turn = self.ask(text)
+        turn = self.ask(text, home=home)
         time.sleep(seconds)
         state = self.bridge.turns[turn['id']].state if turn['id'] in self.bridge.turns else 'gone'
-        return turn, state == 'pending' and not turn['events'] and not self.bridge.connected(str(self.home))
+        return turn, state == 'pending' and not turn['events'] and not self.bridge.connected(str(home or self.home))
 
     def existing_mac(self, key) -> None:
         """A Mac from before the runner of Coconut: an agent that answers in its chats through an outside adapter, no
@@ -428,7 +452,8 @@ class Check:
         (self.home / 'sessions').mkdir()
         (self.home / 'config.json').write_text('{"owner": "Ada Lovelace (Analytical Engines)", "effort": "low"}\n')
         (self.home / 'SOUL.md').write_text('You are the agent of the check.\n')
-        (self.home / '.env').write_text('ANTHROPIC_API_KEY=no-key-of-the-home\nOTHER=1\n' + key())
+        (self.home / '.env').write_text('ANTHROPIC_API_KEY=no-key-of-the-home\nOTHER=1\nPYTHONHOME=/nonexistent\n'
+                                        'HOME=/nonexistent\nDYLD_INSERT_LIBRARIES=/nonexistent/x.dylib\n' + key())
         (self.home / '.env').chmod(0o640)
 
         def own():
@@ -491,6 +516,11 @@ class Check:
                      had == [str(self.home)] and any('pong: after use mote' in text for text in self.texts(turn))
                      and runner.setting(self.data) == ('mote', True), f'{time.monotonic() - started:.1f} s, '
                      + repr(self.texts(turn)))
+            passed = runner.harness('mote', self.data).command_line(self.home, None)[1]
+            self.say('existing Mac: of the key file of the home, mote gets the key and the address of the model only',
+                     passed.get('ANTHROPIC_API_KEY') == 'no-key-of-the-home' and 'ANTHROPIC_BASE_URL' in passed
+                     and not {'PYTHONHOME', 'DYLD_INSERT_LIBRARIES', 'OTHER'} & set(passed)
+                     and passed.get('HOME') == os.environ.get('HOME'))
             self.say('existing Mac: mote ran with the key of the home, and the home keeps its config, soul and key file',
                      own() == before and not (self.data / 'mote' / 'mote.env').exists()
                      and len(list((self.home / 'sessions').glob('*.jsonl'))) == 1)
@@ -510,6 +540,46 @@ class Check:
         stop.set()
         thread.join()
 
+        # `use` while the service runs: the service sees it, and its next write keeps it.
+        had = runner.choose(self.data, 'mote')
+        seen = not self.bridge.outside(str(self.home))
+        other = str(self.scratch / 'other')
+        self.call('POST', '/v1/gateway/poll', {'home': other, 'active': [], 'wait': 0})
+        self.say('existing Mac: `use` while the service runs is not lost when the service writes the record',
+                 had == [str(self.home)] and seen and self.record() == {'outside': [other], 'bundled': [],
+                                                                        'chosen': True}, json.dumps(self.record()))
+
+        # The record is broken at a start, here an empty file as after a crash: it counts as no record.
+        self.shut()
+        (self.data / 'runner' / 'homes.json').write_text('')
+        self.open(self.data)
+        self.child_start()
+        pid = self.child.process.pid
+        self.say('existing Mac: a record that cannot be read is set aside, and the homes of the chats are outside again',
+                 self.record() == {'outside': [str(self.home)], 'bundled': [], 'chosen': False}
+                 and (self.data / 'runner' / 'homes.json.bad').exists() and self.bridge.outside(str(self.home)),
+                 json.dumps(self.record()))
+
+        # An agent whose chat goes on after the update, before its outside adapter polled: a mote home with a key.
+        late = self.scratch / 'late'
+        late.mkdir()
+        (late / 'sessions').mkdir()
+        (late / 'config.json').write_text('{"owner": "Ada Lovelace (Analytical Engines)", "effort": "low"}\n')
+        (late / '.env').write_text('ANTHROPIC_API_KEY=no-key-of-the-home\n' + key())
+        late = self.declare(late)
+        view = next(agent for agent in self.call('GET', '/v1/team/bots')['bots'] if agent['home'] == str(late))
+        turn, waited = self.waits('to the late agent', GRACE + 6, late)
+        self.say('existing Mac: the runner takes no turn of an agent whose chat goes on later, before its adapter polled',
+                 waited and view['outside'] is True and self.bridge.grace_left(str(late)) == 0
+                 and not self.below(pid) and not list((late / 'sessions').iterdir()),
+                 self.bridge.turns[turn['id']].state)
+        stop, thread, taken = self.adapter(late)
+        turn['done'].wait(20)
+        self.say('existing Mac: the outside adapter of that agent answers the turn that waited',
+                 self.texts(turn) == [OUTSIDE], repr(self.texts(turn)))
+        stop.set()
+        thread.join()
+
     def new_mac(self, key, signed_out: str) -> None:
         """A new Mac: no setting, no record, and the agent comes after the first start of the service."""
         self.shut()
@@ -520,17 +590,35 @@ class Check:
         self.home = self.declare(self.scratch / 'new')
         left = self.bridge.grace_left(str(self.home))
         turn = self.answer('no key yet')
-        after = turn['events'][0][2] - self.bridge.started if turn['events'] else 0
+        after = turn['events'][0][2] - self.bridge.first[str(self.home)] if turn['events'] else 0
         self.say('new Mac: a turn in the wait after a start is not dropped, and without a key the chat gets one '
                  'message of the set-up', name == 'mote' and 0 < left <= GRACE and after >= GRACE
                  and self.texts(turn) == [signed_out] and self.ended(turn) == 'completed'
-                 and len(turn['events']) == 2, f'answered {after:.1f} s after the start, wait {GRACE} s: '
+                 and len(turn['events']) == 2, f'answered {after:.1f} s after its chat went on, wait {GRACE} s: '
                  + repr(self.texts(turn)))
         key(self.data)
         turn = self.answer('with a key')
         self.say('new Mac: with a key the runner answers, and the record names the home as its own',
                  any('pong: with a key' in text for text in self.texts(turn))
                  and self.record().get('bundled') == [str(self.home)], json.dumps(self.record()))
+        # An agent whose chat goes on long after the start of the service: its wait counts from that moment.
+        time.sleep(max(0.0, self.bridge.started + GRACE + 1 - time.monotonic()))
+        second = self.declare(self.scratch / 'second')
+        on = time.monotonic()
+        turn = self.answer('to the second agent', home=second)
+        after = turn['events'][0][2] - on if turn['events'] else 0
+        self.say('new Mac: the wait of an agent counts from the moment its chat went on',
+                 GRACE - 0.5 <= after and any('pong: to the second agent' in text for text in self.texts(turn)),
+                 f'answered {after:.1f} s after its chat went on, {on - self.bridge.started:.1f} s after the start')
+        # An agent folder with the config.json of another program: the runner leaves it, and the agent says so.
+        foreign = self.scratch / 'foreign'
+        foreign.mkdir()
+        (foreign / 'config.json').write_text('{"name": "another tool"}\n')
+        foreign = self.declare(foreign)
+        turn = self.answer('to the foreign folder', home=foreign)
+        self.say('new Mac: a config.json of another program stays as it is, and the chat gets one message of the set-up',
+                 self.shown(turn) == [signed_out] and sorted(path.name for path in foreign.iterdir()) == ['config.json']
+                 and (foreign / 'config.json').read_text() == '{"name": "another tool"}\n', repr(self.shown(turn)))
         self.shut()
         gateway_bridge.GRACE_SECONDS = 60
         try:
@@ -662,14 +750,26 @@ def main() -> int:
             print('skip mote: this checkout has no vendor/mote.')
             check.missing()
         service_process(check)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        check.failed.append('the check itself had a fault (see the lines above)')
     finally:
-        check.close()
-    left = [pid for pid in check.below(os.getpid()) if alive(pid)]
-    check.say('the check leaves no process', not left, repr(left))
-    if not check.failed:
+        try:
+            check.close()
+        except Exception:
+            check.failed.append('the service of the check did not close')
+        left = [pid for pid in check.below(os.getpid()) if alive(pid)]
+        check.say('the check leaves no process', not left, repr(left))
+        # The scratch folder always goes, also after a failed check or a fault of the check itself.
         shutil.rmtree(check.scratch, ignore_errors=True)
-    print('Each check passed.' if not check.failed else f'{check.failed} checks failed. The scratch folder stays.')
-    return 1 if check.failed else 0
+    if not check.failed:
+        print('Each check passed.')
+        return 0
+    print(f'{len(check.failed)} checks failed:')
+    for name in check.failed:
+        print(f'FAIL {name}')
+    return 1
 
 
 if __name__ == '__main__':
