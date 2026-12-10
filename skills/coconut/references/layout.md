@@ -8,6 +8,8 @@ The app opens on a tab bar with four tabs: Finance, Product, Support and Chat. T
 - `text`: the size of all text, `smaller`, `normal`, `bigger` or `biggest`. A missing field is `normal`.
 - `pins`: a list of at most 20 page keys that the app shows as pins. Add or remove a key when the member asks to pin or unpin a page.
 
+The space has a file of its own: `layout.json` in the folder of the space, the folder of its agent (an agent shared with only that space). The service gives it to each phone member of the space with the member's layout. Only its `tabs` will count, as the page tabs of a member whose own file has none; that comes with a change of the app, and the app of today does not read it. Edit the space's file only when a member asks to change the tabs of the whole space.
+
 1. Read `layout.json`.
 2. Change only the fields that the member named. Keep every other field as it is.
 3. Write one JSON object of at most 16 KB to `layout.json`. The app reads the file again when it connects next.
