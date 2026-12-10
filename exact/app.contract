@@ -25,6 +25,8 @@ use attestationStatus, AttestationStatus from "@exact/attestation"
 routes nav
   tab home "/"
     chat "/chat/:id"
+    // What another app shared to Coconut (app.json share_target): the note, the agent and Send.
+    share "/share"
     photo "/photo"
     page "/page/:id"
     file "/file/:id"
@@ -133,6 +135,13 @@ component Coconut
   // that the Mac marks).
   derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
   state mainPick = "" persist
+  // A share from another app (route `share`): the agent that the person chose (empty: the bar's agent), the words as edited
+  // for the share's entry, and the words of a share that did not go, kept over a relaunch (the files are not: their tokens
+  // end with the launch).
+  state shareTo = ""
+  state shareEdit = ""
+  state shareEditAt = -1
+  state shareKept = "" persist
   // The name in the space button at the top of Home: the name that the space gives (`space_name`), else the name of the paired Mac.
   derive spaceName = home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac")
   // Notifications have no settings in the app: iOS manages them (the owner, 2026-12-09). Settings has only iOS's
@@ -385,9 +394,9 @@ component Coconut
   derive tabPageId = match tabPages.filter(p => not p.fromSpace).concat(tabPages.filter(p => p.fromSpace)).at(0) { case some(p) => p.id, case none => (mode == "live" and library.loaded and not libraryFailed ? tabKey(nav.tab) : "") }
   derive tabPageKept = match pagesKept.filter(f => f.id == tabPageId).at(0) { case some(f) => f.path, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => (oneBar ? "" : tabPageId) }
-  // The tab bar hides under a chat, the photos, a file and the page of an issue, which have their own bars, and under
-  // the sign-in to GitHub.
-  derive barHidden = oneBar or ["chat", "photo", "file", "issue", "github", "recent", "home"].includes(top(nav).name)
+  // The tab bar hides under a chat, the photos, a file, the page of an issue and the share sheet, which have their own bars, and
+  // under the sign-in to GitHub.
+  derive barHidden = oneBar or ["chat", "photo", "file", "issue", "share", "github", "recent", "home"].includes(top(nav).name)
   derive unreadChats = home.chats.filter(c => c.unread > 0).length
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
@@ -1499,6 +1508,37 @@ component Coconut
     send shown = setModel(chat.id, value)
   action chooseEffort(value: string)
     send shown = setEffort(chat.id, value)
+  // What arrived at /share: the words (title, text and link), the files by token.
+  derive sharing = top(nav).name == "share"
+  derive shareIncoming = sharedFiles(top(nav), "files")
+  derive shareWords = [searchParam(top(nav), "title"), searchParam(top(nav), "text"), searchParam(top(nav), "url")].filter(t => t != "").join("\n\n")
+  derive shareNote = shareEditAt == top(nav).id ? shareEdit : (shareWords != "" ? shareWords : shareKept)
+  derive shareAgent = match home.agents.concat(home.spaceAgents).filter(a => a.id == shareTo).at(0) { case some(a) => a, case none => barAgent }
+  derive shareReady = mode == "live" and shareIncoming.pending == 0 and (shareNote.trim() != "" or shareIncoming.files.length > 0) and shareAgent.id != "" and not pending(started)
+  action editShare(v: string)
+    shareEdit = v
+    shareEditAt = top(nav).id
+    shareKept = v
+  action chooseShareTo(id: string)
+    shareTo = id
+  action shareCancel
+    shareKept = ""
+    nav = back(nav)
+  // Send: the words and the files go to the agent as one new chat, by the path of the bar's Send (`startChat`). The words
+  // wait in `shareKept` until the Mac took them; the chat opens when it did (afterStart).
+  action shareSend
+    if shareReady
+      barNote = ""
+      barTo = shareAgent.id
+      sendFrom = "share"
+      sendRoute = top(nav).id
+      barWords = shareNote.trim()
+      barFiles = shareIncoming.files
+      barPhotos = photos.slice(0, 0)
+      send started = startChat(shareAgent.id, shareNote.trim(), time.epochAtZero + performanceNow(), shareIncoming.files, photos.slice(0, 0), "", "")
+      shareKept = ""
+      shareEdit = ""
+      shareEditAt = -1
   action pickFile
     showPicker("attach-file")
   action pickPhoto
@@ -2153,6 +2193,42 @@ component Coconut
                         FileChips(count=attached.length)
                           for n in attached key=n.path
                             FileChip(name=n.name, remove=detach(n.path), still=still)
+              // What another app shared (app.json share_target): the agent, a note with the words, the files, Cancel and Send.
+              if e.name == "share"
+                column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="share-form" position="absolute" inset=0 display="flex" flex-direction="column" testId="share-sheet"
+                  header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
+                    button href="/do/share-cancel" aria-label="Cancel" testId="share-cancel"
+                      image "symbol:close"
+                    text "Send to an agent" role="heading" font-weight=600
+                    button href="/do/share-send" aria-label="Send" disabled=(not shareReady) testId="share-send"
+                      image "symbol:checkmark"
+                  list id="share-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                    if mode != "live"
+                      section
+                        row
+                          text "Pair this iPhone with your Mac to send this to an agent." testId="share-unpaired"
+                    if home.spaceAgents.length > 1
+                      section
+                        for a in home.spaceAgents key=a.id
+                          row href=`/do/choose-share-to?id=${a.id}` testId=`share-agent-${a.id}`
+                            text a.name flex=1
+                            if a.id == shareAgent.id
+                              image "symbol:checkmark"
+                    section
+                      row
+                        textarea value=shareNote input=editShare rows=6 field-sizing="content" min-height=120 placeholder=`Message to ${shareAgent.name != "" ? shareAgent.name : "your agent"}` aria-label="Message" testId="share-note" flex=1 min-width=0
+                    if shareIncoming.files.length > 0 or shareIncoming.pending > 0
+                      section
+                        for n in shareIncoming.files key=n.path
+                          row
+                            text n.name line-clamp=1 flex=1
+                        if shareIncoming.pending > 0
+                          row
+                            progress width=20 height=20 aria-label="Copying the files"
+                    if barNote != ""
+                      section
+                        row
+                          text barNote color="light-dark(#d70015, #ff453a)" testId="share-error"
               // The photos full screen on black (PhotoViewer): Close, which of them is in view, the photo whole, its caption,
               // and the next and the last one. Close and the arrows float over the photo as glass controls.
               if e.name == "photo"
