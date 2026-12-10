@@ -105,7 +105,6 @@ A link that starts with `coconut://` is a button. The app does its action at onc
 | `[Talk to Desk](coconut://chat/Desk)` | Opens the chat with that agent, by name or ID |
 | `[Refund the second order](coconut://ask?text=Refund%20the%20second%20order)` | Sends the words to you, the agent that wrote the page |
 | `[Ask Payouts](coconut://ask/Payouts?text=Pay%20Shop%20A%20today)` | Sends the words to the named agent |
-| `[Approve](coconut://todo/<id>?answer=Approve)` | Answers that blocker with that option, as a tap on the blocker does |
 
 Encode the words of `text` (a space is `%20`). The words arrive as a normal message in your chat with the person, with the page as context, so act on them as on any message. A button names the exact action, for example "Refund the second order", not "Go". Write a button only for an action that you will really do. A tile with one button as its number opens like a row.
 
@@ -167,7 +166,7 @@ On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`
 
 ## A guide for one kind of page
 
-When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the command that gives the data, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard. A blocker for the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
+When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the command that gives the data, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard. A question for the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
 
 ## What the person was looking at
 

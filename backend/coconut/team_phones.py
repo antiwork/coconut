@@ -420,7 +420,7 @@ class TeamPhones:
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at']},
                               'typing': self._phone_typing(space['room'], member, share)})
         chats.sort(key=lambda chat: (chat['last_message']['created_at'], chat['bot']), reverse=True)
-        # The other people of the space, by name, for the app's "Reassign to" list (docs/blockers.md): the members of the
+        # The other people of the space, by name, for a list a member picks another person from (docs/team-log.md): the members of the
         # log with a Mac and the other phone members, not the reader and not the member of the log that the reader is
         # linked to. A phone linked to a member of the log is that person: it shows once, as that member, while that member
         # is in the space.

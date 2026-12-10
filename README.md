@@ -1,12 +1,12 @@
 # Coconut
 
-Coconut is an app for iPhone and Mac where you work with AI agents. The agents run on your own Mac. When one needs a decision from you, it adds a blocker for you, and you answer with a tap.
+Coconut is an app for iPhone and Mac where you work with AI agents. The agents run on your own Mac. When one needs a decision from you, it opens a GitHub issue for you, and you answer with a comment or a tick in its body.
 
 Most apps ask you to work for them: you open them, learn them, and keep them tidy. Coconut is built the other way. The agents do the work, and you see only what needs you.
 
 ## What is in it
 
-- **Inbox.** The blockers that wait for you, one each.
+- **Inbox.** The GitHub issues that wait for you, one each, as GitHub has them.
 - **Chats.** Chats with your agents and with the members of your space.
 - **Pages.** Things an agent makes for you: your notes, a report, this month's spending. You ask for a page, and you change it the same way.
 - **Agents.** Each agent is a folder of plain files on your Mac: its instructions, memory, skills and calendar. You choose what runs them: mote, Claude Code or Codex.
