@@ -54,7 +54,9 @@ GitHub has no key that makes a repeated write harmless, so the phone never sends
 
 An agent does the work. What it cannot finish itself is one GitHub issue, opened in the repository of its space and
 assigned to the one member who can unblock it. Coconut keeps no copy: the issue is the record, and the answer comes
-back as a comment on it or a ticked checkbox, which starts the next turn of the agent.
+back as a comment on it or a ticked checkbox. Coconut does not watch GitHub, so an answer starts no turn by itself. The
+agent reads the issue at its next turn, which a message in its chat, a routine or a program of the Mac that listens to
+GitHub starts.
 
 The agent opens the issue with `gh` of its Mac:
 
@@ -77,9 +79,9 @@ Two refunds wait for the order 1024.
 - [ ] Close the ticket (recommended)
 ```
 
-- A tick edits the issue body on GitHub, as the person's own write. The next turn of the agent gets the issue's state
-  and comments, so it reads which boxes are ticked.
-- The comment of the person is the answer when the person writes one, and it comes to the agent as the text of its turn.
+- A tick edits the issue body on GitHub, as the person's own write. At its next turn the agent reads the issue
+  (`gh issue view <number> --comments`), so it sees which boxes are ticked.
+- The comment of the person is the answer when the person writes one. The agent reads it in the same way.
 - The agent closes the issue when the thing is done (`gh issue close <number> --reason completed`). The item leaves the
   inbox.
 

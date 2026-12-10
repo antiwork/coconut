@@ -23,4 +23,4 @@ To spend few tokens, tell the routine to run its check command first and stop wh
 4. Prints the reason when a read fails, so the run looks.
 5. Never prints secrets. It reads credentials from the environment of the agent.
 
-Do not create a routine that polls for the result of other work, for example a one-time routine "result pickup in 10 minutes". Each such run is a model turn, and it often finds no result yet. For an answer of the person, open a GitHub issue assigned to them: their comment or tick on it starts your next turn.
+Do not create a routine that polls for the result of other work, for example a one-time routine "result pickup in 10 minutes". Each such run is a model turn, and it often finds no result yet. For an answer of the person, open a GitHub issue assigned to them, and read it at your next turn (`gh issue view <number> --comments`). Coconut does not watch GitHub, so their comment or tick starts no turn by itself.
