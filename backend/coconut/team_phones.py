@@ -52,8 +52,8 @@ from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
 from .team_relay import MAX_NUMBER, number
-from .team_store import (ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, REACTIONS, THREAD_OF, THREAD_READ, TeamStore,
-                         entry_id, same_name)
+from .team_store import (ACTIVE, DIRECT_FIELDS, MAX_TEXT, OWN_BOT_DIRECT, REACTIONS, THREAD_OF, THREAD_READ,
+                         TeamStore, entry_id, same_name)
 from .team_turns import ADAPTER_SECONDS, NOT_SAID, SAID, START_SECONDS, TURN_SECONDS, reply_entry
 
 # The setting: the phones of the members are on while this file is in the data folder. server.main reads it, and the
@@ -214,6 +214,9 @@ class TeamPhones:
         self._phones_changes = threading.Condition()
         self._phones_number = self._phones_start = int(time.time() * 1000)
         self._phones_changed: dict[tuple[str, str], int] = {}
+        # The text so far of the message that an agent writes now, by the run of its turn (_team_draft). Only memory
+        # has it, under `_phones_changes`.
+        self._phones_drafts: dict[tuple, dict] = {}
         self._phones_decides: dict[str, list[float]] = {}
         # One title call at a time for the service (_phone_model_title). A busy call keeps the first-line title.
         self._phones_titling = threading.Lock()
@@ -257,6 +260,31 @@ class TeamPhones:
                 return NOT_SAID
             self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text, thread=thread)
         return SAID
+
+    def _team_draft(self, turn: dict, text: str) -> None:
+        """Keep the text that the agent writes now for the phone of the member of the turn, and wake the phones that
+        ask for drafts (_phone_updates). An empty text, the complete message (_phone_write) and the end of the turn
+        (TeamTurns._team_turn) remove it. A draft has the checks of a message: the agent still answers there, and the
+        request still stands."""
+        room, member, thread = turn['room'], turn.get('direct'), turn.get('thread')
+        if not self.team_phones or member is None:
+            return
+        share = None
+        if text.strip():
+            with self.lock:
+                if self._phone_space_of(member) == room:
+                    share = self._team_share(room, turn['bot'], turn['entry'], member)
+        with self._phones_changes:
+            kept = self._phones_drafts.pop(turn['run'], None)
+            if share is not None:
+                self._phones_drafts[turn['run']] = {
+                    'member': member, 'room': room, 'bot': team_id(room, share), 'thread': thread or MAIN,
+                    'text': text[:MAX_TEXT], 'created_at': kept['created_at'] if kept else now()}
+            elif kept is None:
+                return
+            self._phones_number += 1
+            self._phones_changed['draft', member] = self._phones_number
+            self._phones_changes.notify_all()
 
     # The routes of a phone
 
@@ -743,6 +771,13 @@ class TeamPhones:
         self.db.execute('''INSERT INTO team_directs (room, entry, first, writer, member, text, reply_to, created_at,
             updated_at, edited, bot, thread, ask, answer, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)''',
                         (room, entry, first, writer, member, text, reply_to, at, at, share, thread, None, None, page))
+        if writer != member:
+            # The message of the agent is complete: its draft goes, and the same change tells the phone both.
+            with self._phones_changes:
+                place = member, team_id(room, share), thread or MAIN
+                for run in [run for run, kept in self._phones_drafts.items()
+                            if (kept['member'], kept['bot'], kept['thread']) == place]:
+                    del self._phones_drafts[run]
         self._phones_tell(member)
 
     def _phones_tell(self, member: str | None = None, room: str | None = None) -> None:
@@ -764,17 +799,31 @@ class TeamPhones:
         """GET /v1/updates?after=<cursor>&wait=<seconds>: the cursor of the phone (_phones_cursor), and `team_changed`
         when it is not `after`: a chat of the member or its space changed. The app then reads the spaces again
         (exact/app.ts). It waits up to `wait` seconds for a change. A cursor from before a restart is not the cursor
-        of now, so the app reads its chats again."""
+        of now, so the app reads its chats again.
+
+        With `drafts=1` the answer has `drafts` too: the text so far of each message that an agent writes now for the
+        member (_team_draft), each with `room`, `bot`, `thread`, `text` and `created_at`. A change of a draft then moves
+        the cursor and ends the wait, without `team_changed`. An app that does not ask gets no draft and no wake for
+        one: a draft is never a message, and each complete message comes as before."""
         try:
             after, wait = int(data.get('after', '0')), float(data.get('wait', '0'))
         except ValueError:
             raise ServiceError(400, 'after and wait must contain numbers.')
         deadline = time.monotonic() + min(max(wait, 0), WAIT_SECONDS)
+        drafts = data.get('drafts') == '1'
+
+        def cursors() -> tuple[int, int]:
+            chats = self._phones_cursor(space, member)
+            return chats, max(chats, self._phones_changed.get(('draft', member), 0)) if drafts else chats
         with self._phones_changes:
-            while self._phones_cursor(space, member) == after and time.monotonic() < deadline:
+            while cursors()[1] == after and time.monotonic() < deadline:
                 self._phones_changes.wait(deadline - time.monotonic())
-            cursor = self._phones_cursor(space, member)
+            chats, cursor = cursors()
             page = {'after': after, 'cursor': cursor, 'server_time': now()}
-            if cursor != after:
+            # A cursor that a draft moved is past the last change of the chats: then only a newer change counts.
+            if cursor != after and (chats > after or cursor < after):
                 page['team_changed'] = True
+            if drafts:
+                page['drafts'] = [{name: kept[name] for name in ('room', 'bot', 'thread', 'text', 'created_at')}
+                                  for kept in self._phones_drafts.values() if kept['member'] == member]
         return page

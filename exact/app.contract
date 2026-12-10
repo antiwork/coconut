@@ -178,6 +178,9 @@ component Coconut
   // The tests read the fixture in place of a Mac: a test starts with `stored fixture true`. It counts only in a build
   // for the tests (`saved.fixture`), and no action writes it, so no tap and no link reaches the fixture.
   state fixture = false persist
+  // Streaming of Settings: an agent's reply shows in its chat while the agent writes it. On is the default, and each
+  // app keeps its own.
+  state streaming = true persist
   // A round is one connection to the Mac; `refresh` asks for its next read.
   state round = 0
   state refresh = 0
@@ -311,6 +314,8 @@ component Coconut
   resource inboxShared = shareInbox(mode == "pair" ? 0 : issues.items.length) when noPairing or issues.loaded as shape number else empty()
   // The chat that the person sees: the reads of updates name it, so the Mac holds the notification of its messages.
   resource onScreen = viewChat(mode == "live" and chatSeen ? openId : "") as shape string
+  // The reads of updates ask for the words that agents write now only while Streaming is on.
+  resource drafting = showDrafts(streaming) as shape bool
   // The chat is on the screen: the app is in front, the chat is on top, and no sheet of a message or of the chat covers it.
   derive chatSeen = page.visibilityState == "visible" and top(nav).name == "chat" and holdId == "" and editingHeld == "" and renameDraft == ""
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
@@ -336,7 +341,7 @@ component Coconut
   // A file of a chat with a space agent, full screen (openFile).
   resource fileShown = openFile(fileId, mode == "live") when fileId != "" and mode != "pair" as shape PageFile else empty()
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
-  resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n) when openId != "" and mode != "pair" as shape Chat else empty()
+  resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n, streaming) when openId != "" and mode != "pair" as shape Chat else empty()
   // The photos of the open chat come from the Mac one in each answer (`mediaRound`, see `fetchingMedia`).
   resource media = loadMedia(mediaChat, mode == "live", mediaRound) when mediaChat != "" and mode == "live" as shape Media else empty()
   // Model and Effort in the + menu of a chat: the models of the Mac and the efforts of the model that every chat runs
@@ -383,6 +388,7 @@ component Coconut
   // Library does not list. Empty on Chat, in the fixture without such a page, and until the Library has loaded.
   derive tabPages = library.pages.filter(p => p.key != "" and p.key == tabKey(nav.tab))
   derive tabPageId = match tabPages.filter(p => not p.fromSpace).concat(tabPages.filter(p => p.fromSpace)).at(0) { case some(p) => p.id, case none => (mode == "live" and library.loaded and not libraryFailed ? tabKey(nav.tab) : "") }
+  derive tabAboutTitle = match tabPages.filter(p => not p.fromSpace).concat(tabPages.filter(p => p.fromSpace)).at(0) { case some(p) => (top(nav).name == nav.tab ? p.title : ""), case none => "" }
   derive tabPageKept = match pagesKept.filter(f => f.id == tabPageId).at(0) { case some(f) => f.path, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => (oneBar ? "" : tabPageId) }
   // The tab bar hides under a chat, the photos, a file and the page of an issue, which have their own bars, and under
@@ -708,6 +714,8 @@ component Coconut
     send arrangedNow = setOneBar(on, arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
   action showTabs
     chooseOneBar(false)
+  action chooseStreaming(on: bool)
+    streaming = on
 
   // Ask above the tab bar opens the field over the screen. Send goes the way of the bar's Send (barAsk): the words
   // start a chat with the agent, and that chat opens. A line of the bar (`barNote`) shows on the button.
@@ -729,10 +737,11 @@ component Coconut
   action closeTellSheet
     tellOpen = false
     close("tell-sheet")
+  // Above a tab that shows its page, the words name that page to the agent, and the chat shows it under them.
   action sendTell
     if barCanSend
       closeTellSheet()
-      barAsk("", "")
+      barAsk(tabAboutTitle, tabAboutTitle != "" ? tabKey(nav.tab) : "")
 
   action back
     nav = back(nav)
@@ -757,6 +766,9 @@ component Coconut
     change(reveal)
   action reveal
     scrollIntoView("transcript", focusRow, block="center")
+  // A tap on the quote of a message goes to the message that it answers.
+  action goQuote(row: string)
+    focusRow = row
   // A tap on a notification opens its chat by the payload's `navigate` (backend/coconut/push.py, chat_location): warm
   // through goTo, cold as the launch location, which passes no action. So the open chat with `from=push` on top does
   // what openChat does, and shows the reply of `row` as openAt does. Both wait until the chat
@@ -1391,10 +1403,10 @@ component Coconut
   // focus, and the next message answers it. Only a message that takes a reaction takes a reply: the Mac refuses the
   // others (service.py, _interaction_target).
   action replyTo(id: string)
-    match chat.messages.filter(x => x.id == id and x.react).at(0)
+    match chat.messages.filter(x => x.id == id and (x.react or x.quotable)).at(0)
       case some(m)
         replyMsg = m.id
-        replyQuote = m.body
+        replyQuote = m.kind == "photos" ? "Photo" : m.body
         replyWho = m.mine ? "You" : (m.author != "" ? m.author : (chat.kind == "agent" ? chat.title : ""))
         focus(`chat-input-${top(nav).id}`)
       case none
@@ -1916,15 +1928,16 @@ component Coconut
                           if m.kind == "text"
                             // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                             // Messages: a small capsule with a line around it. A tap on one removes it.
-                            Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=true, still=still, plain=false, titled=oneVoice, resend=sendChat)
+                            Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=true, still=still, plain=false, titled=oneVoice, resend=sendChat, source=goQuote(m.quoteRow), about=openPage(m.aboutKey))
                               if m.reactions.length > 0
                                 row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                   for r in m.reactions key=r
                                     button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r}` min-width=24 min-height=24 display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r}`
                                       text r font="-exact-footnote"
                           else if m.kind == "photos"
-                            // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).
-                            column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
+                            // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow). A long
+                            // press replies to the photos of a chat with a space agent (`quotable`).
+                            column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") contextmenu=replyTo(m.id) testId=`entry-${m.id}`
                               if m.sender != ""
                                 SenderLine(sender=m.sender, mine=m.mine)
                               if m.photos.length == 1
@@ -2080,6 +2093,13 @@ component Coconut
                         Switch(on=oneBar, change=chooseOneBar, label="One bar", id="settings-one-bar")
                       footer
                         text (layoutNote != "" ? layoutNote : oneBar ? `No tab bar. Home shows your inbox and the work in progress, and one field asks ${agentName}. Turn it off for the tabs Finance, Product, Support and Chat.` : `Turn it on for no tab bar: Home shows your inbox and the work in progress, and one field asks ${agentName}.`) testId="settings-one-bar-note"
+                    // Streaming: an agent's reply shows while the agent writes it. This app keeps its own choice.
+                    section
+                      row
+                        text "Streaming" flex=1
+                        Switch(on=streaming, change=chooseStreaming, label="Streaming", id="settings-streaming")
+                      footer
+                        text (streaming ? "A reply shows while the agent writes it." : "A reply shows when it is whole.")
                     // With the tab bar, every page of the Library opens from here.
                     if not oneBar
                       section

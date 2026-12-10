@@ -153,6 +153,11 @@ interface Msg {
   fixed?: boolean;
   streaming?: boolean;
   entry?: string;
+  // The key of the page that the About line names: a tap on the line opens it.
+  aboutKey?: string;
+  // The row of the message that this one answers, and its first photo: the quote shows the photo and a tap goes to the row.
+  quoteRow?: string;
+  quotePhoto?: PhotoRef;
 }
 // The newest message that came from another side and is whole (`heard` of a chat).
 const heardOf = (messages: Msg[]): Msg | undefined => [...messages].reverse().find((m) => !m.mine && !m.streaming && m.kind !== 'activity');
@@ -217,7 +222,7 @@ const message = (id: string, kind: string, mine: boolean, at: number, body: stri
   const about = kind === 'text' && mine ? aboutOf(body) : null;
   return {
     id, kind, mine, author: '', at, title: '', body: about ? about.words : body, detail: about ? `About: ${about.title}` : '', failed: false,
-    sender: '', quote: '', quoteAuthor: '', photos: [], from: '', reads: false, reactions: [], ...extra,
+    sender: '', quote: '', quoteAuthor: '', photos: [], from: '', reads: false, reactions: [], ...(about ? { aboutKey: about.key } : {}), ...extra,
   };
 };
 
@@ -225,12 +230,12 @@ const message = (id: string, kind: string, mine: boolean, at: number, body: stri
 // It names a page by its title, key and agent.
 const ABOUT = '(The person was looking at ';
 const aboutLine = (title: string, key: string, agent: string): string => `${ABOUT}the page "${title}", key ${key}${agent === '' ? '' : `, written by ${agent}`}.)`;
-const aboutOf = (text: string): { words: string; title: string } | null => {
+const aboutOf = (text: string): { words: string; title: string; key: string } | null => {
   const at = text.lastIndexOf(`\n\n${ABOUT}`);
   if (at < 0 || !text.trimEnd().endsWith('.)')) return null;
   const line = text.slice(at + 2);
   const title = /"([^"]*)"/.exec(line)?.[1] ?? '';
-  return title === '' ? null : { words: text.slice(0, at), title };
+  return title === '' ? null : { words: text.slice(0, at), title, key: /", key (.+?)(?:, written by [^,]*)?\.\)$/.exec(line.trimEnd())?.[1] ?? '' };
 };
 
 const said = (text: string | null | undefined): string => (text ?? '').trim();
@@ -415,11 +420,16 @@ const build = (): State => {
   });
   // A chat about a page.
   const summary = `${FIXTURE_SPACE_AGENT}-fixturepage`;
+  const chart: PhotoRef = { key: 'url:assets/fixture/failed-payouts.png', file: '', url: 'assets/fixture/failed-payouts.png', caption: '', width: 1260, height: 810 };
   chats.set(summary, {
     ...(chats.get(FIXTURE_SPACE_AGENT) as ChatState), id: summary, title: 'Weekly summary', label: 'Weekly summary', unread: 0, thread: 'fixturepage', selfClosed: false,
     messages: [
-      message(`${summary}-1`, 'text', true, -5 * HOUR, 'Add the refunds to the weekly summary.', { reads: true }),
+      message(`${summary}-1`, 'text', true, -5 * HOUR, `Add the refunds to the weekly summary.\n\n${aboutLine('Weekly summary', 'weekly-summary', '')}`, { reads: true }),
       message(`${summary}-2`, 'text', false, -5 * HOUR + MINUTE, 'Added. The page shows them under Highlights.', { author: 'Juno' }),
+      // A photo of the agent, the person's answer to it, and words that the agent still writes.
+      message(`${summary}-3`, 'photos', false, -5 * HOUR + 2 * MINUTE, '', { author: 'Juno', from: `assistant ${FIXTURE_SPACE_AGENT.slice(3)}`, photos: [chart] }),
+      message(`${summary}-4`, 'text', true, -5 * HOUR + 3 * MINUTE, 'Why does Tuesday stand out?', { reads: true, quote: 'Photo', quoteAuthor: 'Juno', quoteRow: `${summary}-3`, quotePhoto: chart }),
+      message(`${summary}-5`, 'text', false, -5 * HOUR + 4 * MINUTE, 'Tuesday had one bank that turned down', { author: 'Juno', streaming: true }),
     ],
   });
   return { zero: null, chats, agents, spaceName: fixtureSpace.name, counter: 0, mainId: FIXTURE_MAIN };
@@ -676,6 +686,8 @@ interface Page {
   documents_changed?: boolean;
   business_changed?: string[];
   team_changed?: boolean;
+  // The words that agents write now, whole so far, for a read that asks for them (`drafts=1`).
+  drafts?: Draft[];
   team_messages_changed?: string[];
   team_directs_changed?: unknown[];
   team_bot_directs_changed?: unknown[];
@@ -705,7 +717,9 @@ interface LiveSpace { space: string; name: string; directs: LiveDirect[] }
 // agent"). `other` is its space bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
 // `card` marks a question or a tapped answer of an earlier version of the app: both show as plain messages.
 interface LvDirectMessage {
-  id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null; reply?: { this_mac: boolean; text: string } | null;
+  id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null;
+  // The message that this one answers: its first words, and its files from a Mac that sends them (2026-12-10 on).
+  reply?: { id?: string; this_mac: boolean; text: string; files?: LvDirectMessage['files'] } | null;
   // The message that this one answers.
   reply_to?: string | null;
   reactions?: LvReaction[] | null;
@@ -726,6 +740,11 @@ interface LiveDirect {
   changed?: string;
 }
 let liveSpaces: LiveSpace[] = [];
+// A reply that an agent still writes in a chat with a space agent: its words so far. The Mac keeps none of them: the
+// whole message takes its place. `drafting` is the switch of Settings (`showDrafts`): off, the phone asks for none.
+interface Draft { room: string; bot: string; thread: string; text: string; created_at: string }
+let liveDrafts: Draft[] = [];
+let drafting = true;
 const SPACE_PAGE = 50;
 // The fixture's space agent, by the id that `openDirect` opens for the space bot ID `t-acme-juno`.
 const FIXTURE_SPACE_AGENT = 'dm-t-acme-juno';
@@ -922,11 +941,27 @@ const threadOf = (d: LiveDirect): { thread?: string } => (d.thread === '' ? {} :
 // A message of a direct chat as a row. A question of an earlier version of the app (`card: ask`) is the agent's words,
 // and the answer that the person tapped then (`card: answer`, "Chose: <option>") the person's words.
 const SEAT = /^(Coconut, for [^:\n]{1,80}): /;
+// The quote of a message that answers another one: its first line, or Photo or the name of its file when it has no
+// words; its first photo; and its row, which a tap on the quote goes to.
+const quoteOf = (d: LiveDirect, reply: NonNullable<LvDirectMessage['reply']>): Partial<Msg> => {
+  const files = reply.files ?? [];
+  const picture = files.find(isPicture);
+  const photo = (): PhotoRef | undefined => {
+    if (!picture || !reply.id) return undefined;
+    const file = `d${reply.id}${picture.id}`;
+    directPaths.set(file, `${filesBase(d, reply.id)}${encodeURIComponent(picture.id)}`);
+    return { key: `file:${file}`, file, url: '', caption: '', width: picture.width ?? 0, height: picture.height ?? 0 };
+  };
+  return {
+    quote: reply.text.split('\n')[0] || (picture ? 'Photo' : files[0]?.name ?? ''), quoteAuthor: reply.this_mac ? 'You' : d.name,
+    quoteRow: reply.id ? `${d.id}-${reply.id}` : '', quotePhoto: photo(),
+  };
+};
 const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   const id = `${d.id}-${m.id}`;
   const mine = m.this_mac || m.card === 'answer';
   // A message that answers another one quotes its first line.
-  const quote = { ...(m.reply ? { quote: m.reply.text.split('\n')[0], quoteAuthor: m.reply.this_mac ? 'You' : d.name } : {}), ...reactionView(m.reactions) };
+  const quote = { ...(m.reply ? quoteOf(d, m.reply) : {}), ...reactionView(m.reactions) };
   // A message that the Coconut agent wrote for the person (team_directs.team_seat) names it over the bubble.
   const seat = m.this_mac ? SEAT.exec(m.text) : null;
   if (seat) return message(id, 'text', true, at, m.text.slice(seat[0].length), { author: seat[1], entry: m.id, ...quote });
@@ -940,6 +975,9 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
 };
 // The photos of a chat with a space agent: the files that the phone can make a tile of (FileRules.isImageName).
 const PHOTO_TYPE = /^image\/(png|jpe?g|gif|webp|hei[cf])$/i;
+const isPicture = (f: { name: string; type: string | null }): boolean => PHOTO_TYPE.test(f.type ?? '') || IMAGE_NAME.test(f.name);
+// The route of the files of a message of a chat with a space agent.
+const filesBase = (d: LiveDirect, message: string): string => `/v1/team/rooms/${encodeURIComponent(d.space)}/directs/${encodeURIComponent(d.other)}/messages/${encodeURIComponent(message)}/files/`;
 // The route of each photo of a chat with a space agent, by its file key: the phone loads it from there (fetchPhoto).
 const directPaths = new Map<string, string>();
 // The route and the name of each other file of a chat with a space agent, by the id of its row (openFile).
@@ -948,8 +986,8 @@ const directFiles = new Map<string, { path: string; name: string }>();
 const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   const files = m.files ?? [];
   if (files.length === 0) return [directRow(d, m, at)];
-  const base = `/v1/team/rooms/${encodeURIComponent(d.space)}/directs/${encodeURIComponent(d.other)}/messages/${encodeURIComponent(m.id)}/files/`;
-  const pictures = files.filter((f) => PHOTO_TYPE.test(f.type ?? '') || IMAGE_NAME.test(f.name));
+  const base = filesBase(d, m.id);
+  const pictures = files.filter(isPicture);
   // The words of an agent's photo are its caption (`caption` of POST /v1/gateway/files), under the photo and not a
   // bubble of their own, so photos that the agent sends one after another stay one row. Long words stay a bubble.
   const caption = !m.this_mac && pictures.length > 0 && !m.card && m.text.length <= 300 && !m.text.includes('\n') ? m.text : '';
@@ -1287,11 +1325,15 @@ const fromSnapshot = (snap: Snapshot): State => {
     // A space agent of another Mac works while its typing sign shows (`typing`: the seconds left of the sign).
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
     const run = typingIn.get(d.other) === d ? { startedAt: newest ? rel(newest.created_at) : 0, phase: PHASES.working, detail: '' } : null;
+    // The reply that the agent writes now is the last row, until its whole message comes. A start of `[SILENT]` shows nothing.
+    const draft = liveDrafts.find((w) => w.room === d.space && w.bot === d.other && w.thread === (d.thread || 'main'));
+    const coming = draft?.text.trim() ?? '';
     chats.set(d.id, {
       id: d.id, kind: 'direct', agentId: '', agentName: d.name, title: label, label,
       run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
-        ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
+        ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server }))),
+        ...(draft && coming !== '' && !'[SILENT]'.startsWith(coming) ? [message(`${d.id}-draft`, 'text', false, rel(draft.created_at), draft.text, { author: d.name, streaming: true })] : [])],
       archived: archivedThreads.has(d.id), directAgent: d.other, thread: d.thread, selfClosed: d.selfClosed,
     });
   }
@@ -1925,6 +1967,7 @@ const emptyChat: Chat = {
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
   quote: '', quoteAuthor: '', photos: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
+  quoteRow: '', quotePhotos: [], aboutKey: '', streaming: false, quotable: false,
 };
 
 // MARK: Markdown in a bubble
@@ -2128,7 +2171,7 @@ const filesOf = (chat: ChatState): string[] => {
   const files: string[] = [];
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i];
-    for (const p of m.photos) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
+    for (const p of [...m.photos, ...(m.quotePhoto ? [m.quotePhoto] : [])]) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
   }
   return files;
 };
@@ -3365,13 +3408,14 @@ const sources: Sources = {
         const wait = polled === key ? 20 : 0;
         // The open chat: the Mac holds the notification of a message that it shows (team_phone_push.py).
         const view = viewing ? `&viewing=${encodeURIComponent(viewing)}` : '';
-        page = (await decoded(await mac.request('GET', `/v1/updates?after=${base.cursor}&wait=${wait}${view}`, headers('GET', read), undefined, LONG_POLL))) as Page;
+        page = (await decoded(await mac.request('GET', `/v1/updates?after=${base.cursor}&wait=${wait}${view}${drafting ? '&drafts=1' : ''}`, headers('GET', read), undefined, LONG_POLL))) as Page;
         // A page that does not follow the state drops it, and the next read takes the whole state again.
         next = latest === base ? applying(page, base) : null;
       }
       // A `forget` during the read made the answer one of another pairing: it is dropped.
       if (pairing !== started) return status(key);
       latest = next;
+      if (page) liveDrafts = drafting ? page.drafts ?? [] : [];
       if (!base && next) takeSpaceName(next);
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
@@ -3670,7 +3714,7 @@ const sources: Sources = {
     return done;
   },
 
-  loadChat: ([zero, id, live, _version, offset, opened, _media]): Chat => {
+  loadChat: ([zero, id, live, _version, offset, opened, _media, drafts]): Chat => {
     useLive = live;
     launchAt = zero;
     const s = ensure();
@@ -3690,11 +3734,17 @@ const sources: Sources = {
     let lastDay = Number.NaN;
     let read = false;
     let previous: Msg | null = null;
+    const rows = new Set(chat.messages.map((m) => m.id));
     for (const m of chat.messages) {
+      // Settings turns the words that an agent still writes off: the chat shows whole messages only.
+      if (m.streaming && !drafts) continue;
       const time = at + m.at;
       const day = dayOf(time);
       const photos = m.photos.map(photoOf);
-      missing += photos.filter((p) => p.state === 'loading').length;
+      const quotePhotos = m.quotePhoto ? [photoOf(m.quotePhoto)] : [];
+      // A message of photos alone has only its row of photos.
+      const quoteRow = !m.quoteRow ? '' : rows.has(m.quoteRow) ? m.quoteRow : rows.has(`${m.quoteRow}-p`) ? `${m.quoteRow}-p` : '';
+      missing += [...photos, ...quotePhotos].filter((p) => p.state === 'loading').length;
       // Photos that one agent sent one after another on one day are one row (TranscriptEntry.grouped).
       const last = lines[lines.length - 1];
       if (m.kind === 'photos' && previous?.kind === 'photos' && previous.from === m.from && last && dayOf(last.at) === day && time - (at + previous.at) < 15 * MINUTE) {
@@ -3708,7 +3758,10 @@ const sources: Sources = {
         lines.push({
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail,
           failed: m.failed, startsDay: day !== lastDay, stamped, follows, tail: true, newLine: read && !m.mine,
-          sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos,
+          sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, quoteRow, quotePhotos,
+          aboutKey: m.aboutKey ?? '', streaming: m.streaming === true,
+          // A row of photos of a chat with a space agent takes a reply: a long press quotes it.
+          quotable: m.kind === 'photos' && chat.kind === 'direct' && !m.id.startsWith('out-') && (!useLive || !!m.entry),
           receipt: '', held: editable.has(m.id), reactions: m.reactions, chosen: m.chosen ?? m.reactions,
           // A saved text, whole (not still streaming): in a chat with a space agent one that the Mac has (`entry`), or one of
           // the fixture.
@@ -3967,7 +4020,8 @@ const sources: Sources = {
     const words = typed;
     const reply = !to ? '' : chat.kind === 'agent' ? to.id : to.entry ?? '';
     const quoted = !to ? {} : {
-      quote: to.body.split('\n')[0], quoteAuthor: to.mine ? 'You' : to.author || (chat.kind === 'agent' ? chat.label : ''),
+      quote: to.body.split('\n')[0] || (to.kind === 'photos' ? 'Photo' : to.title), quoteAuthor: to.mine ? 'You' : to.author || (chat.kind === 'agent' ? chat.label : ''),
+      quoteRow: to.id, ...(to.photos[0] ? { quotePhoto: to.photos[0] } : {}),
     };
     const pictures = files.filter((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name));
     const others = files.filter((f) => !pictures.includes(f));
@@ -4331,6 +4385,13 @@ const sources: Sources = {
   viewChat: ([id]) => {
     viewing = id;
     return id;
+  },
+
+  // Streaming of Settings: on, each read of updates asks for the words that agents write now (`sync`).
+  showDrafts: ([on]) => {
+    drafting = on;
+    if (!on) liveDrafts = [];
+    return on;
   },
 
   // The count of the issues of the inbox (`inboxShared` of app.contract), for the widget.

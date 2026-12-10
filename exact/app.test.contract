@@ -112,6 +112,79 @@ test "Chat has its chats in sections"
   expect tree has "chats-section-chats"
   expect tree has "chat-fixture-coconut"
 
+// Ask above a tab that shows its page names the page: the chat shows it under the words.
+test "Ask above a page tab shows in the chat what the words are about"
+  stored fixture true
+  clock data
+  clock settle
+  expect tree has "tab-page-frame"
+  tap "tell"
+  clock settle
+  type "tell-input" "Why 4 unassigned?"
+  tap "tell-send"
+  clock data
+  clock settle
+  expect tree has "chat-input"
+  expect text "about-dm-t-acme-juno-fixture1-1" == "About: Grow"
+
+// A chat shows what a message is about: the page of the About line opens, a reply shows the photo that it answers,
+// a tap on the quote goes to that photo, and a long press on a photo replies to it.
+test "a chat shows the page and the photo that a message is about"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-dm-t-acme-juno-fixturepage"
+  clock settle
+  clock data
+  expect text "about-dm-t-acme-juno-fixturepage-1" == "About: Weekly summary"
+  expect tree has "quote-photo-dm-t-acme-juno-fixturepage-4"
+  tap "quote-dm-t-acme-juno-fixturepage-4"
+  clock settle
+  expect state focusRow == "dm-t-acme-juno-fixturepage-3"
+  tap "entry-dm-t-acme-juno-fixturepage-3" contextmenu
+  clock settle
+  expect state replyMsg == "dm-t-acme-juno-fixturepage-3"
+  expect tree has "chat-reply"
+  tap "about-dm-t-acme-juno-fixturepage-1"
+  clock settle
+  clock data
+  expect tree has "page-pin-preview-summary"
+
+// Streaming: the words that an agent still writes show in the chat, and Settings turns them off for this app.
+test "a reply shows while the agent writes it, and Streaming off in Settings hides it"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-dm-t-acme-juno-fixturepage"
+  clock settle
+  clock data
+  expect state streaming == true
+  expect text "message-dm-t-acme-juno-fixturepage-5-0" == "Tuesday had one bank that turned down"
+  expect tree missing "reply-arrow-dm-t-acme-juno-fixturepage-5-0"
+  back
+  clock settle
+  tap "tab-finance"
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-streaming"
+  clock settle
+  expect state streaming == false
+  back
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-dm-t-acme-juno-fixturepage"
+  clock settle
+  clock data
+  expect tree has "message-dm-t-acme-juno-fixturepage-4"
+  expect tree missing "message-dm-t-acme-juno-fixturepage-5"
+
 // Chat: the inbox of the member comes first, its GitHub issues and pull requests (docs/issues.md). An issue opens as a
 // page with its checkboxes and its comments, and a pull request has no Close issue.
 test "Chat lists the issues of the inbox, and one opens with its checkboxes and comments"

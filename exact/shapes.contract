@@ -135,6 +135,15 @@ shape Message
   sender: string
   quote: string
   quoteAuthor: string
+  // The row of the message that it answers, when the chat holds it, and the first photo of that message (none or one).
+  quoteRow: string
+  quotePhotos: Photo[]
+  // The key of the page that the About line (`detail`) of the person's words names, else empty.
+  aboutKey: string
+  // Words that an agent still writes: they take no reply and no reaction until the whole message comes.
+  streaming: bool
+  // A row of photos that takes a reply.
+  quotable: bool
   photos: Photo[]
   receipt: string
   held: bool
