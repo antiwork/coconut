@@ -24,7 +24,10 @@ Each line of the output is one check. The exit status is 1 when a check fails.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import logging
 import os
 import shutil
 import signal
@@ -453,7 +456,9 @@ class Check:
         (self.home / 'config.json').write_text('{"owner": "Ada Lovelace (Analytical Engines)", "effort": "low"}\n')
         (self.home / 'SOUL.md').write_text('You are the agent of the check.\n')
         (self.home / '.env').write_text('ANTHROPIC_API_KEY=no-key-of-the-home\nOTHER=1\nPYTHONHOME=/nonexistent\n'
-                                        'HOME=/nonexistent\nDYLD_INSERT_LIBRARIES=/nonexistent/x.dylib\n' + key())
+                                        'HOME=/nonexistent\nDYLD_INSERT_LIBRARIES=/nonexistent/x.dylib\n'
+                                        'OPENAI_BASE_URL=http://127.0.0.1:1\n'
+                                        'GOOGLE_APPLICATION_CREDENTIALS=/nonexistent/account.json\n' + key())
         (self.home / '.env').chmod(0o640)
 
         def own():
@@ -499,8 +504,8 @@ class Check:
         status = loop.status(self.data)
         self.say('existing Mac: status names the default and the home of the outside adapter',
                  status['harness'] == 'mote' and status['default'] is True
-                 and status['homes'] == [{'home': str(self.home), 'outside': True, 'bundled': False,
-                                          'signed_in': True, 'key_in': 'home'}],
+                 and status['homes'] == [{'home': str(self.home), 'outside': True, 'bundled': False, 'unsure': False,
+                                          'signed_in': True, 'key_in': 'home'}] and 'note' not in status,
                  json.dumps({name: status[name] for name in ('harness', 'setting', 'default', 'homes')}))
 
         # The step of a person: `use mote`. It empties the record, and the next start has no wait.
@@ -519,6 +524,8 @@ class Check:
             passed = runner.harness('mote', self.data).command_line(self.home, None)[1]
             self.say('existing Mac: of the key file of the home, mote gets the key and the address of the model only',
                      passed.get('ANTHROPIC_API_KEY') == 'no-key-of-the-home' and 'ANTHROPIC_BASE_URL' in passed
+                     and passed.get('OPENAI_BASE_URL') == 'http://127.0.0.1:1'
+                     and passed.get('GOOGLE_APPLICATION_CREDENTIALS') == '/nonexistent/account.json'
                      and not {'PYTHONHOME', 'DYLD_INSERT_LIBRARIES', 'OTHER'} & set(passed)
                      and passed.get('HOME') == os.environ.get('HOME'))
             self.say('existing Mac: mote ran with the key of the home, and the home keeps its config, soul and key file',
@@ -547,18 +554,30 @@ class Check:
         self.call('POST', '/v1/gateway/poll', {'home': other, 'active': [], 'wait': 0})
         self.say('existing Mac: `use` while the service runs is not lost when the service writes the record',
                  had == [str(self.home)] and seen and self.record() == {'outside': [other], 'bundled': [],
-                                                                        'chosen': True}, json.dumps(self.record()))
+                                                                        'chosen': True, 'unsure': []},
+                 json.dumps(self.record()))
 
-        # The record is broken at a start, here an empty file as after a crash: it counts as no record.
+        # The record is broken at a start, here an empty file as after a crash: it counts as no record. No person chose
+        # a harness on this Mac (no setting file), so the start stays on the safe side.
         self.shut()
         (self.data / 'runner' / 'homes.json').write_text('')
+        (self.data / runner.SETTING).unlink()
         self.open(self.data)
         self.child_start()
         pid = self.child.process.pid
         self.say('existing Mac: a record that cannot be read is set aside, and the homes of the chats are outside again',
-                 self.record() == {'outside': [str(self.home)], 'bundled': [], 'chosen': False}
+                 self.record() == {'outside': [str(self.home)], 'bundled': [], 'chosen': False,
+                                   'unsure': [str(self.home)]}
                  and (self.data / 'runner' / 'homes.json.bad').exists() and self.bridge.outside(str(self.home)),
                  json.dumps(self.record()))
+        status, text = loop.status(self.data), io.StringIO()
+        with contextlib.redirect_stdout(text):
+            loop.main(['status', '--data-dir', str(self.data)])
+        self.say('existing Mac: after a lost record, the service and `status` say that `use mote` is the way out',
+                 self.bridge.unsure(str(self.home)) and status.get('note') == gateway_bridge.UNSURE
+                 and '`use mote`' in gateway_bridge.UNSURE and status['homes'][0]['unsure'] is True
+                 and f'{self.home}: Coconut lost its record' in text.getvalue()
+                 and gateway_bridge.UNSURE in text.getvalue(), text.getvalue().splitlines()[1])
 
         # An agent whose chat goes on after the update, before its outside adapter polled: a mote home with a key.
         late = self.scratch / 'late'
@@ -579,13 +598,103 @@ class Check:
                  self.texts(turn) == [OUTSIDE], repr(self.texts(turn)))
         stop.set()
         thread.join()
+        self.say('existing Mac: a home whose outside adapter polls is no longer unsure',
+                 not self.bridge.unsure(str(late)) and self.bridge.unsure(str(self.home))
+                 and self.record().get('unsure') == [str(self.home)], json.dumps(self.record()))
+
+        # The record is broken again, and this time a person chose the harness before (the setting file): the runner
+        # answers again, after the wait of a new Mac.
+        self.shut()
+        (self.data / 'runner' / 'homes.json').write_text('{"outside": 1}')
+        (self.data / runner.SETTING).write_text('mote\n')
+        self.open(self.data)
+        self.child_start()
+        written, left = self.record(), self.bridge.grace_left(str(self.home))
+        turn = self.answer('after the lost record')
+        after = turn['events'][0][2] - self.bridge.first[str(self.home)] if turn['events'] else 0
+        self.say('existing Mac: a lost record on a Mac where a person chose the harness gives the runner its homes '
+                 'again, after the wait', written == {'outside': [], 'bundled': [], 'chosen': False, 'unsure': []}
+                 and 0 < left <= GRACE and after >= GRACE and not self.bridge.unsure(str(self.home))
+                 and any('pong: after the lost record' in text for text in self.texts(turn))
+                 and self.record().get('bundled') == [str(self.home)],
+                 f'answered {after:.1f} s after the first poll of the runner: ' + json.dumps(self.record()))
+
+    def record_faults(self, mote) -> None:
+        """The record of the answerers with a disk that takes no write, a folder that cannot be made, and `status`."""
+        root = self.scratch / 'faults'
+        root.mkdir()
+        homes = gateway_bridge.Homes(root)
+        homes.change(lambda record: record.outside.add('/a'))
+        real = os.replace
+
+        def full(*arguments, **named):
+            raise OSError(28, 'No space left on device')
+        # No service and no runner of the check run now, so no other thread calls os.replace.
+        os.replace = full
+        logging.disable(logging.CRITICAL)
+        try:
+            homes.change(lambda record: record.outside.add('/b'))
+            homes.change(lambda record: record.outside.add('/c'))
+            homes.tried = 0.0
+            homes.fresh()
+        finally:
+            os.replace = real
+        on_disk = json.loads(homes.file.read_text())['outside']
+        kept = homes.outside == {'/a', '/b', '/c'} and homes.dirty and on_disk == ['/a']
+        names = sorted(path.name for path in homes.file.parent.iterdir())
+        homes.tried = 0.0
+        homes.fresh()
+        self.say('the record: a write that fails loses nothing, leaves no temporary file, and the next look writes it',
+                 kept and names == ['homes.json', 'homes.lock'] and not homes.dirty
+                 and json.loads(homes.file.read_text())['outside'] == ['/a', '/b', '/c'], f'{on_disk} {names}')
+
+        root = self.scratch / 'no-folder'
+        root.mkdir()
+        (root / 'runner').write_text('a file where the folder of the record would be\n')
+        try:
+            bridge = gateway_bridge.GatewayBridge(root)
+            bridge.seed(['/a'])
+            fine = bridge.outside('/a') and bridge.homes.dirty
+        except OSError as error:
+            fine = False
+            print(repr(error))
+        finally:
+            logging.disable(logging.NOTSET)
+        self.say('the record: a folder that cannot be written does not stop the start, and the service keeps the record',
+                 fine)
+
+        root = self.scratch / 'read-only'
+        (root / 'runner').mkdir(parents=True)
+        (root / 'runner' / 'homes.json').write_text('broken')
+        empty = self.scratch / 'empty'
+        empty.mkdir()
+
+        def files(folder):
+            return sorted((str(path), path.stat().st_mtime_ns) for path in folder.rglob('*'))
+        before = files(root)
+        loop.status(root)
+        loop.status(empty)
+        self.say('the record: `status` writes and moves nothing, also with a broken record',
+                 files(root) == before and (root / 'runner' / 'homes.json').read_text() == 'broken'
+                 and not list(empty.iterdir()), repr([name for name, _ in files(root)] + list(empty.iterdir())))
+
+        # fill_owner keeps the mode of the config.json that it writes.
+        home = self.scratch / 'mode'
+        home.mkdir()
+        (home / 'SOUL.md').write_text('You are the agent of the check.\n')
+        (home / 'config.json').write_text('{"effort": "low"}\n')
+        (home / 'config.json').chmod(0o640)
+        mote.prepare(home)
+        self.say('mote: the config.json of a mote home that gets an owner keeps its mode',
+                 bool(json.loads((home / 'config.json').read_text()).get('owner'))
+                 and (home / 'config.json').stat().st_mode & 0o777 == 0o640)
 
     def new_mac(self, key, signed_out: str) -> None:
         """A new Mac: no setting, no record, and the agent comes after the first start of the service."""
         self.shut()
         self.open(self.scratch / 'data-new')
         self.say('new Mac: the first start writes an empty record', self.record() == {
-            'outside': [], 'bundled': [], 'chosen': False}, json.dumps(self.record()))
+            'outside': [], 'bundled': [], 'chosen': False, 'unsure': []}, json.dumps(self.record()))
         name = self.child_start()
         self.home = self.declare(self.scratch / 'new')
         left = self.bridge.grace_left(str(self.home))
@@ -616,8 +725,9 @@ class Check:
         (foreign / 'config.json').write_text('{"name": "another tool"}\n')
         foreign = self.declare(foreign)
         turn = self.answer('to the foreign folder', home=foreign)
-        self.say('new Mac: a config.json of another program stays as it is, and the chat gets one message of the set-up',
-                 self.shown(turn) == [signed_out] and sorted(path.name for path in foreign.iterdir()) == ['config.json']
+        told = runner.harness('mote', self.data).NOT_A_HOME
+        self.say('new Mac: a config.json of another program stays as it is, and the chat gets one message that says so',
+                 self.shown(turn) == [told] and told != signed_out and 'another program' in told and sorted(path.name for path in foreign.iterdir()) == ['config.json']
                  and (foreign / 'config.json').read_text() == '{"name": "another tool"}\n', repr(self.shown(turn)))
         self.shut()
         gateway_bridge.GRACE_SECONDS = 60
@@ -746,6 +856,8 @@ def main() -> int:
             check.missing()
             check.existing_mac(lambda: f'ANTHROPIC_BASE_URL=http://127.0.0.1:{check.model.server_address[1]}\n')
             check.new_mac(give_key, mote.SIGNED_OUT)
+            check.shut()
+            check.record_faults(mote)
         else:
             print('skip mote: this checkout has no vendor/mote.')
             check.missing()
