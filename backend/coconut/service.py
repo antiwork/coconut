@@ -469,10 +469,11 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
         if agent is None or agent['home'] != os.path.realpath(home):
             raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         text = data.get('text')
-        if data.get('kind') != 'send' or not isinstance(text, str) or not text.strip():
-            return {'recorded': False, 'reason': 'A message of an agent is complete. It takes no edit.'}
+        # Before the check of the text: an older sender gave a question or a close with no text of its own.
         if data.get('ask') is not None or data.get('close') is not None:
             return {'recorded': False, 'reason': OLD_QUESTION}
+        if data.get('kind') != 'send' or not isinstance(text, str) or not text.strip():
+            return {'recorded': False, 'reason': 'A message of an agent is complete. It takes no edit.'}
         with self.lock:
             room_row = self.team_store.room(space)
             answers = room_row is not None and bot_id in dict(self.team_store.answering(space))
