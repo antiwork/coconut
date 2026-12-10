@@ -6,15 +6,18 @@ copy of it in `vendor/mote/` of its install folder (scripts/vendor_mote.py), so 
 folder as MOTE_HOME: mote makes its own files there at the first run (SOUL.md, BODY.md, config.json).
 
 The key of the model comes from one of two files of KEY=value lines (key_place). An agent folder that is a mote home
-already can have its own `.env` with one of KEYS: then the variables of that file go to the mote process, as the
-home's own start of mote gives them. Else the key is in `<data>/mote/mote.env` (mode 0600), the place for a new Mac.
-The runner copies no key from one file to the other. mote keeps the keys of KEYS out of its shell commands and masks
-each value of a `.env` in what the model reads; the shell of the agent can still read the files of this Mac account.
+already can have its own `.env` with one of KEYS: then that file gives the key. Else the key is in
+`<data>/mote/mote.env` (mode 0600), the place for a new Mac. Of the file, the mote process gets only the variables
+that sign it in or name the address of its model (passed): a file can hold more, and a variable such as PYTHONHOME or
+HOME must not change how mote starts. The runner copies no key from one file to the other. mote masks each value of
+a `.env` of the home in what the model reads, and gives the shell of the agent each variable of the `.env` of the
+home, as mote does without this runner. The shell of the agent can read the files of this Mac account.
 
-A home that is a mote home already stays as it is: mote makes its files only in a folder without config.json, and the
-runner changes a config.json only when it names no owner. mote runs no turn for such a home, and asks for an owner only
-at a terminal. So a new home gets the name of the account of this Mac as its owner (MOTE_OWNER), and so does a
-config.json that names none (fill_owner). A home with `.git` in it gets one commit of mote for each turn: that is what
+A home that is a mote home already stays as it is: mote makes its files only in a folder without config.json. mote
+runs no turn for a home whose config.json names no owner, and asks for one only at a terminal. So a new home gets the
+name of the account of this Mac as its owner (MOTE_OWNER), and so does the config.json of a mote home that names none
+(fill_owner). A config.json that is not mote's, in a folder that is no mote home, is the file of another program: the
+runner leaves it, and the agent says that the Mac is not set up (prepare). A home with `.git` in it gets one commit of mote for each turn: that is what
 mote does for each home under git (`mote git`), with or without this runner.
 
 The agent calls `mote recall` and `mote state` in its shell, so `<data>/mote/bin/mote` starts the same copy (shim).
@@ -24,6 +27,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import tempfile
 import sys
 from pathlib import Path
 
@@ -34,6 +38,10 @@ VENDOR = Path(__file__).resolve().parents[3] / 'vendor'
 START = 'from mote.cli import main; main()'
 # The variables that sign mote in to a model provider (mote/secrets.py, PROVIDER).
 KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY')
+# The variables that name the address of the model (mote/providers).
+ADDRESSES = ('ANTHROPIC_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL')
+# Names of mote's own config.json (mote/home.py, DEFAULTS). A config.json with one of them is mote's.
+MOTE_CONFIG = ('learn_after', 'compact_at', 'keep_recent', 'body_in_prompt', 'output_cap', 'background_after')
 # The counters of mote's usage, with the names of usage.TOKEN_FIELDS.
 TOKENS = {'in': 'input_tokens', 'out': 'output_tokens', 'read': 'cache_read_tokens', 'write': 'cache_write_tokens'}
 
@@ -48,21 +56,38 @@ def owner() -> str:
     return account.pw_gecos.split(',')[0].strip() or account.pw_name
 
 
-def fill_owner(home: Path) -> None:
-    """Name the owner in the config.json of a home that names none. A config.json that is a link or no JSON object
-    stays as it is, and mote reports it at the turn."""
+def read_config(home: Path) -> dict | None:
+    """The config.json of a home as an object, or None: no file, a link, or no JSON object."""
     path = home / 'config.json'
     if path.is_symlink() or not path.is_file():
-        return
+        return None
     try:
         config = json.loads(path.read_text())
     except (OSError, ValueError):
-        return
-    if isinstance(config, dict) and not str(config.get('owner') or '').strip():
-        config['owner'] = owner()
-        new = path.with_name('config.json.new')
-        new.write_text(json.dumps(config, indent=2) + '\n')
-        os.replace(new, path)
+        return None
+    return config if isinstance(config, dict) else None
+
+
+def mote_home(home: Path, config: dict) -> bool:
+    """Whether the folder is clearly a home of mote: it has SOUL.md, or its config.json has names of mote's own."""
+    return (home / 'SOUL.md').is_file() or any(name in config for name in MOTE_CONFIG)
+
+
+def fill_owner(home: Path) -> bool:
+    """Name the owner in the config.json of a mote home that names none. Return False for a config.json without an
+    owner that is not clearly mote's: it stays as it is, and mote cannot run there. mote reads the owner from that file
+    only."""
+    config = read_config(home)
+    if config is None or str(config.get('owner') or '').strip():
+        # No config.json: mote makes the home, with MOTE_OWNER. A file that is no object: mote reports it.
+        return True
+    if not mote_home(home, config):
+        return False
+    config['owner'] = owner()
+    with tempfile.NamedTemporaryFile('w', dir=home, prefix='.config-', suffix='.json', delete=False) as handle:
+        handle.write(json.dumps(config, indent=2) + '\n')
+    os.replace(handle.name, home / 'config.json')
+    return True
 
 
 class Mote(Harness):
@@ -71,6 +96,8 @@ class Mote(Harness):
     sign_in = 'Put the key of the model in {file}, as one line ANTHROPIC_API_KEY=... The file has mode 0600.'
     MISSING = 'Coconut on this Mac has no copy of mote. Update Coconut on the Mac.'
     SIGNED_OUT = 'I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to finish the set-up.'
+    # An agent folder with a config.json of another program (fill_owner).
+    NOT_A_HOME = SIGNED_OUT
 
     @property
     def key_file(self) -> Path:
@@ -88,11 +115,16 @@ class Mote(Harness):
     def key_place(self, home: Path | None) -> tuple[str | None, dict]:
         """Where the key of a home is, and the variables of that file: 'home' for the `.env` of the agent folder,
         'data' for the key file of the data folder, or None."""
+        config = (read_config(home) if home else None) or {}
+        # The keys of mote, and each variable that the config.json of the home names as the key of a model.
+        named = [config.get('key'), *(model.get('key') for model in (config.get('models') or {}).values()
+                                      if isinstance(model, dict))] if isinstance(config.get('models') or {}, dict) else []
+        keys = (*KEYS, *(name for name in named if isinstance(name, str) and name))
         places = ([('home', home / '.env', False)] if home else []) + [('data', self.key_file, True)]
         for place, path, private in places:
             found = env_file(path, private)
-            if any(found.get(name) for name in KEYS):
-                return place, found
+            if any(found.get(name) for name in keys):
+                return place, {name: found[name] for name in (*keys, *ADDRESSES) if found.get(name)}
         return None, {}
 
     def account(self, home: Path | None = None) -> dict:
@@ -101,8 +133,13 @@ class Mote(Harness):
         return {'signed_in': place is not None, 'account': None, 'key': place is not None, 'key_in': place,
                 'version': self.version(), 'sign_in': self.sign_in.format(file=self.key_file)}
 
-    def prepare(self, home: Path) -> None:
-        fill_owner(home)
+    def session_lost(self, home: Path, session: str) -> bool:
+        # mote ends without a word for a session that it does not have, so its module looks first.
+        return not (home / 'sessions' / f'{session}.jsonl').is_file()
+
+    def prepare(self, home: Path) -> str | None:
+        if not fill_owner(home):
+            return self.NOT_A_HOME
         # The command `mote` for the shell of the agent.
         text = (f'#!/bin/sh\nPYTHONDONTWRITEBYTECODE=1 PYTHONPATH={shlex.quote(str(VENDOR))} exec {shlex.quote(sys.executable)} -c '
                 f'{shlex.quote(START)} "$@"\n')
