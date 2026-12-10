@@ -20,11 +20,12 @@ final class PreviewService: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
 
-    init(install: Install, helpers: URL) {
+    /// Nil when this Mac gives no two free ports: a preview never falls back to the ports of the Coconut of this Mac.
+    init?(install: Install, helpers: URL) {
+        guard let ports = Self.freePorts() else { return nil }
         self.install = install
         self.helpers = helpers
-        port = Self.freePort()
-        tunnelPort = Self.freePort()
+        (port, tunnelPort) = ports
     }
 
     /// The variables that point each program of the preview at its folder and its ports.
@@ -96,22 +97,34 @@ final class PreviewService: @unchecked Sendable {
         }
     }
 
-    /// A port of 127.0.0.1 that nothing uses now.
-    static func freePort() -> Int {
-        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
-        defer { close(descriptor) }
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        address.sin_port = 0
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(descriptor, $0, length) }
+    /// Two ports of 127.0.0.1 that nothing uses now. Both sockets stay open until both ports are known, so the two
+    /// are never the same port.
+    static func freePorts() -> (Int, Int)? {
+        func open() -> (Int32, Int)? {
+            let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+            guard descriptor >= 0 else { return nil }
+            var address = sockaddr_in()
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            address.sin_port = 0
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let bound = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(descriptor, $0, length) }
+            }
+            let named = withUnsafeMutablePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(descriptor, $0, &length) }
+            }
+            let port = Int(UInt16(bigEndian: address.sin_port))
+            guard bound == 0, named == 0, port > 0 else {
+                close(descriptor)
+                return nil
+            }
+            return (descriptor, port)
         }
-        guard bound == 0 else { return 0 }
-        _ = withUnsafeMutablePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(descriptor, $0, &length) }
-        }
-        return Int(UInt16(bigEndian: address.sin_port))
+        guard let first = open() else { return nil }
+        defer { close(first.0) }
+        guard let second = open() else { return nil }
+        defer { close(second.0) }
+        return first.1 == second.1 ? nil : (first.1, second.1)
     }
 }

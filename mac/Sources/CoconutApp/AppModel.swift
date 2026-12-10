@@ -33,6 +33,17 @@ final class AppModel {
             install = Install(root: preview.folder ?? FileManager.default.temporaryDirectory
                 .appendingPathComponent("coconut-fixture-\(getpid())", isDirectory: true))
             previewService = preview.folder == nil ? nil : PreviewService(install: install, helpers: helpers)
+            if preview.folder != nil {
+                // The mark comes before anything else goes into the folder: only a folder with it is a preview.
+                do {
+                    guard previewService != nil else { throw CocoaError(.fileWriteUnknown) }
+                    try PreviewRequest.writeMark(install)
+                } catch {
+                    FileHandle.standardError.write(Data(("The preview could not start: it found no two free ports, or it "
+                        + "could not write \(PreviewRequest.mark(install).path).\n").utf8))
+                    exit(1)
+                }
+            }
             preferences = UpdatePreferences(store: MemoryPreferences())
         } else {
             install = Install.standard(environment: [:])
@@ -230,7 +241,7 @@ final class AppModel {
         let tool = tool
         // The tool must use the install folder of the app, also when the app inherited another COCONUT_INSTALL_DIR.
         // In a preview, the install starts no service and the tools use the ports of the preview.
-        var environment = previewService?.environment ?? ProcessInfo.processInfo.environment
+        var environment = previewService?.environment ?? PreviewRequest.stripped(ProcessInfo.processInfo.environment)
         environment["COCONUT_INSTALL_DIR"] = install.root.path
         return await Task.detached { () -> (Int32, String) in
             let process = Process()

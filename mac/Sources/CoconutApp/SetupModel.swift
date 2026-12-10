@@ -22,6 +22,8 @@ struct CheckRow: Identifiable, Equatable {
     let id: String
     var title: String
     var detail: String
+    /// The line of the program behind a failure, under the plain words.
+    var technical = ""
     var phase: Phase
     var actions: [RowAction] = []
 }
@@ -58,6 +60,8 @@ final class SetupModel {
     var phone: PhoneStage = .getApp
     var status: SetupStatus?
     var claudeFound = false
+    /// The person chose a space of their own on a Mac that is already in a space. The form can be closed again.
+    var ownSpace = false
     let isPreview: Bool
     let installFolder: String
 
@@ -66,6 +70,11 @@ final class SetupModel {
     @ObservationIgnored private var lookedForPython = false
     @ObservationIgnored private var loginItems: [LoginItem: SMAppService.Status] = [:]
     @ObservationIgnored private var installing = false
+    /// True from a press of the install button to the end of its work, so a second press does nothing.
+    @ObservationIgnored private var runsInstall = false
+    @ObservationIgnored private var service = Status.Service.notInstalled
+    /// The number of the newest refresh. An older read that ends later changes nothing.
+    @ObservationIgnored private var refreshes = 0
     @ObservationIgnored private var installFailure: String?
     @ObservationIgnored private var loginFailure: String?
     @ObservationIgnored private var serviceFailure: String?
@@ -123,8 +132,11 @@ final class SetupModel {
         loop = nil
         pairing?.cancel()
         pairing = nil
-        if step == .phone, phone != .paired { phone = .getApp }
+        link = nil
+        // A code with no watcher must not show at the next open.
+        phone = .getApp
         pairsAnother = false
+        ownSpace = false
     }
 
     private func findClaude() async {
@@ -136,17 +148,25 @@ final class SetupModel {
 
     func refresh() async {
         guard let app, let install else { return }
+        refreshes += 1
+        let mine = refreshes
         if python == nil {
             let environment = environment
-            python = await Task.detached { PythonLocator(environment: environment).locate() }.value
+            let found = await Task.detached { PythonLocator(environment: environment).locate() }.value
+            if python == nil { python = found }
             lookedForPython = true
         }
+        var items = loginItems
         if app.preview == nil {
-            loginItems = await Task.detached(priority: .utility) { LoginItems().statuses() }.value
+            items = await Task.detached(priority: .utility) { LoginItems().statuses() }.value
         }
         let read = await SetupStatus.read(install: install, python: python, claudeCode: nil)
-        status = read
+        guard mine == refreshes else { return }
+        loginItems = items
+        service = read.service
         installed = read.installed
+        // A read that the service did not answer says nothing about the space: the window keeps what it knew.
+        if read.unread == nil || status == nil { status = read }
         if read.service == .running {
             serviceFailure = nil
             startedService = nil
@@ -163,14 +183,18 @@ final class SetupModel {
     /// Work out the step and the lines from what the last refresh read.
     private func show() {
         rows = makeRows()
-        let busy = installing || waitsForApproval || (startedService != nil && serviceFailure == nil)
-        installOffered = python != nil && !busy && status?.step == .install
-        if spacePhase == .working || spacePhase == .failed {
+        let busy = runsInstall || installing || waitsForApproval || (startedService != nil && serviceFailure == nil)
+        // A service that starts is not offered a second start.
+        installOffered = python != nil && !busy && status?.step == .install && service != .starting
+        if spacePhase == .working || spacePhase == .failed || ownSpace {
             step = .space
         } else if pairsAnother {
             step = .phone
+        } else if let known = status?.step, known != .unknown {
+            step = known
         } else {
-            step = status?.step ?? .install
+            // Nothing is known yet: the first step shows what the window waits for.
+            step = .install
         }
         if app?.preview?.auto == true {
             // `--preview-auto`: press the main button of the step.
@@ -185,7 +209,6 @@ final class SetupModel {
     }
 
     private func makeRows() -> [CheckRow] {
-        let service = status?.service ?? .notInstalled
         var python = CheckRow(id: "python", title: "Python", detail: "Looking for Python on this Mac.", phase: .working)
         if self.python != nil {
             python.detail = "Python is on this Mac."
@@ -223,7 +246,8 @@ final class SetupModel {
             source.detail = "Copying Coconut to \(installFolder). This takes a minute or two."
             source.phase = .working
         } else if let installFailure {
-            source.detail = "The install did not finish: \(installFailure)"
+            source.detail = "Coconut could not finish the install. Try again."
+            source.technical = installFailure
             source.phase = .failed
             source.actions = [.tryAgain]
         }
@@ -236,7 +260,7 @@ final class SetupModel {
             run.detail = serviceFailure
             run.phase = .failed
             run.actions = [.tryAgain]
-        } else if installed, startedService != nil || installing {
+        } else if installed, startedService != nil || installing || service == .starting {
             run.detail = "Starting Coconut."
             run.phase = .working
         }
@@ -268,7 +292,12 @@ final class SetupModel {
     /// Add the login items, copy Coconut to the install folder, and start it. A preview adds no login item, and runs
     /// the service as a child of the app.
     private func runInstall() async {
-        guard let app, let install, !installing, python != nil else { return }
+        guard let app, let install, !runsInstall, !installing, python != nil else { return }
+        runsInstall = true
+        defer {
+            runsInstall = false
+            show()
+        }
         installFailure = nil
         loginFailure = nil
         serviceFailure = nil
@@ -280,7 +309,7 @@ final class SetupModel {
                 // The refresh goes on when the person allowed the login items.
                 waitsForApproval = loginItems.values.contains(.requiresApproval)
                 if !waitsForApproval, loginFailure == nil { loginFailure = "Coconut could not add its login items." }
-                return show()
+                return
             }
             loginFailure = nil
         }
@@ -289,17 +318,38 @@ final class SetupModel {
             show()
             installFailure = await app.update(ifNeeded: false, setUp: true)
             installing = false
-            guard installFailure == nil else { return show() }
-        } else if app.preview == nil, LegacyAgents.present().isEmpty, status?.service != .running {
-            // The files are there, but nothing runs: start the login item again.
+            guard installFailure == nil else { return }
+        } else if app.preview == nil, LegacyAgents.present().isEmpty {
+            // The files are there. Start the login item again only when no process of the service is alive: a
+            // service that starts, or that is slow to answer, keeps its running turns.
             let control = control
-            _ = await Task.detached { control.restart() }.value
+            _ = await Task.detached {
+                StatusReader(install: install).read(healthy: false).service == .stopped ? control.restart() : true
+            }.value
         }
         startedService = Date()
         if let service = app.previewService {
             serviceFailure = await Task.detached { service.start() }.value
         }
         await refresh()
+    }
+
+    // The space
+
+    /// A space of their own, for a person whose Mac is already in the space of another person.
+    func makeOwnSpace() {
+        guard app != nil else { return }
+        spacePhase = .waiting
+        spaceLine = ""
+        ownSpace = true
+        step = .space
+    }
+
+    func cancelOwnSpace() {
+        guard spacePhase != .working else { return }
+        ownSpace = false
+        spacePhase = .waiting
+        show()
     }
 
     // The space
@@ -341,6 +391,7 @@ final class SetupModel {
                 }
                 spacePhase = .done
                 spaceLine = ""
+                ownSpace = false
             } catch let failure as TeamFailure {
                 spacePhase = .failed
                 spaceLine = [TeamFailure.noAnswer, .notStarted].contains(failure)
@@ -388,6 +439,8 @@ final class SetupModel {
                     return "Coconut could not get ready for your iPhone. Try again."
                 }
             }.value
+            // The window closed while the service started again.
+            if Task.isCancelled { return }
             if let failure {
                 phone = .failed(failure)
                 return
@@ -429,6 +482,8 @@ final class SetupModel {
                     return .failure(.refused(nil))
                 }
             }.value
+            // The window closed while Python made the code: a code that nobody watches must not show.
+            if Task.isCancelled { return }
             guard case .success(let link) = made else {
                 if case .failure(.refused(let line?)) = made {
                     phone = .failed(line)

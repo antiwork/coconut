@@ -150,6 +150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Write a picture of the content of the window, for `--preview-snapshot <file>.png`.
     private func snapshot(to path: String) {
+        // A picture never replaces a file.
+        guard !FileManager.default.fileExists(atPath: path) else {
+            FileHandle.standardError.write(Data("\(path) exists. Coconut wrote no picture.\n".utf8))
+            return
+        }
         guard let view = window?.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: image)
         try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))

@@ -8,7 +8,7 @@ extension SetupModel {
         "install", "install:python", "install:login", "install:working", "install:failed",
         "space", "space:working", "space:failed",
         "phone", "phone:working", "phone:link", "phone:paired", "phone:failed",
-        "done", "done:claude",
+        "done", "done:claude", "done:member",
     ]
 
     static func fixture(_ name: String) -> SetupModel? {
@@ -46,8 +46,9 @@ extension SetupModel {
                 rows[2].phase = .working
             case "failed":
                 rows[1].phase = .done
-                rows[2].detail = "The install did not finish: The update failed. Previous source and mode were restored; runtime data was not rewound. "
-                    + "The service did not pass its loopback health check."
+                rows[2].detail = "Coconut could not finish the install. Try again."
+                rows[2].technical = "The update failed. Previous source and mode were restored; runtime data was not "
+                    + "rewound. The service did not pass its loopback health check."
                 rows[2].phase = .failed
                 rows[2].actions = [.tryAgain]
             default:
@@ -69,7 +70,16 @@ extension SetupModel {
             status.agent = model.names.agent
             status.agentFolder = model.names.folder
             status.chat = true
-            if parts[0] == "done" {
+            status.admin = true
+            if name == "done:member" {
+                // A Mac in the space of another person, with no agent and no iPhone of its own.
+                status.space = "Analytical Engines"
+                status.admin = false
+                status.agent = nil
+                status.agentFolder = nil
+                status.chat = false
+                model.step = .done
+            } else if parts[0] == "done" {
                 model.step = .done
                 status.phonesOn = true
                 status.phoneMembers = [.init(member: "m", name: model.names.you, room: status.room ?? "", phones: 1)]

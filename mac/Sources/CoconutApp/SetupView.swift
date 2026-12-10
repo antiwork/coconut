@@ -175,6 +175,13 @@ struct InstallStep: View {
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if !row.technical.isEmpty {
+                                Text(row.technical)
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             if !row.actions.isEmpty {
                                 HStack(spacing: 8) {
                                     ForEach(row.actions, id: \.self) { action in
@@ -202,7 +209,7 @@ struct SpaceStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("A space has its members, one agent and one folder. You are its first member. You can invite other members later.")
+            Text("Coconut makes a new space for you. A space has its members, one agent and one folder. You can invite other members later.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -237,6 +244,10 @@ struct SpaceStep: View {
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.spacePhase == .working)
+                if model.ownSpace, model.spacePhase != .working {
+                    Button("Not Now") { model.cancelOwnSpace() }
+                        .controlSize(.large)
+                }
                 if model.spacePhase == .working {
                     ProgressView().controlSize(.small)
                     Text(model.spaceLine).font(.callout).foregroundStyle(.secondary)
@@ -383,17 +394,23 @@ struct DoneView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
-                row("person.2.fill", "Space", model.status?.space ?? "")
+                row("person.2.fill", "Space", spaceLine, done: true) { EmptyView() }
                 Divider().padding(.leading, 46)
-                row("sparkles", "Agent", agentLine)
+                row("sparkles", "Agent", agentLine, done: model.status?.agent != nil) {
+                    if model.status?.agent == nil {
+                        Button("Create Your Own Space") { model.makeOwnSpace() }
+                    }
+                }
                 Divider().padding(.leading, 46)
-                row("iphone", "iPhone", phoneLine) {
-                    Button("Pair Another iPhone") { model.pairAnother() }
+                row("iphone", "iPhone", phoneLine, done: paired > 0) {
+                    Button(paired > 0 ? "Pair Another iPhone" : "Pair an iPhone") { model.pairAnother() }
                 }
             }
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
 
+            // Only true while no agent runner takes the messages of the agent.
+            if model.status?.agent != nil, model.status?.agentRunner != true {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "info.circle.fill")
                     .font(.system(size: 16))
@@ -411,6 +428,7 @@ struct DoneView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.1)))
+            }
 
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "terminal")
@@ -448,21 +466,24 @@ struct DoneView: View {
         }
     }
 
+    private var paired: Int { model.status?.pairedPhones ?? 0 }
+
+    private var spaceLine: String {
+        guard let status = model.status, let space = status.space else { return "" }
+        return status.admin ? space : "\(space). This Mac is a member of it."
+    }
+
     private var agentLine: String {
-        guard let status = model.status, let agent = status.agent else { return "" }
+        guard let status = model.status, let agent = status.agent else { return "None on this Mac" }
         return status.agentFolder.map { "\(agent), in \(SetupModel.short($0))" } ?? agent
     }
 
     private var phoneLine: String {
-        let count = model.status?.pairedPhones ?? 0
-        return count == 1 ? "1 iPhone is paired with this Mac" : "\(count) iPhones are paired with this Mac"
+        paired == 0 ? "No iPhone is paired with this Mac"
+            : paired == 1 ? "1 iPhone is paired with this Mac" : "\(paired) iPhones are paired with this Mac"
     }
 
-    private func row(_ symbol: String, _ title: String, _ text: String) -> some View {
-        row(symbol, title, text) { EmptyView() }
-    }
-
-    private func row<Trailing: View>(_ symbol: String, _ title: String, _ text: String,
+    private func row<Trailing: View>(_ symbol: String, _ title: String, _ text: String, done: Bool,
                                      @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
@@ -477,7 +498,8 @@ struct DoneView: View {
             }
             Spacer(minLength: 8)
             trailing()
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(done ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
