@@ -74,6 +74,8 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
             var name: String
             var chat: Bool?
             var adapter: Bool?
+            /// True when an adapter outside Coconut answers for the agent folder, so the runner of Coconut does not.
+            var outside: Bool?
             var plugin: Bool?
             var home: String?
             var lacking: String?

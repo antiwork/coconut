@@ -60,6 +60,10 @@ MAX_TEXT = 200_000
 # adapter of the home polls first: its poll waits at most POLL_SECONDS, and after a fault it tries again at most 60
 # seconds later. A turn of that time waits (grace_left).
 GRACE_SECONDS = 90
+# What a person does for a home that counts as one of an outside adapter only because the record was lost
+# (Homes.unsure). The log, `status` of the runner and the chat of the home say it.
+UNSURE = ('If this Mac has no program of its own for this agent, run `coconut agent use mote --take-over` '
+          '(python -m coconut.runner use mote --take-over --data-dir <data folder>).')
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
 
@@ -89,7 +93,10 @@ class Homes:
 
     - `outside`: the homes for which an outside adapter ever polled. The runner of Coconut never takes a turn there.
     - `bundled`: the homes of which the runner of Coconut took a turn.
-    - `chosen`: a person chose a harness with `python -m coconut.runner use <name>` (claim). No home has a wait then.
+    - `chosen`: a person chose a harness with `python -m coconut.runner use <name>` (claim; with `--take-over` on a Mac that has `outside` homes). No home has a wait then.
+    - `unsure`: the homes that a start wrote as `outside` after it lost the record (below), until an outside adapter
+      polls for them. Nobody knows whether such a home has an outside adapter, so the log, `status` of the runner and
+      the chat of the home name the way out (UNSURE).
 
     Only claim() empties `outside`: it is the step of a person that moves this Mac from an outside adapter to the
     runner of Coconut. An outside adapter that still polls after it is in the record again at its next poll.
@@ -97,29 +104,56 @@ class Homes:
     A data folder without the record is from before the runner of Coconut, or new. Each agent that answers in its chats
     there got its chat from an outside adapter, so the first start writes those homes as `outside`
     (GatewayBridge.seed). A new Mac has no such agent. A record that cannot be read, or that is not such a record, counts
-    as no record: it goes to `homes.json.bad`, and the start writes the homes of the chats again. So a broken file
-    never gives a home of an outside adapter to the runner.
+    as no record: it goes to `homes.json.bad`, and the start writes the homes of the chats again, as `unsure` too. So a
+    broken file never gives a home of an outside adapter to the runner.
 
     Two processes write the record: the service, and `use` of a person. Each write holds the lock file, reads the file
     again, changes it and writes it whole (change), with the file and its folder synced to the disk. The service looks
     at the file before each use (fresh), so it sees a `use` at once and never writes an older record over it.
+
+    A write that fails, for example on a full disk, loses nothing while the process runs: what the process knows stays
+    the record, no read of the older file replaces it, and each later change and each look (fresh, at most each
+    RETRY_SECONDS) writes it again. Only a file that another process wrote in that time, a `use`, wins over it. A
+    folder that cannot be made or locked is such a fault too: no step of the record raises.
+
+    `read_only` is for `status`: it reads the file once and makes, moves and writes nothing.
     """
 
-    def __init__(self, root):
+    RETRY_SECONDS = 5
+
+    def __init__(self, root, read_only: bool = False):
         self.file = Path(root) / 'runner' / 'homes.json'
+        self.read_only = read_only
         self.outside: set[str] = set()
         self.bundled: set[str] = set()
+        self.unsure: set[str] = set()
         self.chosen = False
         self.stamp = None
-        with self._locked():
-            self.new = not self._load()
+        # A write failed, so the file is older than this object. `tried` is the time of that write.
+        self.dirty, self.tried = False, 0.0
+        if read_only:
+            found = self._load()
+        else:
+            with self._locked():
+                found = self._load()
+        # `new`: no record. `lost`: there was a file, and it was no record.
+        self.new, self.lost = not found, found is False
 
     @contextlib.contextmanager
     def _locked(self):
-        self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with open(self.file.with_name('homes.lock'), 'a') as lock:
+        lock = None
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            lock = open(self.file.with_name('homes.lock'), 'a')
             fcntl.flock(lock, fcntl.LOCK_EX)
+        except OSError:
+            # The write that follows fails too, and says so (_write).
+            pass
+        try:
             yield
+        finally:
+            if lock is not None:
+                lock.close()
 
     def _stamp(self):
         try:
@@ -128,58 +162,83 @@ class Homes:
             return None
         return found.st_mtime_ns, found.st_size, found.st_ino
 
-    def _load(self) -> bool:
-        """Read the file into this object. False for no file and for a file that is no record, which is set aside."""
+    def _load(self) -> bool | None:
+        """Read the file into this object. None for no file. False for a file that is no record: it is set aside,
+        unless this object only reads."""
         try:
             record = json.loads(self.file.read_text())
-        except FileNotFoundError:
-            return False
+        except (FileNotFoundError, NotADirectoryError):
+            return None
         except (OSError, ValueError):
             record = None
         if not (isinstance(record, dict) and isinstance(record.get('chosen'), bool) and all(
-                isinstance(record.get(name), list) and all(isinstance(home, str) for home in record[name])
-                for name in ('outside', 'bundled'))):
-            import logging
-            logging.getLogger(__name__).error('The record of the answerers of the homes cannot be read. It is now '
-                                              'homes.json.bad.')
-            with contextlib.suppress(OSError):
-                os.replace(self.file, self.file.with_name('homes.json.bad'))
+                isinstance(record.get(name, default), list) and all(isinstance(home, str) for home in record.get(name, []))
+                for name, default in (('outside', None), ('bundled', None), ('unsure', [])))):
+            if not self.read_only:
+                import logging
+                logging.getLogger(__name__).error('The record of the answerers of the homes cannot be read. It is now '
+                                                  'homes.json.bad.')
+                with contextlib.suppress(OSError):
+                    os.replace(self.file, self.file.with_name('homes.json.bad'))
             return False
         self.outside, self.bundled, self.chosen = set(record['outside']), set(record['bundled']), record['chosen']
+        self.unsure = set(record.get('unsure', []))
         self.stamp = self._stamp()
         return True
 
     def _write(self) -> None:
-        """Write the record whole, and sync the file and its folder. A fault keeps the record in this process."""
+        """Write the record whole, and sync the file and its folder. After a fault this object stays the record, and
+        a later change or look writes it again (dirty)."""
+        name = None
         try:
             with tempfile.NamedTemporaryFile('w', dir=self.file.parent, prefix='.homes-', delete=False) as handle:
-                json.dump({'outside': sorted(self.outside), 'bundled': sorted(self.bundled), 'chosen': self.chosen},
-                          handle, indent=1)
+                name = handle.name
+                json.dump({'outside': sorted(self.outside), 'bundled': sorted(self.bundled), 'chosen': self.chosen,
+                           'unsure': sorted(self.unsure)}, handle, indent=1)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(handle.name, self.file)
+            os.replace(name, self.file)
+            name = None
             folder = os.open(self.file.parent, os.O_RDONLY)
             try:
                 os.fsync(folder)
             finally:
                 os.close(folder)
-            self.stamp = self._stamp()
+            self.stamp, self.dirty = self._stamp(), False
         except OSError:
-            import logging
-            logging.getLogger(__name__).exception('The record of the answerers of the homes was not written.')
+            if not self.dirty:
+                import logging
+                logging.getLogger(__name__).exception('The record of the answerers of the homes was not written. The '
+                                                      'service keeps it and writes it again later.')
+            self.dirty, self.tried = True, time.monotonic()
+            if name:
+                with contextlib.suppress(OSError):
+                    os.unlink(name)
 
     def fresh(self) -> None:
         """Take the file when another process changed it. A file that went away or went bad while this process runs is
-        written again from what this process knows."""
-        if self._stamp() != self.stamp:
+        written again from what this process knows, and so is a record whose last write failed."""
+        if self.read_only:
+            return
+        if self.dirty:
+            if time.monotonic() - self.tried >= self.RETRY_SECONDS:
+                with self._locked():
+                    # Only a `use` writes the file from another process: it wins over what this process kept.
+                    if self._stamp() == self.stamp or not self._load():
+                        self._write()
+                    else:
+                        self.dirty = False
+        elif self._stamp() != self.stamp:
             with self._locked():
                 if not self._load():
                     self._write()
 
     def change(self, edit) -> None:
-        """Read the record again, change it with `edit(self)`, and write it."""
+        """Read the record again, change it with `edit(self)`, and write it. A record whose last write failed is not
+        read again: the file is older than this object, unless another process wrote it."""
         with self._locked():
-            self._load()
+            if not (self.dirty and self._stamp() == self.stamp):
+                self._load()
             edit(self)
             self._write()
 
@@ -190,7 +249,7 @@ class Homes:
 
         def edit(record):
             had.extend(sorted(record.outside))
-            record.outside, record.chosen = set(), True
+            record.outside, record.unsure, record.chosen = set(), set(), True
         homes.change(edit)
         return had
 
@@ -255,14 +314,43 @@ class GatewayBridge:
             last = self.adapters.get(os.path.realpath(home))
         return last is not None and time.monotonic() - last < ADAPTER_SECONDS
 
-    def seed(self, homes) -> None:
+    def seed(self, homes, person: bool = False) -> None:
         """At a start without a record (Homes): the homes of the agents that answer in their chats already have an
-        outside adapter."""
+        outside adapter.
+
+        A start that lost the record (a broken file) cannot know that, so it stays on the safe side and writes them as
+        `unsure` too. One case is different: `person` says that this data folder has the setting file of the harness.
+        Only `use` of a person writes that file, and no outside adapter does, and `use` empties `outside`. So the
+        start writes no home as outside then. Each home has the wait of a new Mac (GRACE_SECONDS) instead, in which
+        an outside adapter that still runs polls and gets its home back. `chosen` stays false, because it would end
+        that wait. The sessions of the runner (`<data>/runner/sessions.json`) are no such evidence: they are kept by
+        chat, not by home, and they stay when an outside adapter takes a home after the runner."""
+        import logging
         with self.lock:
             if self.homes.new:
                 found = {os.path.realpath(home) for home in homes}
-                self.homes.change(lambda record: record.outside.update(found))
-                self.homes.new = False
+                lost, self.homes.new = self.homes.lost, False
+                if lost and person:
+                    logging.getLogger(__name__).error(
+                        'Coconut lost the record of the answerers of the homes. A person chose the harness of this '
+                        'Mac before, so the runner of Coconut answers again, after a wait of %s seconds for each home.',
+                        GRACE_SECONDS)
+                    self.homes.change(lambda record: None)
+                    return
+                self.homes.change(lambda record: (record.outside.update(found),
+                                                  record.unsure.update(found if lost else ())))
+                if lost and found:
+                    logging.getLogger(__name__).error(
+                        'Coconut lost the record of the answerers of the homes. It gives the runner of Coconut no '
+                        'turn of %s now. %s', ', '.join(sorted(found)), UNSURE)
+
+    def unsure(self, home) -> bool:
+        """Whether the home counts as one of an outside adapter only because a start lost the record (Homes.unsure)."""
+        home = os.path.realpath(home)
+        with self.lock:
+            self.homes.fresh()
+            record = self.homes
+            return bool(record.unsure) and self._outside(home) and (home in record.unsure or home not in record.outside)
 
     def began(self, home) -> None:
         """The chat of the agent of the home went on now: the wait of the home begins (GRACE_SECONDS)."""
@@ -334,6 +422,9 @@ class GatewayBridge:
                 if not bundled and home not in self.homes.outside:
                     # The first poll of an outside adapter of this home: from now on only it answers there.
                     self.homes.change(lambda record: (record.outside.add(home), record.bundled.discard(home)))
+                if not bundled and home in self.homes.unsure:
+                    # The home has an outside adapter after all.
+                    self.homes.change(lambda record: record.unsure.discard(home))
                 if bundled:
                     self.first.setdefault(home, current)
                 # The runner of Coconut takes no turn of a home of an outside adapter, and none in the wait of the

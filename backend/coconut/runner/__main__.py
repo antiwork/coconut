@@ -3,6 +3,14 @@
     python -m coconut.runner run --data-dir <dir>              run the turns, until stopped (the service starts this)
     python -m coconut.runner status --json --data-dir <dir>    each harness: installed, signed in, and the chosen one
     python -m coconut.runner use <name> --data-dir <dir>       write the setting: a harness, or off
+    python -m coconut.runner status --brief --data-dir <dir> [--home <agent folder>]
+                                                               the chosen harness only, from files: no program runs
+    python -m coconut.runner key --data-dir <dir>              keep the key of the model, read from standard input
+    python -m coconut.runner key --remove --data-dir <dir>     remove that key
+
+`use <harness>` and `key` refuse on a Mac where an outside adapter answers for an agent (the record of the homes), and
+on a Mac without that record while an agent has its chat on: `use` would hand that agent to this runner.
+`--take-over` is the word of a person who wants that (outside_refusal).
 
 `run` is one adapter of the gateway bridge (gateway_bridge.py), with the standard library only. It reads the address
 and the token of the service in `<data>/gateway/bridge.json` at each call, because the service writes new ones at each
@@ -48,6 +56,11 @@ from . import NAMES, OFF, SERVICE, choose, chosen, harness, setting
 
 log = logging.getLogger('coconut.runner')
 
+# `status --brief` asks a harness whether it is signed in at most once in BRIEF_SECONDS, for at most BRIEF_WAIT seconds.
+# An ask without an answer ("nobody knows") is asked again after BRIEF_UNKNOWN seconds.
+BRIEF_SECONDS = 60
+BRIEF_UNKNOWN = 10
+BRIEF_WAIT = 4
 # The service ends a turn whose adapter is silent for 90 seconds (gateway_bridge.SILENT_SECONDS).
 BEAT = 20
 POLL_SECONDS = 25
@@ -278,7 +291,7 @@ class Chat:
         if problem:
             # The message is the whole answer. A failed turn would add a second message of the service to it.
             log.warning('A turn did not run: the harness %s is %s.', tool.name,
-                        {tool.MISSING: 'missing', tool.SIGNED_OUT: 'signed out'}.get(problem, 'not set up'))
+                        {tool.MISSING: 'missing', tool.SIGNED_OUT: 'signed out'}.get(problem, 'not usable in the agent folder'))
             return ('success' if self.say(turn, 'runner', problem) else 'failure'), None
         session = self.runner.session(self.id)
         if session and tool.session_lost(self.home, session):
@@ -523,8 +536,9 @@ class Runner:
 def status(data: Path) -> dict:
     """Each harness, the chosen one and whether it is the default, and the answerer of each home of the record. It names
     no secret: an account is the label that the harness itself reports."""
-    from ..gateway_bridge import Homes
-    homes = Homes(data)
+    from ..gateway_bridge import UNSURE, Homes
+    # A read only: `status` makes, moves and writes nothing.
+    homes = Homes(data, read_only=True)
     found = []
     for name in NAMES:
         tool = harness(name, data)
@@ -532,13 +546,126 @@ def status(data: Path) -> dict:
                       **tool.account()})
     name, was_set = setting(data)
     return {'harness': chosen(data), 'setting': name, 'default': not was_set, 'harnesses': found,
+            # `unsure` of a home: a start lost the record and wrote the home as outside. `note` says what a person does.
+            **({'note': UNSURE} if homes.unsure else {}),
             # A home with `outside` has an outside adapter, and the runner takes no turn there until a person runs `use`.
             # `signed_in` is of the chosen harness for that home. For mote, `key_in` says where its key is: 'home' for the
             # `.env` of the agent folder, 'data' for the key file of the data folder.
             'homes': [{'home': home, 'outside': home in homes.outside, 'bundled': home in homes.bundled,
+                       'unsure': home in homes.unsure,
                        **({name: value for name, value in harness(chosen(data), data).account(Path(home)).items()
                            if name in ('signed_in', 'key_in')} if chosen(data) else {})}
                       for home in sorted(homes.outside | homes.bundled)]}
+
+
+def brief(data: Path, home: Path | None) -> dict:
+    """The chosen harness for the set-up (`coconut setup --json` and the setup window, every two seconds): its name,
+    whether it is there, whether it has the key that it takes, whether it is signed in, and the persona file of the
+    agent folder. `key` is true or false, never the key, and null for a harness that takes none. `signed_in` of a
+    harness that signs in by itself is asked at most once in BRIEF_SECONDS, for at most BRIEF_WAIT seconds, and kept
+    in `<data>/runner/signed-in.json`; null says that nobody knows. Else it reads files only. `outside` names the
+    homes for which an outside adapter answers: the runner takes no turn there. The record of the homes is a read
+    only: this makes no lock file and moves no file."""
+    from ..gateway_bridge import Homes
+    name, was_set = setting(data)
+    outside = sorted(Homes(data, read_only=True).outside)
+    if chosen(data) is None:
+        return {'harness': None, 'default': not was_set, 'outside': outside}
+    tool = harness(name, data)
+    installed = tool.installed()
+    signed = tool.has_key(home) if tool.takes_key else (signed_in(data, tool) if installed else False)
+    return {'harness': name, 'default': not was_set, 'label': tool.label, 'installed': installed,
+            'takes_key': tool.takes_key, 'key': tool.has_key(home), 'signed_in': signed, 'sign_in': tool.sign_in.format(
+                file=getattr(tool, 'key_file', '')), 'persona': tool.persona,
+            'persona_there': bool(home and tool.persona and (home / tool.persona).is_file()), 'outside': outside}
+
+
+def signed_in(data: Path, tool) -> bool | None:
+    """Whether a harness that signs in by itself is signed in, from the answer of the last BRIEF_SECONDS or a new ask."""
+    path = data / 'runner' / 'signed-in.json'
+    try:
+        kept = json.loads(path.read_text())
+        known = isinstance(kept['signed_in'], bool)
+        if kept['harness'] == tool.name and 0 <= time.time() - kept['at'] < (BRIEF_SECONDS if known else BRIEF_UNKNOWN):
+            return kept['signed_in'] if known else None
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    answer = tool.signed_in(BRIEF_WAIT)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        new = path.with_name(path.name + '.new')
+        new.write_text(json.dumps({'harness': tool.name, 'at': time.time(), 'signed_in': answer}))
+        os.replace(new, path)
+    except OSError:
+        pass
+    return answer
+
+
+def chats_on(data: Path) -> bool | None:
+    """Whether an agent of this Mac has its chat on, from the store of the service, as a read. None when the store is
+    there and does not say."""
+    import sqlite3
+    store = data / 'coconut.sqlite3'
+    if not store.is_file():
+        return False
+    try:
+        db = sqlite3.connect(f'{store.as_uri()}?mode=ro', uri=True, timeout=5)
+        try:
+            return any(json.loads(row[0]).get('chat') is True for row in db.execute('SELECT data FROM bots'))
+        finally:
+            db.close()
+    except (sqlite3.Error, ValueError, AttributeError):
+        return None
+
+
+def outside_refusal(data: Path) -> str | None:
+    """Why `use <harness>` and `key` stop on this Mac, or None. It is the rule of the service (GatewayBridge.seed and
+    _outside): an outside adapter answers for a home of the record, or there is no record that can be read while an
+    agent of this Mac has its chat on, and such an agent got its chat from an outside adapter. A store that does not
+    say counts as a chat that is on. The record is a read only: no lock file, and no file moves."""
+    from ..gateway_bridge import Homes
+    record = Homes(data, read_only=True)
+    homes = sorted(record.outside | record.unsure)
+    end = ('This command would hand that agent to the runner, so it changed nothing. To do that on purpose, stop '
+           'your program if there is one, then run the command again with --take-over.')
+    if homes:
+        return f'A program of your own answers for the agent in {", ".join(homes)}, not the runner of Coconut. {end}'
+    if record.new and chats_on(data) is not False:
+        return ('Coconut has no record of which program answers for the agents of this Mac, and an agent has its chat '
+                f'on: a program of your own can answer for it. {end}')
+    return None
+
+
+def read_key() -> str:
+    """The key from standard input. A terminal asks for it and does not show it."""
+    if sys.stdin.isatty():
+        import getpass
+        return getpass.getpass('Key of the model (it does not show): ')
+    return sys.stdin.read(4096)
+
+
+def keep_key(data: Path, remove: bool) -> int:
+    name = chosen(data) or setting(data)[0]
+    if name == OFF:
+        print('The runner of Coconut is off. Choose a harness first: coconut agent use <harness>.', file=sys.stderr)
+        return 1
+    tool = harness(name, data)
+    if remove:
+        print(f'Coconut removed the key of the model of {tool.label}.' if tool.remove_key()
+              else f'Coconut keeps no key of a model for {tool.label}. Nothing changed.')
+        return 0
+    try:
+        tool.set_key(read_key())
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f'Coconut could not write the key file ({type(error).__name__}). Nothing changed.', file=sys.stderr)
+        return 1
+    # Never the key, and never a part of it.
+    print(f'Coconut keeps the key of the model for {tool.label}, in a file that only you can read. '
+          'The next message to the agent uses it.' + tool.key_note)
+    return 0
 
 
 def main(argv=None) -> int:
@@ -546,17 +673,32 @@ def main(argv=None) -> int:
     commands = parser.add_subparsers(dest='command', required=True)
     for name, about in (('run', 'Run the turns of the agents, until stopped.'),
                         ('status', 'Say which harness is installed, signed in and chosen.'),
-                        ('use', 'Choose the harness of this Mac.')):
+                        ('use', 'Choose the harness of this Mac.'),
+                        ('key', 'Keep the key of the model, read from standard input.')):
         command = commands.add_parser(name, help=about)
         if name == 'use':
             command.add_argument('name', choices=(*NAMES, OFF))
         if name == 'status':
             command.add_argument('--json', action='store_true')
+            command.add_argument('--brief', action='store_true')
+            command.add_argument('--home', type=Path)
+        if name == 'key':
+            command.add_argument('--remove', action='store_true')
+        if name in ('key', 'use'):
+            command.add_argument('--take-over', action='store_true')
         command.add_argument('--data-dir', type=Path, required=True)
     args = parser.parse_args(argv)
     data = args.data_dir.expanduser().resolve()
+    if args.command in ('use', 'key') and not args.take_over and getattr(args, 'name', None) != OFF \
+            and not getattr(args, 'remove', False):
+        refusal = outside_refusal(data)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 3
     if args.command == 'use':
         had = choose(data, args.name)
+        # The answer of the harness before is not the answer of this one.
+        (data / 'runner' / 'signed-in.json').unlink(missing_ok=True)
         if args.name == OFF:
             print('The runner of Coconut is off. The Coconut service starts no runner at its next start.')
         else:
@@ -564,6 +706,11 @@ def main(argv=None) -> int:
         for home in had:
             print(f'An outside adapter answered for {home}. The runner answers there from the next start. Stop that '
                   'adapter: while it polls, it keeps the turns.')
+        return 0
+    if args.command == 'key':
+        return keep_key(data, args.remove)
+    if args.command == 'status' and args.brief:
+        print(json.dumps(brief(data, args.home.expanduser() if args.home else None), indent=1))
         return 0
     if args.command == 'status':
         answer = status(data)
@@ -573,7 +720,10 @@ def main(argv=None) -> int:
             print('Harness: ' + (answer['harness'] or 'off. No runner starts.')
                   + (' (the default)' if answer['default'] else ''))
             for home in answer['homes']:
-                if home['outside']:
+                if home['unsure']:
+                    print(f'{home["home"]}: Coconut lost its record of the answerers, so the runner takes no turn '
+                          f'there. {answer["note"]}')
+                elif home['outside']:
                     print(f'{home["home"]}: an outside adapter answers. The runner takes no turn there.')
             for found in answer['harnesses']:
                 state = ('signed in' if found['signed_in'] else 'signed out') if found['installed'] else 'not installed'

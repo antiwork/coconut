@@ -24,6 +24,17 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconut team add-agent <agent> [--team <name or ID>]` | Adds an agent of this Mac to the space, by its name or its ID. |
 | `coconut team remove-agent <agent> [--team <name or ID>]` | Removes an agent of this Mac from the space. |
 | `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the space. The name after `--confirm` chooses the space; `--team <ID>` is necessary only when two spaces have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space, changes nothing, and exits with 0. |
+| `coconut setup [--json] [--github]` | Prints where the set-up of this Mac stands and the next step. With `--json`, also the end of the set-up: `harness`, `key` (true or false, never the key), `signed_in`, `outside` (a program of the person's own answers for the agent), `model_by`, `skills`, `github` and `finish`. `--github` also asks `gh` who is signed in. See `references/set-up-a-mac.md`. |
+| `coconut setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>]` | Makes the space of the person, with its agent and the folder of the agent. A second run is safe. |
+| `coconut skills list [--folder <agent folder>] [--json]` | Prints each skill that Coconut ships, and whether the agent folder has it: `installed`, `missing`, `older` or `changed`. |
+| `coconut skills install [--folder <agent folder>] [--json]` | Copies the skills that Coconut ships into `<agent folder>/skills`. It prints `copied`, `updated` or `kept` for each. It never replaces a skill that a person changed. |
+| `coconut agent status [--json]` | Prints the harness that runs the agents of this Mac, and for each harness whether it is installed and signed in. |
+| `coconut agent folder` | Writes the starter file that says who the agent is into the agent folder, when the file is not there. |
+| `coconut agent key --stdin` | Keeps the key of a model for the harness, read from standard input, in a file with mode 0600. Never give a key as an argument. Without `--stdin`, in a terminal, it asks for the key and does not show it. |
+| `coconut agent key --remove` | Removes that key. |
+| `coconut agent use <harness>` or `off` | Chooses the harness that runs the agents of this Mac (`mote` or `claude-code`), or turns the runner off. It starts the service again after the running turns. On a Mac where a program of the person's own answers for an agent, `agent use <harness>` and `agent key` change nothing and say so; only a person adds `--take-over`. |
+| `coconut github status [--folder <agent folder>] [--json]` | Prints the path of `gh`, the account that it is signed in as, and the repository of the work of the space. |
+| `coconut github use <owner>/<name> [--folder <agent folder>]` | Writes the repository of the work of the space into `github.json` of the agent folder. `--folder` can name only the folder of the agent of this Mac. |
 | `coconut usage record --agent <name or ID> ...` | Records the usage of one run that Coconut did not get from the harness. See below. |
 | `coconut usage read [--days <N>]` | Prints the spend of the agents of this Mac for the last N days (1 to 42, 7 by default) as JSON. See `references/spend-page.md`. |
 | `coconut page save --home <agent folder> --key <key> --title <title> [--format markdown\|html] [--summary <text>] --audience team --file <path or -> [--json]` | Saves a page of the Library. See below. |

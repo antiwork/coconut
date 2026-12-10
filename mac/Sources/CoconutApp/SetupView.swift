@@ -471,8 +471,8 @@ struct DoneView: View {
                         .strokeBorder(Color(nsColor: .separatorColor)))
             }
 
-            // Only true while no agent runner takes the messages of the agent.
-            if model.status?.agent != nil, model.status?.agentRunner != true {
+            // Only true while nothing on this Mac can answer a chat of the agent.
+            if let status = model.status, status.agent != nil, !status.answers {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "info.circle.fill")
                     .font(.system(size: 16))
@@ -480,8 +480,15 @@ struct DoneView: View {
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("No one answers your chats yet").font(.body.weight(.semibold))
-                    Text("Nothing on this Mac answers your agent\u{2019}s chats right now. A chat that you write on "
-                         + "your iPhone gets no answer.")
+                    Text(status.agentRunner
+                         ? (status.runner?.takesKey == false && status.runner?.signedIn == false
+                            ? "\(status.runner?.label ?? "The program that answers") is signed out, so your agent cannot "
+                                + "answer a chat that you write on your iPhone. "
+                                + (status.runner?.signIn ?? "").replacingOccurrences(of: "`", with: "")
+                            : "Your agent has no model yet, so it cannot answer a chat that you write on your iPhone. "
+                                + "Finish the set-up below.")
+                         : "Nothing on this Mac answers your agent\u{2019}s chats right now. A chat that you write on "
+                            + "your iPhone gets no answer.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -492,34 +499,9 @@ struct DoneView: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.1)))
             }
 
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "terminal")
-                    .font(.system(size: 17))
-                    .frame(width: 22)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text("Finish the set-up with Claude Code").font(.body.weight(.medium))
-                        Text("Coming next")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.secondary.opacity(0.18)))
-                    }
-                    Text("Claude Code sets up your agent\u{2019}s skills and GitHub on this Mac.")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text((model.claudeFound ? ClaudeCode.found : ClaudeCode.missing) + ".")
-                        .font(.caption)
-                }
-                Spacer(minLength: 0)
-                Button("Start") {}
-                    .disabled(true)
+            if model.status?.agent != nil {
+                FinishRow(model: model)
             }
-            .foregroundStyle(.secondary)
-            .padding(14)
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
 
             Text("You can close this window. Coconut keeps running. To see this window again, open Coconut.")
                 .font(.caption)
@@ -568,5 +550,123 @@ struct DoneView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+}
+
+/// The end of the set-up: Claude Code in Terminal does the guide of Coconut, and this row shows how far it is. The four
+/// parts are read from the Mac at each refresh (SetupStatus), so they are also right after a set-up in a terminal.
+struct FinishRow: View {
+    let model: SetupModel
+
+    private struct Part: Identifiable {
+        let id: String
+        let done: Bool
+        let detail: String
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: finished ? "checkmark.circle.fill" : "terminal")
+                    .font(.system(size: 17))
+                    .foregroundStyle(finished ? AnyShapeStyle(.green) : AnyShapeStyle(Color.accentColor))
+                    .frame(width: 22)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(finished ? "Your agent is ready" : "Finish the set-up with Claude Code")
+                        .font(.body.weight(.semibold))
+                    Text(line)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if model.guideRuns {
+                    ProgressView().controlSize(.small).padding(.top, 2)
+                } else if model.claudeFound, !finished {
+                    Button(model.guideStarted ? "Start Again" : "Start") { model.startGuide() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            if model.claudeFound || model.guideStarted || parts.contains(where: \.done) {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(parts) { part in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            PhaseIcon(phase: phase(of: part))
+                                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+                            Text(part.id).font(.callout.weight(.medium))
+                            Text(part.detail)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                }
+                .padding(.leading, 34)
+            }
+            if !model.claudeFound, !finished {
+                HStack(spacing: 8) {
+                    Button("Get Claude Code") { model.getClaude() }
+                    Button("Check Again") { model.checkClaudeAgain() }
+                }
+                .padding(.leading, 34)
+            }
+            if !model.guideLine.isEmpty {
+                Notice(phase: .failed, text: model.guideLine).padding(.leading, 34)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
+    }
+
+    private var finished: Bool { model.status?.finished == true }
+
+    private var line: String {
+        if finished {
+            return model.status?.outsideAdapter == true ? "Your own program answers for it. Its skills and GitHub are set up."
+                : "Its folder, its skills, its model and GitHub are set up."
+        }
+        if model.guideRuns { return "Claude Code works in Terminal. It asks you there when it needs you." }
+        if !model.claudeFound {
+            return "\(ClaudeCode.missing). Install it and sign in. Then it sets up your agent\u{2019}s folder, its "
+                + "skills, its model and GitHub."
+        }
+        if model.guideStarted { return "Claude Code stopped before the end. Start it again: it goes on where it stopped." }
+        return "Claude Code opens in Terminal and sets up your agent\u{2019}s folder, its skills, its model and GitHub."
+    }
+
+    private var parts: [Part] {
+        guard let status = model.status else { return [] }
+        let label = status.runner?.label ?? "The agent"
+        let installed = status.skills.filter { $0.state != "missing" }.count
+        return [
+            Part(id: "Agent folder", done: status.folderReady,
+                 detail: status.outsideAdapter ? "Your own program runs the agent there"
+                    : status.folderReady ? "It says who your agent is" : "A file that says who your agent is"),
+            Part(id: "Skills", done: status.skillsReady,
+                 detail: status.skillsReady ? (installed == 1 ? "1 skill of Coconut" : "\(installed) skills of Coconut")
+                    : "The skills that come with Coconut"),
+            Part(id: "Model key", done: status.modelReady,
+                 detail: status.outsideAdapter ? "Your own program answers your chats"
+                    : status.modelReady
+                    ? (status.runner?.takesKey == true ? "Your agent has its key" : "\(label) answers your chats")
+                    : status.runner?.takesKey == false && status.runner?.installed == true && status.runner?.signedIn == false
+                    ? "\(label) is signed out"
+                    : "A key of a model, or Claude Code on this Mac"),
+            Part(id: "GitHub", done: status.github.ready,
+                 detail: status.github.gh == nil ? "The gh command is not on this Mac yet"
+                    : status.github.login == nil ? "Not signed in yet"
+                    : status.github.repository.map { "\(status.github.login ?? ""), \($0)" }
+                        ?? "\(status.github.login ?? "") is signed in. No repository yet"),
+        ]
+    }
+
+    /// The first part that is not done is the one that Claude Code works on.
+    private func phase(of part: Part) -> Phase {
+        if part.done { return .done }
+        return model.guideRuns && parts.first(where: { !$0.done })?.id == part.id ? .working : .waiting
     }
 }

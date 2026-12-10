@@ -11,7 +11,8 @@ process of the harness (__main__.py). It marks its polls with `bundled`.
 A Mac that has an outside adapter keeps it: the bridge keeps a record of each home for which an outside adapter ever
 polled (gateway_bridge.Homes), and gives the runner no turn of such a home, with no limit of time. After a start of the
 service the runner also gets no turn of a home for gateway_bridge.GRACE_SECONDS, so an outside adapter polls first.
-Only `use <name>` with a harness, the step of a person, empties that record.
+Only `use <name> --take-over` with a harness, the step of a person, empties that record: without `--take-over` the
+command refuses there (__main__.outside_refusal).
 
 This file holds what the service needs: the setting and the child. It imports no module of a harness. Each harness is
 one module behind one interface (base.Harness): mote.py and claude_code.py.

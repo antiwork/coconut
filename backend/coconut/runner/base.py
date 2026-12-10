@@ -63,6 +63,12 @@ class Harness:
     # What the agent writes into the chat when the harness cannot run a turn.
     MISSING = ''
     SIGNED_OUT = ''
+    # The file of an agent folder that says who the agent is, in the words of a person. The harness reads it at each run.
+    persona = ''
+    # True for a harness that answers with a key of a model that Coconut keeps for it (set_key).
+    takes_key = False
+    # What `key` adds after it kept a key: when the harness reads another key first.
+    key_note = ''
 
     def __init__(self, data: Path):
         # The data folder of the service. A harness keeps its key file in a folder of its own there.
@@ -79,6 +85,24 @@ class Harness:
         """For the agent folder `home`, or for this Mac without one: `signed_in` (None when the harness did not say), `account` (the label that the harness itself reports, or None) and `sign_in` (how a person signs
         it in). More keys are facts for `status`, never a secret."""
         raise NotImplementedError
+
+    def has_key(self, home: Path | None = None) -> bool | None:
+        """Whether the key of the model is there, for the agent folder `home`. None for a harness that takes no key.
+        It reads files only and runs no program, so the setup window can ask every two seconds."""
+        return None
+
+    def signed_in(self, wait: float = 10) -> bool | None:
+        """For a harness that signs in by itself: whether it is signed in. It can run a program, for at most `wait`
+        seconds. None when nobody knows, and for a harness that takes a key (has_key says it)."""
+        return None
+
+    def set_key(self, text: str) -> None:
+        """Keep the key of the model: one key, or one line NAME=value. A ValueError says why not, without the key."""
+        raise ValueError(f'{self.label} takes no key of a model. It signs in by itself: {self.sign_in}')
+
+    def remove_key(self) -> bool:
+        """Remove the key that set_key kept. Return whether one was there."""
+        return False
 
     def prepare(self, home: Path) -> str | None:
         """Make the agent folder ready for a run. Return None, or what the agent writes into the chat when the folder
