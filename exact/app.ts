@@ -1372,25 +1372,45 @@ const loadPairing = (store: Store): Pairing | null => {
 // "your Mac". With several spaces the name says which Mac, so a stale one is never taken for another.
 const spaceLabel = (p: Pairing | null): string => (p ? (p.name || p.macName || 'your Mac') : 'your Mac');
 // The Keychain keeps the open pairing at the top level and the whole list beside it. The open one is the same pairing
-// in `pairings`, so a field that a round changes (a new token) is kept with it.
-const writePairings = (store: Store): void => {
+// in `pairings`, so a field that a round changes (a new token) is kept with it. It answers whether the Keychain holds
+// what this run of the app made, read back: a write that it refused leaves the old value there, which on the next
+// launch would bring back a space that the person dropped or a name that they changed.
+const writePairings = (store: Store): boolean => {
   const open = pairing;
   if (!open) {
     try {
       store.forget(SAVED);
+      return store.get(SAVED) === undefined || store.get(SAVED) === null || store.get(SAVED) === '';
     } catch {
-      // Nothing kept.
+      return false;
     }
-    return;
   }
   const at = pairings.findIndex((p) => p.deviceId === open.deviceId);
   if (at >= 0) pairings[at] = bare(open);
   else pairings.unshift(bare(open));
-  try {
-    store.set(SAVED, JSON.stringify({ ...bare(open), spaces: pairings.map(bare) }));
-  } catch {
-    // A write that the Keychain refused: the next one tries again.
+  const value = JSON.stringify({ ...bare(open), spaces: pairings.map(bare) });
+  for (let tries = 0; tries < 2; tries += 1) {
+    try {
+      store.set(SAVED, value);
+      if (store.get(SAVED) === value) return true;
+    } catch {
+      // A write that the Keychain refused: tried again below.
+    }
   }
+  return false;
+};
+// A change to the spaces that the Keychain did not take: the phone keeps nothing of any Mac rather than a listing that
+// brings back a space that the person dropped, and the screens say what happened.
+const spacesNotKept = (store: Store): void => {
+  pairing = null;
+  pairings = [];
+  try {
+    store.forget(SAVED);
+  } catch {
+    // Nothing more to do: the next launch reads what it finds.
+  }
+  lastError = 'This phone could not keep the change to its spaces, so it forgot them all. Pair your Mac again.';
+  pairs += 1;
 };
 // What the screens hold of one space goes, and the files of it: the space that opens next starts with its own.
 const clearSpace = (storage: Storage): void => {
@@ -1455,18 +1475,23 @@ const openAgain = (store: Store, storage: Storage, next: Pairing): void => {
   plan = null;
   clearSpace(storage);
   pairing = next;
-  writePairings(store);
+  if (!writePairings(store)) spacesNotKept(store);
   pairs += 1;
 };
 
-// The open space goes, because the person unpaired it or because its Mac no longer knows this phone: the other spaces
-// of the phone stay, and one of them opens, else the phone keeps nothing.
-const dropSpace = (store: Store, storage: Storage): void => {
+// The space of `device` goes, because the person unpaired it or because its Mac no longer knows this phone: the other
+// spaces of the phone stay, and one of them opens, else the phone keeps nothing. `device` is the space that the answer
+// came from, which is not the open one when the person switched while a read was on its way: a late 401 of the space
+// that was left never drops the space that opened meanwhile.
+const dropSpace = (store: Store, storage: Storage, device = ''): void => {
   readPairings(store);
-  const gone = pairing?.deviceId ?? '';
+  const gone = device || pairing?.deviceId || '';
+  if (gone === '') return forget(store, storage);
   pairings = pairings.filter((p) => p.deviceId !== gone);
+  // The other spaces of the phone stay as they are; only the open space is replaced.
+  if (pairing?.deviceId !== gone) return void (writePairings(store) || spacesNotKept(store));
   const next = pairings[0];
-  if (next && gone !== '') {
+  if (next) {
     pairing = null;
     openAgain(store, storage, next);
   } else {
@@ -3226,7 +3251,12 @@ const sources: Sources = {
     if (!found) return { ok: false };
     if (said !== '') found.name = said;
     if (pairing?.deviceId === found.deviceId) pairing = found;
-    writePairings(store);
+    // The name only reaches the next launch if the Keychain took it: a name that it did not take says so, and the menu
+    // goes on showing the name of the Mac.
+    const kept = writePairings(store);
+    if (!kept) found.name = '';
+    else pairs += 1;
+    return { ok: kept && said !== '' };
   },
 
   // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
@@ -3367,8 +3397,11 @@ const sources: Sources = {
       if (minted.status === 401 || minted.status === 404) {
         // The Mac of this space no longer knows this phone: that space goes, and the other spaces of the phone stay.
         // The words name the Mac, so a phone with several spaces says which one lost it.
-        const gone = next.kind === 'token' ? `This phone is no longer paired with ${spaceLabel(loadPairing(store))}.` : 'This code no longer works.';
-        if (next.kind === 'token') dropSpace(store, storage);
+        const asked = next.kind === 'token' ? loadPairing(store) : null;
+        const gone = asked ? `This phone is no longer paired with ${spaceLabel(asked)}.` : 'This code no longer works.';
+        // Only the space that the ticket was asked for goes, and only while it is still the open one: a round of the
+        // space that the person left says nothing about the space that opened meanwhile.
+        if (asked && pairing?.deviceId === asked.deviceId) dropSpace(store, storage, asked.deviceId);
         throw new Error(gone);
       }
       if (!minted.ok) throw new Error(minted.status === 429 ? 'Coconut is busy and tries again soon.' : `Coconut could not connect (error ${minted.status}). It tries again soon.`);
@@ -3459,9 +3492,10 @@ const sources: Sources = {
           client: clientToken(mac.session.handshakeHash), privateKey: toBase64Url(plan.keys.privateKey), publicKey: toBase64Url(plan.keys.publicKey),
           name: '',
         };
-        // A phone keeps every Mac that it paired with, one space each: this one opens, and the others stay.
-        pairing = kept;
-        writePairings(store);
+        // A phone keeps every Mac that it paired with, one space each: this one opens, and the others stay. The space
+        // that was open goes through the same way as a switch (`openAgain`), so its state, its files and its photos do
+        // not show under the Mac that just paired.
+        openAgain(store, storage, kept);
         setup = null;
         box = null;
         pairKeys = null;
@@ -3469,16 +3503,20 @@ const sources: Sources = {
         lastError = '';
         return status();
       }
+      // The space that this round reads, kept: an answer that arrives after the person switched says which space it
+      // was about (`decoded`), and the screens keep the space that is open now.
+      const started: Pairing | null = pairing ?? null;
       // The first read of the Mac is its whole state. Each read after it asks for what changed after the cursor of the
       // last one (`updates`) and merges it, also on a new socket. In a round it waits up to 20 seconds on the Mac for a
       // change, so the next read starts as soon as it ends; the first read of a round waits for nothing, so a round
       // that follows a failure clears it at once.
       const decoded = async (reply: Reply): Promise<unknown> => {
         if (reply.status === 401) {
-          // The Mac of the open space no longer knows this phone: that space goes, and the other spaces of the phone
-          // stay, the next one open.
-          const gone = `This phone is no longer paired with ${spaceLabel(pairing ?? null)}.`;
-          dropSpace(store, storage);
+          // The Mac of this round's space no longer knows this phone: that space goes, and the other spaces of the
+          // phone stay, the next one open. A round of the space that the person left drops nothing: the space that
+          // opened meanwhile keeps its pairing, which its own round reads again.
+          const gone = `This phone is no longer paired with ${spaceLabel(started)}.`;
+          if (started && pairing?.deviceId === started.deviceId) dropSpace(store, storage, started.deviceId);
           throw new Error(gone);
         }
         if (reply.status !== 200) throw new Error(failureOf(reply));
@@ -3486,7 +3524,6 @@ const sources: Sources = {
       };
       const read = { 'Accept-Encoding': 'gzip', 'X-Coconut-State': 'recent', 'X-Coconut-Work': 'recent', 'X-Coconut-Updates': '4' };
       const base = latest;
-      const started = pairing;
       let next: Snapshot | null;
       let page: Page | null = null;
       if (!base) {

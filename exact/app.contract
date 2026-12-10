@@ -782,10 +782,22 @@ component Coconut
   // has loaded, since markRead knows no chat before. The first is a timer, not a change: the read moves `opened`, which
   // loads the chat again, and a change task may not do that to its own gate (analyze-change-cycle). A second run of the
   // timer writes the same values.
-  // A notification names the device of its pairing (`device`). After a new pairing, a tap on an older one opens nothing
-  // and marks nothing read: goTo drops it warm, and cold the chat goes back (goneChat). A Mac before that names none.
-  derive tapOld = searchParam(top(nav), "device") != "" and saved.deviceId != "" and searchParam(top(nav), "device") != saved.deviceId
-  derive tapAt = top(nav).name == "chat" and searchParam(top(nav), "from") == "push" and not tapOld ? top(nav).url : ""
+  // A notification names the device of its pairing (`device`). A tap on one from another space of this phone opens that
+  // space first (`openNoticed`, which pairs it as the open one and starts its round), then the chat: the same tap after
+  // a space went opens nothing and marks nothing read. A Mac before that names none.
+  derive tapDevice = searchParam(top(nav), "device")
+  derive tapOther = tapDevice != "" and saved.deviceId != "" and tapDevice != saved.deviceId
+  derive tapAlive = tapDevice != "" and saved.spaces.filter(s => s.id == tapDevice).length > 0
+  derive tapOld = tapOther and not tapAlive
+  derive tapAt = top(nav).name == "chat" and searchParam(top(nav), "from") == "push" and not tapOld and not tapOther ? top(nav).url : ""
+  // A tap on a notification of another space of this phone opens that space, once, and the chat follows (`tapAt`): the
+  // space that the person was in is not lost, because its pairing stays in the Keychain and the menu lists it.
+  state noticed = ""
+  task noticing when tapOther and tapAlive and noticed != tapDevice key=tapDevice
+    after(1, openNoticed)
+  action openNoticed
+    noticed = tapDevice
+    send picked = pickSpace(tapDevice)
   state tapLoaded = ""
   task tapFocus when tapAt != "" and chat.id == openId key=tapAt
     after(1, focusTapped)
@@ -970,7 +982,7 @@ component Coconut
       saveName()
     else if url == "/do/save-space-name"
       saveSpaceName()
-    else if not (url.includes("device=") and saved.deviceId != "" and not url.includes(`device=${saved.deviceId}`))
+    else if not (url.includes("device=") and saved.deviceId != "" and saved.spaces.filter(s => url.includes(`device=${s.id}`)).length == 0)
       nav = go(nav, url)
   // Settings: the Mac of this phone and its notifications, a screen on the stack. The space menu of Home opens it.
   action openSettings
