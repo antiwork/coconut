@@ -404,6 +404,8 @@ def main(argv=None):
     if harness:
         runner = agent_runner.RunnerChild(service.root, harness)
         runner.start()
+        # A turn of a home that the runner never answered waits for the runner (gateway_bridge.grace_left).
+        service.gateway_bridge.bundled_on = True
         print(f'Coconut is listening on 127.0.0.1:{args.port}. Its runner runs the agents on {harness}.', flush=True)
     else:
         print(f'Coconut is listening on 127.0.0.1:{args.port}. It runs no agent.', flush=True)
@@ -433,10 +435,12 @@ def main(argv=None):
         # The order of a clean stop: the listener answers again while the adapters collect the stops of the running
         # turns of the team chat (team_turns.TeamTurns.team_close_turns), then it stops, then the service.
         threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .2}, daemon=True).start()
-        service.team_close_turns()
-        if runner:
-            # After the stops of the running turns, which the runner collects as each adapter does.
-            runner.close()
+        try:
+            service.team_close_turns()
+        finally:
+            if runner:
+                # After the stops of the running turns, which the runner collects as each adapter does.
+                runner.close()
         server.shutdown()
         if tunnel:
             tunnel.shutdown()

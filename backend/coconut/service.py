@@ -337,6 +337,9 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
         with self.transaction():
             agent = self._declared_agent(bot_id)
             agent.update(member_profile(data, agent, field='name', noun='the name of the agent'))
+            if data.get('chat') is True and agent.get('chat') is not True:
+                # The wait in which an outside adapter of the home can poll first begins now (gateway_bridge.began).
+                self.gateway_bridge.began(agent['home'])
             for flag in ('chat', 'plugin'):
                 if flag in data:
                     agent[flag] = data[flag]
