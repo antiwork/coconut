@@ -371,6 +371,9 @@ component Coconut
   // update is part of the round.
   derive connectKey = mode == "live" ? `token:${delivery.seq}:${round}` : mode == "pair" and pairing.status == "ready" ? `pair:${pairing.id}` : ""
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
+  // What Copy and Share carry: a whole instruction that an agent can act on in any chat, with the code in it. The person
+  // puts their own name in place of `<my name>`. The bare command sits inside it, so one sentence serves both.
+  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconut on this Mac: run \`coconut pair ${code.code} <my name>\`, with my name in place of <my name>.`
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code ended." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
@@ -681,10 +684,15 @@ component Coconut
       send linked = pairLink(`coconut://pair/${top(nav).params.token}`, time.epochAtZero + performanceNow())
     if mode != "pair" or code.id != ""
       nav = open(nav, "/")
+  // Copy takes the whole sentence, so a paste into any chat tells an agent what to do with the code.
   action copyCode
-    copyText(pairText)
+    copyText(pairPrompt)
     copiedCode = true
     copiedRound = copiedRound + 1
+  // The system share sheet, with the same sentence: Telegram, Messages or a Coconut chat.
+  action shareCode
+    if pairPrompt != ""
+      share(title="Pair my iPhone with Coconut", text=pairPrompt)
   // A code that ended gets a new one by itself; "This code ended." shows only while the new one comes.
   task renewing when mode == "pair" and pairing.status == "expired" key=code.id
     after(1, newCode)
@@ -2545,8 +2553,9 @@ component Coconut
                   text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
                 PairRow(title="Send this command")
                   if pairText != ""
-                    // The whole cell copies; "Copied" shows in place of the command for two seconds.
-                    button appearance="none" press=copyCode aria-label=`Copy the command ${pairText}` display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 0px 0px 12px" min-height=44 margin-top=6 border-radius=10 background-color=cardFill() text-align="start" testId="pair-code"
+                    // The whole cell copies; "Copied" shows in place of the command for two seconds. What it copies is the
+                    // sentence (pairPrompt), not the bare command, so a paste into any chat says what to do with the code.
+                    button appearance="none" press=copyCode aria-label=`Copy the sentence that pairs this iPhone, with ${pairText} in it` display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 0px 0px 12px" min-height=44 margin-top=6 border-radius=10 background-color=cardFill() text-align="start" testId="pair-code"
                       if copiedCode
                         text "Copied" font="-exact-body" flex=1 min-width=0 testId="pair-copied"
                       else if viewport.accessibilityTextSize
@@ -2555,6 +2564,13 @@ component Coconut
                         text pairText font="-exact-body" font-family="monospace" white-space="nowrap" -exact-fit="shrink" flex=1 min-width=0 testId="pair-text"
                       column width=40 height=44 align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
                         image "symbol:copy" width=16 height=16 color="-exact-secondary-label"
+                    // The sentence in full, and the system share sheet with it: Telegram, Messages or a chat with Coconut.
+                    row gap=8 align-items="center" margin-top=4 testId="pair-prompt-row"
+                      Control(first=false, small=true, still=still, disabled=false, pick=shareCode, slop="8px", label="Share the sentence", test="pair-share")
+                        row gap=4 align-items="center"
+                          image "symbol:share" width=14 height=14 color=ink() aria-hidden=true
+                          text "Share" font="-exact-subheadline" font-weight=600 color=ink()
+                      text "Copy and Share give the whole sentence, with the code in it." font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
                 // The other way round, for a person who cannot send the command: the Mac makes a link
                 // (`coconut pair-link`), and the person pastes it here. The camera opens the same link from its QR code.
                 PairRow(title="Or paste a link from your Mac")
@@ -2566,7 +2582,7 @@ component Coconut
                     if pairWaiting
                       progress aria-label="Waiting for your Mac"
                     text (pairStatus != "" ? pairStatus : "Waiting for your Mac…") font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0
-          // One primary action: Copy the command; Try again when the iPhone could not make a code, New code once a
+          // One primary action: Copy the sentence; Try again when the iPhone could not make a code, New code once a
           // code ended and no new one came. Then the plain Try the demo, its label 12 points under the button.
           column gap=8 padding="8px 24px 0px" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
             if code.error != ""
@@ -2576,8 +2592,8 @@ component Coconut
               Control(first=true, small=false, still=still, disabled=false, pick=newCode, slop="0px", label="New code", test="pair-new")
                 text "New code" font="-exact-body" font-weight=600 color=onInk() text-align="center"
             else
-              Control(first=true, small=false, still=still, disabled=false, pick=copyCode, slop="0px", label="Copy the command", test="pair-copy")
-                text "Copy the command" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+              Control(first=true, small=false, still=still, disabled=false, pick=copyCode, slop="0px", label="Copy the sentence", test="pair-copy")
+                text "Copy the sentence" font="-exact-body" font-weight=600 color=onInk() text-align="center"
             Control(first=false, small=false, still=still, disabled=false, pick=useDemo, slop="0px", label="Try the demo", test="pair-demo")
               text "Try the demo" font="-exact-body" font-weight=600 color=ink() text-align="center"
 

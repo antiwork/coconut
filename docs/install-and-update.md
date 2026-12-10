@@ -74,8 +74,8 @@ Install the iPhone app from TestFlight before pairing. See [the iPhone setup](ip
 
 The phone of a member of a space pairs with a Mac of that space. Before a pairing, turn the phones of the Mac on: `coconut settings team-phones on`.
 
-1. Open Coconut on the phone. Before a pairing, it shows a one-time code.
-2. Run `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
+1. Open Coconut on the phone. Before a pairing, it shows a one-time code. **Copy** on the code copies a whole sentence for whoever runs the Mac, and **Share** gives it to the system share sheet: "Pair my iPhone with Coconut on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." Send that sentence to the agent of the Mac, in any chat.
+2. The agent runs `/Applications/Coconut.app/Contents/Helpers/coconut pair <code> <member> [<team>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
 3. The phone pairs by itself.
 
 The other way round, when the person cannot send the code to the Mac: run `coconut pair-link <member>` on the Mac. It prints a one-time link (`coconut://pair/…`), the link as a QR code in the terminal, and the path of a PNG of the code, then waits for the phone. On the phone, paste the link into "Or paste a link from your Mac" on the pairing screen, or point the camera at the code, which opens Coconut with the link. `--json` prints the link, the PNG path and the expiry, and does not wait. The link works once, for ten minutes: send it only to that member.
