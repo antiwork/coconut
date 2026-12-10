@@ -47,7 +47,8 @@ there. Only the tab that shows draws its page. The app has no tile, breach row o
 and asks no route of the service for figures. In the fixture the three pages are `assets/fixture/pages/preview-grow.html`,
 `preview-support.html` and `preview-ship.html`: boards of the coconut guide (`skills/coconut/references/board.html`) with
 made-up figures, which `scripts/fixture_boards.py` bakes together with Revenue by category, so that the figures of the
-four pages agree.
+four pages agree. The same script writes the three boards as the sample pages of the review Mac (`review/pages`,
+[review-instance.md](review-instance.md)), so App Review sees the pages of the screenshots.
 
 Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
 the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge.
@@ -130,8 +131,10 @@ code. The Mac keeps its row of the phone, but the phone no longer has the key. T
 
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it to each notification of
-one item: `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `row=<message>` for a reply of an agent
-(push.py, `chat_location`). The Mac may also add `card=<id>` for a question to the person: the app does not read it, so that notification opens its chat at its end. An agent chat is the agent ID (`bot_id`), a chat with a space
+one item: `/chat/<id>?from=push` with the chat ID of `app.ts` (`push_relay.chat_location`), and `device=<id>` of the
+pairing. A Mac before 2026-12-07 also added `row=<message>` for a reply of an agent, which the app still reads to show
+that row. A Mac before 2026-12-10 also added `card=<id>` for a question to the person: the app does not read it, so
+that notification opens its chat at its end. An agent chat is the agent ID (`bot_id`), a chat with a space
 agent `dm-t-<room>-<entry>`, and `-<thread>` for a further chat with it. A named or inbox chat, a notice,
 GitHub and Gmail have no screen here, so they open the app only. An older Mac (before badb3497) still sends the Team
 chat `team-<room>` or a chat of two people `dm-<room>-<member>`: the chat goes back at once (`goneChat`). With `from=push` on top, once the chat has loaded, `tapFocus` shows the row and `tapRead`
@@ -355,7 +358,9 @@ next opening of the chat tries again. In the fixture the photos are the charts i
 
 A question to the person of an earlier version of the app. The app once showed such a question (a "decision" of the
 Mac, with options to tap) on Home and in its chat. It no longer does: the inbox of GitHub issues replaces it. The Mac
-may still send `decisions` in `GET /v1/state` and `GET /v1/updates`: the app reads none of it. A chat that holds such a
+of today sends `decisions` as an empty list in `GET /v1/state`, for an app before 2026-12-10, and an older Mac may
+still send some there and in `GET /v1/updates`: the app reads none of it. The Mac of today marks no message and no
+chat with `card`. The rest of this paragraph is what the app does with an older Mac. A chat that holds such a
 question of a space agent (`card: ask` on its message) shows it as the agent's plain words, and the answer that the
 person tapped then (`card: answer`, "Chose: <option>") as the person's plain words, with no buttons. In an agent's
 chat, a message of the kind `decision` without words makes no row, and one with words shows them as plain text. A chat
@@ -1204,8 +1209,8 @@ of opening the app, without a relaunch.
 On 2026-12-04 a cold `push` spent 40 s on the checkout of Exact, 533 s on `setup` and 14 minutes on the release build
 of push's own tools (`exact-bake` and `exact-js-bake`), before a bake of about 16 s and a publish of about 8 s. Since
 then the workflow keeps those in a cache keyed by `EXACT_COMMIT`, the patches, Xcode and Bun, and skips `setup` when
-its check passes. Expected for a warm `push`: about 2 minutes from the start of the job to the publish to the phone.
-Not measured yet: the first run after a bump of `EXACT_COMMIT` is cold and saves the cache, and the run after it is warm.
+its check passes. A warm run of the workflow takes about 2.5 minutes: on 2026-12-10 the runs that passed took 130 to
+160 s from their start to their end. The first run after a bump of `EXACT_COMMIT` is cold and saves the cache.
 
 A build of a binary. On 2026-12-10 the TestFlight run 48488173854 took 40 minutes with no cache: 34 s for the checkout
 of Exact, 384 s for `setup`, 1,607 s for the build, 86 s for the upload and 244 s for Apple's processing. In the build,
@@ -1296,8 +1301,7 @@ a `push --watch` update.
 - Not ported: the slash commands (new, compact, stop, mute, archive, help; model and effort are the Model and Effort of the + menu), mentions, the access menu, link and GitHub previews,
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
   the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
-  a reply to a blocker in words (`DecisionReplyComposer`, which the Swift app has in its Inbox), the links of a
-  blocker's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
+  the zoom, swipe and
   share of the photo viewer, and the hold of a photo (copy, reply, reactions). Nor the hold anywhere of the
   Swift iPhone app (`HoldToAsk`), which opens the message box over the screen with a screenshot that rings the finger
   and sends the screenshot, a close-up of the ring and a quote that names the page and what the ring marks. Of the queue (`MessageQueue`):
@@ -1372,7 +1376,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 | Phase | Swift to port | Exact |
 |---|---|---|
 | 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (Model and Effort of the + menu), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
-| 2 Chat | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and blockers done: days, the New line, senders and quotes, photos with their viewer, blockers with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and blockers), the coconut that waits in photos and the working line, the editor of a draft blocker, and the queue (see Queue). Left: the editing, the holding, the search (removed with the tab layout) and the queue in Not ported, `BotMentions`, `LiveView` |
+| 2 Chat | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows done: days, the New line, senders and quotes, photos with their viewer, background processes and Library pages (see Photos), the coconut that waits in photos and the working line, and the queue (see Queue). The blockers of `Cards` were ported and went on 2026-12-10: a question for a person is a GitHub issue (see Inbox). Left: the editing, the holding, the search (removed with the tab layout) and the queue in Not ported, `BotMentions`, `LiveView` |
 | 3 Space | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
 | 4 Business and library | The tabs Finance, Product and Support (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open chats and their deck) | Routes and tabs (`select(nav, name)`); Markdown for pages; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for pages may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
@@ -1389,7 +1393,7 @@ Native parts:
 | Mac menu bar | The status item of `mac/Sources` | A `button` with `-exact-menu="status"` is the status item; its `popovertarget` menu is the menu |
 | Sparkle | `mac/Sources/CoconutApp/Updater.swift`, the feed in `updates/` | Exact updates the Contract, assets and `app.ts` of an installed Mac app with signed updates (`deploy.store.macos`). A new grant or native code still needs a new binary, so Sparkle or a notarized download stays for those. Exact's recipe `docs/recipes/mac-binary-updates.md` (new at the pin of Nov 25) links Sparkle 2.10.1 through `host.macos.swiftPackages`, with an `Updates` module in `macos/modules/` |
 | Login items and the service | `CoconutKit` (`LoginItems`, `Install`, `PythonLocator`, `Launch`), `CoconutTool` (`coconut service`, `coconut install-source`), the plist of `mac/LaunchAgents` and the bundled source | Not checked. The `coconut` tool can stay Swift, built apart and placed with the plist and the source by `host.macos.resources`; `SMAppService` and the menu of the login items need a Swift module in `macos/modules/` |
-| Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried). The component of the widget Needs you (the count of the blockers that wait) stays, but `app.json` lists no widget, because its App Group made iOS end the app at each suspension (`0xdead10cc`) |
+| Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried). The component of the widget of the inbox (`InboxCount`: the count of the issues of the inbox) stays, but `app.json` lists no widget, because its App Group made iOS end the app at each suspension (`0xdead10cc`) |
 
 Decisions the first builds should settle: whether Exact Build takes `deploy.store.ios: "A"`, whether it includes the
 notification service and the share extension, and what a build of this app costs in worker time.

@@ -529,7 +529,7 @@ class Documents:
     def publish_page(self, bot_id: str, arguments: dict) -> dict:
         """A page that the tooling of the Mac keeps for an agent, without a turn.
 
-        No turn asked for the page, so there is no chat card: the person finds it in the Library. A save that
+        No turn asked for the page, so no message of a chat names it: the person finds it in the Library. A save that
         changes nothing writes nothing, because the tooling runs on a timer and the page should keep its version
         until its content really changes.
         """
