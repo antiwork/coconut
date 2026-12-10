@@ -185,6 +185,8 @@ component Coconut
   state reconnectedAt = -10000
   // The pairings that the screens have read from the Keychain: a pairing or an unpairing in `live` moves it.
   state pairsRead = 0
+  // The reads of the pairing that the app asked again, because they did not say whether this phone is paired (`reread`).
+  state savedTries = 0
   // Each opening of a chat: the New line keeps the read mark that the chat opened with (UnreadMark).
   state opened = 0
   // The row that a notification opened the chat at: a message (`openAt`).
@@ -247,7 +249,7 @@ component Coconut
   resource viewport = exactViewport() as shape Viewport
   resource page = exactPage() as shape Page
   resource saved = loadSaved(pairsRead) as shape Saved else empty()
-  resource code = pairCode(codeRound, time.epochAtZero) when mode == "pair" as shape PairCode else empty()
+  resource code = pairCode(codeRound, time.epochAtZero) when noPairing as shape PairCode else empty()
   resource pairing = pairWait(code.id, poll) when mode == "pair" and code.id != "" as shape PairState else empty()
   mutation linked as shape PairLinked then afterLink
   derive linkedOk = match linked { case some(a) => a.ok, case none => false }
@@ -304,7 +306,7 @@ component Coconut
   derive inboxShown = issues.loaded and (not issues.signedIn or issues.items.length > 0 or issues.fault != "")
   // The count of the widget is the number of issues of the inbox, once they have loaded: a cold launch keeps the last. An
   // unpaired phone (also after the demo) shows none.
-  resource inboxShared = shareInbox(mode == "pair" ? 0 : issues.items.length) when (mode == "pair" and not pending(saved)) or issues.loaded as shape number else empty()
+  resource inboxShared = shareInbox(mode == "pair" ? 0 : issues.items.length) when noPairing or issues.loaded as shape number else empty()
   // The chat that the person sees: the reads of updates name it, so the Mac holds the notification of its messages.
   resource onScreen = viewChat(mode == "live" and chatSeen ? openId : "") as shape string
   // The chat is on the screen: the app is in front, the chat is on top, and no sheet of a message or of the chat covers it.
@@ -358,6 +360,9 @@ component Coconut
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
   derive mode = demo ? "demo" : saved.paired ? "live" : "pair"
+  // The Keychain answered, and it holds no pairing. Until then the phone cannot tell (the read runs, or it failed):
+  // `mode` is "pair" so that nothing of a Mac loads, and the screen shows neither the pairing screen nor a code.
+  derive noPairing = mode == "pair" and saved.answered
   // What the round connects for: the Mac's state, or the pairing of a setup that came into the box of the code. An
   // update that applies brings a new data module, which has no socket or handshake of the old one, so the number of the
   // update is part of the round.
@@ -566,6 +571,9 @@ component Coconut
     // by that sleep.
     if mode == "live" and hiddenAt > 0 and time.epochAtZero + woke - hiddenAt > 5000 and not delivery.staged
       send woken = wakeRound()
+    // A phone that shows no pairing reads the Keychain again each time the app comes to the front.
+    if mode == "pair" and not pending(saved)
+      refresh saved
   action afterWake
     if (match woken { case some(w) => w.ok, case none => false })
       reconnectNow()
@@ -610,6 +618,18 @@ component Coconut
   action pollAgain
     poll = poll + 1
 
+  // A read of the pairing that did not answer is asked again: after 1 second, twice after 3 seconds, then every 15
+  // seconds.
+  derive unread = mode == "pair" and not saved.answered and not pending(saved)
+  task rereadingFirst when unread and savedTries == 0
+    after(1000, reread)
+  task rereadingSoon when unread and savedTries > 0 and savedTries < 3 key=savedTries
+    after(3000, reread)
+  task rereading when unread and savedTries >= 3 key=savedTries
+    after(15000, reread)
+  action reread
+    savedTries = savedTries + 1
+    refresh saved
   task pairedChanged when live.pairs != pairsRead
     after(1, readPairing)
   action readPairing
@@ -636,7 +656,7 @@ component Coconut
     else
       linkNote = linkedError
   // The task runs again when the code comes, so a link that opened the app waits for the code of this launch.
-  task linkOpened when top(nav).name == "pair" key=code.id
+  task linkOpened when top(nav).name == "pair" key=`${code.id} ${mode}`
     after(1, takeLink)
   action takeLink
     if mode == "pair" and code.id != ""
@@ -2291,7 +2311,13 @@ component Coconut
       // apart; the empty space; one primary button and one plain button at the bottom, 38 points from the sides. Row 2
       // holds the command, which copies at a tap; row 3 says what the pairing does now. A code that ends gets a new
       // one by itself. The words scroll on a small iPhone and at the largest text sizes; the buttons stay.
-      if mode == "pair"
+      // Until the Keychain answers, the phone cannot tell whether it is paired: the ground alone, as the launch screen,
+      // with a spinner once a read failed. No pairing screen and no code show.
+      if mode == "pair" and not noPairing
+        column position="absolute" inset=0 z-index=10 align-items="center" justify-content="center" background-color=ground() testId="launch"
+          if savedTries > 0
+            progress aria-label="Opening Coconut" testId="launch-wait"
+      if noPairing
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
