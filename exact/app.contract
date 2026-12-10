@@ -1709,7 +1709,7 @@ component Coconut
                             else if issues.fault != ""
                               text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="home-issues-fault"
                             for it in issues.items key=it.id
-                              IssueLine(item=it, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`home-issue-${it.key}`)
+                              IssueLine(item=it, first=false, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`home-issue-${it.key}`)
                         else if not issues.loaded
                           column align-items="center" padding="120px 16px 0px" testId="home-loading"
                             CoconutLoader(coconut=12, still=still, label="Loading")
@@ -1908,12 +1908,12 @@ component Coconut
                                   PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0), retry=retryPhoto(p.key))
                               else
                                 // The row runs to the edges of the screen; its first and last photo keep the margin of the text.
-                                scroll align-self="stretch" margin="0px -16px" padding="0px 16px" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
+                                scroll align-self="stretch" margin="0px -24px" padding="0px 24px" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
                                   row gap=8
                                     for p, i in m.photos key=p.key
                                       PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
                           else if m.kind == "activity"
-                            text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
+                            text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 0px" testId=`activity-${m.id}`
                           else if m.kind == "notice"
                             NoticeCard(m=m)
                           else if m.kind == "artifact" or m.kind == "page" or m.kind == "process"
@@ -2232,8 +2232,8 @@ component Coconut
                             text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
                         else if issues.fault != ""
                           text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
-                        for it in issues.items key=it.id
-                          IssueLine(item=it, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
+                        for it, i in issues.items key=it.id
+                          IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
                     if home.chats.filter(c => not c.empty).length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
