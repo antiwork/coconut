@@ -126,12 +126,15 @@ let commands = [
                     Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
                     service, the space, the agent, its chat, the phones, the paired phones and Claude Code. A line
                     that needs an action says what to run. The last line names the next step: install, space,
-                    phone or none. --json prints the same facts as JSON.
+                    phone or none. --json prints the same facts as JSON. When the service does not answer, the
+                    space and the agent are "unknown", the next step is unknown, and the command exits with 1.
           setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
-                    Make your space, declare its agent for its folder, add the agent to the space and connect its
-                    chat, as the setup window of Coconut.app does. Without an option, the names are the name of
-                    your account, "<first name>'s space" and "Coconut", and the folder is ~/Coconut Spaces/<space>.
-                    A step that is done already is skipped, so a second run is safe.
+                    Make a space of your own, declare its agent for its folder, add the agent to the space and
+                    connect its chat, as the setup window of Coconut.app does. Without an option, the names are the
+                    name of your account, "<first name>'s space" and "Coconut", and the folder is
+                    ~/Coconut Spaces/<space>. A second run is safe: it uses again only an active space with this
+                    name that this Mac made, and only the agent of this folder. It never changes a space of
+                    another person, and it leaves the chat of an agent that was there as it is.
         """, example: "coconut setup space --you \"Ada Lovelace\"", flags: nil),
     Command(name: "confine", text: """
           confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
@@ -561,8 +564,10 @@ func team(_ arguments: [String]) -> Never {
 }
 
 /// The environment of a command that starts Python.
+/// The variables of a preview (COCONUT_PREVIEW and the two ports) stay only for a folder that a preview made.
 func commandEnvironment(loginPath: String?) -> [String: String] {
-    LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: loginPath)
+    let base = ProcessInfo.processInfo.environment
+    return PreviewRequest.environment(LoginEnvironment.make(base: base, loginPath: loginPath), base: base, install: install)
 }
 
 /// What the tool says when it finds no Python.
@@ -703,6 +708,10 @@ case "setup":
         } else {
             status.lines(app: helpers.deletingLastPathComponent().deletingLastPathComponent().path).forEach { print($0) }
         }
+        if let unread = status.unread {
+            // Not "no space": the service did not say. An agent must not start a set-up on this answer.
+            fail("Coconut could not read the space and the agent: \(unread)")
+        }
     case .space(let you, let space, let agent, let folder, let relay):
         var names = SpaceSetup.Names.suggested(fullName: NSFullUserName())
         if let you { names.you = you }
@@ -713,6 +722,10 @@ case "setup":
         if let agent { names.agent = agent }
         if let folder {
             names.folder = URL(fileURLWithPath: NSString(string: folder).expandingTildeInPath).standardizedFileURL.path
+        }
+        if PreviewRequest.isMarked(install), relay?.hasPrefix("http://127.0.0.1:") != true {
+            // A space of a preview never goes to the relay of Coconut, which limits the new spaces of one network.
+            fail("This folder is a preview. Give the relay on this Mac: --relay http://127.0.0.1:<port>")
         }
         let transport = BridgeTransport(install: install, timeout: 180)
         let chosen = names
@@ -784,7 +797,8 @@ case "confine":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
     guard let python = PythonLocator(environment: commandEnvironment(loginPath: nil)).locate() else { fail(noPython) }
     // The run keeps the environment of its starter, not the login environment of the service.
-    run(.confine(install: install, python: python, environment: ProcessInfo.processInfo.environment,
+    run(.confine(install: install, python: python,
+                 environment: PreviewRequest.stripped(ProcessInfo.processInfo.environment),
                  bundle: helpers.deletingLastPathComponent().deletingLastPathComponent(), arguments: rest))
 case "version":
     let info = appInfo()
