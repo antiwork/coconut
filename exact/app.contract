@@ -1545,12 +1545,12 @@ component Coconut
             // Messages' lift, 1.095 of its size from its outer edge, in one 240 ms curve with no step between. The outer edge
             // stays put by a move of half the growth (4.75% of its width) with the origin in the middle, so Core Animation
             // runs it rather than sampling it. Under Reduce Motion it stays at its size.
-            column padding="9px 14px" border-radius=18 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" scale=(still ? 1 : 1.095) translate=(still ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
+            column padding=(heldMine ? "7px 12px" : "9px 14px") border-radius=18 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" scale=(still ? 1 : 1.095) translate=(still ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? "light-dark(#1c1c1e, #2c2c2e)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
               if heldParas.length > 0
-                column color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label")
+                column color=(heldMine ? "light-dark(#ffffff, #f2f2f7)" : "-exact-label")
                   Paras(paras=heldParas)
               else
-                text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
+                text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #f2f2f7)" : "-exact-label") class=Breaks
             column width=250 padding="8px 0px" border-radius=20 background-color=raised() box-shadow="inset 0 0 0 0.5px light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.12))" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
               // As Messages: Reply first, for a message that takes one.
               if heldReacts
@@ -1875,10 +1875,12 @@ component Coconut
                     // The space at the top, so the first message reads below the controls when the list is at its start.
                     view height=52 aria-hidden=true
                     for m in chat.messages key=m.id
-                      // Rows of the person sit 2 points apart and a new side opens 10 points (Message.follows), 16 points
-                      // from the edges of the screen, as Messages (exact-look/metrics.md). An agent's rows read as one text:
-                      // a paragraph space of 12 points after its own row, 20 after the person's.
-                      column padding=(m.follows ? "1px 24px" : "5px 24px") padding-top=(m.mine ? (m.follows ? 1 : 5) : (m.follows ? 11 : 15))
+                      // The space between two rows is the foot of the upper one and the head of the lower one, and each
+                      // depends on its neighbour (`tail`: no row follows it; `follows`), so a space is the same wherever
+                      // it comes: bubbles of the person in a group sit 6 points apart, and a bubble sits 16 points under
+                      // the words of the agent. An agent's rows read as one text: a paragraph space of 12 points after
+                      // its own row, 20 after the person's. Rows are 24 points from the edges of the screen.
+                      column padding="0px 24px" padding-top=(m.mine ? (m.follows ? 3 : 8) : (m.follows ? 6 : 10)) padding-bottom=(m.mine ? (m.tail ? 10 : 3) : (m.tail ? 8 : 6)) testId=`row-${m.id}`
                         if m.stamped
                           DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
                         if m.newLine
