@@ -308,8 +308,14 @@ a.b-tile:active, .b-row[href]:active { transform: scale(0.985); opacity: 0.72; }
     redraws.push(paint);
   };
 
-  const COLORS = ["var(--accent)", "var(--blue)", "var(--violet)", "var(--amber)", "var(--green)", "var(--faint)"];
+  // The colors of the parts, in a fixed order: the accent of the board first, then the other colors. The color that
+  // the accent is does not come twice, so each part of up to five has a color of its own.
+  const colors = () => {
+    const accent = document.querySelector("main").dataset.accent || "green";
+    return ["var(--accent)", ...["blue", "violet", "amber", "green"].filter(name => name !== accent).map(name => `var(--${name})`), "var(--faint)"];
+  };
   const split = (tile, made) => {
+    const COLORS = colors();
     const total = tile.parts.reduce((sum, part) => sum + part.value, 0) || 1;
     const bar = node("div", "b-split"), keys = node("div", "b-keys");
     tile.parts.forEach((part, i) => {

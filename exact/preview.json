@@ -340,7 +340,7 @@
       "kind": "text",
       "role": "assistant",
       "streaming": false,
-      "text": "1,204 payouts went out. 7 failed: 5 sellers need to update a bank detail and 2 PayPal accounts need to confirm their email. I emailed all 7 from the payouts address."
+      "text": "1,204 payouts went out. 7 failed: 5 sellers need to update a bank detail and 2 wallet accounts need to confirm their email. I emailed all 7 from the payouts address."
     },
     {
       "bot_id": "00000000-0000-4000-8000-000000000003",
