@@ -664,7 +664,7 @@ def keep_key(data: Path, remove: bool) -> int:
         return 1
     # Never the key, and never a part of it.
     print(f'Coconut keeps the key of the model for {tool.label}, in a file that only you can read. '
-          'The next message to the agent uses it.')
+          'The next message to the agent uses it.' + tool.key_note)
     return 0
 
 

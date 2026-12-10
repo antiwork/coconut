@@ -67,6 +67,8 @@ class Harness:
     persona = ''
     # True for a harness that answers with a key of a model that Coconut keeps for it (set_key).
     takes_key = False
+    # What `key` adds after it kept a key: when the harness reads another key first.
+    key_note = ''
 
     def __init__(self, data: Path):
         # The data folder of the service. A harness keeps its key file in a folder of its own there.

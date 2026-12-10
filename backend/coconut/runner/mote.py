@@ -105,6 +105,7 @@ class Mote(Harness):
     SIGNED_OUT = 'I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to finish the set-up.'
     persona = 'SOUL.md'
     takes_key = True
+    key_note = ' An agent folder that has a key in its own `.env` keeps that key: mote reads it first.'
     # An agent folder with a config.json of another program (fill_owner).
     NOT_A_HOME = ('I cannot answer yet: the folder of this agent holds a `config.json` of another program, so Coconut '
                   'did not write there. Choose another folder for the agent.')
