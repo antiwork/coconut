@@ -481,8 +481,12 @@ struct DoneView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("No one answers your chats yet").font(.body.weight(.semibold))
                     Text(status.agentRunner
-                         ? "Your agent has no model yet, so it cannot answer a chat that you write on your iPhone. "
-                            + "Finish the set-up below."
+                         ? (status.runner?.takesKey == false && status.runner?.signedIn == false
+                            ? "\(status.runner?.label ?? "The program that answers") is signed out, so your agent cannot "
+                                + "answer a chat that you write on your iPhone. "
+                                + (status.runner?.signIn ?? "").replacingOccurrences(of: "`", with: "")
+                            : "Your agent has no model yet, so it cannot answer a chat that you write on your iPhone. "
+                                + "Finish the set-up below.")
                          : "Nothing on this Mac answers your agent\u{2019}s chats right now. A chat that you write on "
                             + "your iPhone gets no answer.")
                         .font(.callout)
@@ -621,7 +625,10 @@ struct FinishRow: View {
     private var finished: Bool { model.status?.finished == true }
 
     private var line: String {
-        if finished { return "Its folder, its skills, its model and GitHub are set up." }
+        if finished {
+            return model.status?.outsideAdapter == true ? "Your own program answers for it. Its skills and GitHub are set up."
+                : "Its folder, its skills, its model and GitHub are set up."
+        }
         if model.guideRuns { return "Claude Code works in Terminal. It asks you there when it needs you." }
         if !model.claudeFound {
             return "\(ClaudeCode.missing). Install it and sign in. Then it sets up your agent\u{2019}s folder, its "
@@ -637,13 +644,17 @@ struct FinishRow: View {
         let installed = status.skills.filter { $0.state != "missing" }.count
         return [
             Part(id: "Agent folder", done: status.folderReady,
-                 detail: status.folderReady ? "It says who your agent is" : "A file that says who your agent is"),
+                 detail: status.outsideAdapter ? "Your own program runs the agent there"
+                    : status.folderReady ? "It says who your agent is" : "A file that says who your agent is"),
             Part(id: "Skills", done: status.skillsReady,
                  detail: status.skillsReady ? (installed == 1 ? "1 skill of Coconut" : "\(installed) skills of Coconut")
                     : "The skills that come with Coconut"),
             Part(id: "Model key", done: status.modelReady,
-                 detail: status.modelReady
+                 detail: status.outsideAdapter ? "Your own program answers your chats"
+                    : status.modelReady
                     ? (status.runner?.takesKey == true ? "Your agent has its key" : "\(label) answers your chats")
+                    : status.runner?.takesKey == false && status.runner?.installed == true && status.runner?.signedIn == false
+                    ? "\(label) is signed out"
                     : "A key of a model, or Claude Code on this Mac"),
             Part(id: "GitHub", done: status.github.ready,
                  detail: status.github.gh == nil ? "The gh command is not on this Mac yet"

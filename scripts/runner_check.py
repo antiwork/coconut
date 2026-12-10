@@ -510,6 +510,14 @@ class Check:
 
         # The step of a person: `use mote`. It empties the record, and the next start has no wait.
         self.shut()
+        # Before it: the commands of the set-up change nothing on such a Mac without the word of the person.
+        record, setting = self.record(), runner.setting(self.data)
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            refused = [loop.main([*words, '--data-dir', str(self.data)]) for words in (['use', 'claude-code'], ['key'])]
+        self.say('existing Mac: `use <harness>` and `key` refuse without --take-over, and the record and the setting stay',
+                 refused == [3, 3] and self.record() == record and runner.setting(self.data) == setting
+                 and '--take-over' in said.getvalue() and loop.brief(self.data, self.home)['outside'] == [str(self.home)],
+                 repr(refused))
         had = runner.choose(self.data, 'mote')
         gateway_bridge.GRACE_SECONDS = 60
         try:
@@ -844,7 +852,7 @@ def main() -> int:
             # The key command of the set-up (`python -m coconut.runner key`, Harness.set_key and remove_key).
             mote.remove_key()
             none = mote.has_key() is False and 'ANTHROPIC_BASE_URL' in mote.key_file.read_text()
-            mote.set_key('no-key-of-the-check-0123456789\n')
+            mote.set_key('ANTHROPIC_API_KEY=no-key-of-the-check-0123456789\n')
             check.say('mote: the key command keeps a key with mode 0600 beside the other lines of the file, and removes it',
                       none and mote.has_key() is True and mote.key_file.stat().st_mode & 0o777 == 0o600
                       and mote.key_file.read_text().count('=') == 2)

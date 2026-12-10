@@ -818,9 +818,17 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
     public var guide: String?
 
     /// The four parts of the end of the set-up (SetupFinish.swift), as the guide does them and the window shows them.
-    public var folderReady: Bool { agentFolder != nil && runner?.personaThere == true }
+    /// With an outside adapter, the folder and the model are the business of that program: both are done, and the
+    /// set-up changes neither.
+    public var folderReady: Bool { agentFolder != nil && (outsideAdapter || runner?.personaThere == true) }
     public var skillsReady: Bool { !skills.isEmpty && !skills.contains { $0.state == "missing" } }
-    public var modelReady: Bool { runner?.canAnswer == true }
+    public var modelReady: Bool { agent != nil && (outsideAdapter || runner?.canAnswer == true) }
+    /// What answers: "outside" (a program of the person), "key" (the harness with its key), "login" (a harness with
+    /// its own login), or nil.
+    public var modelBy: String? {
+        guard modelReady else { return nil }
+        return outsideAdapter ? "outside" : runner?.takesKey == true ? "key" : "login"
+    }
     public var finished: Bool { folderReady && skillsReady && modelReady && github.ready }
     /// True when something on this Mac answers a chat of the agent: an outside adapter, or the runner with a harness
     /// that can answer. A runner that nobody could read counts as before: connected is enough.
@@ -873,6 +881,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         case agentID = "agent_id", spaceAgents = "space_agents", otherAgent = "other_agent"
         case otherAgentMember = "other_agent_member"
         case harness, key, persona, skills, github, guide, answers, finish
+        case outside, modelBy = "model_by", harnessInstalled = "harness_installed", signedIn = "signed_in"
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -910,8 +919,14 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         try container.encode(github, forKey: .github)
         try container.encode(guide, forKey: .guide)
         try container.encode(answers, forKey: .answers)
+        try container.encode(runner?.installed, forKey: .harnessInstalled)
+        try container.encode(runner?.signedIn, forKey: .signedIn)
+        // True when a program of the person answers for the agent. Then the set-up leaves the folder and the model.
+        try container.encode(outsideAdapter, forKey: .outside)
+        try container.encode(modelBy, forKey: .modelBy)
+        // `github` is null when nobody asked gh (`coconut setup --json --github` asks).
         try container.encode(["agent_folder": folderReady, "skills": skillsReady, "model": modelReady,
-                              "github": github.ready], forKey: .finish)
+                              "github": github.asked ? github.ready : nil] as [String: Bool?], forKey: .finish)
     }
 
     /// Read the state. `python`, `claudeCode` and `github` (the `gh` command and its account) come from the caller,
@@ -972,6 +987,11 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
             status.runner = RunnerFacts.read(install: install, python: python, home: status.agentFolder,
                                              environment: environment)
         }
+        // The record of the runner counts too: it is what `agent use` would empty.
+        if let folder = status.agentFolder, let outside = status.runner?.outside {
+            let real = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+            if outside.contains(folder) || outside.contains(real) { status.outsideAdapter = true }
+        }
         if let folder = status.agentFolder.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
             status.skills = Skills.list(install: install, folder: folder)
             status.github.repository = GitHubFacts.repository(folder: folder)
@@ -1018,16 +1038,22 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         let installed = skills.filter { $0.state != "missing" }.count
         let label = runner?.label ?? "the harness"
         return [
-            "Agent folder: " + (folderReady ? "ready"
-                : runner?.persona.map { "\($0) is not in it yet. The guide of the set-up writes it." } ?? "unknown"),
+            "Agent folder: " + (outsideAdapter ? "a program of your own runs the agent in it. Coconut writes nothing there."
+                : folderReady ? "ready"
+                : runner?.persona.map { "\($0) is not in it yet. Run: coconut agent folder" } ?? "unknown"),
             "Skills: " + (skills.isEmpty ? "unknown" : skillsReady ? "\(installed) of \(skills.count) installed"
                 : "\(installed) of \(skills.count) installed. Run: coconut skills install"),
-            "Model: " + (runner == nil ? "unknown" : runner?.harness == nil ? "the runner is off. Run: coconut agent use <harness>"
+            "Model: " + (outsideAdapter ? "a program of your own on this Mac answers for the agent. Nothing to set up."
+                : runner == nil ? "unknown" : runner?.harness == nil ? "the runner is off. Run: coconut agent use <harness>"
                 : runner?.installed != true ? "\(label) is not on this Mac"
-                : runner?.takesKey != true ? "\(label) answers with its own login"
+                : runner?.takesKey != true ? (runner?.signedIn == true ? "\(label) answers with its own login"
+                    : runner?.signedIn == false ? "\(label) is signed out. \(runner?.signIn ?? "")"
+                    : "\(label) did not say whether it is signed in. Run: coconut agent status")
                 : runner?.key == true ? "\(label) has its key"
                 : "\(label) has no key. Run: coconut agent key"),
-            "GitHub: " + (github.gh == nil ? "gh is not on this Mac. Run: brew install gh"
+            "GitHub: " + (!github.asked ? (github.repository.map { "repository \($0). " } ?? "")
+                    + "For gh and its account, run: coconut github status"
+                : github.gh == nil ? "gh is not on this Mac. Run: brew install gh"
                 : github.login == nil ? "signed out. Run it yourself in Terminal: gh auth login"
                 : github.repository.map { "\(github.login ?? ""), repository \($0)" }
                     ?? "\(github.login ?? ""), no repository. Run: coconut github use <owner>/<name>"),
@@ -1038,18 +1064,20 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
 
 /// The words of `coconut setup`.
 public enum SetupCommand: Equatable, Sendable {
-    case show(json: Bool)
+    case show(json: Bool, github: Bool = false)
     case space(you: String?, space: String?, agent: String?, folder: String?, relay: String?)
 
     public static let usage = """
-        Usage: coconut setup [--json]
+        Usage: coconut setup [--json] [--github]
                coconut setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
         """
 
     public static func parse(_ arguments: [String]) throws -> SetupCommand {
         guard arguments.first == "space" else {
-            guard arguments.isEmpty || arguments == ["--json"] else { throw TeamFailure(lines: [usage], status: 64) }
-            return .show(json: !arguments.isEmpty)
+            guard Set(arguments).isSubset(of: ["--json", "--github"]), Set(arguments).count == arguments.count else {
+                throw TeamFailure(lines: [usage], status: 64)
+            }
+            return .show(json: arguments.contains("--json"), github: arguments.contains("--github"))
         }
         var options: [String: String] = [:]
         var index = 1

@@ -167,8 +167,9 @@ extension Launch {
                       environment: environment, directory: install.backend, standardOutput: nil, standardError: nil)
     }
 
-    /// Run the program, wait, and return its status and what it printed. Nil when it did not start.
-    func output() -> (status: Int32, text: String)? {
+    /// Run the program, wait at most `seconds`, and return its status and what it printed. Nil when it did not start
+    /// or did not end in time: then it is stopped.
+    func output(seconds: Int = 5) -> (status: Int32, text: String)? {
         let process = Process(), output = Pipe()
         process.executableURL = executable
         process.arguments = Array(arguments.dropFirst())
@@ -177,15 +178,21 @@ extension Launch {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
         guard (try? process.run()) != nil else { return nil }
+        if finished.wait(timeout: .now() + .seconds(seconds)) == .timedOut {
+            process.terminate()
+            return nil
+        }
         let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
         return (process.terminationStatus, String(decoding: data, as: UTF8.self))
     }
 }
 
-/// The chosen harness of this Mac, as the runner says it (`python -m coconut.runner status --brief`): files only, so
-/// the window asks every two seconds. `key` is true or false, never the key.
+/// The chosen harness of this Mac, as the runner says it (`python -m coconut.runner status --brief`). The window asks
+/// every two seconds: the runner reads files, and asks a harness that signs in by itself at most once a minute. `key`
+/// is true or false, never the key.
 public struct RunnerFacts: Equatable, Sendable, Decodable {
     /// Nil when the runner is off.
     public var harness: String?
@@ -196,13 +203,21 @@ public struct RunnerFacts: Equatable, Sendable, Decodable {
     /// The file of the agent folder that says who the agent is, and whether it is there.
     public var persona: String?
     public var personaThere: Bool?
+    /// Whether the harness is signed in: it has its key, or its own login. Nil when nobody knows.
+    public var signedIn: Bool?
+    /// How a person signs the harness in, in the words of the harness.
+    public var signIn: String?
+    /// The agent folders for which an adapter outside Coconut answers. The runner takes no turn there.
+    public var outside: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case harness, label, installed, key, persona, takesKey = "takes_key", personaThere = "persona_there"
+        case harness, label, installed, key, persona, outside, takesKey = "takes_key", personaThere = "persona_there"
+        case signedIn = "signed_in", signIn = "sign_in"
     }
 
     public init(harness: String?, label: String?, installed: Bool?, takesKey: Bool?, key: Bool?, persona: String?,
-                personaThere: Bool?) {
+                personaThere: Bool?, signedIn: Bool? = nil) {
+        self.signedIn = signedIn ?? (takesKey == true ? key : nil)
         self.harness = harness
         self.label = label
         self.installed = installed
@@ -212,8 +227,8 @@ public struct RunnerFacts: Equatable, Sendable, Decodable {
         self.personaThere = personaThere
     }
 
-    /// True when the harness can answer: it has the key that it takes, or it takes none and is on this Mac.
-    public var canAnswer: Bool { harness != nil && installed == true && (takesKey == true ? key == true : true) }
+    /// True when the harness can answer: it is on this Mac, and it has the key that it takes or is signed in.
+    public var canAnswer: Bool { harness != nil && installed == true && (takesKey == true ? key == true : signedIn == true) }
 
     /// Nil when Python did not start or the backend does not know `--brief`.
     public static func read(install: Install, python: URL, home: String?, environment: [String: String]) -> RunnerFacts? {
@@ -272,6 +287,8 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
     public var login: String?
     /// `<owner>/<name>`, from `github.json` of the agent folder.
     public var repository: String?
+    /// False when nobody asked `gh`: then `gh` and `login` say nothing.
+    public var asked = false
 
     public init(gh: String? = nil, login: String? = nil, repository: String? = nil) {
         self.gh = gh
@@ -281,7 +298,7 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
 
     public var ready: Bool { gh != nil && login != nil && repository != nil }
 
-    enum CodingKeys: String, CodingKey { case gh, login, repository, ready }
+    enum CodingKeys: String, CodingKey { case gh, login, repository, ready, asked }
 
     /// A field with no value is null in the JSON, so a reader sees which one is missing.
     public func encode(to encoder: Encoder) throws {
@@ -289,7 +306,8 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
         try container.encode(gh, forKey: .gh)
         try container.encode(login, forKey: .login)
         try container.encode(repository, forKey: .repository)
-        try container.encode(ready, forKey: .ready)
+        try container.encode(asked ? ready : nil, forKey: .ready)
+        try container.encode(asked, forKey: .asked)
     }
 
     /// The setting of a space: one file in the folder of its agent, which the agent reads.
@@ -325,7 +343,9 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
     /// Find `gh` and ask it who is signed in (`gh api user --jq .login`, as docs/install-and-update.md says). It asks
     /// GitHub, so a caller does not run it every second. It waits at most 15 seconds.
     public static func account(loginPath: String?, environment: [String: String]) -> GitHubFacts {
-        guard let gh = CommandFinder.locate("gh", loginPath: loginPath) else { return GitHubFacts() }
+        var none = GitHubFacts()
+        none.asked = true
+        guard let gh = CommandFinder.locate("gh", loginPath: loginPath) else { return none }
         let process = Process(), output = Pipe()
         process.executableURL = gh
         process.arguments = ["api", "user", "--jq", ".login"]
@@ -338,15 +358,17 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
         process.standardError = FileHandle.nullDevice
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in finished.signal() }
-        guard (try? process.run()) != nil else { return GitHubFacts(gh: gh.path) }
+        none.gh = gh.path
+        guard (try? process.run()) != nil else { return none }
         if finished.wait(timeout: .now() + .seconds(15)) == .timedOut {
             process.terminate()
-            return GitHubFacts(gh: gh.path)
+            return none
         }
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let known = process.terminationStatus == 0 && text.range(of: #"^[A-Za-z0-9-]{1,60}$"#, options: .regularExpression) != nil
-        return GitHubFacts(gh: gh.path, login: known ? text : nil)
+        none.login = known ? text : nil
+        return none
     }
 
     public func lines() -> [String] {
@@ -373,6 +395,55 @@ public enum CommandFinder {
 
 // The guide
 
+/// The file of an agent folder that says who the agent is, at the start: `coconut agent folder`. The text ships with
+/// the skills, the runner names the file, and a file that is there stays as it is.
+public enum AgentFolder {
+    public static func template(install: Install) -> URL {
+        install.root.appendingPathComponent("skills/coconut/references/starter-persona.md")
+    }
+
+    /// The text of the starter for this agent. A line that names a member goes when nobody knows the member.
+    static func text(template: String, agent: String, space: String, member: String?) -> String {
+        var text = template.replacingOccurrences(of: "<agent>", with: agent).replacingOccurrences(of: "<space>", with: space)
+        text = member.map { text.replacingOccurrences(of: "<member_name>", with: $0) }
+            ?? text.replacingOccurrences(of: " You work for <member_name>.", with: "")
+        return text
+    }
+
+    /// Write the starter into the folder of the agent of `status`, when the file is not there. Return the file and
+    /// whether this call wrote it. It writes nothing for an agent that an outside adapter answers, and follows no link.
+    public static func prepare(status: SetupStatus, install: Install, fileManager: FileManager = .default) throws
+        -> (file: URL, made: Bool) {
+        guard let folder = status.agentFolder, let agent = status.agent else {
+            throw TeamFailure("This Mac has no agent yet. Run coconut setup space first.")
+        }
+        guard !status.outsideAdapter else {
+            throw TeamFailure("A program of your own runs the agent in \(folder). Coconut writes nothing into that folder.")
+        }
+        guard let name = status.runner?.persona, !name.isEmpty, !name.contains("/") else {
+            throw TeamFailure("The runner of Coconut is off, or it did not answer, so Coconut does not know which file to write.")
+        }
+        let file = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(name)
+        if (try? fileManager.attributesOfItem(atPath: file.path)) != nil { return (file, false) }
+        guard let template = try? String(contentsOf: template(install: install), encoding: .utf8) else {
+            throw TeamFailure("This Coconut has no starter text. Run coconut update, then try again.")
+        }
+        let data = Data(text(template: template, agent: agent, space: status.space ?? "", member: status.memberName).utf8)
+        // A new file only, and never through a link.
+        let descriptor = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else {
+            throw TeamFailure("Coconut could not write \(file.path): \(String(cString: strerror(errno)))")
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do { try handle.write(contentsOf: data) } catch {
+            throw TeamFailure("Coconut could not write \(file.path): \(error.localizedDescription)")
+        }
+        return (file, true)
+    }
+}
+
+// The guide
+
 /// The guide that finishes the set-up, and the start of Claude Code with it in Terminal. Coconut opens a `.command`
 /// file, as a person does with a double click: that needs no permission of macOS, and a script that drives Terminal
 /// (`osascript`) needs the permission to control another app.
@@ -384,7 +455,10 @@ public enum SetupGuide {
         install.root.appendingPathComponent("skills/coconut/references/set-up-a-mac.md")
     }
 
-    static func folder(_ install: Install) -> URL { install.data.appendingPathComponent("setup-guide", isDirectory: true) }
+    /// The folder where Claude Code starts: only Coconut writes there, and only this account reads it. It is not the
+    /// folder of the agent, whose files the agent writes: Claude Code reads the rules and the settings of the folder
+    /// where it starts.
+    public static func folder(_ install: Install) -> URL { install.data.appendingPathComponent("setup-guide", isDirectory: true) }
     static func processFile(_ install: Install) -> URL { folder(install).appendingPathComponent("pid") }
 
     /// The one message that Claude Code starts with.
@@ -393,26 +467,40 @@ public enum SetupGuide {
             + "The command of Coconut is \(tool.path). Ask me only what the guide tells you to ask."
     }
 
-    /// The script of the `.command` file. Claude Code works in the folder of the agent, may change files only there
-    /// without a question, and may run the `coconut` tool and read the skills of the install without a question.
+    /// The commands of the `coconut` tool that the guide runs, each as it is written there. Claude Code asks the
+    /// person before each other command, also before another command of the tool. `--take-over` is in none.
+    public static let commands = [
+        "setup *", "skills install", "skills list", "skills list --json", "agent folder", "agent status",
+        "agent status --json", "agent key --stdin", "agent use claude-code", "github status", "github status --json",
+        "github use *",
+    ]
+
+    /// The rules of `--allowedTools`, in the form of the permission rules of Claude Code: a command as written, with
+    /// ` *` at the end for the words after it, and `//` before an absolute path of a file to read.
+    public static func allowed(install: Install, tool: URL) -> [String] {
+        commands.map { "Bash(\(tool.path) \($0))" } + ["Read(/\(Skills.shippedFolder(install).path)/**)"]
+    }
+
+    /// The script of the `.command` file. Claude Code starts in `folder(install)`, reads only the settings of the
+    /// person (`--setting-sources user`), and gets no folder to write in: each change is a command of the tool.
     /// A folder that is not the standard one (a preview) goes to the tool in COCONUT_INSTALL_DIR.
-    public static func script(claude: URL, install: Install, tool: URL, folder: URL, standard: Bool) -> String {
+    public static func script(claude: URL, install: Install, tool: URL, standard: Bool) -> String {
         let word = { (text: String) in "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let allowed = ["Bash(\(tool.path):*)", "Read(/\(Skills.shippedFolder(install).path)/**)"]
-        return [
+        return ([
             "#!/bin/sh",
             "# Coconut wrote this file. It starts Claude Code with the guide that finishes the set-up of this Mac.",
-            "echo $$ > \(word(processFile(install).path))",
-        ].joined(separator: "\n") + "\n" + (standard ? "" : "export COCONUT_INSTALL_DIR=\(word(install.root.path))\n") + [
-            "cd \(word(folder.path)) || exit 1",
-            "exec \(word(claude.path)) \(word(prompt(install: install, tool: tool))) --permission-mode acceptEdits "
-                + "--allowedTools \(allowed.map(word).joined(separator: " "))",
+            // The process ID and its start: an ID alone can name another program later.
+            "printf '%s\\t%s\\n' \"$$\" \"$(/bin/ps -o lstart= -p $$)\" > \(word(processFile(install).path))",
+        ] + (standard ? [] : ["export COCONUT_INSTALL_DIR=\(word(install.root.path))"]) + [
+            "cd \(word(folder(install).path)) || exit 1",
+            "exec \(word(claude.path)) \(word(prompt(install: install, tool: tool))) --setting-sources user "
+                + "--allowedTools \(allowed(install: install, tool: tool).map(word).joined(separator: " "))",
             "",
-        ].joined(separator: "\n")
+        ]).joined(separator: "\n")
     }
 
     /// Write the `.command` file and return it. A failure is a TeamFailure.
-    public static func write(claude: URL, install: Install, tool: URL, folder: URL, standard: Bool,
+    public static func write(claude: URL, install: Install, tool: URL, standard: Bool,
                              fileManager: FileManager = .default) throws -> URL {
         guard fileManager.isReadableFile(atPath: file(install: install).path) else {
             throw TeamFailure("This Coconut has no guide for the set-up yet. Update Coconut, then try again.")
@@ -421,8 +509,9 @@ public enum SetupGuide {
         do {
             try fileManager.createDirectory(at: self.folder(install), withIntermediateDirectories: true,
                                             attributes: [.posixPermissions: 0o700])
+            try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: self.folder(install).path)
             try? fileManager.removeItem(at: processFile(install))
-            try Data(script(claude: claude, install: install, tool: tool, folder: folder, standard: standard).utf8)
+            try Data(script(claude: claude, install: install, tool: tool, standard: standard).utf8)
                 .write(to: file, options: .atomic)
             try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
         } catch {
@@ -431,11 +520,16 @@ public enum SetupGuide {
         return file
     }
 
-    /// True while the Claude Code that the last `.command` file started still runs.
+    /// True while the Claude Code that the last `.command` file started still runs: the process of the file is
+    /// alive and started when the file says.
     public static func runs(install: Install) -> Bool {
-        guard let text = try? String(contentsOf: processFile(install), encoding: .utf8),
-              let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
-        return ProcessFiles.alive(pid)
+        guard let text = try? String(contentsOf: processFile(install), encoding: .utf8) else { return false }
+        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\t", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let pid = Int32(parts[0]), ProcessFiles.alive(pid) else { return false }
+        let launch = Launch(executable: URL(fileURLWithPath: "/bin/ps"), arguments: ["ps", "-o", "lstart=", "-p", "\(pid)"],
+                            environment: [:], directory: URL(fileURLWithPath: "/"))
+        guard let answer = launch.output(seconds: 3), answer.status == 0 else { return false }
+        return answer.text.trimmingCharacters(in: .whitespacesAndNewlines) == parts[1].trimmingCharacters(in: .whitespaces)
     }
 }
 

@@ -12,7 +12,7 @@ metadata:
 
 Coconut is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. The harness of each agent runs its turns and takes them from the service. The service runs no agent itself: it starts the runner of Coconut, which runs the agents on mote, unless the Mac has its own adapter for an agent or the runner is off. The phone reaches the service through an end-to-end encrypted relay.
 
-Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its blockers (`blockers/`), its record (`record/`), its copy of the skills of Coconut (`skills/`) and, when pages are files, its pages (`pages/`). Coconut changes no file there, except the page files. Two commands that a person or the set-up starts write there: `coconut skills install` (the skills) and `coconut github use` (`github.json`, the repository on GitHub that holds the work of the space).
+Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its blockers (`blockers/`), its record (`record/`), its copy of the skills of Coconut (`skills/`) and, when pages are files, its pages (`pages/`). Coconut changes no file there, except the page files. Three commands that a person or the set-up starts write there: `coconut skills install` (the skills), `coconut agent folder` (the starter file that says who the agent is, only when it is not there) and `coconut github use` (`github.json`, the repository on GitHub that holds the work of the space).
 
 Before you answer a detail question, read the matching reference:
 

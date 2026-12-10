@@ -135,7 +135,7 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   runner for the home. A home in `bundled` has no such wait. A turn that comes in the wait is not dropped: it waits for the end of
   the wait (`team_turns.TeamTurns._team_turn`). At worst, the first message to a new agent in those 90 seconds gets
   its answer up to 90 seconds later. With the runner off, and for a home of an outside adapter, no turn waits longer.
-- Only a person empties `outside`: `python -m coconut.runner use mote` (or `use claude-code`) does it and sets
+- Only a person empties `outside`: `python -m coconut.runner use mote --take-over` (or `use claude-code --take-over`) does it and sets
   `chosen`, so no home has the wait. It is the step that moves a Mac from an outside adapter to the runner. Stop the
   outside adapter too: one that still polls is in the record again at its next poll, and has the turns again.
 
@@ -174,9 +174,11 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   record with `outside`. For mote, `key` says whether the key file has a key, never the key.
 - The set-up reads and writes through the same interface (`base.Harness`), so the `coconut` tool and the window name
   no harness. `status --brief [--home <agent folder>]` says only the chosen harness, from files, with no program run:
-  whether it is there, whether it has the key that it takes (`has_key`), and the file of the agent folder that says
+  whether it is there, whether it has the key that it takes (`has_key`), whether a harness with its own login is
+  signed in (`signed_in`, asked at most once a minute and for at most 4 seconds), the homes of `outside`, and the file of the agent folder that says
   who the agent is (`persona`). `key` reads the key of a model from standard input and gives it to the harness
-  (`set_key`), and `key --remove` removes it (`remove_key`). `coconut setup --json`, `coconut agent key` and the
+  (`set_key`), and `key --remove` removes it (`remove_key`). While `outside` names a home, `use <harness>` and `key`
+  change nothing and end with status 3, unless a person adds `--take-over`. `coconut setup --json`, `coconut agent key` and the
   window call these.
 - `python3 scripts/runner_check.py` checks all of this against a service of its own in `/tmp`, with a stand-in for the
   model.

@@ -8,6 +8,9 @@
     python -m coconut.runner key --data-dir <dir>              keep the key of the model, read from standard input
     python -m coconut.runner key --remove --data-dir <dir>     remove that key
 
+`use <harness>` and `key` refuse on a Mac where an outside adapter answers for an agent (the record of the homes):
+`use` would hand that agent to this runner. `--take-over` is the word of a person who wants that.
+
 `run` is one adapter of the gateway bridge (gateway_bridge.py), with the standard library only. It reads the address
 and the token of the service in `<data>/gateway/bridge.json` at each call, because the service writes new ones at each
 start. It asks the service for the agents of this Mac, and polls the bridge for the home of each agent whose chat is
@@ -52,6 +55,9 @@ from . import NAMES, OFF, SERVICE, choose, chosen, harness, setting
 
 log = logging.getLogger('coconut.runner')
 
+# `status --brief` asks a harness whether it is signed in at most once in BRIEF_SECONDS, for at most BRIEF_WAIT seconds.
+BRIEF_SECONDS = 60
+BRIEF_WAIT = 4
 # The service ends a turn whose adapter is silent for 90 seconds (gateway_bridge.SILENT_SECONDS).
 BEAT = 20
 POLL_SECONDS = 25
@@ -551,15 +557,54 @@ def status(data: Path) -> dict:
 
 def brief(data: Path, home: Path | None) -> dict:
     """The chosen harness for the set-up (`coconut setup --json` and the setup window, every two seconds): its name,
-    whether it is there, whether it has the key that it takes, and the persona file of the agent folder. It reads files
-    only and runs no program. `key` is true or false, never the key, and null for a harness that takes none."""
+    whether it is there, whether it has the key that it takes, whether it is signed in, and the persona file of the
+    agent folder. `key` is true or false, never the key, and null for a harness that takes none. `signed_in` of a
+    harness that signs in by itself is asked at most once in BRIEF_SECONDS, for at most BRIEF_WAIT seconds, and kept
+    in `<data>/runner/signed-in.json`; null says that nobody knows. Else it reads files only. `outside` names the
+    homes for which an outside adapter answers: the runner takes no turn there."""
+    from ..gateway_bridge import Homes
     name, was_set = setting(data)
+    outside = sorted(Homes(data).outside)
     if chosen(data) is None:
-        return {'harness': None, 'default': not was_set}
+        return {'harness': None, 'default': not was_set, 'outside': outside}
     tool = harness(name, data)
-    return {'harness': name, 'default': not was_set, 'label': tool.label, 'installed': tool.installed(),
-            'takes_key': tool.takes_key, 'key': tool.has_key(home), 'persona': tool.persona,
-            'persona_there': bool(home and tool.persona and (home / tool.persona).is_file())}
+    installed = tool.installed()
+    signed = tool.has_key(home) if tool.takes_key else (signed_in(data, tool) if installed else False)
+    return {'harness': name, 'default': not was_set, 'label': tool.label, 'installed': installed,
+            'takes_key': tool.takes_key, 'key': tool.has_key(home), 'signed_in': signed, 'sign_in': tool.sign_in.format(
+                file=getattr(tool, 'key_file', '')), 'persona': tool.persona,
+            'persona_there': bool(home and tool.persona and (home / tool.persona).is_file()), 'outside': outside}
+
+
+def signed_in(data: Path, tool) -> bool | None:
+    """Whether a harness that signs in by itself is signed in, from the answer of the last BRIEF_SECONDS or a new ask."""
+    path = data / 'runner' / 'signed-in.json'
+    try:
+        kept = json.loads(path.read_text())
+        if kept['harness'] == tool.name and 0 <= time.time() - kept['at'] < BRIEF_SECONDS:
+            return kept['signed_in'] if isinstance(kept['signed_in'], bool) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    answer = tool.signed_in(BRIEF_WAIT)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        new = path.with_name(path.name + '.new')
+        new.write_text(json.dumps({'harness': tool.name, 'at': time.time(), 'signed_in': answer}))
+        os.replace(new, path)
+    except OSError:
+        pass
+    return answer
+
+
+def outside_refusal(data: Path) -> str | None:
+    """Why `use <harness>` and `key` stop on this Mac, or None: an outside adapter answers for an agent."""
+    from ..gateway_bridge import Homes
+    homes = sorted(Homes(data).outside)
+    if not homes:
+        return None
+    return ('A program of your own answers for the agent in ' + ', '.join(homes) + ', not the runner of Coconut. '
+            'This command would hand that agent to the runner, so it changed nothing. To do that on purpose, stop '
+            'your program, then run the command again with --take-over.')
 
 
 def read_key() -> str:
@@ -610,11 +655,21 @@ def main(argv=None) -> int:
             command.add_argument('--home', type=Path)
         if name == 'key':
             command.add_argument('--remove', action='store_true')
+        if name in ('key', 'use'):
+            command.add_argument('--take-over', action='store_true')
         command.add_argument('--data-dir', type=Path, required=True)
     args = parser.parse_args(argv)
     data = args.data_dir.expanduser().resolve()
+    if args.command in ('use', 'key') and not args.take_over and getattr(args, 'name', None) != OFF \
+            and not getattr(args, 'remove', False):
+        refusal = outside_refusal(data)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 3
     if args.command == 'use':
         had = choose(data, args.name)
+        # The answer of the harness before is not the answer of this one.
+        (data / 'runner' / 'signed-in.json').unlink(missing_ok=True)
         if args.name == OFF:
             print('The runner of Coconut is off. The Coconut service starts no runner at its next start.')
         else:

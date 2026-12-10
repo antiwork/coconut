@@ -39,6 +39,8 @@ VENDOR = Path(__file__).resolve().parents[3] / 'vendor'
 START = 'from mote.cli import main; main()'
 # The variables that sign mote in to a model provider (mote/secrets.py, PROVIDER).
 KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY')
+# The start of a key that set_key stores as KEYS[0] without a name.
+BARE = 'sk-ant-'
 # The other variables that mote's providers read (mote/providers): the address of the model, and the file of the
 # Google account for a model on Vertex. With KEYS and the key that a config.json names, this is each variable that a
 # provider of mote reads, and the mote process gets no other one of a key file.
@@ -163,14 +165,23 @@ class Mote(Harness):
                 if line.strip() and line.strip().removeprefix('export ').partition('=')[0].strip() not in KEYS]
 
     def set_key(self, text: str) -> None:
-        name, mark, value = text.strip().partition('=')
+        text = text.strip()
+        name, mark, value = text.partition('=')
         name = name.strip().removeprefix('export ').strip()
         if not mark or name not in KEYS:
-            # A key alone is the key of the provider that a new mote home uses (mote/home.py, DEFAULTS).
+            # A key alone gets a name only when its shape says the provider: `sk-ant-` is a key of the provider that
+            # a new mote home uses (mote/home.py, DEFAULTS). Each other key comes with its name.
+            if not text.startswith(BARE):
+                raise ValueError(f'Coconut does not know this key by its shape. A key alone starts with {BARE}. For '
+                                 'another key give one line NAME=key, with one of these names: ' + ', '.join(KEYS)
+                                 + '. Nothing changed.')
             name, value = KEYS[0], text
-        value = value.strip().strip('"\'')
-        # No error names the value. A key is one word of printable characters.
-        if not 20 <= len(value) <= 500 or not value.isascii() or not value.isprintable() or ' ' in value:
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        # No error names the value. A key is one word: no space, no line break, and no address of a server.
+        if (not 20 <= len(value) <= 500 or not value.isascii() or not value.isprintable() or '://' in value
+                or any(letter.isspace() for letter in value)):
             raise ValueError('This is not a key of a model: a key is one word of 20 to 500 characters. Nothing changed.')
         self._write_key_file(self._other_lines() + [f'{name}={value}'])
 

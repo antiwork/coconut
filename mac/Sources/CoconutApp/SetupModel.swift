@@ -190,10 +190,9 @@ final class SetupModel {
     /// Open Terminal with Claude Code and the guide that finishes the set-up. The window opens a `.command` file, as
     /// a double click does, so macOS asks for no permission.
     func startGuide() {
-        guard let app, let install, let claude, !guideRuns, let folder = status?.agentFolder else { return }
+        guard let app, let install, let claude, !guideRuns, status?.agentFolder != nil else { return }
         do {
             let file = try SetupGuide.write(claude: claude, install: install, tool: helpers.appendingPathComponent("coconut"),
-                                            folder: URL(fileURLWithPath: folder, isDirectory: true),
                                             standard: app.preview == nil && install == Install.standard())
             guard NSWorkspace.shared.open(file) else {
                 guideLine = "Coconut could not open Terminal. Open \(Self.short(file.path)) yourself."

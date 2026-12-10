@@ -122,13 +122,13 @@ let commands = [
                     Take away what connect-chat added. Then restart the agent runner of the agent yourself.
         """, example: "printf '%s\\n' '<the invite link>' | coconut team join", flags: nil),
     Command(name: "setup", text: """
-          setup [--json]
+          setup [--json] [--github]
                     Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
                     service, the space, the agent, its chat, the phones, the paired phones and Claude Code. On a
                     Mac with an agent, then the end of the set-up: the agent folder, the skills, the model, GitHub
                     and the guide that does them. A line that needs an action says what to run. The last line
                     names the next step: install, space, joining, phone or none. --json prints the same facts as
-                    JSON: "key" says only whether the key of the model is there. When the service does not answer,
+                    JSON: "key" says only whether the key of the model is there. --github also asks gh who is signed in. When the service does not answer,
                     the space and the agent are "unknown", the next step is unknown, and the command exits with 1.
           setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
                     Make a space of your own, declare its agent for its folder, add the agent to the space and
@@ -150,6 +150,9 @@ let commands = [
           agent status [--json]
                     Print the harness that runs the agents of this Mac, and for each harness whether it is on this
                     Mac and signed in.
+          agent folder
+                    Write the starter file that says who the agent is into the folder of the agent of this Mac,
+                    when that file is not there. It never changes a file that is there.
           agent key [--stdin]
                     Keep the key of a model for the harness, in a file that only you can read. In a terminal, the
                     command asks for the key and does not show it. --stdin reads it from standard input: pipe it,
@@ -159,6 +162,9 @@ let commands = [
           agent use <harness>|off
                     Choose the harness that runs the agents of this Mac, or turn the runner off. When the login
                     item runs the service, the command waits for the running turns and starts the service again.
+          agent use <harness> --take-over, agent key --stdin --take-over
+                    On a Mac where a program of your own answers for an agent, use and key change nothing and
+                    say so. --take-over hands that agent to the runner of Coconut: stop your program first.
         """, example: "pbpaste | coconut agent key --stdin", flags: nil),
     Command(name: "github", text: """
           github status [--folder <agent folder>] [--json]
@@ -793,8 +799,8 @@ case "setup":
         fail(SetupCommand.usage, code: 64)
     }
     switch command {
-    case .show(let json):
-        let status = readSetup(account: true)
+    case .show(let json, let github):
+        let status = readSetup(account: github)
         if json {
             printJSON(status)
         } else {
@@ -855,24 +861,35 @@ case "skills":
         if items.isEmpty { print("This Coconut ships no skill.") }
     }
 case "agent":
-    let words = finishWords(command, rest, flags: ["--json", "--stdin", "--remove"])
+    let words = finishWords(command, rest, flags: ["--json", "--stdin", "--remove", "--take-over"])
+    let takeOver = words.flags.contains("--take-over") ? ["--take-over"] : []
     switch (words.positional.first, words.positional.count) {
+    case ("folder"?, 1) where words.flags.isEmpty:
+        do {
+            let made = try AgentFolder.prepare(status: readSetup(account: false), install: install)
+            print(made.made ? "Coconut wrote \(made.file.path). It says who the agent is, and it is yours to change."
+                  : "\(made.file.path) is there already. Coconut left it as it is.")
+        } catch let failure as TeamFailure {
+            fail(failure.lines.joined(separator: "\n"), code: failure.status)
+        } catch {
+            fail("Coconut could not write the file.")
+        }
     case ("status"?, 1) where words.flags.isSubset(of: ["--json"]):
         runner(["status"] + words.flags.sorted())
     case ("key"?, 1) where words.flags == ["--remove"]:
         runner(["key", "--remove"])
-    case ("key"?, 1) where words.flags.isSubset(of: ["--stdin"]):
+    case ("key"?, 1) where words.flags.isSubset(of: ["--stdin", "--take-over"]):
         // A key never comes as an argument. Without --stdin, only a terminal gives it, and it does not show.
         guard words.flags.contains("--stdin") || isatty(STDIN_FILENO) == 1 else {
             fail("coconut agent key: pipe the key with --stdin, or run the command in a terminal.", code: 64)
         }
-        runner(["key"])
-    case ("use"?, 2) where words.flags.isEmpty:
+        runner(["key"] + takeOver)
+    case ("use"?, 2) where words.flags.isSubset(of: ["--take-over"]):
         guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
         let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
         guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
         let launch = Launch.runner(install: install, python: python, environment: environment,
-                                   arguments: ["use", words.positional[1]])
+                                   arguments: ["use", words.positional[1]] + takeOver)
         let status = ProcessFiles.wait(launch.executable, Array(launch.arguments.dropFirst()), environment: launch.environment,
                                        directory: launch.directory)
         guard status == 0 else { exit(status == 2 ? 64 : 1) }

@@ -89,6 +89,11 @@ class Harness:
         It reads files only and runs no program, so the setup window can ask every two seconds."""
         return None
 
+    def signed_in(self, wait: float = 10) -> bool | None:
+        """For a harness that signs in by itself: whether it is signed in. It can run a program, for at most `wait`
+        seconds. None when nobody knows, and for a harness that takes a key (has_key says it)."""
+        return None
+
     def set_key(self, text: str) -> None:
         """Keep the key of the model: one key, or one line NAME=value. A ValueError says why not, without the key."""
         raise ValueError(f'{self.label} takes no key of a model. It signs in by itself: {self.sign_in}')

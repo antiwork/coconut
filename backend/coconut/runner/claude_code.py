@@ -40,29 +40,40 @@ class ClaudeCode(Harness):
         return find_command('COCONUT_CLAUDE', 'claude', Path.home() / '.local' / 'bin' / 'claude',
                             Path('/opt/homebrew/bin/claude'), Path('/usr/local/bin/claude'))
 
-    def account(self, home: Path | None = None) -> dict:
-        answer = {'signed_in': False, 'account': None, 'sign_in': self.sign_in}
+    def signed_in(self, wait: float = 10) -> bool | None:
+        # Two tries in `wait` seconds. No answer is "nobody knows", never "signed out".
+        status = self._status(wait / 2) if self.binary() else None
+        return status.get('loggedIn') is True if status is not None else None
+
+    def _status(self, wait: float) -> dict | None:
+        """What `claude auth status --json` answers, or None when Claude Code did not say in two tries of `wait`
+        seconds each: a fault of one moment is not "signed out"."""
         program = self.binary()
         if program is None:
-            return answer
-        status = None
+            return None
         for _ in range(2):
             try:
                 done = subprocess.run([program, 'auth', 'status', '--json'], capture_output=True, text=True,
-                                      timeout=30, stdin=subprocess.DEVNULL, env=base_env())
+                                      timeout=wait, stdin=subprocess.DEVNULL, env=base_env())
                 status = json.loads(done.stdout)
             except (OSError, subprocess.SubprocessError, ValueError):
                 status = None
             if isinstance(status, dict):
-                break
-        else:
+                return status
+        return None
+
+    def account(self, home: Path | None = None) -> dict:
+        answer = {'signed_in': False, 'account': None, 'sign_in': self.sign_in}
+        if self.binary() is None:
+            return answer
+        status = self._status(30)
+        if status is None:
             # Claude Code did not say, two times. That is not "signed out": the turn fails, and the chat gets no
             # wrong reason.
             return dict(answer, signed_in=None)
-        if isinstance(status, dict):
-            answer['signed_in'] = status.get('loggedIn') is True
-            label = status.get('email') or status.get('authMethod')
-            answer['account'] = label if isinstance(label, str) else None
+        answer['signed_in'] = status.get('loggedIn') is True
+        label = status.get('email') or status.get('authMethod')
+        answer['account'] = label if isinstance(label, str) else None
         return answer
 
     def command_line(self, home: Path, session: str | None) -> tuple[list[str], dict]:

@@ -9,7 +9,7 @@ extension SetupModel {
         "install:noanswer", "space", "space:working", "space:failed", "space:chat", "space:joining",
         "phone", "phone:working", "phone:link", "phone:paired", "phone:failed",
         "done", "done:claude", "done:member", "done:other", "done:chat",
-        "done:running", "done:stopped", "done:finished", "done:harness",
+        "done:running", "done:stopped", "done:finished", "done:harness", "done:outside", "done:signedout",
     ]
 
     static func fixture(_ name: String) -> SetupModel? {
@@ -107,20 +107,29 @@ extension SetupModel {
                 model.step = .done
                 status.phonesOn = true
                 status.phoneMembers = [.init(member: "m", name: model.names.you, room: status.room ?? "", phones: 1)]
-                model.claudeFound = ["claude", "running", "stopped", "finished", "harness"].contains(state)
+                model.claudeFound = ["claude", "running", "stopped", "finished", "harness", "outside", "signedout"].contains(state)
                 // The end of the set-up: nothing of it, half of it while Claude Code runs or after it stopped, all of it.
-                let half = ["running", "stopped"].contains(state), all = ["finished", "harness"].contains(state)
+                let half = ["running", "stopped", "signedout"].contains(state)
+                let all = ["finished", "harness", "outside"].contains(state)
                 status.agentRunner = state != ""
                 status.runner = RunnerFacts(harness: "mote", label: "mote", installed: true, takesKey: true, key: all,
                                             persona: "SOUL.md", personaThere: half || all)
-                if state == "harness" {
+                if state == "harness" || state == "signedout" {
                     status.runner = RunnerFacts(harness: "claude-code", label: "Claude Code", installed: true,
-                                                takesKey: false, key: nil, persona: "CLAUDE.md", personaThere: true)
+                                                takesKey: false, key: nil, persona: "CLAUDE.md", personaThere: true,
+                                                signedIn: state == "harness")
+                    status.runner?.signIn = "Run `claude auth login` in Terminal on this Mac."
+                } else if state == "outside" {
+                    // A program of the person answers for the agent: no key of Coconut, no file of Coconut.
+                    status.runner = RunnerFacts(harness: "mote", label: "mote", installed: true, takesKey: true, key: false,
+                                                persona: "SOUL.md", personaThere: false)
+                    status.outsideAdapter = true
                 }
                 status.skills = [.init(name: "coconut", state: half || all ? "installed" : "missing")]
                 status.github = GitHubFacts(gh: state == "" ? nil : "/opt/homebrew/bin/gh", login: all ? "ada" : nil,
                                             repository: all ? "ada/engine" : nil)
-                model.guideStarted = half
+                status.github.asked = true
+                model.guideStarted = half && state != "signedout"
                 model.guideRuns = state == "running"
                 if state == "other" {
                     // The admin of a space whose agent runs on another Mac.
