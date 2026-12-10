@@ -14,6 +14,9 @@
 It imports no harness module. It reads and changes no file
 under an agent folder, starts no harness, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
+The setting `harness` (runner/__init__.py) is an exception: with it, server.main starts one more child, the runner of
+Coconut, which runs the harness. The service still imports no harness module, and the runner is one more adapter of
+the bridge.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
 a space, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
 Only the operator's command `coconut team connect-chat` sets `chat` on the record of an agent

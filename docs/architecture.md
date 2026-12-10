@@ -6,8 +6,10 @@ Coconut has three parts:
 - The one service on the Mac (`backend/coconut/service.py`). `python3 -m coconut` starts it.
 - Coconut.app without a window (`mac/`): the login items, the updates and the `coconut` tool.
 
-The service runs no agent. The harness of each agent runs its turns. The `coconut` adapter of that harness takes each
-turn from the service over the `/v1/gateway/*` routes (`backend/coconut/gateway_bridge.py`). The phone of a member
+The service runs no agent. The harness of each agent runs its turns. An adapter of that harness takes each
+turn from the service over the `/v1/gateway/*` routes (`backend/coconut/gateway_bridge.py`). The runner of Coconut
+(`backend/coconut/runner/`) is one adapter: with the setting `harness`, the service starts it as a child process. The
+phone of a member
 reaches the service through an end-to-end encrypted relay tunnel. It never reads the output of a harness.
 
 ## Ownership
@@ -71,7 +73,7 @@ conversation better (`agent_chats.model_title`, `TeamPhones._phone_model_title`)
 
 ## How turns run
 
-The harness of each agent runs each turn. The service gives the turn to the `coconut` adapter of that harness through
+The harness of each agent runs each turn. The service gives the turn to the adapter of that harness through
 the gateway bridge (`gateway_bridge.GatewayBridge.submit_turn`).
 
 - The adapter polls `POST /v1/gateway/poll` for the turns of one agent folder, with the token of
@@ -84,6 +86,41 @@ the gateway bridge (`gateway_bridge.GatewayBridge.submit_turn`).
   `POST /v1/gateway/files` (`Service.gateway_message`, `Service.gateway_file`).
 - When no adapter takes the turn for 2 minutes, the agent writes `team_turns.UNAVAILABLE` into the chat
   (`team_turns.ADAPTER_SECONDS`). When the harness lacks a part of the chat, the agent writes `team_turns.OUTDATED`.
+
+### The runner of Coconut
+
+Coconut brings one adapter with it: the runner (`backend/coconut/runner/`). It is off until the file `<data>/harness`
+names a harness: `mote` or `claude-code`. `python -m coconut.runner use <name> --data-dir <data>` writes the file, and
+the service reads it at its start. Without the file nothing changes on a Mac.
+
+- While the file names a harness, the service starts `python -m coconut.runner run` as a child process
+  (`runner.RunnerChild`), as it starts the relay sidecar, and stops it at its own stop. A runner whose service is gone
+  ends by itself.
+- The runner asks the service for the agents of the Mac (`GET /v1/team/bots`) and polls for the home of each agent
+  whose chat is connected. It marks each poll with `bundled: true`. While an outside adapter polls for a home, the
+  bridge gives the runner no turn of that home, so a home never has two answerers. An outside adapter counts as there
+  for 60 seconds after its last poll.
+- One process of the harness runs one turn, in the agent folder. A chat runs one turn at a time, and other chats run at
+  the same time. Each message of the agent goes to the chat at once. `<data>/runner/sessions.json` keeps the session of
+  each chat, so the next turn continues it.
+- A harness is one module behind one interface (`runner/base.py`): where its program is, whether it is signed in, the
+  command line of a run, the line that starts a turn, the line that stops it, and what a line of its output means. The
+  loop (`runner/__main__.py`) names no harness.
+- `mote` is the harness of a new Mac. Coconut has a copy of mote in `vendor/mote/` (`scripts/vendor_mote.py`), so the
+  Mac needs no install. The key of the model is in `<data>/mote/mote.env` (mode 0600). The agent folder is the home
+  of mote. A home without an owner gets the name of the account of the Mac as its owner, because mote runs no turn
+  without one. This is the one file of an agent folder that the runner writes.
+- `claude-code` runs `claude -p` with the login of the person on the Mac. Coconut copies no token.
+- A run has full access to the Mac, as the person at the Mac has. mote runs each shell command without a question, and
+  Claude Code runs with `--permission-mode bypassPermissions`. A Mac with members who do not own it needs confined
+  runs (`coconut confine`), which the runner does not start yet.
+- A harness that is missing or signed out answers with one message in the chat, and the turn fails.
+- The runner gives the agent no tool of Coconut yet: no `coconut_ask` and no `coconut_close_card`. The agent asks in
+  its reply. It sends no file of an answer into the chat.
+- `python -m coconut.runner status --json --data-dir <data>` says for each harness whether it is installed and signed
+  in, and which one is chosen. For mote, `key` says whether the key file has a key, never the key.
+- `python3 scripts/runner_check.py` checks all of this against a service of its own in `/tmp`, with a stand-in for the
+  model.
 
 ### No board
 
@@ -141,7 +178,9 @@ row store and the choice in Documents._pages, the switch, `--move`, `--back`, an
 ## The one service
 
 Coconut has one service (`backend/coconut/service.py`). `python3 -m coconut` starts it. It keeps the spaces and the
-pages of the agents that the Mac declares. It imports nothing of the harness and changes no harness file. It pairs the
+pages of the agents that the Mac declares. It imports nothing of the harness and changes no harness file. With the
+setting `harness`, it starts one child process, the runner, which runs the harness (see
+[The runner of Coconut](#the-runner-of-coconut)). It pairs the
 phones of the members only while the phones of the Mac are on. It does not start on the data folder of an old full
 install (`service_base.check_data_folder`). See [the one service](team-log.md#the-one-service).
 

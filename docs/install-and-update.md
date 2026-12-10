@@ -54,18 +54,17 @@ GitHub login on the Mac. Coconut changes no other GitHub login or Git config, an
 no login of the Mac. A Git rule that rewrites GitHub HTTPS URLs to SSH can still select the Mac account's SSH key;
 remove that rule if Coconut must own all GitHub Git traffic.
 
-## CLI login from chat
+## The harness of a Mac
 
-Agents use the Mac account's `CODEX_HOME`, `GH_CONFIG_DIR` and `XDG_*` folders, unless the profile's `.env` sets them.
-Keep these variables unchanged during login and later commands. Do not replace `HOME`.
-Claude Code uses one Mac account login for all agents.
-Keep `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` unset so Claude Code and the harness use the same native credential store.
-Claude Code settings and session history also share this account scope. The harness instructions, memory, and workspaces remain separate.
-An update preserves old agent Claude directories. Coconut does not copy their tokens or settings into the account directory.
-For interactive login, the agent starts a native terminal with `pty=true` and `background=true`.
-The process remains available while you authorize from your phone.
-The agent checks a fresh authenticated request before it reports a successful connection.
-The Mac account's Keychain must permit access. See [native credential storage](https://code.claude.com/docs/en/authentication#credential-management).
+Coconut can run the agents of a Mac itself, with its runner (see [The runner of Coconut](architecture.md#the-runner-of-coconut)). It is off until you choose a harness. `<data>` is the data folder of the service, and the commands run in `backend/` of the install folder with Coconut's Python.
+
+- `python -m coconut.runner status --json --data-dir <data>` says for each harness whether it is installed and signed in, and how to sign it in.
+- `python -m coconut.runner use mote --data-dir <data>` chooses mote, the harness that Coconut brings with it. Then start the service again. The file `<data>/harness` holds the choice. To turn the runner off, delete the file and start the service again.
+- mote needs the key of a model. Put it in `<data>/mote/mote.env` as one line, for example `ANTHROPIC_API_KEY=...`, with mode 0600. The key stays in that file: only the mote process gets it, and mote keeps it out of the shell commands of the agent.
+- `python -m coconut.runner use claude-code --data-dir <data>` chooses Claude Code. Claude Code uses the login of the Mac account: run `claude auth login` in Terminal once. Coconut copies no token. Keep `CLAUDE_CONFIG_DIR` unset, so the runner and your Terminal use the same login. A key in the environment of your Terminal (`ANTHROPIC_API_KEY`) does not reach the runner.
+- A run has full access to the Mac: it reads and changes each file that the Mac account can. Choose a harness only on a Mac where each member of the space may have that.
+- A harness that is signed out answers each message with one line that says so. Sign it in, and write again.
+- An agent that already has an adapter of its own keeps it: while that adapter is connected, the runner takes no turn of the agent.
 
 ## Pair the iPhone
 
