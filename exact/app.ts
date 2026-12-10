@@ -65,6 +65,9 @@ export const grants = [
   // The inbox reads and writes GitHub as the person (docs/issues.md). A binary built before these grants cannot take
   // an update that has them.
   `net.fetch ${GITHUB_SITE}`, `net.fetch ${GITHUB_API}`, `secret.keep ${GITHUB}`,
+  // "Scan a code" on the pairing screen reads the QR of a pairing link (startScan in app.contract) with the camera.
+  // A binary built before this grant cannot take an update that has it.
+  'device.camera scanPurpose',
 ].join('\n');
 // How long a read of updates waits for each frame of its answer: the Mac holds it up to 25 seconds.
 const LONG_POLL = 45000;
