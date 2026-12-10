@@ -208,6 +208,44 @@ struct SpaceStep: View {
     @Bindable var model: SetupModel
 
     var body: some View {
+        if let joining = model.joining {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("This Mac is joining the space \(joining). This window goes on by itself.")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if model.chatOff {
+            chat
+        } else {
+            form
+        }
+    }
+
+    /// The space and the agent are there, and the chat of the agent is off: a set-up that stopped before its last
+    /// step, or a person who turned the chat off.
+    private var chat: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("The chat of \(model.status?.agent ?? "your agent") is off. While it is off, your agent answers no "
+                 + "chat of your space.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.chatPhase == .failed {
+                Notice(phase: .failed, text: model.chatLine)
+            }
+            HStack(spacing: 10) {
+                Button(model.chatPhase == .failed ? "Try Again" : "Turn On") { model.turnChatOn() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.chatPhase == .working)
+                if model.chatPhase == .working { ProgressView().controlSize(.small) }
+            }
+        }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Coconut makes a new space for you. A space has its members, one agent and one folder. You can invite other members later.")
                 .font(.callout)
@@ -396,9 +434,11 @@ struct DoneView: View {
             VStack(spacing: 0) {
                 row("person.2.fill", "Space", spaceLine, done: true) { EmptyView() }
                 Divider().padding(.leading, 46)
-                row("sparkles", "Agent", agentLine, done: model.status?.agent != nil) {
+                row("sparkles", "Agent", agentLine, done: model.status?.agent != nil && model.status?.chat == true) {
                     if model.status?.agent == nil {
                         Button("Create Your Own Space") { model.makeOwnSpace() }
+                    } else if model.status?.chat != true {
+                        Button("Turn On") { model.turnChatOn() }.disabled(model.chatPhase == .working)
                     }
                 }
                 Divider().padding(.leading, 46)
@@ -418,8 +458,8 @@ struct DoneView: View {
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("No one answers your chats yet").font(.body.weight(.semibold))
-                    Text("Coconut does not have the program that runs your agent yet. Until it does, a chat that you "
-                         + "write on your iPhone gets no answer. This comes with the next version.")
+                    Text("Nothing on this Mac answers your agent\u{2019}s chats right now. A chat that you write on "
+                         + "your iPhone gets no answer.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -475,6 +515,7 @@ struct DoneView: View {
 
     private var agentLine: String {
         guard let status = model.status, let agent = status.agent else { return "None on this Mac" }
+        if !status.chat { return "\(agent). The agent\u{2019}s chat is off." }
         return status.agentFolder.map { "\(agent), in \(SetupModel.short($0))" } ?? agent
     }
 

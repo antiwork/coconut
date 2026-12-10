@@ -62,6 +62,12 @@ final class SetupModel {
     var claudeFound = false
     /// The person chose a space of their own on a Mac that is already in a space. The form can be closed again.
     var ownSpace = false
+    /// The space step shows that the chat of the agent is off, with a button that turns it on.
+    var chatOff = false
+    var chatPhase: Phase = .waiting
+    var chatLine = ""
+    /// The space that this Mac is joining, while the join runs.
+    var joining: String?
     let isPreview: Bool
     let installFolder: String
 
@@ -81,6 +87,12 @@ final class SetupModel {
     /// The install waits until the person allows the login items.
     @ObservationIgnored private var waitsForApproval = false
     @ObservationIgnored private var startedService: Date?
+    /// True when the clock of `startedService` runs for a service that is alive and does not answer.
+    @ObservationIgnored private var waitsForAnswer = false
+    /// The reason of the last reads that the service did not answer, and how many came one after another.
+    @ObservationIgnored private var unread: String?
+    @ObservationIgnored private var unreadCount = 0
+    @ObservationIgnored private var namedSpace = false
     @ObservationIgnored private var folderEdited = false
     @ObservationIgnored private let spacesHome: URL
     @ObservationIgnored private var pairsAnother = false
@@ -167,11 +179,30 @@ final class SetupModel {
         installed = read.installed
         // A read that the service did not answer says nothing about the space: the window keeps what it knew.
         if read.unread == nil || status == nil { status = read }
+        unread = read.service == .running ? read.unread : nil
+        unreadCount = unread == nil ? 0 : unreadCount + 1
         if read.service == .running {
             serviceFailure = nil
             startedService = nil
+            waitsForAnswer = false
+        } else if read.service == .starting, startedService == nil, serviceFailure == nil {
+            // A process is alive and does not answer. It gets the same 90 seconds as a start of the window.
+            startedService = Date()
+            waitsForAnswer = true
         } else if let startedService, Date().timeIntervalSince(startedService) > 90, !installing {
-            serviceFailure = "Coconut did not start. Its log is in \(Self.short(install.logs.path))."
+            // A live process is never started again from here: another program may hold its port.
+            waitsForAnswer = read.service == .starting
+            serviceFailure = waitsForAnswer
+                ? "Coconut started, but it does not answer. Another program may use its port. Its log is in "
+                    + "\(Self.short(install.logs.path))."
+                : "Coconut did not start. Its log is in \(Self.short(install.logs.path))."
+            self.startedService = nil
+        }
+        // A set-up that stopped after the space goes on with the name of that space.
+        if !namedSpace, !ownSpace, spacePhase == .waiting, read.step == .space, read.admin, let space = read.space {
+            namedSpace = true
+            names.space = space
+            spaceNameChanged()
         }
         if waitsForApproval, loginItems[.agent(.service)] == .enabled {
             waitsForApproval = false
@@ -186,8 +217,16 @@ final class SetupModel {
         let busy = runsInstall || installing || waitsForApproval || (startedService != nil && serviceFailure == nil)
         // A service that starts is not offered a second start.
         installOffered = python != nil && !busy && status?.step == .install && service != .starting
+        chatOff = false
+        joining = nil
         if spacePhase == .working || spacePhase == .failed || ownSpace {
             step = .space
+        } else if status?.step == .chat || chatPhase == .working || chatPhase == .failed {
+            step = .space
+            chatOff = true
+        } else if status?.step == .joining {
+            step = .space
+            joining = status?.space
         } else if pairsAnother {
             step = .phone
         } else if let known = status?.step, known != .unknown {
@@ -200,7 +239,9 @@ final class SetupModel {
             // `--preview-auto`: press the main button of the step.
             if step == .install, installOffered {
                 startInstall()
-            } else if step == .space, spacePhase == .waiting {
+            } else if step == .space, chatOff, chatPhase == .waiting {
+                turnChatOn()
+            } else if step == .space, joining == nil, !chatOff, spacePhase == .waiting {
                 createSpace()
             } else if step == .phone, phone == .getApp, pairing == nil {
                 startPairing()
@@ -253,13 +294,19 @@ final class SetupModel {
         }
         var run = CheckRow(id: "service", title: "Start Coconut",
                            detail: "Coconut runs in the background.", phase: .waiting)
-        if service == .running {
+        if service == .running, let unread, unreadCount >= 3, status?.unread != nil {
+            // The service runs, and nothing is known about the space: each read failed since the window opened.
+            run.detail = "Coconut runs, but it could not read your space."
+            run.technical = unread
+            run.phase = .failed
+            run.actions = [.checkAgain]
+        } else if service == .running {
             run.detail = "Coconut runs."
             run.phase = .done
         } else if let serviceFailure {
             run.detail = serviceFailure
             run.phase = .failed
-            run.actions = [.tryAgain]
+            run.actions = [waitsForAnswer ? .checkAgain : .tryAgain]
         } else if installed, startedService != nil || installing || service == .starting {
             run.detail = "Starting Coconut."
             run.phase = .working
@@ -276,6 +323,10 @@ final class SetupModel {
             NSWorkspace.shared.open(Self.pythonPage)
         case .checkAgain:
             lookedForPython = false
+            // The clock of a service that does not answer starts again. Nothing starts the service.
+            serviceFailure = nil
+            startedService = nil
+            unreadCount = 0
             show()
             Task { await refresh() }
         case .openLoginItems:
@@ -385,6 +436,7 @@ final class SetupModel {
         let names = names, relay = app.preview?.relay
         Task {
             do {
+                try PreviewRequest.checkRelay(install: install, relay: relay)
                 _ = try await SpaceSetup.run(names, transport: BridgeTransport(install: install, timeout: 180),
                                              relay: relay) { [weak self] step in
                     Task { @MainActor in self?.spaceLine = Self.line(step, names) }
@@ -399,6 +451,27 @@ final class SetupModel {
             } catch {
                 spacePhase = .failed
                 spaceLine = "Coconut could not make the space. Try again."
+            }
+            await refresh()
+        }
+    }
+
+    /// Turn the chat of the agent on: the last step of the set-up, for an agent that has it off.
+    func turnChatOn() {
+        guard app != nil, let install, let id = status?.agentID, chatPhase != .working else { return }
+        chatPhase = .working
+        chatLine = ""
+        Task {
+            do {
+                try await SpaceSetup.connectChat(agent: id, transport: BridgeTransport(install: install, timeout: 60))
+                chatPhase = .waiting
+            } catch let failure as TeamFailure {
+                chatPhase = .failed
+                chatLine = [TeamFailure.noAnswer, .notStarted].contains(failure)
+                    ? "Coconut does not answer. Wait a moment, then try again." : failure.lines.joined(separator: " ")
+            } catch {
+                chatPhase = .failed
+                chatLine = "Coconut could not turn the chat on. Try again."
             }
             await refresh()
         }
@@ -452,6 +525,8 @@ final class SetupModel {
     /// Words for a person. The lines of the tool name parts that a person never sees.
     nonisolated private static func plain(_ failure: TeamPhones.Failure) -> String {
         switch failure {
+        case .previewRelay:
+            "This preview has no relay on this Mac, so it pairs no iPhone. Start it with --preview-relay http://127.0.0.1:<port>."
         case .noRoute: "Coconut could not reach its server. Check the internet connection, then try again."
         case .noPython: "Coconut needs Python 3.11 or later, and this Mac does not have it."
         case .turnsRunning: "Your agent is still at work. Try again in a few minutes."
