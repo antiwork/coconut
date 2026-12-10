@@ -1,0 +1,13 @@
+{
+  "space": "App Review",
+  "agent_home": "~/Coconut Spaces/App Review",
+  "install": "~/Coconut",
+  "coconut": "/Applications/Coconut.app/Contents/Helpers/coconut",
+  "broker": "https://coconut-push.gumroad.workers.dev",
+  "pages": "~/Coconut/review/pages",
+  "member_prefix": "Reviewer",
+  "expire_hours": 48,
+  "unpaired_minutes": 60,
+  "max_members": 20,
+  "quiet_hour": 10
+}

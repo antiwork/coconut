@@ -16,7 +16,11 @@ images of app-store/screenshots into the listing, in place of the ones it has. s
 (the newest one that App Review takes, unless --build names one),
 keeps the app out of China mainland, and sends the version to App Review. Apple releases it after approval. listing
 puts the text of app-store/listing.json into the listing and into TestFlight: the subtitle, the promotional text, the
-keywords, the description, the notes for App Review, and the description and the review notes of TestFlight. The rest
+keywords, the description, the notes for App Review, and the description and the review notes of TestFlight. It also
+writes the sign-in information of the review from the variables APP_REVIEW_DEMO_NAME and APP_REVIEW_DEMO_PASSWORD: the
+password of the review page (docs/review-instance.md). It is never in a file of this repository, and nothing prints
+it. submit and public-testflight refuse to run while the review Mac is offline or the sign-in information is missing.
+The rest
 of the listing (the contact of the review, the age rating) lives in App Store Connect. submit-when-ready does the same, but ends
 without an error while the App Privacy answers are unpublished, so a routine can run it until they are.
 public-testflight waits until Apple has processed the build, puts it into the public TestFlight group, and sends it
@@ -32,6 +36,7 @@ from __future__ import annotations
 from pathlib import Path
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.parse
@@ -188,7 +193,8 @@ def status(api: Api) -> None:
         if detail.get('data'):
             values = detail['data']['attributes']
             print('      review detail', filled(values, [
-                'contactFirstName', 'contactLastName', 'contactPhone', 'contactEmail', 'notes']),
+                'contactFirstName', 'contactLastName', 'contactPhone', 'contactEmail', 'notes', 'demoAccountName',
+                'demoAccountPassword']),
                   'demoAccountRequired=', values.get('demoAccountRequired'))
             print('      review notes:', redact(values.get('notes') or ''))
         else:
@@ -236,7 +242,9 @@ def status(api: Api) -> None:
     beta = api.get(f'/apps/{APP_ID}/betaAppReviewDetail', quiet=True)
     if beta.get('data'):
         print('  ', filled(beta['data']['attributes'], ['contactFirstName', 'contactLastName', 'contactPhone',
-                                                        'contactEmail', 'notes', 'demoAccountName']))
+                                                        'contactEmail', 'notes', 'demoAccountName',
+                                                        'demoAccountPassword']),
+              'demoAccountRequired=', beta['data']['attributes'].get('demoAccountRequired'))
     for localization in api.all(f'/apps/{APP_ID}/betaAppLocalizations'):
         values = localization['attributes']
         print('  ', values.get('locale'), filled(values, ['description', 'feedbackEmail', 'privacyPolicyUrl',
@@ -343,15 +351,68 @@ def editable_version(api: Api) -> dict:
     return version
 
 
+# The review desk of the relay says when the review Mac last asked it for work (relay/src/review.js). App Review gets
+# into the app only through that Mac (docs/review-instance.md).
+REVIEW_HEALTH = 'https://coconut-push.gumroad.workers.dev/v1/review/health'
+# The variables with the sign-in information of the review: the user name, and the password of the review page.
+DEMO_NAME, DEMO_PASSWORD = 'APP_REVIEW_DEMO_NAME', 'APP_REVIEW_DEMO_PASSWORD'
+
+
+def review_mac_problem() -> str | None:
+    """Why App Review could not get into the app now, or None: the review Mac must have asked the desk of the relay
+    for work in the last 90 seconds."""
+    request = urllib.request.Request(os.environ.get('REVIEW_HEALTH_URL') or REVIEW_HEALTH,
+                                     headers={'User-Agent': 'coconut-appstore'})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            health = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        error.close()
+        return (f'The review desk of the relay answered {error.code}. A 503 means that it is off, and a 404 that the '
+                'relay has no desk yet.')
+    except (OSError, ValueError):
+        return 'The review desk of the relay gave no answer.'
+    if isinstance(health, dict) and health.get('ok') is True:
+        return None
+    age = health.get('age') if isinstance(health, dict) else None
+    return ('The review Mac never asked the relay for work.' if age is None
+            else f'The review Mac last asked the relay for work {age} seconds ago.')
+
+
+def review_access_problem(detail: dict | None, what: str) -> str | None:
+    """Why App Review could not use a submission now, or None: the review details need the sign-in information, and
+    the review Mac must be online. `detail` is the review detail of the version or of TestFlight."""
+    values = (detail or {}).get('attributes') or {}
+    # An answer that leaves the password out says nothing about it. An empty password is missing.
+    if not (values.get('demoAccountRequired') and values.get('demoAccountName')
+            and values.get('demoAccountPassword', True)):
+        return (f'{what} has no sign-in information for App Review. Run the listing action with {DEMO_NAME} and '
+                f'{DEMO_PASSWORD} first.')
+    problem = review_mac_problem()
+    if problem:
+        return f'{problem} App Review gets into the app only through the review Mac. See docs/review-instance.md.'
+    print('The review Mac is online, and the review details have the sign-in information.')
+    return None
+
+
 def submit(api: Api, number: int | None, wait: bool = False) -> None:
     """Send the iOS version to App Review with the build, and let Apple release it after approval. With `wait`, a version
-    that only lacks published App Privacy answers ends the run without an error, so a routine can try again later."""
+    that only lacks published App Privacy answers ends the run without an error, so a routine can try again later.
+    Nothing goes to App Review while its way into the app is closed (review_access_problem): that stops the run, and
+    with `wait` it ends the run without an error too."""
     versions = api.all(f'/apps/{APP_ID}/appStoreVersions' + query(**{'filter[platform]': 'IOS'}))
     waiting = [version for version in versions if version_state(version) in IN_REVIEW]
     if waiting:
         print(f"Version {waiting[0]['attributes']['versionString']} is {version_state(waiting[0])} already.")
         return
     version = editable_version(api)
+    problem = review_access_problem(
+        api.get(f"/appStoreVersions/{version['id']}/appStoreReviewDetail", quiet=True).get('data'), 'The version')
+    if problem and wait:
+        print(f'Waiting: {problem} The next run tries again.')
+        return
+    if problem:
+        raise SystemExit(problem + ' Nothing was sent.')
     build, train = review_build(api, number)
     if train and version['attributes'].get('versionString') != train:
         # A version takes only a build of the same version: the UTC date of its TestFlight run.
@@ -462,6 +523,10 @@ def public_testflight(api: Api, number: int | None) -> None:
     after approval: the first build of a version (the UTC date) waits about a day, and later builds of the version
     often pass at once. While another build waits for that review, Apple takes no submission, so the run ends without
     one and the next release sends its own build."""
+    problem = review_access_problem(api.get(f'/apps/{APP_ID}/betaAppReviewDetail', quiet=True).get('data'),
+                                    'TestFlight')
+    if problem:
+        raise SystemExit(problem + ' Nothing was sent.')
     if number is None:
         number = int(review_build(api, None)[0]['attributes']['version'])
     build = processed_build(api, number)
@@ -619,15 +684,19 @@ LISTING_LIMITS = {'subtitle': 30, 'promotionalText': 170, 'keywords': 100, 'desc
                   'testflightDescription': 4000, 'testflightReviewNotes': 4000}
 
 
-def change(api: Api, what: str, kind: str, item: dict, wanted: dict) -> None:
-    """Write the attributes of `wanted` that differ from the ones of the item, and say what changed."""
+def change(api: Api, what: str, kind: str, item: dict, wanted: dict, secret: bool = False) -> None:
+    """Write the attributes of `wanted` that differ from the ones of the item, and say what changed: the names, never
+    the values. With `secret`, a refusal prints only its status, because an error of App Store Connect can repeat a
+    value."""
     values = item['attributes']
     different = {key: value for key, value in wanted.items() if (values.get(key) or '') != value}
     if not different:
         print(f'  {what}: the same already.')
         return
     status, _ = api.call('PATCH', f"/{kind}/{item['id']}", {'data': {
-        'type': kind, 'id': item['id'], 'attributes': different}})
+        'type': kind, 'id': item['id'], 'attributes': different}}, quiet=secret)
+    if status != 200 and secret:
+        sys.exit(f'{what}: App Store Connect kept the old values ({status}).')
     if status != 200:
         sys.exit(f'{what}: App Store Connect kept the old text. Read the error above.')
     print(f"  {what}: wrote {', '.join(sorted(different))}.")
@@ -636,8 +705,16 @@ def change(api: Api, what: str, kind: str, item: dict, wanted: dict) -> None:
 def listing(api: Api) -> None:
     """Puts the text of app-store/listing.json into the en-US listing of the version that can still change, and into
     TestFlight. A part that the file does not have stays as it is. Review notes are no personal data: the contact of
-    the review stays in App Store Connect, and this never reads or writes it."""
+    the review stays in App Store Connect, and this never reads or writes it.
+
+    The sign-in information of the review comes from the two variables of the environment, never from the file: the
+    file and the logs of this repository are public. Without both variables it stays as it is."""
     text = json.loads(LISTING.read_text())
+    name, password = os.environ.get(DEMO_NAME, '').strip(), os.environ.get(DEMO_PASSWORD, '').strip()
+    sign_in = {'demoAccountRequired': True, 'demoAccountName': name, 'demoAccountPassword': password}
+    if not (name and password):
+        print(f'::warning::{DEMO_NAME} and {DEMO_PASSWORD} are not both set, so the sign-in information of the '
+              'review stays as it is.')
     for key, value in text.items():
         if key not in LISTING_LIMITS or not isinstance(value, str) or not value.strip():
             sys.exit(f'{LISTING.name}: {key!r} is not a part of the listing with text.')
@@ -663,6 +740,8 @@ def listing(api: Api) -> None:
         if not detail:
             sys.exit('The version has no review details yet. Add the contact in App Store Connect first.')
         change(api, 'review notes', 'appStoreReviewDetails', detail, {'notes': text['reviewNotes']})
+        if name and password:
+            change(api, 'review sign-in information', 'appStoreReviewDetails', detail, sign_in, secret=True)
     if 'testflightDescription' in text:
         for localization in api.all(f'/apps/{APP_ID}/betaAppLocalizations'):
             if localization['attributes'].get('locale') == 'en-US':
@@ -674,6 +753,8 @@ def listing(api: Api) -> None:
             sys.exit('TestFlight has no review details yet. Add the contact in App Store Connect first.')
         change(api, 'TestFlight review notes', 'betaAppReviewDetails', detail,
                {'notes': text['testflightReviewNotes']})
+        if name and password:
+            change(api, 'TestFlight review sign-in information', 'betaAppReviewDetails', detail, sign_in, secret=True)
 
 
 def main() -> None:
