@@ -380,8 +380,9 @@ component Coconut
   derive tabPageId = match tabPages.filter(p => not p.fromSpace).concat(tabPages.filter(p => p.fromSpace)).at(0) { case some(p) => p.id, case none => (mode == "live" and library.loaded and not libraryFailed ? tabKey(nav.tab) : "") }
   derive tabPageKept = match pagesKept.filter(f => f.id == tabPageId).at(0) { case some(f) => f.path, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => (oneBar ? "" : tabPageId) }
-  // The tab bar hides under a chat, the photos, a file and the page of an issue, which have their own bars.
-  derive barHidden = oneBar or ["chat", "photo", "file", "issue", "recent", "home"].includes(top(nav).name)
+  // The tab bar hides under a chat, the photos, a file and the page of an issue, which have their own bars, and under
+  // the sign-in to GitHub.
+  derive barHidden = oneBar or ["chat", "photo", "file", "issue", "github", "recent", "home"].includes(top(nav).name)
   derive unreadChats = home.chats.filter(c => c.unread > 0).length
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")

@@ -34,7 +34,7 @@ Each request has `Authorization: Bearer <token>`, `Accept: application/vnd.githu
 - The list: `GET /search/issues?q=is:open assignee:@me archived:false&sort=updated&per_page=50`. These are the issues and pull requests assigned to the person, the newest change first, at most 50.
 - The comments of one item: `GET /repos/<owner>/<repo>/issues/<number>/comments?per_page=100`, every page (up to 1,000 comments), oldest first.
 
-The phone reads the list once it is signed in, when the Chat tab shows, once a minute while the Chat tab is on the screen, and after each act. When GitHub limits the rate (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), the phone keeps the last list, says so in one quiet line, and asks nothing until the time that GitHub gave. A read that fails for another reason also keeps the last list and says why.
+The phone reads the list once it is signed in, when the Chat tab or Home of the one bar shows, once a minute while it is on the screen, and after each act. When GitHub limits the rate (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), the phone keeps the last list, says so in one quiet line, and asks nothing until the time that GitHub gave. A read that fails for another reason also keeps the last list and says why.
 
 ## What the phone writes
 

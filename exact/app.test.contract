@@ -252,6 +252,7 @@ test "the sign-in to GitHub shows a code, and the inbox comes back once GitHub g
   clock data
   clock settle
   expect text "github-code" == "WDJB-MJHT"
+  expect tree missing "tell"
   expect tree has "github-open"
   expect tree has "github-copy"
   expect state github.signedIn == false

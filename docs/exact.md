@@ -367,7 +367,7 @@ The sign-in (`github`). Settings has one row, GitHub, with the login name of the
 A phone that is not signed in gets a code from GitHub there and shows it large, with Open GitHub (the page of
 github.com that takes the code, in the browser) and Copy. The screen closes by itself once GitHub has the code. A code
 that ended, or a sign-in that the person cancelled on GitHub, says so, with "Get a new code". A phone that is signed in
-sees "Signed in as <login>" and Sign out, which forgets the token.
+sees "Signed in as <login>" and Sign out, which forgets the token. The screen has no tab bar and no Ask field.
 
 The list. The Chat tab starts with the section Inbox, above its chats. Each row has the title (up to three lines), its
 age at the right, and one gray line: "Pull request" for a pull request, the repository and the number, and the ticked
@@ -717,9 +717,9 @@ What each part does:
 
 - Home, as Health's Summary: no title (the owner wants the space, 2026-12-04), so Inbox starts 8 points under the
   status bar, and nothing lies behind it. Inbox is the section of the Chat tab (Inbox, above): the issues and pull
-  requests of the member in the order of the Mac, each a flat row (`IssueLine`) that opens the issue as a page, or
-  the words of the Mac when it could not read GitHub and the list is empty. A member without an inbox has no such
-  section. In progress is the chats whose agent runs a turn now (`step > 0`),
+  requests assigned to the person, the newest change first, each a flat row (`IssueLine`) that opens the issue as a
+  page; the row that offers the sign-in to GitHub when the phone is not signed in; and one quiet line when a read of
+  GitHub failed. Signed in with nothing assigned, there is no such section. In progress is the chats whose agent runs a turn now (`step > 0`),
   each a row of one line, as Health's highlights; Show All opens Recent. With neither, a gray "Nothing here yet"
   stands in the middle with "Ask <agent> in the field below." Before the first state of the Mac, the coconut waits.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the chat)
