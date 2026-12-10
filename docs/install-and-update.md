@@ -37,23 +37,22 @@ The tool calls the team routes of the service with the token of `<data>/gateway/
 
 ## GitHub access
 
-Nobody connects GitHub in Coconut. The app uses the gh login of the Mac account, the one that `gh auth status` shows
-in Terminal, and each agent uses the gh login of its terminal. Coconut only reads the login, with `gh auth token`. A Mac
-without a gh login still shows the to-do lists, which Gumclaw shares with the space, but no GitHub notifications.
+The Mac needs no GitHub login for the phone. The inbox of a person is the GitHub issues and pull requests assigned to
+that person, and the phone asks GitHub itself as that person ([issues.md](issues.md)): the person signs in once in the
+app, Settings, GitHub, with the code that GitHub gives, and the phone keeps the token in its Keychain. The Mac reads
+nothing of GitHub for the phone, writes nothing, and keeps no token of it.
 
-A Mac that connected GitHub in Coconut in an earlier version keeps that connection while it works. Coconut stores its
-access and refresh tokens on the Mac with owner-only permissions and refreshes them before expiry.
-
-Verify the account from an agent's terminal:
+An agent that works in GitHub uses the login of the `gh` of its terminal, as before. Verify the account from an
+agent's terminal:
 
 ```sh
 gh api user --jq .login
 ```
 
 Agents must not run `gh auth login`, `gh auth logout`, or `gh auth setup-git`: those commands can change another
-GitHub login on the Mac. Coconut changes no other GitHub login or Git config. Without a Coconut connection, existing
-profile logins work as before. A Git rule that rewrites GitHub HTTPS URLs to SSH can still select the Mac account's
-SSH key; remove that rule if Coconut must own all GitHub Git traffic.
+GitHub login on the Mac. Coconut changes no other GitHub login or Git config, and the GitHub sign-in of the phone is
+no login of the Mac. A Git rule that rewrites GitHub HTTPS URLs to SSH can still select the Mac account's SSH key;
+remove that rule if Coconut must own all GitHub Git traffic.
 
 ## CLI login from chat
 
