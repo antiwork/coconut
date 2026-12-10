@@ -299,7 +299,7 @@ struct ChatOff: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("The agent\u{2019}s chat is off").font(.body.weight(.semibold))
-            Text("When you turn it on, each member of the space who names \(model.status?.agent ?? "the agent") in a "
+            Text("When you turn it on, each member of its spaces who names \(model.status?.agent ?? "the agent") in a "
                  + "chat drives the agent and its tools on this Mac.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

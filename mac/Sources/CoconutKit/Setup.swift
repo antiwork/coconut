@@ -923,7 +923,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
             status.agentFolder = bot.home
             status.chat = bot.chat ?? false
             status.agentRunner = bot.adapter ?? false
-        } else if let other = room?.bots.first(where: { !$0.thisMac }) {
+        } else if room?.isAdmin == true, let other = room?.bots.first(where: { !$0.thisMac }) {
             status.otherAgent = other.name
             status.otherAgentMember = other.memberName
         }
