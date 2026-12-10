@@ -158,8 +158,6 @@ Each member of the spaces of the agent can then write to the agent in a direct c
 3. Start the agent, so that it polls the Coconut service for the turns of the team chat (the address file is `<data>/gateway/bridge.json`).
 4. Run `coconut status`. Expect `Team chat of Reporter: on. The agent takes the messages.` If the line says `on, but no agent takes the messages`, no agent polls the service: start the agent.
 
-The agent cannot get an approval for a command in a direct chat: Coconut denies each approval.
-
 To take it back:
 
 1. Run `coconut team disconnect-chat Reporter`. It clears the chat flag, so no new turn starts.
@@ -243,7 +241,7 @@ Coconut.app updates itself, as on every Mac. To update now, run `coconut update`
 The app reads `--set-up` and `--remove` only when it starts, so a command for an app that runs does nothing. It accepts `--team-only` from an older script, and the flag changes nothing. The app registers two login items: the app and the service. It has no Dock icon and no window. Coconut has one service (see [the one service](team-log.md#the-one-service)).
 
 - For one release, `coconut service` sets `COCONUT_MODE=team`, so a backend before 2026-12-07 also starts the one service.
-- An update runs no harness check and no skill or plugin step. It builds the notification helper only while the phones are on, and checks health on the main listener.
+- An update runs no harness check and no skill step. It builds the notification helper only while the phones are on, and checks health on the main listener.
 - The one service refuses the data folder of an old full install (`service_base.check_data_folder`).
 - `coconut pair` needs a code and a member, and the phones on.
 

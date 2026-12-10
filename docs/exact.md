@@ -999,7 +999,7 @@ in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is 
 
 | Part | Proved |
 | --- | --- |
-| Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `hermes/profiles/coconut/arrangement.json` (now `layout.json`) and is the same after a restart |
+| Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `layout.json` in the folder of the Coconut agent and is the same after a restart |
 | Older Mac | A service of `origin/main` answers 404 to GET and PUT; the app keeps the phone's copy (`old`) and the change |
 | Inbox | Later moves the blocker to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply in chat with the About line is `replied` |
 | Ask Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's chat; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main chat shows the hand-off row |
