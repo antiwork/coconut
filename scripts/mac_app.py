@@ -189,6 +189,9 @@ def source_files() -> dict[str, bytes]:
     kit = ROOT / 'kit'
     candidates += [path for path in kit.iterdir() if path.suffix in ('.js', '.css', '.txt')]
     candidates += list((ROOT / 'docs').rglob('*.md'))
+    # The copy of mote that the runner starts (backend/coconut/runner/mote.py, scripts/vendor_mote.py).
+    mote = ROOT / 'vendor/mote'
+    candidates += [path for path in mote.rglob('*') if path.suffix in ('.py', '.md')] + [mote / 'LICENSE', mote / 'VERSION']
     # The skills that the agents read from the install folder.
     # The guides are .md files. A guide can name one .html template that the agent reads (a dashboard page). Nothing serves it.
     candidates += [path for path in (ROOT / 'skills').rglob('*') if path.suffix in ('.md', '.html')]

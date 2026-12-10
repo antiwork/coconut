@@ -89,7 +89,7 @@ class Mote(Harness):
     def prepare(self, home: Path) -> None:
         fill_owner(home)
         # The command `mote` for the shell of the agent.
-        text = (f'#!/bin/sh\nPYTHONPATH={shlex.quote(str(VENDOR))} exec {shlex.quote(sys.executable)} -c '
+        text = (f'#!/bin/sh\nPYTHONDONTWRITEBYTECODE=1 PYTHONPATH={shlex.quote(str(VENDOR))} exec {shlex.quote(sys.executable)} -c '
                 f'{shlex.quote(START)} "$@"\n')
         shim = self.data / 'mote' / 'bin' / 'mote'
         try:
