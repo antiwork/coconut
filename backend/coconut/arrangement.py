@@ -11,17 +11,25 @@ most 16 KB; the app reads each field it knows and keeps its default for the rest
 A Mac without these routes answers 404, and the app keeps the arrangement on the phone.
 
 A phone member of a space has the same routes, with the same answers, for its own file `<data>/members/<member>/layout.json`
-(team_phone_files.py). Both services use `read` and `checked`.
+(team_phone_files.py). Its GET also answers `space`, the space's file `layout.json` in the folder of the space's own
+agent; the app reads it with its change for the tab bar. Both services use `read` and `checked`.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import stat
 from pathlib import Path
 
 NAME = 'layout.json'
 LIMIT = 16 * 1024
+
+
+def _finite(text: str) -> float:
+    if not math.isfinite(value := float(text)):
+        raise ValueError(text)
+    return value
 
 
 def read(path: Path) -> dict:
@@ -35,7 +43,8 @@ def read(path: Path) -> dict:
             content = stream.read(LIMIT + 1)
         if len(content) > LIMIT:
             raise ValueError(path.name)
-        value = json.loads(content.decode('utf-8'))
+        # NaN, Infinity and a number that overflows (1e309) would make the answer no JSON, so they refuse the file.
+        value = json.loads(content.decode('utf-8'), parse_constant=_finite, parse_float=_finite)
     except FileNotFoundError:
         return {'arrangement': None}
     except (OSError, ValueError, RecursionError):

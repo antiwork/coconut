@@ -21,7 +21,7 @@ The owner decided this on 2026-12-10:
 | The page | `links/src/worker.js`, `https://coconut.gumroad.com/review` | Asks for the password. Shows the link as a button "Open Coconut" and as text. |
 | The desk of the relay | `relay/src/review.js`, routes `/v1/review/*` | Checks the password. Holds the request until the review Mac answers. Keeps the limits. |
 | The desk of the Mac | `scripts/review_desk.py` | Asks the relay for requests. Makes each link with `coconut pair-link`. Writes the first messages, removes old members, saves the sample pages. |
-| The agent folder | `review/agent/` | The template of the agent: `config.json` and `SOUL.md`. |
+| The agent folder | `review/agent/` | The template of the agent: `config.json`, `SOUL.md`, and `layout.json`, the space's file with the tabs Finance, Product and Support. |
 | The sample pages | `review/pages/` | The pages of the Finance, Product and Support tabs, with made-up figures: the boards of the App Store screenshots. `scripts/fixture_boards.py` writes them, with the pages of the fixture of the tests. Do not edit them by hand. |
 | The submission | `scripts/appstore.py` | `listing` writes the sign-in information. `submit` and `public-testflight` stop while the review Mac is offline. |
 
@@ -174,7 +174,7 @@ its sidecar again only at its own start. After an update of Coconut.app, start t
 ```sh
 $AS_REVIEW $PYTHON "$INSTALL/scripts/team.py" --data-dir "$DATA" create --name "$SPACE" --member-name "Review Mac"
 sudo -u $REVIEW_USER -H mkdir -p "$AGENT_HOME"
-sudo -u $REVIEW_USER -H cp "$INSTALL/review/agent/config.json" "$INSTALL/review/agent/SOUL.md" "$AGENT_HOME/"
+sudo -u $REVIEW_USER -H cp "$INSTALL/review/agent/config.json" "$INSTALL/review/agent/SOUL.md" "$INSTALL/review/agent/layout.json" "$AGENT_HOME/"
 $AS_REVIEW $HELPERS/coconut team new-agent "Demo" --home "$AGENT_HOME"
 $AS_REVIEW $HELPERS/coconut team add-agent "Demo"
 $AS_REVIEW $HELPERS/coconut team connect-chat "Demo" --confirm
@@ -191,6 +191,9 @@ The agent folder is the template of `review/agent`:
   (`vendor/mote/tools.py`). The prompt is `SOUL.md` and the owner, nothing else (`vendor/mote/home.py`).
 - The model is small (`claude-haiku-5-5`), the effort is low, and an answer has at most 2048 tokens.
 - `SOUL.md` says what the agent is, that it has no tools, and what it declines.
+- `layout.json` is the space's file, with the tabs Finance, Product and Support and the keys of `review/pages`
+  (`skills/coconut/references/layout.md`). The app of today shows these tabs itself; with its change for the tab bar,
+  each reviewer's phone takes them from this file.
 
 Do not connect the agent to anything: no `decide.json`, no skills, no calendar.
 
