@@ -26,6 +26,7 @@ Before you answer a detail question, read the matching reference:
 | A page of the Library, a report page, the notes of a save | `references/pages.md` |
 | A Spend page: what the agents cost, by agent, model and day | `references/spend-page.md` |
 | A dashboard of the work of a space: tiles and one list | `references/dashboard-page.md` |
+| A board: a dashboard with charts, changes and lists, also as the display of a session | `references/board-page.md` |
 | A Status page: the alarms that are open and the states you watch | `references/status-page.md` |
 | The layout of a member: the size of the text, the pins (`layout.json`) | `references/layout.md` |
 | The memory of the space: a note from the person, where it goes, how to find it, an undo, the care pass | `references/memory.md` |

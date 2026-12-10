@@ -1,0 +1,406 @@
+<style>
+/* The board: a dashboard as a bento grid of tiles (references/board-page.md). A soft surface with a radius of 24, a
+   color wash on the tile that leads, rounded numbers, a pill for a change, small charts in the tiles, and list tiles
+   for what waits. The page sets its own look; it takes nothing from the kit but the text size of the person.
+   The data is the JSON of the script `display-state` (draw), and a `state` message of the app draws it again.
+   display: { accent: green | blue | violet, tiles: [tile, ...] } in the order of the screen. A tile:
+     kind: hero (full width, large number) | stat | list;  half: two in a row on a phone;  label, aside, to (a link)
+     value, unit, delta {text, up (good), rise (arrow), label}, note, note_tone (good | bad)
+     tone (good | bad | calm | alt | warm: the color of its marks), wash (the tone as a soft ground)
+     series + prev [[day, value]] (a line chart; unit_of "$" or ""), series_name, prev_name
+     bars [{l, v, tone}] (tall: with labels; counts: the value over each bar; even: no lighter past bars)
+     parts [{name, value}] (a split bar), rows [{title, detail, trail, mark: ring | face, letter, urgent, late}]
+     foot [[label, value]], empty {title, message} */
+:root {
+  --ground: #f2f2f7; --tile: #ffffff; --ink: #111113; --quiet: rgba(60, 60, 67, 0.66); --faint: rgba(60, 60, 67, 0.32);
+  --hair: rgba(0, 0, 0, 0.08); --press: rgba(0, 0, 0, 0.04); --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --green: #3f7a55; --rust: #c2492a; --blue: #4f74c4; --violet: #8a5cc0; --amber: #b7791f;
+  --round: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0b0b0d; --tile: #1a1a1d; --ink: #f5f5f7; --quiet: rgba(235, 235, 245, 0.64); --faint: rgba(235, 235, 245, 0.3);
+    --hair: rgba(255, 255, 255, 0.09); --press: rgba(255, 255, 255, 0.05); --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --green: #8fd0a2; --rust: #ff8a63; --blue: #8fb0f5; --violet: #c39bec; --amber: #e8b45a;
+  }
+}
+html, body { background: var(--ground); }
+body { max-width: 1120px; padding: 12px 16px 40px; color: var(--ink);
+  font-family: -apple-system, system-ui, "Segoe UI", sans-serif; }
+header { display: none; }
+main { --accent: var(--green); }
+main[data-accent="blue"] { --accent: var(--blue); }
+main[data-accent="violet"] { --accent: var(--violet); }
+.b-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.b-tile { position: relative; display: flex; flex-direction: column; min-width: 0; grid-column: span 2; padding: 16px;
+  border-radius: 24px; background: var(--tile); box-shadow: var(--shadow); color: inherit; text-decoration: none;
+  overflow: hidden; --tone: var(--accent); animation: b-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--n, 0) * 45ms); transition: transform 0.15s ease, opacity 0.15s ease; }
+.b-tile.half { grid-column: span 1; }
+.b-tile.good { --tone: var(--green); } .b-tile.bad { --tone: var(--rust); } .b-tile.calm { --tone: var(--blue); }
+.b-tile.alt { --tone: var(--violet); } .b-tile.warm { --tone: var(--amber); }
+.b-tile.wash::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.2;
+  background: linear-gradient(135deg, var(--tone), transparent 78%); }
+.b-tile > * { position: relative; }
+a.b-tile:active, .b-row[href]:active { transform: scale(0.985); opacity: 0.72; }
+@media (hover: hover) { a.b-tile:hover { background-image: linear-gradient(var(--press), var(--press)); } }
+@media (min-width: 760px) {
+  .b-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .b-tile { padding: 20px; } .b-tile.hero { grid-column: span 4; } .b-tile.half { grid-column: span 1; }
+  .b-tile.wide { grid-column: span 4; }
+  .b-grid { align-items: start; }
+}
+@keyframes b-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes b-draw { from { stroke-dashoffset: var(--len); } }
+@keyframes b-grow { from { transform: scaleY(0); } }
+@keyframes b-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .b-tile, .b-tile * { animation: none !important; } }
+.b-head { display: flex; align-items: baseline; gap: 8px; min-height: 1.2rem; }
+.b-label { flex: 1; min-width: 0; font-size: 0.765rem; font-weight: 600; color: var(--quiet); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.b-aside { flex-shrink: 0; font-size: 0.765rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.b-chev { flex-shrink: 0; width: 7px; height: 7px; margin-left: 2px; border: solid var(--faint); border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg) translateY(-1px); }
+.b-num { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-family: var(--round);
+  font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.05; font-size: 1.65rem; }
+.hero .b-num { font-size: 3.05rem; letter-spacing: -0.035em; margin-top: 10px; }
+.b-unit { font-family: -apple-system, system-ui, sans-serif; font-size: 0.882rem; font-weight: 500; color: var(--quiet);
+  letter-spacing: 0; }
+.b-delta { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 7px; border-radius: 999px;
+  font-family: -apple-system, system-ui, sans-serif; font-size: 0.765rem; font-weight: 600; letter-spacing: 0;
+  line-height: 1.3; color: var(--d); background: color-mix(in srgb, var(--d) 14%, transparent); --d: var(--green);
+  white-space: nowrap; align-self: center; }
+.b-delta.down { --d: var(--rust); }
+.b-delta svg { width: 9px; height: 9px; }
+.b-delta span { font-weight: 500; opacity: 0.85; }
+.b-note { margin-top: 4px; font-size: 0.765rem; line-height: 1.3; color: var(--quiet); min-height: 1rem;
+  font-variant-numeric: tabular-nums; }
+.b-note.good { color: var(--green); } .b-note.bad { color: var(--rust); }
+.b-note b { font-weight: 600; color: var(--ink); }
+.b-plot { position: relative; margin-top: 12px; touch-action: pan-y; }
+.b-plot svg { display: block; width: 100%; overflow: visible; }
+.b-plot text { font-size: 10.5px; fill: var(--faint); font-variant-numeric: tabular-nums; }
+.b-line { fill: none; stroke: var(--tone); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: var(--len); animation: b-draw 0.9s 0.15s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+.b-area { animation: b-fade 0.8s 0.5s both; }
+.b-prev { fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 3 4; }
+.b-rule { stroke: var(--hair); stroke-width: 1; }
+.b-scrub { stroke: var(--quiet); stroke-width: 1; }
+.b-dot { fill: var(--tone); stroke: var(--tile); stroke-width: 2.5; }
+.b-bar { fill: var(--tone); transform-box: fill-box; transform-origin: bottom; animation: b-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.1s + var(--i, 0) * 18ms); transition: opacity 0.12s; }
+.b-bar.past { opacity: 0.45; } .b-bar.neg { fill: var(--rust); transform-origin: top; } .b-bar.hot { fill: var(--rust); }
+.b-bar.pick, .b-bars.picking .b-bar.pick { opacity: 1; } .b-bars.picking .b-bar { opacity: 0.3; }
+.b-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 0.765rem; color: var(--quiet);
+  font-variant-numeric: tabular-nums; min-height: 1.1rem; }
+.b-legend i { display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle;
+  border-top: 2.5px solid var(--tone); border-radius: 2px; }
+.b-legend i.prev { border-top: 1.5px dashed var(--faint); }
+.b-legend b { font-weight: 600; color: var(--ink); }
+.b-foot { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; padding-top: 12px; border-top: 0.5px solid var(--hair);
+  font-size: 0.765rem; color: var(--quiet); }
+.b-foot b { margin-left: 6px; font-family: var(--round); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.b-split { display: flex; gap: 2px; height: 8px; margin-top: 14px; border-radius: 999px; overflow: hidden; }
+.b-split i { min-width: 4px; background: var(--c); animation: b-fade 0.6s both; }
+.b-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 0.765rem; color: var(--quiet); }
+.b-keys i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; background: var(--c); }
+.b-keys b { margin-left: 4px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.b-list { padding-bottom: 6px; }
+.b-rows { margin: 8px -16px 0; }
+.b-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 16px; color: inherit;
+  text-decoration: none; transition: transform 0.15s ease, opacity 0.15s ease; }
+.b-row + .b-row { box-shadow: inset 0 0.5px 0 var(--hair); }
+.b-row.more { display: none; } .b-list.open .b-row.more { display: flex; }
+.b-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.b-title { font-size: 0.94rem; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; }
+.b-detail { font-size: 0.765rem; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b-ring { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; border: 1.75px solid var(--faint); }
+.b-ring.urgent { border-color: var(--rust); background: radial-gradient(circle, var(--rust) 0 3.5px, transparent 4px); }
+.b-face { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+  border-radius: 12px; font-family: var(--round); font-size: 0.94rem; font-weight: 600; color: var(--tone);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 26%, transparent), color-mix(in srgb, var(--tone) 10%, transparent)); }
+.b-pill { flex-shrink: 0; padding: 3px 9px; border-radius: 999px; font-size: 0.765rem; font-weight: 600; white-space: nowrap;
+  font-variant-numeric: tabular-nums; color: var(--quiet); background: var(--press); }
+.b-pill.late { color: var(--rust); background: color-mix(in srgb, var(--rust) 14%, transparent); }
+.b-pill.urgent { color: var(--rust); background: color-mix(in srgb, var(--rust) 14%, transparent); }
+.b-show { display: block; width: calc(100% - 32px); margin: 6px 16px 8px; padding: 10px; border: 0; border-radius: 14px;
+  background: var(--press); color: var(--ink); font: inherit; font-size: 0.882rem; font-weight: 600; cursor: pointer; }
+.b-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 0 22px; text-align: center;
+  color: var(--quiet); font-size: 0.882rem; }
+.b-empty b { color: var(--ink); font-size: 1rem; }
+.dash-note { margin: 16px 4px 0; font-size: 0.765rem; color: var(--faint); text-align: center; }
+</style>
+<div class="b-grid" id="board"></div>
+<script>
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = (tag, attrs, parent) => {
+    const made = document.createElementNS(NS, tag);
+    for (const name in attrs) made.setAttribute(name, attrs[name]);
+    if (parent) parent.append(made);
+    return made;
+  };
+  const node = (tag, name, text) => {
+    const made = document.createElement(tag);
+    if (name) made.className = name;
+    if (text !== undefined && text !== null) made.textContent = text;
+    return made;
+  };
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const day = text => {
+    const found = /^(\d{4})-(\d\d)(?:-(\d\d))?$/.exec(text);
+    if (!found) return String(text);
+    return found[3] ? `${MONTHS[+found[2] - 1]} ${+found[3]}` : `${MONTHS[+found[2] - 1]} ${found[1]}`;
+  };
+  const amount = (value, unit) => {
+    const size = Math.abs(value), sign = value < 0 ? "−" : "";
+    if (unit !== "$") return sign + size.toLocaleString("en-US", { maximumFractionDigits: 1 }) + (unit ? " " + unit : "");
+    if (size >= 999950) return `${sign}$${(size / 1e6).toFixed(2)}M`;
+    if (size >= 1000) return `${sign}$${(size / 1e3).toFixed(1)}k`;
+    return `${sign}$${size.toFixed(0)}`;
+  };
+  const axis = (value, unit) => {
+    const size = Math.abs(value), mark = unit === "$" ? "$" : "";
+    if (size >= 1e6) return mark + (size / 1e6).toFixed(size >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+    if (size >= 1e3) return mark + Math.round(size / 1e3) + "k";
+    return mark + Math.round(size);
+  };
+  const redraws = [];
+
+  const head = (tile, made) => {
+    const row = node("div", "b-head");
+    row.append(node("span", "b-label", tile.label));
+    if (tile.aside) row.append(node("span", "b-aside", tile.aside));
+    if (tile.to) row.append(node("span", "b-chev"));
+    made.append(row);
+  };
+  const delta = change => {
+    const made = node("span", change.up ? "b-delta" : "b-delta down");
+    const arrow = svg("svg", { viewBox: "0 0 10 10", "aria-hidden": "true" }, made);
+    svg("path", { d: (change.rise === undefined ? change.up : change.rise) ? "M2 8 8 2M3.5 2H8v4.5" : "M2 2l6 6M8 3.5V8H3.5", fill: "none", stroke: "currentColor",
+      "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }, arrow);
+    made.append(change.text);
+    if (change.label) made.append(node("span", "", change.label));
+    return made;
+  };
+  const number = (tile, made) => {
+    const row = node("div", "b-num");
+    row.append(node("span", "", tile.value));
+    if (tile.unit) row.append(node("span", "b-unit", tile.unit));
+    if (tile.delta) row.append(delta(tile.delta));
+    made.append(row);
+    return row;
+  };
+
+  // The chart of the hero: the series as a line over a soft area, the window before it as a dashed gray line, three
+  // rules with their values at the right, four dates under it. A touch or the pointer scrubs: the legend then shows
+  // the day under it.
+  const lineChart = (tile, made) => {
+    const box = node("div", "b-plot"), legend = node("div", "b-legend");
+    made.append(box, legend);
+    const points = tile.series || [], before = tile.prev || [], unit = tile.unit_of === undefined ? "$" : tile.unit_of;
+    const rest = () => {
+      legend.replaceChildren();
+      const now = node("span"); now.append(node("i"), tile.series_name || "This window");
+      legend.append(now);
+      if (before.length) { const then = node("span"); then.append(node("i", "prev"), tile.prev_name || "The window before"); legend.append(then); }
+    };
+    const paint = () => {
+      const W = box.clientWidth, H = Math.max(120, Math.min(200, W * 0.36)), R = 34, T = 6, B = 18, w = W - R, h = H - T - B;
+      if (!W || points.length < 2) return;
+      const values = points.map(p => p[1]).concat(before.map(p => p[1]));
+      const high = Math.max(...values), low = Math.min(...values), base = Math.max(0, low - (high - low) * 0.35);
+      const top = high + (high - low) * 0.08;
+      const x = (i, n) => (n < 2 ? 0 : (i / (n - 1)) * w), y = v => T + h - ((v - base) / (top - base || 1)) * h;
+      box.replaceChildren();
+      const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": tile.label }, box);
+      const fade = svg("linearGradient", { id: `fade-${tile.id}`, x1: 0, y1: 0, x2: 0, y2: 1 }, svg("defs", {}, root));
+      svg("stop", { offset: "0", "stop-color": "var(--tone)", "stop-opacity": 0.3 }, fade);
+      svg("stop", { offset: "1", "stop-color": "var(--tone)", "stop-opacity": 0 }, fade);
+      for (let step = 0; step < 3; step++) {
+        const value = base + ((top - base) * (step + 0.5)) / 3;
+        svg("line", { x1: 0, x2: w, y1: y(value), y2: y(value), class: "b-rule" }, root);
+        svg("text", { x: W, y: y(value) + 3.5, "text-anchor": "end" }, root).textContent = axis(value, unit);
+      }
+      const path = list => list.map((p, i) => (i ? "L" : "M") + x(i, list.length).toFixed(1) + "," + y(p[1]).toFixed(1)).join("");
+      if (before.length > 1) svg("path", { d: path(before), class: "b-prev" }, root);
+      svg("path", { d: `${path(points)}L${w},${T + h}L0,${T + h}Z`, fill: `url(#fade-${tile.id})`, class: "b-area" }, root);
+      const line = svg("path", { d: path(points), class: "b-line" }, root);
+      line.style.setProperty("--len", Math.ceil(line.getTotalLength()));
+      [0, 1, 2, 3].forEach(step => {
+        const at = Math.round((step / 3) * (points.length - 1));
+        svg("text", { x: x(at, points.length), y: H - 3, "text-anchor": step === 0 ? "start" : step === 3 ? "end" : "middle" },
+          root).textContent = day(points[at][0]);
+      });
+      const rule = svg("line", { y1: T, y2: T + h, class: "b-scrub", visibility: "hidden" }, root);
+      const dot = svg("circle", { r: 5, class: "b-dot", cx: w, cy: y(points[points.length - 1][1]) }, root);
+      const hit = svg("rect", { x: 0, y: 0, width: w, height: H, fill: "transparent" }, root);
+      const show = event => {
+        const at = Math.max(0, Math.min(points.length - 1,
+          Math.round(((event.clientX - root.getBoundingClientRect().left) / w) * (points.length - 1))));
+        const px = x(at, points.length);
+        rule.setAttribute("x1", px); rule.setAttribute("x2", px); rule.setAttribute("visibility", "visible");
+        dot.setAttribute("cx", px); dot.setAttribute("cy", y(points[at][1]));
+        legend.replaceChildren();
+        const now = node("span"); now.append(node("i"), day(points[at][0]) + " ", node("b", "", amount(points[at][1], unit)));
+        legend.append(now);
+        const match = before[at - (points.length - before.length)];
+        if (match) { const then = node("span"); then.append(node("i", "prev"), day(match[0]) + " ", node("b", "", amount(match[1], unit))); legend.append(then); }
+      };
+      const hide = () => {
+        rule.setAttribute("visibility", "hidden");
+        dot.setAttribute("cx", w); dot.setAttribute("cy", y(points[points.length - 1][1]));
+        rest();
+      };
+      hit.addEventListener("pointermove", show); hit.addEventListener("pointerdown", show);
+      hit.addEventListener("pointerleave", hide); hit.addEventListener("pointerup", event => { if (event.pointerType !== "mouse") hide(); });
+    };
+    rest();
+    redraws.push(paint);
+  };
+
+  // The bars of a tile: one bar for each value, the last one full and the ones before it lighter, a value under
+  // zero in rust and under the base line. A touch or the pointer picks a bar, and the note of the tile says its
+  // label and its value while it is picked.
+  const barChart = (tile, made, note) => {
+    const box = node("div", "b-plot");
+    made.append(box);
+    const bars = tile.bars, unit = tile.unit_of === undefined ? "$" : tile.unit_of, tall = tile.tall;
+    const still = note ? note.innerHTML : "";
+    const paint = () => {
+      const W = box.clientWidth, H = tall ? 130 : 44, T = tall && tile.counts ? 16 : 2, B = tall ? 18 : 0, h = H - T - B;
+      if (!W || !bars.length) return;
+      const high = Math.max(0, ...bars.map(b => b.v)), low = Math.min(0, ...bars.map(b => b.v));
+      const y = v => T + h - ((v - low) / (high - low || 1)) * h, band = W / bars.length;
+      const width = Math.max(2, Math.min(tall ? 34 : 18, band * 0.72)), round = Math.min(tall ? 6 : 3, width / 2);
+      box.replaceChildren();
+      const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, class: "b-bars", role: "img", "aria-label": tile.label }, box);
+      const marks = bars.map((bar, i) => {
+        const size = Math.max(1.5, Math.abs(y(bar.v) - y(0))), left = band * (i + 0.5) - width / 2, r = Math.min(round, size);
+        const up = bar.v >= 0, start = up ? y(0) - size : y(0);
+        const d = up ? `M${left},${y(0)}v${-(size - r)}q0,${-r} ${r},${-r}h${width - 2 * r}q${r},0 ${r},${r}v${size - r}Z`
+                     : `M${left},${y(0)}v${size - r}q0,${r} ${r},${r}h${width - 2 * r}q${r},0 ${r},${-r}v${-(size - r)}Z`;
+        const kind = ["b-bar", bar.v < 0 ? "neg" : "", bar.tone === "bad" ? "hot" : "",
+          !tall && !tile.even && i < bars.length - 1 ? "past" : ""].join(" ");
+        const mark = svg("path", { d, class: kind }, root);
+        mark.style.setProperty("--i", i);
+        if (tall && tile.counts) svg("text", { x: band * (i + 0.5), y: start - 5, "text-anchor": "middle" }, root).textContent = bar.v;
+        if (tall && (bars.length <= 10 || i % Math.ceil(bars.length / 6) === 0))
+          svg("text", { x: band * (i + 0.5), y: H - 3, "text-anchor": "middle" }, root).textContent = day(bar.l);
+        return mark;
+      });
+      const pick = event => {
+        const at = Math.max(0, Math.min(bars.length - 1, Math.floor((event.clientX - root.getBoundingClientRect().left) / band)));
+        root.classList.add("picking");
+        marks.forEach((mark, i) => mark.classList.toggle("pick", i === at));
+        if (note) { note.replaceChildren(day(bars[at].l) + " · ", node("b", "", amount(bars[at].v, unit))); }
+      };
+      const drop = () => {
+        root.classList.remove("picking");
+        marks.forEach(mark => mark.classList.remove("pick"));
+        if (note) note.innerHTML = still;
+      };
+      root.addEventListener("pointermove", pick); root.addEventListener("pointerdown", pick);
+      root.addEventListener("pointerleave", drop); root.addEventListener("pointerup", event => { if (event.pointerType !== "mouse") drop(); });
+    };
+    redraws.push(paint);
+  };
+
+  const COLORS = ["var(--accent)", "var(--blue)", "var(--violet)", "var(--amber)", "var(--green)", "var(--faint)"];
+  const split = (tile, made) => {
+    const total = tile.parts.reduce((sum, part) => sum + part.value, 0) || 1;
+    const bar = node("div", "b-split"), keys = node("div", "b-keys");
+    tile.parts.forEach((part, i) => {
+      const piece = node("i"); piece.style.setProperty("--c", COLORS[i % COLORS.length]); piece.style.flex = part.value / total;
+      bar.append(piece);
+      const key = node("span"), dot = node("i"); dot.style.setProperty("--c", COLORS[i % COLORS.length]);
+      key.append(dot, part.name, node("b", "", part.value)); keys.append(key);
+    });
+    made.append(bar, keys);
+  };
+
+  const list = (tile, made) => {
+    const rows = node("div", "b-rows"), most = tile.most || 6;
+    tile.rows.forEach((row, i) => {
+      const line = node(row.to ? "a" : "div", i >= most ? "b-row more" : "b-row");
+      if (row.to) line.href = row.to;
+      if (row.mark === "face") {
+        const face = node("span", "b-face", row.letter || ""); line.append(face);
+      } else if (row.mark === "ring") line.append(node("span", row.urgent ? "b-ring urgent" : "b-ring"));
+      const words = node("span", "b-words");
+      words.append(node("span", "b-title", row.title));
+      if (row.detail) words.append(node("span", "b-detail", row.detail));
+      line.append(words);
+      if (row.trail) line.append(node("span", row.late ? "b-pill late" : row.urgent ? "b-pill urgent" : "b-pill", row.trail));
+      rows.append(line);
+    });
+    made.append(rows);
+    if (tile.rows.length > most) {
+      const more = node("button", "b-show", `Show all ${tile.rows.length}`);
+      more.type = "button";
+      more.onclick = () => { const open = made.classList.toggle("open"); more.textContent = open ? "Show fewer" : `Show all ${tile.rows.length}`; };
+      made.append(more);
+    }
+  };
+
+  const draw = display => {
+    const board = document.getElementById("board");
+    document.querySelector("main").dataset.accent = display.accent || "green";
+    redraws.length = 0;
+    board.replaceChildren(...(display.tiles || []).map((tile, n) => {
+      tile.id = n;
+      const made = node(tile.to ? "a" : "div", ["b-tile", tile.kind === "hero" ? "hero" : "", tile.half ? "half" : "",
+        tile.wide ? "wide" : "", tile.tone || "", tile.wash ? "wash" : "", tile.kind === "list" ? "b-list" : ""].join(" "));
+      if (tile.to) made.href = tile.to;
+      made.style.setProperty("--n", n);
+      head(tile, made);
+      if (tile.value !== undefined) number(tile, made);
+      let note = null;
+      if (tile.note !== undefined || tile.bars) {
+        note = node("div", tile.note_tone ? `b-note ${tile.note_tone}` : "b-note", tile.note || "");
+        made.append(note);
+      }
+      if (tile.series) lineChart(tile, made);
+      if (tile.bars) barChart(tile, made, note);
+      if (tile.parts) split(tile, made);
+      if (tile.rows) list(tile, made);
+      if (tile.empty) { const empty = node("div", "b-empty"); empty.append(node("b", "", tile.empty.title), node("span", "", tile.empty.message)); made.append(empty); }
+      if (tile.foot) {
+        const foot = node("div", "b-foot");
+        tile.foot.forEach(pair => { const part = node("span", "", pair[0]); part.append(node("b", "", pair[1])); foot.append(part); });
+        made.append(foot);
+      }
+      return made;
+    }));
+    redraws.forEach(paint => paint());
+  };
+  let wait;
+  addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(() => redraws.forEach(paint => paint()), 120); });
+  addEventListener("DOMContentLoaded", () => {
+    const saved = document.getElementById("display-state");
+    if (saved) draw(JSON.parse(saved.textContent));
+  });
+  // The display of the session of a tab (board-page.md, "The board of a session") holds its tiles by id: `order` says which show and where, `edits`
+  // lays the changes of the session over a tile, `hide` takes one away. A client of mote sends that form.
+  const patched = (tile, edit) => {
+    if (!edit || typeof edit !== "object" || Array.isArray(edit)) return edit === undefined ? tile : edit;
+    const out = tile && typeof tile === "object" && !Array.isArray(tile) ? { ...tile } : {};
+    Object.keys(edit).forEach(key => { if (edit[key] === null) delete out[key]; else out[key] = patched(out[key], edit[key]); });
+    return out;
+  };
+  const listed = display => {
+    if (!display || !display.tiles || typeof display.tiles !== "object") return null;
+    if (Array.isArray(display.tiles)) return display;
+    const edits = display.edits || {}, hide = display.hide || {};
+    const tiles = [...new Set(Array.isArray(display.order) ? display.order : Object.keys(display.tiles))]
+      .filter(id => display.tiles[id] && typeof display.tiles[id] === "object" && !hide[id])
+      .map(id => patched(display.tiles[id], edits[id] && typeof edits[id] === "object" ? edits[id] : {}));
+    return { ...display, tiles };
+  };
+  addEventListener("message", event => {
+    const display = listed(event.data && event.data.type === "state" && event.data.state && event.data.state.display);
+    if (display) draw(display);
+  });
+})();
+</script>
