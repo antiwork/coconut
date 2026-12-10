@@ -56,15 +56,15 @@ remove that rule if Coconut must own all GitHub Git traffic.
 
 ## The harness of a Mac
 
-Coconut can run the agents of a Mac itself, with its runner (see [The runner of Coconut](architecture.md#the-runner-of-coconut)). It is off until you choose a harness. `<data>` is the data folder of the service, and the commands run in `backend/` of the install folder with Coconut's Python.
+Coconut runs the agents of a Mac itself, with its runner and mote, the harness that it brings with it (see [The runner of Coconut](architecture.md#the-runner-of-coconut)). `<data>` is the data folder of the service, and the commands run in `backend/` of the install folder with Coconut's Python.
 
-- `python -m coconut.runner status --json --data-dir <data>` says for each harness whether it is installed and signed in, and how to sign it in.
-- `python -m coconut.runner use mote --data-dir <data>` chooses mote, the harness that Coconut brings with it. Then start the service again. The file `<data>/harness` holds the choice. To turn the runner off, delete the file and start the service again.
-- mote needs the key of a model. Put it in `<data>/mote/mote.env` as one line, for example `ANTHROPIC_API_KEY=...`, with mode 0600. The key stays in that file: only the mote process gets it, and mote keeps it out of the shell commands of the agent.
-- `python -m coconut.runner use claude-code --data-dir <data>` chooses Claude Code. Claude Code uses the login of the Mac account: run `claude auth login` in Terminal once. Coconut copies no token. Keep `CLAUDE_CONFIG_DIR` unset, so the runner and your Terminal use the same login. A key in the environment of your Terminal (`ANTHROPIC_API_KEY`) does not reach the runner.
-- A run has full access to the Mac: it reads and changes each file that the Mac account can. Choose a harness only on a Mac where each member of the space may have that.
-- A harness that is signed out answers each message with one line that says so. Sign it in, and write again.
-- An agent that already has an adapter of its own keeps it: while that adapter is connected, the runner takes no turn of the agent.
+- `python -m coconut.runner status --json --data-dir <data>` says which harness is chosen and whether that is the default, and for each harness whether it is installed and signed in.
+- mote needs the key of a model. The set-up of Coconut on the Mac puts it in `<data>/mote/mote.env` as one line, for example `ANTHROPIC_API_KEY=...`, with mode 0600. The key stays in that file: only the mote process gets it, and mote keeps it out of the shell commands of the agent. Until the key is there, the agent answers each message with one line: "I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to finish the set-up."
+- `python -m coconut.runner use claude-code --data-dir <data>` chooses Claude Code. Then start the service again. Claude Code uses the login of the Mac account: run `claude auth login` in Terminal once. Coconut copies no token. Keep `CLAUDE_CONFIG_DIR` unset, so the runner and your Terminal use the same login. A key in the environment of your Terminal (`ANTHROPIC_API_KEY`) does not reach the runner.
+- `python -m coconut.runner use off --data-dir <data>` turns the runner off. The file `<data>/harness` holds the choice.
+- A run has full access to the Mac: it reads and changes each file that the Mac account can. Use `off` on a Mac where a member of the space may not have that.
+- A Mac that already has an adapter of its own for an agent keeps it. After an update to this version, the service starts the runner, and the runner takes no turn of that agent: the record `<data>/runner/homes.json` names the home of each agent that an outside adapter answers, and `status` shows it with `outside: true`. To move such an agent to the runner, stop its adapter, run `python -m coconut.runner use mote --data-dir <data>`, and start the service again. Only this step of a person empties the record.
+- After a start of the service, the first message to an agent that the runner never answered can wait up to 90 seconds for its answer. In that time an outside adapter can say that it is there.
 
 ## Pair the iPhone
 
