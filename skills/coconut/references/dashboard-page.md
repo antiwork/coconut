@@ -4,7 +4,7 @@ A dashboard is one screen of the work of a space: number tiles, then one list of
 
 ## Save a dashboard
 
-`dashboard.html`, beside this guide, is the whole page of the plain dashboard. It is one ready template, not the only form: an agent can write a dashboard of its own design as an HTML page (`pages.md`, "An HTML page"). The page draws its data from the script `display-state`. A saved page needs only `dashboard.html` and the data. The command below needs `jq`. Its path of `dashboard.html` starts at the folder that holds `skills/`; use the path of the file beside this guide on your Mac. It writes the arguments of the save to `dashboard-save.json`:
+`dashboard.html`, beside this guide, is the whole page of the plain dashboard. It is one ready template, not the only form: `board-page.md` is a second one, with charts, and an agent can write a dashboard of its own design as an HTML page (`pages.md`, "An HTML page"). The page draws its data from the script `display-state`. A saved page needs only `dashboard.html` and the data. The command below needs `jq`. Its path of `dashboard.html` starts at the folder that holds `skills/`; use the path of the file beside this guide on your Mac. It writes the arguments of the save to `dashboard-save.json`:
 
 ```
 jq -n --rawfile html skills/coconut/references/dashboard.html '{
