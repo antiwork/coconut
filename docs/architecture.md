@@ -124,13 +124,19 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   command line of a run, the line that starts a turn, the line that stops it, and what a line of its output means. The
   loop (`runner/__main__.py`) names no harness.
 - `mote` is the harness of a new Mac. Coconut has a copy of mote in `vendor/mote/` (`scripts/vendor_mote.py`), so the
-  Mac needs no install. The key of the model is in `<data>/mote/mote.env` (mode 0600). The agent folder is the home
-  of mote. A home without an owner gets the name of the account of the Mac as its owner, because mote runs no turn
-  without one. This is the one file of an agent folder that the runner writes.
+  Mac needs no install. The agent folder is the home of mote. The key of the model is in `<data>/mote/mote.env`
+  (mode 0600) on a new Mac. An agent folder that is a mote home already, with one of the key names in its own `.env`,
+  runs with the variables of that file, and the runner copies no key from one file to the other. Such a home stays as
+  it is: mote makes its files only in a folder without `config.json`, and the runner writes `config.json` only when
+  it names no owner, because mote runs no turn without one. A home with `.git` in it gets one commit for each turn:
+  mote does that for each home under git (`mote git`), with or without the runner.
 - `claude-code` runs `claude -p` with the login of the person on the Mac. Coconut copies no token.
 - A run has full access to the Mac, as the person at the Mac has. mote runs each shell command without a question, and
-  Claude Code runs with `--permission-mode bypassPermissions`. A Mac with members who do not own it needs confined
-  runs (`coconut confine`), which the runner does not start yet.
+  Claude Code runs with `--permission-mode bypassPermissions`. The runner starts no confined run.
+- A session that the harness no longer has starts a new one, so a chat is never stuck on a lost session.
+- Each harness process leads a process group, and `<data>/runner/running.json` names the groups that run. The end of
+  a turn kills what is left of its group. A runner that starts ends the groups that a killed runner left, so a session
+  never has two processes.
 - A harness that is missing or signed out answers with one message in the chat, and the turn ends with it. For mote
   without a key the message is "I cannot answer yet: Coconut on this Mac is not set up. Open Coconut on the Mac to
   finish the set-up."
