@@ -56,7 +56,8 @@ def main() -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
         shutil.copyfile(clone / 'LICENSE', TARGET / 'LICENSE')
-    (TARGET / 'VERSION').write_text(f'{args.commit}\n{date}\n{SOURCE}\n')
+    # The repository that the copy came from, as given: a clone on a Mac is named by its path.
+    (TARGET / 'VERSION').write_text(f'{args.commit}\n{date}\n{args.source}\n')
     print(f'vendor/mote is mote at {args.commit} ({date}): {len(files)} files.')
     return 0
 

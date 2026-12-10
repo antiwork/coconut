@@ -38,6 +38,11 @@ DEFAULT = 'mote'
 OFF = 'off'
 PID_FILE = 'runner.pid'
 RESTART_SECONDS = 5
+# A runner that ends in under HEALTHY_SECONDS starts again after twice the wait of the time before, up to this.
+RESTART_MOST = 300
+HEALTHY_SECONDS = 60
+# A log of the runner over this size becomes runner.log.1, and the older one goes.
+LOG_BYTES = 5_000_000
 # The runner gets this long to stop the processes of its turns, then it is killed.
 CLOSE_SECONDS = 10
 
@@ -88,7 +93,8 @@ def _ours(pid: int, root: Path) -> bool:
                                timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return False
-    return f'-m coconut.runner run --data-dir {root}' in words
+    # The whole end of the arguments: a data folder whose path only starts with this one is another runner.
+    return words.endswith(f' -m coconut.runner run --data-dir {root}')
 
 
 def stop_left(root) -> None:
@@ -136,7 +142,14 @@ class RunnerChild:
         # The child finds the package of this service, from each working folder.
         backend = str(Path(__file__).resolve().parents[2])
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, (backend, os.environ.get('PYTHONPATH')))))
+        wait = RESTART_SECONDS / 2
         while not self.stopping.is_set():
+            began = time.monotonic()
+            try:
+                if (logs / 'runner.log').stat().st_size > LOG_BYTES:
+                    os.replace(logs / 'runner.log', logs / 'runner.log.1')
+            except OSError:
+                pass
             with open(logs / 'runner.log', 'ab') as output:
                 try:
                     self.process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=output,
@@ -145,14 +158,20 @@ class RunnerChild:
                     log.exception('coconut.runner: the runner did not start.')
                     self.process = None
             if self.process is not None:
-                (self.root / 'runner' / PID_FILE).write_text(str(self.process.pid))
+                try:
+                    (self.root / 'runner' / PID_FILE).write_text(str(self.process.pid))
+                except OSError:
+                    # The runner still runs, and it ends by itself when this service is gone.
+                    log.exception('coconut.runner: the process ID of the runner was not written.')
                 if self.stopping.is_set():
                     # close() came between the check and the start.
                     self.process.terminate()
                 code = self.process.wait()
                 if not self.stopping.is_set():
                     log.warning('coconut.runner: the runner stopped with %s. It starts again.', code)
-            self.stopping.wait(RESTART_SECONDS)
+            # A runner that cannot run, for example after a fault in its code, does not start each 5 seconds for good.
+            wait = RESTART_SECONDS if time.monotonic() - began > HEALTHY_SECONDS else min(wait * 2, RESTART_MOST)
+            self.stopping.wait(wait)
 
     def close(self) -> None:
         self.stopping.set()
