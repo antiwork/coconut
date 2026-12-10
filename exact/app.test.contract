@@ -832,7 +832,7 @@ test "Back leaves Settings"
   back
   clock settle
   expect tree missing "settings-title"
-  expect text "finance-title" == "Grow"
+  expect text "finance-title" == "Finance"
 
 // The pull between blockers, as pull to refresh at both ends: UIKit bounces only on iOS, so the web skips these.
 test "a pull past the end of a blocker arms it, and the release opens the next" on ios
