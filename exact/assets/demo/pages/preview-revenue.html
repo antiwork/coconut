@@ -320,8 +320,8 @@ window.coconut = Object.freeze({
 <p id="detail" class="note">Tap a category.</p>
 <script>
 const data = {children: [
-  {name: "Courses", value: 41200}, {name: "Ebooks", value: 18300}, {name: "Memberships", value: 15800},
-  {name: "Templates", value: 9400}, {name: "Presets", value: 6100}, {name: "Other", value: 4200}]};
+  {name: "Courses", value: 32400}, {name: "Ebooks", value: 21300}, {name: "Memberships", value: 17800},
+  {name: "Templates", value: 13100}, {name: "Presets", value: 10400}]};
 const width = document.getElementById("chart").clientWidth, height = 300;
 const root = d3.hierarchy(data).sum(d => d.value).sort((a, b) => b.value - a.value);
 d3.treemap().size([width, height]).paddingInner(3).round(true)(root);

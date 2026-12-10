@@ -12,7 +12,7 @@ in `backend/` is unchanged.
   `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
 - Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
   Before a pairing, "Try the demo" shows `exact/preview.json`, a copy of the preview fixture of the former Swift app,
-  and the Gumroad space of its space preview (`exact/team-preview.json`).
+  and the space of its space preview (`exact/team-preview.json`, named Acme).
 
 ## What is in it
 
@@ -199,7 +199,7 @@ block shows as a page shows it: a quiet surface round at 10 that scrolls sideway
 (GitHub's form) has no box: a 13 gray header, a hairline above each row, and each column as wide as its longest cell (72
 to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points among its columns, `Cells.span` is the width of its columns, and its rows are as wide as the text, so the hairlines end at its right edge. A table that is wider than the screen scrolls sideways to the
 screen edge, so the next column shows cut at the edge; a long cell wraps in its column and a row is as high as its
-tallest cell. The demo's Gumclaw chat holds three of them. A small
+tallest cell. The demo's Juno chat holds one. A small
 gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone
 after a quiet hour; no row has a time under it. The ground covers the header and its "working" line, then fades out
 over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with a space agent, the agent's typing sign is three small dots at the text
@@ -261,8 +261,8 @@ Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: the Mac keeps 
 (`team_phone_pages.py`). The pin shows over the field and first in All pages. Then Send a copy…,
 the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and, in the
 demo only, Delete… in red, which asks "Delete this page?" with the Swift app's sentence. A page of a space has no
-Delete. After a delete the open page goes back. The demo has the Gumroad space of its space preview, so Share with
-Gumroad shows there.
+Delete. After a delete the open page goes back. The demo has the Acme space of its space preview, so Share with
+Acme shows there.
 
 All pages (`/library`, as All pages of the Swift app) lists every page of the Library: the pinned ones first, then
 the newest, with a loader, an empty state, Try again and pull to refresh. It reads `GET /v1/documents` each time it
@@ -371,7 +371,7 @@ sees "Signed in as <login>" and Sign out, which forgets the token. The screen ha
 
 The list. The Chat tab starts with the section Inbox, above its chats. Each row has the title (up to three lines), its
 age at the right, and one gray line: "Pull request" for a pull request, the repository and the number, and the ticked
-checkboxes of its task list ("store#412 · 1 of 3"). A phone that is not signed in has one quiet row in place of the
+checkboxes of its task list ("shop#412 · 1 of 3"). A phone that is not signed in has one quiet row in place of the
 list, "Sign in to GitHub to see what is assigned to you", which opens the sign-in; after a 401 of GitHub the row says
 "Sign in to GitHub again." When a read of GitHub fails, one quiet line under the heading says why, and the last list
 stays. Signed in with nothing assigned and no such line, there is no section. The list has no pull to refresh: it is

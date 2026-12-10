@@ -121,14 +121,14 @@ test "Chat lists the issues of the inbox, and one opens with its checkboxes and 
   tap "tab-chats"
   clock settle
   expect tree has "chats-issues"
-  expect text "issue-example--store--412-meta" == "store#412 · 1 of 3"
-  expect text "issue-example--store--408-meta" == "Pull request · store#408"
-  expect text "issue-example--store--397-meta" == "store#397"
-  tap "issue-example--store--412"
+  expect text "issue-example--shop--412-meta" == "shop#412 · 1 of 3"
+  expect text "issue-example--shop--408-meta" == "Pull request · shop#408"
+  expect text "issue-example--shop--397-meta" == "shop#397"
+  tap "issue-example--shop--412"
   clock settle
   clock data
   expect text "issue-title" == "Choose what goes out with the refund email"
-  expect text "issue-meta" == "store#412 · gumclaw · support"
+  expect text "issue-meta" == "shop#412 · juno · support"
   expect state issues.items.0.tasks.0.checked == true
   expect tree has "issue-task-0"
   expect tree has "issue-task-2"
@@ -137,17 +137,17 @@ test "Chat lists the issues of the inbox, and one opens with its checkboxes and 
   expect tree missing "tell"
   back
   clock settle
-  tap "issue-example--store--397"
+  tap "issue-example--shop--397"
   clock settle
   clock data
   clock settle
   expect tree has "issue-comment-demo-1"
   back
   clock settle
-  tap "issue-example--store--408"
+  tap "issue-example--shop--408"
   clock settle
   clock data
-  expect text "issue-meta" == "Pull request · store#408 · gumclaw · payouts"
+  expect text "issue-meta" == "Pull request · shop#408 · juno · payouts"
   expect tree missing "issue-close"
   back
   clock settle
@@ -160,7 +160,7 @@ test "a tick of a checkbox of an issue changes the count in the list"
   clock settle
   tap "tab-chats"
   clock settle
-  tap "issue-example--store--412"
+  tap "issue-example--shop--412"
   clock settle
   clock data
   tap "issue-task-1"
@@ -170,7 +170,7 @@ test "a tick of a checkbox of an issue changes the count in the list"
   expect state issueNote == ""
   back
   clock settle
-  expect text "issue-example--store--412-meta" == "store#412 · 2 of 3"
+  expect text "issue-example--shop--412-meta" == "shop#412 · 2 of 3"
 
 // A comment shows under the others once it went, and Close issue takes the issue out of the inbox.
 test "a comment on an issue shows after Send, and Close issue takes it out of the list"
@@ -179,7 +179,7 @@ test "a comment on an issue shows after Send, and Close issue takes it out of th
   clock settle
   tap "tab-chats"
   clock settle
-  tap "issue-example--store--397"
+  tap "issue-example--shop--397"
   clock settle
   clock data
   clock settle
@@ -194,8 +194,8 @@ test "a comment on an issue shows after Send, and Close issue takes it out of th
   clock data
   clock settle
   expect text "chats-title" == "Chat"
-  expect tree missing "issue-example--store--397"
-  expect tree has "issue-example--store--412"
+  expect tree missing "issue-example--shop--397"
+  expect tree has "issue-example--shop--412"
 
 // Settings has one row for GitHub with the login name. Sign out forgets the sign-in: the row says Sign in, and the
 // inbox of Chat is one row that offers the sign-in in place of the list.
@@ -225,7 +225,7 @@ test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"
   clock settle
   expect tree has "chats-issues"
   expect text "issues-sign-in-words" == "Sign in to GitHub to see what is assigned to you"
-  expect tree missing "issue-example--store--412"
+  expect tree missing "issue-example--shop--412"
 
 // The sign-in: the row of the inbox opens a screen with the code to type on GitHub, Open GitHub and Copy. Once GitHub
 // has the code (the demo grants it at the first ask), the screen closes and the inbox shows the list.
@@ -262,7 +262,7 @@ test "the sign-in to GitHub shows a code, and the inbox comes back once GitHub g
   expect state github.signedIn == true
   expect text "chats-title" == "Chat"
   expect tree missing "issues-sign-in"
-  expect tree has "issue-example--store--412"
+  expect tree has "issue-example--shop--412"
 
 // With the tab bar, every page of the Library opens from Settings.
 test "All pages opens from Settings"
@@ -779,11 +779,11 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
   type "bar-field" "refund"
   clock data
   clock settle
-  tap "found-message-dm-t-gumroad-gumclaw-2"
+  tap "found-message-dm-t-acme-juno-2"
   clock data
   clock settle
-  expect state openId == "dm-t-gumroad-gumclaw"
-  expect state focusRow == "dm-t-gumroad-gumclaw-2"
+  expect state openId == "dm-t-acme-juno"
+  expect state focusRow == "dm-t-acme-juno-2"
   expect state tellDraft == ""
   expect tree missing "bar-ask"
   back
@@ -798,8 +798,8 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
   clock data
   clock settle
   expect tree has "chat-input"
-  expect state openId == "dm-t-gumroad-gumclaw-demo1"
-  expect text "message-dm-t-gumroad-gumclaw-demo1-1-0" == "hey"
+  expect state openId == "dm-t-acme-juno-demo1"
+  expect text "message-dm-t-acme-juno-demo1-1-0" == "hey"
   expect tree missing "found"
   back
   clock settle

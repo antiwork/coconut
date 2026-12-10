@@ -1,7 +1,7 @@
 // The data module of Coconut on Exact. Paired with a Mac, it answers the screens from the state of the Mac's Coconut,
 // read through the relay with the tunnel of the Mac (tunnel.ts, tunnel/, docs/relay-transport.md), and sends messages
 // with their files, stops and reads back to it. Before a pairing it shows a pairing code; "Look around with
-// demo data" answers from preview.json, a copy of a preview fixture, and the Gumroad space of
+// demo data" answers from preview.json, a copy of a preview fixture, and the space of
 // its space preview (team-preview.json), in memory until the app launches again.
 //
 // The connection. The relay takes a socket without headers only with a socket ticket (`prepare` asks for it over
@@ -365,36 +365,23 @@ const build = (): State => {
     }
   }
 
-  // The first agent has a turn that stopped on an error of the model's
-  // service: the stop stays where it happened, and the row of the agent shows no state for it.
-  const first = fx.bots.find((b) => !b.archived && !b.chat_of);
-  const releases = first ? chats.get(first.id) : undefined;
-  if (first && releases) {
-    const at = (releases.messages[0]?.at ?? 0) - 10 * MINUTE;
-    releases.messages.unshift(
-      message('demo-stopped-1', 'text', true, at, 'Ship the retry fix.', { reads: true }),
-      message('demo-stopped-2', 'activity', false, at + MINUTE, stoppedLine('The model provider returned a server error before this reply completed.')),
-    );
-  }
-
   // A space has no chat of people (people write to people in Messages): the demo has its space agent only.
   // The space agent of the demo space, in its one-to-one chat (`openDirect`).
   chats.set(DEMO_SPACE_AGENT, {
-    id: DEMO_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
+    id: DEMO_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Juno', title: 'Juno', label: 'Juno',
     run: null, unread: 1, readMark: '', queue: [], coconut: false, directAgent: DEMO_SPACE_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${DEMO_SPACE_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
-      message(`${DEMO_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
+      message(`${DEMO_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Juno' }),
       // Two photos that the agent sent one after another, each with its caption: one row (directRows).
       ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${DEMO_SPACE_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
-        author: 'Gumclaw', from: `assistant ${DEMO_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/demo/${name}.png`, file: '', url: `assets/demo/${name}.png`, caption, width: 1260, height: 810 }],
+        author: 'Juno', from: `assistant ${DEMO_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/demo/${name}.png`, file: '', url: `assets/demo/${name}.png`, caption, width: 1260, height: 810 }],
       })),
-      // Three tables, to test how a table sets its rows: three short columns, four columns with a long last cell, six columns.
+      // A table of the held payouts.
       ...[
-        '| Account | Held | Decision |\n| --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
-        '| Account | Held | Decision | Why |\n| --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | The seller changed the bank account twice this month. The second change came one day before the payout. |\n| studio-a | $420 | Release | Both refunds are under $50 and the buyers wrote to us. |',
-        '| Account | Held | Decision | Country | Since | Owner |\n| --- | --- | --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | Ireland | Nov 2 | Support |\n| studio-a | $420 | Release | Germany | Oct 11 | Finance |\n| norah.k | $1.2k | Hold stands | Kenya | Dec 1 | Support |',
-      ].map((body, i) => message(`${DEMO_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Gumclaw' })),
+        '| Account | Held | Decision |\n| --- | --- | --- |\n| paperhouse | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
+      ].map((body, i) => message(`${DEMO_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Juno' })),
+      message(`${DEMO_SPACE_AGENT}-4`, 'text', false, -23 * MINUTE + 10 * SECOND, 'Three holds stand until the sellers answer. I released three, and one is in review.', { author: 'Juno' }),
     ],
   });
   // A chat that the person started with the space agent, with a question of an earlier version of the app and the answer that the person tapped: plain messages now.
@@ -403,10 +390,10 @@ const build = (): State => {
     ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id: offsite, title: 'Plan the team offsite', label: 'Plan the team offsite', unread: 0, thread: 'demooffsite',
     messages: [
       message(`${offsite}-1`, 'text', true, -3 * HOUR, 'Plan the team offsite\nTwo days in May, for 8 people.', { reads: true }),
-      message(`${offsite}-2`, 'text', false, -3 * HOUR + MINUTE, 'Two hotels have rooms for 8 on 14 and 15 May. **Lakeside** is quieter, **City Center** is closer to the office.', { author: 'Gumclaw' }),
-      message(`${offsite}-3`, 'text', false, -3 * HOUR + MINUTE, 'Which hotel?\n- Lakeside\n- City Center', { author: 'Gumclaw' }),
+      message(`${offsite}-2`, 'text', false, -3 * HOUR + MINUTE, 'Two hotels have rooms for 8 on 14 and 15 May. **Lakeside** is quieter, **City Center** is closer to the office.', { author: 'Juno' }),
+      message(`${offsite}-3`, 'text', false, -3 * HOUR + MINUTE, 'Which hotel?\n- Lakeside\n- City Center', { author: 'Juno' }),
       message(`${offsite}-4`, 'text', true, -3 * HOUR + 3 * MINUTE, 'Chose: Lakeside', { reads: true }),
-      message(`${offsite}-5`, 'text', false, -3 * HOUR + 4 * MINUTE, 'Booked **Lakeside** for 14 and 15 May. I will send the agenda tomorrow.', { author: 'Gumclaw' }),
+      message(`${offsite}-5`, 'text', false, -3 * HOUR + 4 * MINUTE, 'Booked **Lakeside** for 14 and 15 May. I will send the agenda tomorrow.', { author: 'Juno' }),
     ],
   });
   // A chat about a page.
@@ -415,7 +402,7 @@ const build = (): State => {
     ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id: summary, title: 'Weekly summary', label: 'Weekly summary', unread: 0, thread: 'demopage', selfClosed: false,
     messages: [
       message(`${summary}-1`, 'text', true, -5 * HOUR, 'Add the refunds to the weekly summary.', { reads: true }),
-      message(`${summary}-2`, 'text', false, -5 * HOUR + MINUTE, 'Added. The page shows them under Highlights.', { author: 'Gumclaw' }),
+      message(`${summary}-2`, 'text', false, -5 * HOUR + MINUTE, 'Added. The page shows them under Highlights.', { author: 'Juno' }),
     ],
   });
   return { zero: null, chats, agents, spaceName: demoSpace.name, counter: 0, mainId: DEMO_MAIN };
@@ -444,8 +431,8 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number)
   add('00000000-0000-4000-8000-000000000001', message('demo-long-releases', 'text', false, rel('2026-09-08T11:40:00Z'),
     'Here is the retry fix.\n\nWhat changed:\n- The job keeps its idempotency key after a timeout.\n- A second try reuses the key, so the payment goes out once.\n\n'
     + '```ruby\nkey = payout.idempotency_key ||= SecureRandom.uuid\n```\n\nAll 212 payout specs pass.\n\nShall I open the pull request?'));
-  add(sidekiq, message('demo-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in store · 4s', {
-    title: 'bin/rails runner Jobs.queues', detail: 'cd ~/store && bin/rails runner \'Jobs.queues.each { |q| puts "#{q.name} #{q.size}" }\'',
+  add(sidekiq, message('demo-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in shop · 4s', {
+    title: 'bin/rails runner Jobs.queues', detail: 'cd ~/shop && bin/rails runner \'Jobs.queues.each { |q| puts "#{q.name} #{q.size}" }\'',
     from: `assistant:${sidekiq}`,
   }));
 };
@@ -723,8 +710,8 @@ interface LiveDirect {
 }
 let liveSpaces: LiveSpace[] = [];
 const SPACE_PAGE = 50;
-// The demo's space agent, by the id that `openDirect` opens for the space bot ID `t-gumroad-gumclaw`.
-const DEMO_SPACE_AGENT = 'dm-t-gumroad-gumclaw';
+// The demo's space agent, by the id that `openDirect` opens for the space bot ID `t-acme-juno`.
+const DEMO_SPACE_AGENT = 'dm-t-acme-juno';
 // A chat with a space agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
 const threadChatId = (agent: string, thread: string): string => (thread === '' || thread === 'main' ? `dm-${agent}` : `dm-${agent}-${thread}`);
 // The chats that the person deleted (archived on this Mac): the list of the Mac leaves them out, so the phone
@@ -2354,7 +2341,7 @@ const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
 
-// The spaces that a page can go to: the Mac's, or in the demo the Gumroad space of its space preview.
+// The spaces that a page can go to: the Mac's, or in the demo the space of its space preview.
 const spacesNow = (): { room: string; name: string; state: string }[] => (useLive ? spaceRows : [{ room: demoSpace.room, name: demoSpace.name, state: 'active' }]);
 
 // The share items of a page (PageShareItem.items): one for each active space of this Mac, Stop for a space that has the
@@ -2978,8 +2965,8 @@ let demoInbox: { items: IssueRow[]; said: Map<string, IssueSaid[]>; count: numbe
 const demoIssues = (): NonNullable<typeof demoInbox> => {
   if (demoInbox) return demoInbox;
   const issue = (number: number, at: number, title: string, body: string, extra: Partial<IssueRow> = {}): IssueRow => ({
-    id: `example/store#${number}`, repo: 'example/store', number, url: `https://example.com/store/issues/${number}`, pull_request: false, title, body,
-    tasks: issueTasks(body), state: 'open', labels: [], assignees: [], author: 'gumclaw', comments: 0, created_at: '', updated_at: '', at, ...extra,
+    id: `example/shop#${number}`, repo: 'example/shop', number, url: `https://example.com/shop/issues/${number}`, pull_request: false, title, body,
+    tasks: issueTasks(body), state: 'open', labels: [], assignees: [], author: 'juno', comments: 0, created_at: '', updated_at: '', at, ...extra,
   });
   const items = [
     issue(412, -40 * MINUTE, 'Choose what goes out with the refund email',
@@ -2987,12 +2974,12 @@ const demoIssues = (): NonNullable<typeof demoInbox> => {
       + '- [x] Send the email to both sellers\n- [ ] Add the date of the next payout\n- [ ] Post a note on the status page', { labels: ['support'] }),
     issue(408, -3 * HOUR, 'Keep the idempotency key on a payout retry',
       'A retry after a timeout made a new key, so a payout could go twice. This keeps the first key.\n\nAll 212 payout specs pass. Merge it on GitHub when you have read it.',
-      { pull_request: true, url: 'https://example.com/store/pull/408', labels: ['payouts'] }),
+      { pull_request: true, url: 'https://example.com/shop/pull/408', labels: ['payouts'] }),
     issue(397, -26 * HOUR, 'Which day should the weekly sales report go out?',
       'The report goes out on **Monday at 09:00 UTC** now.\n\nComment with the day you want, or close this issue to keep Monday.', { comments: 1 }),
   ];
-  const said = new Map<string, IssueSaid[]>([['example/store#397', [
-    { id: 'demo-1', author: 'gumclaw', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
+  const said = new Map<string, IssueSaid[]>([['example/shop#397', [
+    { id: 'demo-1', author: 'juno', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
   ]]]);
   demoInbox = { items, said, count: 0 };
   return demoInbox;

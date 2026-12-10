@@ -1,8 +1,8 @@
 {
-  "room": "gumroad",
-  "name": "Gumroad",
+  "room": "acme",
+  "name": "Acme",
   "people": [
-    "Sahil",
-    "Ershad"
+    "Maya",
+    "Leo"
   ]
 }
