@@ -1087,8 +1087,10 @@ files, zip, JSON and CSV from any app land at the route `/share`. The share exte
 it. The route shows the words to edit, the files, and a picker when the space has more than one agent; Send starts a new
 chat with the files, as the Send of the bar does. The extension needs the App ID `com.gumroad.coconut.share` with the App
 Group `group.com.gumroad.coconut`, a profile for it (`EXACT_IOS_SHARE_PROFILE`), and a new TestFlight binary (a new
-extension cannot ship as an update). The app gains the App Group, so its files and kept states change place (see the
-notification service above). Words that did not go wait in `shareKept`; the files do not, because their tokens end with
+extension cannot ship as an update). The app gets the App Group only for the inbox: the pinned Exact writes the group
+to the app as `ExactShareGroup` (`host/apple/extensions.mjs`, `shareInfo`), and only `ExactAppGroup`, which a widget or
+a Live Activity gives, moves the app's stores into the group (`WidgetContainer.swift`). So the share sheet moves no
+files or kept states, and the file lock behind `0xdead10cc` (above) stays out of the group. Words that did not go wait in `shareKept`; the files do not, because their tokens end with
 the launch.
 
 ### TestFlight for the Exact app
