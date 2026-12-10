@@ -1,9 +1,9 @@
 // The app boots and its data lands; add this app's own assertions.
 test "the app opens"
 
-// The default layout (the owner, 2026-12-04 and 2026-12-09): four tabs, Grow, Support, Ship and Chat, with Ask above
-// them. Grow opens first and shows the page of the Library with the key `grow` under its own title.
-test "the app starts on Grow, Support, Ship and Chat"
+// The default layout (the owner, 2026-12-04 and 2026-12-09): four tabs, Finance, Product, Support and Chat, with Ask above
+// them. Finance opens first and shows the page of the Library with the key `grow` under its own title.
+test "the app starts on Finance, Product, Support and Chat"
   tap "pair-demo"
   clock data
   clock settle
@@ -12,12 +12,12 @@ test "the app starts on Grow, Support, Ship and Chat"
   expect tree has "tab-product"
   expect tree has "tab-chats"
   expect tree missing "tab-home"
-  expect text "finance-title" == "Grow"
+  expect text "finance-title" == "Finance"
   expect tree has "tab-page-frame"
   expect tree missing "tab-page-missing"
   expect tree has "tell"
 
-test "Support and Ship each show their page"
+test "Product and Support each show their page"
   tap "pair-demo"
   clock data
   clock settle
@@ -31,10 +31,10 @@ test "Support and Ship each show their page"
   clock settle
   clock data
   clock settle
-  expect text "product-title" == "Ship"
+  expect text "product-title" == "Product"
   expect tree has "tab-page-frame"
 
-// A tab whose page is not in the Library says so and stays a tab: here the person deletes the page of Grow.
+// A tab whose page is not in the Library says so and stays a tab: here the person deletes the page of Finance.
 test "a tab whose page is missing says that an agent writes it"
   tap "pair-demo"
   clock data
@@ -59,7 +59,7 @@ test "a tab whose page is missing says that an agent writes it"
   clock settle
   clock data
   clock settle
-  expect text "finance-title" == "Grow"
+  expect text "finance-title" == "Finance"
   expect tree has "tab-page-missing"
   expect tree missing "tab-page-frame"
   expect tree has "tab-support"
@@ -86,7 +86,7 @@ test "One bar in Settings takes the tab bar away, and Show the tab bar brings it
   clock settle
   expect tree has "tab-finance"
   expect tree has "tab-chats"
-  expect text "finance-title" == "Grow"
+  expect text "finance-title" == "Finance"
 
 // Ask above the tab bar: its field takes the words, and Send starts a chat with the agent, which opens.
 test "Ask above the tabs starts a chat with the agent"

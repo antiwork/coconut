@@ -1,4 +1,4 @@
-// Coconut on Exact. The app opens on a tab bar with four tabs: Grow, Support and Ship, each the page of the Library with
+// Coconut on Exact. The app opens on a tab bar with four tabs: Finance, Product and Support, each the page of the Library with
 // the key `grow`, `support` or `ship` that an agent writes, and Chat, the chats; Ask is above the tab bar. One bar
 // (docs/exact.md, One bar) is the other layout, a switch of Settings: Home shows the blockers that need the person and
 // the work in progress; a blocker opens as a page of its own; the pins open the pages of the Library, All pages and
@@ -20,8 +20,8 @@ use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
 use attestationStatus, AttestationStatus from "@exact/attestation"
 
-// The tabs. `home` is Home of the one bar, which has no tab bar. finance, support and product are Grow, Support and
-// Ship. A route under `home` opens on the stack of the tab that shows.
+// The tabs. `home` is Home of the one bar, which has no tab bar. finance, product and support are Finance, Product
+// and Support. A route under `home` opens on the stack of the tab that shows.
 routes nav
   tab home "/"
     chat "/chat/:id"
@@ -39,13 +39,14 @@ routes nav
     // A pairing link of the Mac (`coconut://pair/<token>`), which the camera or a tap opened.
     pair "/pair/:token"
   tab finance "/finance"
-  tab support "/support"
   tab product "/product"
+  tab support "/support"
   tab chats "/chats"
 
-// The key of the Library page that a tab shows, and the name of the tab.
+// The key of the Library page that a tab shows, and the name of the tab (the owner, 2026-12-09: "finance product
+// support are the names"). The keys of the pages stay `grow`, `ship` and `support`.
 fn tabKey(tab: string): string = tab == "finance" ? "grow" : tab == "support" ? "support" : tab == "product" ? "ship" : ""
-fn tabName(tab: string): string = tab == "finance" ? "Grow" : tab == "support" ? "Support" : tab == "product" ? "Ship" : "Chat"
+fn tabName(tab: string): string = tab == "finance" ? "Finance" : tab == "product" ? "Product" : tab == "support" ? "Support" : "Chat"
 
 // One field of a line of the Decisions context: a tab or a line break inside a value becomes a space, so a label of
 // two lines makes no second field or row.
@@ -700,13 +701,13 @@ component Coconut
   action useDemo
     demo = true
 
-  // A tab. Grow, Support and Ship read the Library's list again each time they show, so a page that an agent just
+  // A tab. Finance, Product and Support read the Library's list again each time they show, so a page that an agent just
   // wrote is there.
   action pick(name: string)
     nav = select(nav, name)
     if tabKey(name) != ""
       libraryOpens = libraryOpens + 1
-  // The tab bar opens on Grow, and the one bar has only Home. A chat that a notification opened stays until Back.
+  // The tab bar opens on Finance, and the one bar has only Home. A chat that a notification opened stays until Back.
   task tabKept when mode != "pair" and (oneBar ? nav.tab != "home" : (nav.tab == "home" and top(nav).name != "chat")) key=`${oneBar}`
     after(1, keepTab)
   action keepTab
@@ -1817,7 +1818,7 @@ component Coconut
         button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
           image "symbol:sf/paperclip"
           text "Attach file"
-        // The way back from the one bar, on every screen of it: the tab bar with Grow, Support, Ship and Chat.
+        // The way back from the one bar, on every screen of it: the tab bar with Finance, Product, Support and Chat.
         hr
         button press=showTabs popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-show-tabs"
           image "symbol:sf/dock.rectangle"
@@ -2284,13 +2285,13 @@ component Coconut
                             text notifyDetail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId="settings-notifications-detail"
                         image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                     // The one bar: Home and one field to ask one agent, and no tab bar. Off is the default, the tab bar
-                    // with Grow, Support, Ship and Chat. One tap changes it, each way.
+                    // with Finance, Product, Support and Chat. One tap changes it, each way.
                     section
                       row
                         text "One bar" flex=1
                         Switch(on=oneBar, change=chooseOneBar, label="One bar", id="settings-one-bar")
                       footer
-                        text (layoutNote != "" ? layoutNote : oneBar ? `No tab bar. Home shows what needs you, and one field asks ${agentName}. Turn it off for the tabs Grow, Support, Ship and Chat.` : `Turn it on for no tab bar: Home shows what needs you, and one field asks ${agentName}.`) testId="settings-one-bar-note"
+                        text (layoutNote != "" ? layoutNote : oneBar ? `No tab bar. Home shows what needs you, and one field asks ${agentName}. Turn it off for the tabs Finance, Product, Support and Chat.` : `Turn it on for no tab bar: Home shows what needs you, and one field asks ${agentName}.`) testId="settings-one-bar-note"
                     // With the tab bar, every page of the Library opens from here.
                     if not oneBar
                       section
@@ -2539,7 +2540,7 @@ component Coconut
                   else
                     column flex=1 align-items="center" justify-content="center"
                       progress width=20 height=20 aria-label="Opening the file"
-              // Grow, Support and Ship: each the page of the Library with the key of its tab, in the frame of a page,
+              // Finance, Product and Support: each the page of the Library with the key of its tab, in the frame of a page,
               // under the bar of the tab (Settings at the left, the name of the tab). A tab whose page is missing
               // says so, and that an agent writes it. Only the tab that shows draws its page.
               if e.name == "finance" or e.name == "support" or e.name == "product"
@@ -2631,7 +2632,7 @@ component Coconut
         column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 32px)" translate=`0px ${tellPull}px` transition=(tellPulling or still ? "none" : "translate -exact-spring(600, 49, 1)") testId="tell-fade"
           row testId="tell-capsule"
             Composer(field="tell-input", value=tellDraft, edit=editBar, paste=pastePhoto, placeholder=`Ask ${agentName}`, about=false, canSend=barCanSend, send=sendTell, busy=false, running=false, stop=sendTell, focus=true, keys=(viewport.keyboardHeight > 0), still=still, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
-      // The tab bar (UITabBarController, iOS 26's glass): Grow, Support, Ship and Chat. Chat counts its unread chats.
+      // The tab bar (UITabBarController, iOS 26's glass): Finance, Product, Support and Chat. Chat counts its unread chats.
       // It hides under a chat, the photos, a file, the editor of a draft and the page of a blocker, and the one bar
       // has none.
       row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
@@ -2642,13 +2643,13 @@ component Coconut
         else
           button role="tab" aria-controls="panel-finance" aria-selected=(nav.tab == "finance") press=pick("finance") testId="tab-finance" flex=1
             image "symbol:sf/chart.xyaxis.line"
-            text "Grow"
+            text "Finance"
+          button role="tab" aria-controls="panel-product" aria-selected=(nav.tab == "product") press=pick("product") testId="tab-product" flex=1
+            image "symbol:sf/hammer.fill"
+            text "Product"
           button role="tab" aria-controls="panel-support" aria-selected=(nav.tab == "support") press=pick("support") testId="tab-support" flex=1
             image "symbol:sf/lifepreserver.fill"
             text "Support"
-          button role="tab" aria-controls="panel-product" aria-selected=(nav.tab == "product") press=pick("product") testId="tab-product" flex=1
-            image "symbol:sf/hammer.fill"
-            text "Ship"
           button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
             image "symbol:sf/bubble.left.and.bubble.right.fill"
             text "Chat"

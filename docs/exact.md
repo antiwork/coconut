@@ -18,7 +18,7 @@ in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: the tab bar with Grow, Support, Ship and Chat and Ask above it, Home, the page of a blocker, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
+| `app.contract` | The root: the tab bar with Finance, Product, Support and Chat and Ask above it, Home, the page of a blocker, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
 | `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the blocker with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
@@ -29,19 +29,19 @@ in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-The app opens on a tab bar with four tabs, Grow, Support, Ship and Chat, in that order (the owner, 2026-12-09: "ship
+The app opens on a tab bar with four tabs, Finance, Product, Support and Chat, in that order (the owner, 2026-12-09: "finance product support are the names"; the pages keep the keys `grow`, `ship` and `support`; and "ship
 support grow and chat tabs as the approach for now", after the one bar was the only layout from 2026-12-05). This is
 the default. The other layout is the one bar (below): Home at the root, no tab bar. A chat, a page, the photos, the
 editor of a draft, All pages, Settings and the page of a blocker open on the stack of the tab that shows (`push`). A
 swipe right goes back. The layout does not depend on the Mac: a Mac for one person and a Mac for a space show the same
 screens.
 
-Grow, Support and Ship are pages that an agent writes, not app code (AGENTS.md, the design rules). Each tab shows the
+Finance, Product and Support are pages that an agent writes, not app code (AGENTS.md, the design rules). Each tab shows the
 page of the Library with the key `grow`, `support` or `ship`, as a link `coconut://page/<key>` finds it: the page of
 the Library's list with that key, a page of this Mac before a page of a space; else the Mac looks for the key, which
 also finds a page that the list leaves out. The page shows in the frame of a page, under the bar of the tab: the
 person button at the left, which opens Settings, and the name of the tab. A tab whose page does not exist stays a tab
-and says "There is no Grow page yet", and that an agent writes it as a page with that key. A list of the Library that
+and says "There is no Finance page yet", and that an agent writes it as a page with that key. A list of the Library that
 did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
 there. Only the tab that shows draws its page. The app has no tile, blocker row, breach row or wait row of its own,
 and asks no route of the service for figures. In the demo the three pages are `assets/demo/pages/preview-grow.html`,
@@ -1287,13 +1287,13 @@ sooner once its parts are ready, and the Mac keeps December 31.
 | Dec 13–16 | Phase 6 for the iPhone: the Exact app under `com.gumroad.coconut` on TestFlight, tried on two phones, then the Swift iPhone app stops shipping |
 | Dec 17–31 | Phase 5, the Mac, then its part of phase 6: the Swift Mac app stops shipping |
 
-The tabs (Sahil, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Grow, Support, Ship and Chat
+The tabs (Sahil, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Finance, Product, Support and Chat
 (`HomeTab`, issue #628), and on 2026-12-02 the two starting arrangements Manager and Maker. The owner deleted the tab
 layout on 2026-12-04, a tab layout came back as the default the same night, and it was deleted on 2026-12-05. On
-2026-12-09 the owner asked for the four tabs back as the default. The native Grow, Support and Ship, their blockers
+2026-12-09 the owner asked for the four tabs back as the default. The native Finance, Product and Support, their blockers
 and their detail pages, the Inbox stack, the Search tab, the presets and the choice of agent in Ask stay gone from
 `exact/`; the commits that deleted them have the code. A screen for one company is a page that its agent writes
-(AGENTS.md, the design rules), not app code: the tabs Grow, Support and Ship show the pages with the keys `grow`,
+(AGENTS.md, the design rules), not app code: the tabs Finance, Product and Support show the pages with the keys `grow`,
 `support` and `ship`.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
@@ -1304,7 +1304,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 | 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (Model and Effort of the + menu), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
 | 2 Chat | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and blockers done: days, the New line, senders and quotes, photos with their viewer, blockers with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and blockers), the coconut that waits in photos and the working line, the editor of a draft blocker, and the queue (see Queue). Left: the editing, the holding, the search (removed with the tab layout) and the queue in Not ported, `BotMentions`, `LiveView` |
 | 3 Space | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
-| 4 Business and library | The tabs Grow, Support and Ship (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open chats and their deck) | Routes and tabs (`select(nav, name)`); Markdown for pages; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for pages may not be needed |
+| 4 Business and library | The tabs Finance, Product and Support (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open chats and their deck) | Routes and tabs (`select(nav, name)`); Markdown for pages; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for pages may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
 | 6 Release | Bundle ids, signing, TestFlight, Sparkle | Name the app `com.gumroad.coconut` so it replaces the Swift app; sign the IPA on CI as `testflight.yml` does (Exact has an EAS and a CI recipe); keys and a channel for updates. The Mac app keeps `com.gumroad.coconut.mac` and ships as `mac-release.yml` ships the Swift one |
 
