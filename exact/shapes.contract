@@ -341,6 +341,7 @@ shape Change
 // Whether the app is in front: a message that comes while it is in the background plays no tap (`hearing`).
 shape Page
   visibilityState: string
+  platform: string
 
 // The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader).
 shape Viewport
