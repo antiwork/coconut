@@ -6,6 +6,9 @@ adapter calls these loopback routes on the main listener, with the token of `<da
 
 - `POST /v1/gateway/poll` waits for turns of one agent folder, and for turns to stop. The request lists the turns that
   still run in the gateway. An adapter whose harness lacks a part of the chat names it (`lacking`) and gets no turn.
+  The runner of Coconut (runner/) marks its polls with `bundled: true`. Each other adapter is an outside adapter. While
+  an outside adapter of a home is connected, a bundled poll of that home gets no turn and `outside: true`, so one home
+  never has two answerers.
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `tool` and
   `done`. A `done` can carry `usage`: what the turn used, as an object with `harness` (the name of the harness), the
   fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`, `session`, `total` and `resumed`
@@ -89,6 +92,8 @@ class _Turn:
         self.taken, self.shown = 0.0, False
         # A delivered space file counts as an answer when the turn ends without text.
         self.file_sent = False
+        # Whether a bundled poll took the turn. Its stop goes to a poll of the same kind.
+        self.bundled = False
 
 
 class GatewayBridge:
@@ -97,6 +102,8 @@ class GatewayBridge:
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Condition()
         self.adapters: dict[str, float] = {}
+        # The last poll of an outside adapter of each home: a poll without `bundled` (poll).
+        self.outside: dict[str, float] = {}
         # What the harness of each home lacks for the team chat, while the polls of its adapter name it (LACKING).
         self.lacking: dict[str, str] = {}
         self.turns: dict[str, _Turn] = {}
@@ -140,6 +147,7 @@ class GatewayBridge:
         if lacking is not None and not (isinstance(lacking, str) and len(lacking) <= MAX_LACKING
                                         and LACKING.fullmatch(lacking)):
             raise ValueError('Name what the harness lacks as a short list of field names.')
+        bundled = data.get('bundled') is True
         active = {value for value in data.get('active') or [] if isinstance(value, str)}
         wait = max(0.0, min(float(data.get('wait', POLL_SECONDS)), POLL_SECONDS))
         started = time.monotonic()
@@ -152,24 +160,28 @@ class GatewayBridge:
             while True:
                 current = time.monotonic()
                 self.adapters[home] = current
+                if not bundled:
+                    self.outside[home] = current
+                # The runner of Coconut takes no turn of a home whose outside adapter is connected.
+                yields = bundled and current - self.outside.get(home, -ADAPTER_SECONDS) < ADAPTER_SECONDS
                 mine = [turn for turn in self.turns.values() if turn.home == home]
                 for turn in mine:
                     if turn.id in active:
                         turn.seen, turn.shown = current, True
-                    elif (turn.state == 'active' and not turn.shown
+                    elif (turn.state == 'active' and not turn.shown and turn.bundled == bundled
                           and turn.taken + HANDOFF_SECONDS < started):
                         # The adapter that got this turn did not show it, and an adapter of the home polls without
                         # it: nothing of the turn ran, so this poll takes it again.
                         turn.state, turn.created = 'pending', current
                 # A harness that lacks a part of the team chat gets no turn (team_turns.py posts the notice).
-                offered = [turn for turn in mine if turn.state == 'pending' and not lacking]
-                stopping = [turn for turn in mine if turn.state == 'stopping']
+                offered = [turn for turn in mine if turn.state == 'pending' and not lacking and not yields]
+                stopping = [turn for turn in mine if turn.state == 'stopping' and turn.bundled == bundled]
                 if offered or stopping or self.closed or current >= deadline:
                     break
                 self.lock.wait(deadline - current)
             for turn in offered:
                 turn.state, turn.seen = 'active', time.monotonic()
-                turn.taken, turn.shown = turn.seen, False
+                turn.taken, turn.shown, turn.bundled = turn.seen, False, bundled
             for turn in stopping:
                 self.turns.pop(turn.id, None)
             self.lock.notify_all()
@@ -179,6 +191,8 @@ class GatewayBridge:
         result = {'turns': [turn.request for turn in offered], 'stop': [turn.chat_id for turn in stopping]}
         if unknown:
             result['unknown'] = unknown
+        if yields:
+            result['outside'] = True
         return result
 
     def event(self, data: dict) -> dict:
