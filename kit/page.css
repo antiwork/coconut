@@ -1,7 +1,8 @@
 /* The design tokens and the article stylesheet of a page: the one copy for the apps (DocumentPage.swift) and for the
    index.html of a page folder (backend/coconut/page_index.py). A page looks like a screen of the app: one Swiss grid,
    ink and gray on one ground, hairlines and space in place of boxes. A page keeps the six chart colors of the kit.
-   The rules of a page. An agent writes the structure, and this stylesheet sets the look.
+   The rules of a Markdown page and the default of an HTML page. An HTML page can set its own look in a <style> of
+   its own: its rules come after this stylesheet and win.
    1. One column, at most 680 px wide, in the center of a wide window. On a phone the side margin is 24 px, the margin
       of the app. Each title, text, table and chart starts on that margin and ends on the margin at the other side.
    2. One typeface: the system font. Four sizes, the text styles of the app: footnote 13, subheadline 15, body 17 and
