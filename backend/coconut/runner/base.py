@@ -1,0 +1,109 @@
+"""The one interface of a harness for the runner (__main__.py). A harness module fills it and names its class HARNESS.
+
+A harness owns one run: the model calls, the context and the tools. The runner owns the rest: which turn runs, the
+session of each chat, what goes to the chat, the stop and the usage row. So a module says only these things:
+
+- where the program of the harness is, whether it is there and whether it is signed in;
+- the command line and the environment of one run for a chat, with the session to continue;
+- the input line that starts a turn, and the input line that stops it;
+- what one line of its output means, as events (Harness.events).
+
+The runner reads no store of a harness. It knows a session only by the ID that the harness printed.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+
+# The variables of the runner's environment that a harness process gets, with each LC_* variable (base_env): the
+# account, the shell, the locale, the terminal, the time zone, the temporary folder, the SSH agent, the TLS
+# certificates and the folder where Claude Code keeps its login. No key or token of the service reaches a harness.
+INHERITED = ('HOME', 'USER', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'TZ', 'SSH_AUTH_SOCK',
+             '__CF_USER_TEXT_ENCODING', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CLAUDE_CONFIG_DIR')
+
+
+def base_env() -> dict:
+    return {name: value for name, value in os.environ.items() if name in INHERITED or name.startswith('LC_')}
+
+
+def find_command(variable: str, name: str, *paths) -> str | None:
+    """The program of a harness: the path in the variable, the name on the PATH, or the first of `paths` that is there."""
+    named = os.environ.get(variable)
+    for path in (named, shutil.which(name), *paths):
+        if path and Path(path).is_file() and os.access(path, os.X_OK):
+            return str(path)
+    return None
+
+
+def env_file(path: Path) -> dict:
+    """The variables of a file of KEY=value lines. The file holds a key, so only the person of this Mac may read it:
+    a file that others can read gets mode 0600 here."""
+    try:
+        if path.stat().st_mode & 0o077:
+            os.chmod(path, 0o600)
+        lines = path.read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    found = {}
+    for line in lines:
+        name, mark, value = line.strip().partition('=')
+        name, value = name.removeprefix('export ').strip(), value.strip()
+        if mark and name and not name.startswith('#'):
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+                value = value[1:-1]
+            found[name] = value
+    return found
+
+
+class Harness:
+    # The name of the setting, and the name for a person.
+    name = ''
+    label = ''
+    # What the agent writes into the chat when the harness cannot run a turn.
+    MISSING = ''
+    SIGNED_OUT = ''
+
+    def __init__(self, data: Path):
+        # The data folder of the service. A harness keeps its key file in a folder of its own there.
+        self.data = data
+
+    def binary(self) -> str | None:
+        """The path of the program of the harness, or None when this Mac does not have it."""
+        raise NotImplementedError
+
+    def installed(self) -> bool:
+        return self.binary() is not None
+
+    def account(self) -> dict:
+        """`signed_in`, `account` (the label that the harness itself reports, or None) and `sign_in` (how a person signs
+        it in). More keys are facts for `status`, never a secret."""
+        raise NotImplementedError
+
+    def prepare(self, home: Path) -> None:
+        """Make the agent folder ready for a run. Most harnesses need nothing."""
+
+    def command_line(self, home: Path, session: str | None) -> tuple[list[str], dict]:
+        """The arguments and the environment of one run for a chat of the agent folder `home`. With `session`, the run
+        continues that session. The run works in `home`."""
+        raise NotImplementedError
+
+    def prompt(self, text: str) -> dict:
+        """The input line that starts a turn with this text."""
+        raise NotImplementedError
+
+    def stop(self) -> dict:
+        """The input line that stops the running turn."""
+        raise NotImplementedError
+
+    def events(self, line: str, run: dict):
+        """Yield the events of one line of the output. `run` is a dict of this one process, for what the harness must
+        remember between lines. The events:
+
+        - ('session', id): the session of the run. The runner keeps it for the next turn of the chat.
+        - ('send', key, text): one complete message of the agent. A key goes to the chat once.
+        - ('usage', fields): fields of the usage of the turn (usage.GATEWAY_USAGE). A later value replaces an earlier one.
+        - ('note', text): why a turn failed, for the log.
+        - ('end', outcome): the end of the turn: 'success', 'cancelled' or 'failed'.
+        """
+        raise NotImplementedError
