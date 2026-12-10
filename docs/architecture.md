@@ -108,8 +108,22 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   each home that the runner never answered counts as a home of an outside adapter, also an agent whose chat goes on
   later and whose adapter did not poll yet.
 - A record that cannot be read counts as no record: the file goes to `homes.json.bad`, and the start writes the home
-  of each agent with its chat on as `outside` again. Each write reads the file again under a lock and syncs it to the
-  disk, so `use` of a person and the running service never write over each other.
+  of each agent with its chat on as `outside` again, and as `unsure`: nobody knows now whether it has an outside
+  adapter. That is the safe side, and it stops the runner on a Mac where the runner answered by default. So the log of
+  the service, `status` of the runner (`unsure` of a home, and `note`) and the message of the chat when no adapter
+  answers there say what a person does: run `use mote` if this Mac has no program of its own for this agent. A home
+  leaves `unsure` when an outside adapter polls for it, and `use` empties it.
+- One lost record is different: the data folder has the file `harness`. Only `use` of a person writes that file, no
+  outside adapter does, and `use` had emptied `outside`. So the start writes no home as `outside`. Each home has the
+  wait of 90 seconds below instead, in which an outside adapter that still runs polls and gets its home back. `chosen`
+  stays false, because it would end that wait. The sessions of the runner (`<data>/runner/sessions.json`) are not
+  used as such evidence: they are kept by chat, not by home, and they stay when an outside adapter takes a home after
+  the runner.
+- Each write reads the file again under a lock and syncs it to the disk, so `use` of a person and the running service
+  never write over each other. A write that fails, for example on a full disk, loses nothing while the service runs:
+  the service keeps the record, reads no older file over it, and writes it again at each later change and at most
+  each 5 seconds. A data folder whose `runner/` cannot be written does not stop the start of the service. `status`
+  only reads: it makes, moves and writes no file.
 - A data folder without the record is from before the runner, or new. At the first start, each agent that already
   answers in its chats got that from an outside adapter, so its home goes into `outside`. So a Mac with an outside
   adapter that updates to the runner sees one new process that takes no turn.
@@ -117,7 +131,8 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 - On a Mac without a home in `outside`, the runner gets no turn of a home for 90 seconds
   (`gateway_bridge.GRACE_SECONDS`) after its first poll for the home, or after the chat of the agent went on, so an
   outside adapter polls first: its poll waits at most 25 seconds, and after a fault it tries again at most 60 seconds
-  later. A home in `bundled` has no such wait. A turn that comes in the wait is not dropped: it waits for the end of
+  later. The wait is counted in the running service, so it begins again after a restart, from the first poll of the
+  runner for the home. A home in `bundled` has no such wait. A turn that comes in the wait is not dropped: it waits for the end of
   the wait (`team_turns.TeamTurns._team_turn`). At worst, the first message to a new agent in those 90 seconds gets
   its answer up to 90 seconds later. With the runner off, and for a home of an outside adapter, no turn waits longer.
 - Only a person empties `outside`: `python -m coconut.runner use mote` (or `use claude-code`) does it and sets
@@ -134,10 +149,12 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   Mac needs no install. The agent folder is the home of mote. The key of the model is in `<data>/mote/mote.env`
   (mode 0600) on a new Mac. An agent folder that is a mote home already, with one of the key names in its own `.env`,
   runs with the key of that file, and the runner copies no key from one file to the other. Of a key file, the mote
-  process gets only the key names and the address of the model. Such a home stays as it is: mote makes its files only
+  process gets only the variables that a provider of mote reads: the key names, the key that the `config.json` names,
+  the address of the model (`ANTHROPIC_BASE_URL`, `ANTHROPIC_VERTEX_BASE_URL`, `OPENAI_BASE_URL`) and
+  `GOOGLE_APPLICATION_CREDENTIALS`. Such a home stays as it is: mote makes its files only
   in a folder without `config.json`, and the runner writes `config.json` only when the folder is a mote home that
-  names no owner, because mote runs no turn without one. A `config.json` of another program stays, and the agent says
-  that the Mac is not set up. A home with `.git` in it gets one commit for each turn:
+  names no owner, because mote runs no turn without one. That file keeps its mode. A `config.json` of another program
+  stays, and the agent says so in the chat: Coconut did not write there, choose another folder for the agent. A home with `.git` in it gets one commit for each turn:
   mote does that for each home under git (`mote git`), with or without the runner.
 - `claude-code` runs `claude -p` with the login of the person on the Mac. Coconut copies no token.
 - A run has full access to the Mac, as the person at the Mac has. mote runs each shell command without a question, and
