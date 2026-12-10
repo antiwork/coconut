@@ -4,7 +4,7 @@ A dashboard is one screen of the work of a space: number tiles, then one list of
 
 ## Save a dashboard
 
-`dashboard.html`, beside this guide, is the whole page. Do not change it and do not write your own. The page draws its data from the script `display-state`. A saved page needs only `dashboard.html` and the data. The command below needs `jq`. Its path of `dashboard.html` starts at the folder that holds `skills/`; use the path of the file beside this guide on your Mac. It writes the arguments of the save to `dashboard-save.json`:
+`dashboard.html`, beside this guide, is the whole page of the plain dashboard. It is one ready template, not the only form: an agent can write a dashboard of its own design as an HTML page (`pages.md`, "An HTML page"). The page draws its data from the script `display-state`. A saved page needs only `dashboard.html` and the data. The command below needs `jq`. Its path of `dashboard.html` starts at the folder that holds `skills/`; use the path of the file beside this guide on your Mac. It writes the arguments of the save to `dashboard-save.json`:
 
 ```
 jq -n --rawfile html skills/coconut/references/dashboard.html '{
@@ -50,5 +50,4 @@ The list shows `alert`, then `waiting`, `needs` and `todos`.
 2. A tile holds a number and nothing else. At most six tiles.
 3. Leave out a group that the dashboard does not have. Do not send an empty one.
 4. Change the dashboard when its data changes.
-5. Write "No. 377", not a number sign: Coconut refuses a page whose text looks like a color value, and then the page keeps its last version.
-6. A tile with no value yet shows an empty line, so never send one. Send the last value that exists, and write its day in `note`: "Yesterday: 82". Never invent a value. When no value exists, leave out the tile.
+5. A tile with no value yet shows an empty line, so never send one. Send the last value that exists, and write its day in `note`: "Yesterday: 82". Never invent a value. When no value exists, leave out the tile.

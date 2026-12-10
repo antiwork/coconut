@@ -42,7 +42,7 @@ MISSING = 'data:image/svg+xml,' + quote(re.sub(r'\s+', ' ', '''<svg xmlns="http:
 font-family="-apple-system, system-ui, sans-serif" font-size="13" text-anchor="middle" dominant-baseline="middle">
 This photo is not on this Mac.</text></svg>'''))
 
-POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
           "frame-src 'none'; form-action 'none'; base-uri 'none'")
 # The content security policy does not cover WebRTC, so the page loses its constructors before any other script runs.
 # A frame that the page adds has an origin of its own (sandbox), so the page cannot take them from there.

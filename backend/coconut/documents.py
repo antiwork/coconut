@@ -4,9 +4,9 @@ A page belongs to the agent that saved it, under a key that the agent chooses. A
 content and adds a version, so an agent updates one page and never makes a copy of it. A page is Markdown, which
 the phone draws natively, or HTML, which the phone shows in a closed web view with the design tokens of Coconut.
 
-Coconut owns the style of a page and the agent owns its structure. A save of HTML fails when the code of the page sets
-its own font, writes a color as a value and not as a token, or loads something from the network. The reason goes back
-to the agent, which then fixes the page. A save of Markdown always works, and its answer can have notes: what the page
+An HTML page owns its look: its own fonts, colors, CSS and scripts, as any web page. The kit (kit/page.css) is only
+its default. A save of HTML fails only when the page loads a file or uses the network, because a page is a closed
+snapshot. The reason goes back to the agent, which then fixes the page. A save of Markdown always works, and its answer can have notes: what the page
 can do better, for the rules that Coconut can check exactly (page_notes). A page can end on a date. After that
 date the Library no longer shows it. The person can pin a page, and the Library shows the pinned pages first.
 
@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, time as day_time, timedelta, timezone
-from functools import cache
 from html.parser import HTMLParser
 
 SCHEMA = '''
@@ -40,69 +39,20 @@ LONGEST_LIFE = timedelta(days=366)
 AUDIENCES = ('private', 'team')
 
 # The page rules of HTML read only the code of a page, which an HTML parser finds: the CSS of its <style> elements
-# and style attributes, its scripts and event attributes, its tags, and the color attributes of its tags. The text of
+# and style attributes, its scripts and event attributes, and its tags. They are about loads only: the look of an
+# HTML page is its own (fonts, colors, classes, any CSS and any script). The text of
 # the page can say anything, for example "PR #377", "Last fetch: 10:00" or 'style="color:red"'. The content security
 # policy of the phone is the real guard against loads. These rules tell the agent what to fix.
-_COLOR_NAMES = ('red|green|blue|black|white|gray|grey|orange|yellow|purple|pink|brown|cyan|magenta|navy|teal|maroon|'
-                'olive|lime|aqua|silver|gold|indigo|violet|crimson|coral|salmon|tomato|orchid|turquoise|khaki|beige|'
-                'lavender|steelblue|skyblue|darkblue|darkred|darkgreen|lightblue|lightgray|lightgrey|darkgray|darkgrey')
-_HEX = r'(?<![\w.$-])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])'
-_COLOR_ADVICE = ('Use a token: var(--c1) to var(--c6), var(--text), var(--text-2), var(--bg), var(--surface) or '
-                 'var(--line), or coconut.palette in a script.')
-_FONT = 'The page sets a font. Remove it: Coconut sets the font of each page.'
-_HEX_REASON = 'The page writes a color as a hex value. ' + _COLOR_ADVICE
-_NAME_REASON = 'The page writes a color by name. ' + _COLOR_ADVICE
 _UNREADABLE = ('The page has HTML that Coconut cannot read. Write plain HTML: give each tag its end, and remove '
                'sections such as <![...]>.')
 _FILE = 'The page loads another file. Coconut gives d3 and Plot to each page. Put everything else in the page.'
 _NETWORK = 'The page loads something from the network. Pages have no network access. Put the data in the page.'
-_COLOR_PROPERTY = r'(?:color|background(?:-color)?|fill|stroke|border(?:-[a-z]+)?|outline|box-shadow|text-shadow)'
-
-
-class _ColorByName:
-    """The rule "a color by name": a color property whose value has a color name, or a color name in quotes.
-
-    It has the `search` of a pattern. One pattern with a lazy scan from each property to the end of its value took
-    minutes on a long value without an end, for example "color:" 80,000 times. Here the value of the first property
-    of each declaration is read once. A later property of the same declaration has its value inside that one.
-    """
-    _property = re.compile(_COLOR_PROPERTY + r'\s*:', re.I)
-    _name = re.compile(r'\b(?:' + _COLOR_NAMES + r')\b', re.I)
-    _quoted = re.compile(r'[\'"`]\s*(?:' + _COLOR_NAMES + r')\s*[\'"`]', re.I)
-    _end = re.compile(r'[;{}]')
-
-    def search(self, text: str) -> bool:
-        if self._quoted.search(text):
-            return True
-        start = 0
-        while found := self._property.search(text, start):
-            end = self._end.search(text, found.end())
-            stop = end.start() if end else len(text)
-            if self._name.search(text, found.end(), stop):
-                return True
-            start = stop
-        return False
-_COLOR_ATTRIBUTES = {'fill', 'stroke', 'color', 'bgcolor', 'stop-color', 'flood-color', 'lighting-color'}
 _FILE_TAGS = {'link', 'iframe', 'object', 'embed', 'base', 'frame', 'applet'}
 _LOAD_ATTRIBUTES = {'src', 'srcset', 'poster', 'action', 'data', 'href', 'xlink:href', 'background'}
 _REMOTE = re.compile(r'^\s*(?:[a-z][a-z0-9+.-]*:)?//', re.I)
 # (the part of the page, the pattern, the reason). "css" is the text of each <style> element and style attribute
-# without its selectors, and "scripts" the text of each script and event attribute without its comments. "code" is both. The rules are wide
-# on purpose: a refused page costs the agent one fix, and a page with its own colors breaks the look of the Library.
+# without its selectors, and "scripts" the text of each script and event attribute without its comments. "code" is both.
 HTML_RULES = (
-    ('code', re.compile(r'font-family|fontFamily|\bfont\s*:', re.I), _FONT),
-    ('css', re.compile(_HEX, re.I), _HEX_REASON),
-    ('scripts', re.compile(_HEX, re.I),
-     _HEX_REASON + ' If it is an element ID or a number, write it another way, for example "No. 377".'),
-    ('code', re.compile(r'\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\s*\(', re.I),
-     'The page writes a color as a function. ' + _COLOR_ADVICE),
-    ('code', _ColorByName(), _NAME_REASON),
-    ('scripts', re.compile(r'\bd3\.(?:scheme|interpolate(?:Rgb|Hsl|Lab|Hcl|Cubehelix|Turbo|Viridis|Inferno|Magma|'
-                           r'Plasma|Warm|Cool|Rainbow|Sinebow|Blues|Greens|Greys|Oranges|Purples|Reds|Spectral|RdBu|'
-                           r'RdYlGn))'),
-     'The page uses a color scheme of d3. ' + _COLOR_ADVICE),
-    ('colors', re.compile(_HEX + r'|\b(?:rgba?|hsla?)\s*\(|^\s*(?:' + _COLOR_NAMES + r')\s*$', re.I),
-     'A tag has a color attribute with a value. ' + _COLOR_ADVICE),
     ('code', re.compile(r'@import\b|url\(\s*[\'"]?\s*(?:[a-z][a-z0-9+.-]*:)?//', re.I), _NETWORK),
     ('scripts', re.compile(r'\bfetch\s*\(|\b(?:XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|'
                            r'\bimport\s*\('),
@@ -144,28 +94,20 @@ class _PageCode(HTMLParser):
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.parts = {'css': [], 'scripts': [], 'colors': []}
+        self.parts = {'css': [], 'scripts': []}
         self.reasons = []
-        # The class names of the tags, and the whole text of each <style>, with its selectors (_unknown_classes).
-        self.classes, self.styles = set(), []
         self.element = None
 
     def handle_starttag(self, tag, attributes):
         self.element = tag if tag in ('style', 'script') else None
-        if tag == 'font':
-            self.reasons.append(_FONT)
         if tag in _FILE_TAGS or (tag == 'script' and any(name == 'src' for name, _ in attributes)):
             self.reasons.append(_FILE)
         for name, value in attributes:
             value = value or ''
             if name == 'style':
                 self.parts['css'].append(_declarations(value))
-            elif name == 'class':
-                self.classes.update(value.split())
             elif name.startswith('on'):
                 self.parts['scripts'].append(_script_code(value))
-            elif name in _COLOR_ATTRIBUTES:
-                self.parts['colors'].append(value)
             elif name in _LOAD_ATTRIBUTES and name != 'href' and any(
                     _REMOTE.match(part) for part in value.split(',')):
                 self.reasons.append(_NETWORK)
@@ -182,45 +124,11 @@ class _PageCode(HTMLParser):
             self.parts['scripts'].append(_script_code(data))
         elif self.element == 'style':
             self.parts['css'].append(_declarations(data))
-            self.styles.append(data)
-
-
-_CLASS = re.compile(r'\.(-?[_a-zA-Z][\w-]*)')
-_CSS_COMMENT = re.compile(r'/\*.*?(?:\*/|\Z)', re.S)
-
-
-def _selector_classes(css: str) -> set[str]:
-    """The class names in the selectors of a stylesheet: the text before each "{", in one pass, as _declarations."""
-    parts = re.split(r'([{}])', _CSS_COMMENT.sub(' ', css))
-    return set(_CLASS.findall(' '.join(part for part, mark in zip(parts, parts[1:]) if mark == '{')))
-
-
-@cache
-def kit_classes() -> frozenset[str] | None:
-    """The parts of the kit (kit/): each class that page.css styles, and each class that
-    page.js gives a block, such as "lead". None on a Mac without the kit, which then skips the check."""
-    from .page_index import KIT
-    try:
-        css, script = (KIT / 'page.css').read_text(), (KIT / 'page.js').read_text()
-    except OSError:
-        return None
-    given = re.findall(r'classList\.add\("([\w-]+)"|className = "([\w -]+)', script)
-    return frozenset(_selector_classes(css) | {name for found in given for text in found for name in text.split()})
-
-
-def _unknown_classes(page: _PageCode) -> list[str]:
-    """The classes of a page that neither the kit nor the page itself defines: a <style> of the page, or a script of
-    the page that names the class, for example to find its elements."""
-    kit = kit_classes()
-    if kit is None:
-        return []
-    named = set(re.findall(r'[\w-]+', ' '.join(page.parts['scripts'])))
-    return sorted(page.classes - kit - _selector_classes(' '.join(page.styles)) - named)
 
 
 def page_problems(content: str, kit: bool = False) -> list[str]:
-    """The page rules that an HTML document breaks, each reason once. With `kit` (a save of an agent), also a class
-    that neither the kit nor the page defines: a page of another Mac never meets this rule (team_store.page_fields).
+    """The page rules that an HTML document breaks, each reason once: a load of a file, or a use of the network.
+    The look of the page is not a rule. `kit` is kept for the callers and has no effect.
 
     The HTML parser of Python can raise on some markup, for example an AssertionError for a marked section with an
     unknown keyword such as <![foo]> on some versions. That is a problem of the page, not of the service: a local save
@@ -237,13 +145,6 @@ def page_problems(content: str, kit: bool = False) -> list[str]:
     for part, pattern, reason in HTML_RULES:
         if reason not in problems and any(pattern.search(text) for text in parts[part]):
             problems.append(reason)
-    unknown = _unknown_classes(page) if kit else []
-    if unknown:
-        problems.append(f'The page uses classes that neither the kit nor a <style> of the page defines: '
-                        f'{", ".join(unknown[:20])}. Use the blocks of the kit: <p class="lead">, <aside class="callout '
-                        f'note"> (or tip, important, warning, caution), <figure class="chart" data-spec=\'...\'>, '
-                        f'<pre class="mermaid">, a <table>. The kit also styles: {", ".join(sorted(kit_classes()))}. '
-                        f'Or define the class in a <style> of the page.')
     return problems
 
 

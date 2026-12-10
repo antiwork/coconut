@@ -1,6 +1,6 @@
 # Pages of the Library
 
-An agent saves a page with `coconut page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. Coconut sets the font, the colors and the space of each page. The agent writes the words, the numbers and the blocks. Follow the rules below exactly, and the page looks right: its quality comes from the rules and the blocks, not from your taste.
+An agent saves a page with `coconut page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. A page is Markdown or HTML. Coconut sets the font, the colors and the space of a Markdown page: the agent writes the words, the numbers and the blocks, and the rules below make it look right. An HTML page is a screen that the agent designs itself ("An HTML page").
 
 ## Save a page
 
@@ -122,13 +122,15 @@ The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one mess
 
 ## An HTML page
 
-Use HTML only when no block can show the thing, for example a game or a custom drawing. Coconut refuses the save of an HTML page that sets a font, writes a color as a value (hex, name or function), uses a color scheme of d3, loads another file, or uses the network. Write each color as a token: `var(--c1)` to `var(--c6)`, `var(--text)`, `var(--text-2)`, `var(--bg)`, `var(--surface)`, `var(--line)` or `var(--alert)` (the red of a danger), or `coconut.palette` (the six chart colors) in a script. The page has d3 and Plot (Observable Plot), and the same stylesheet and blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. Light and dark mode come from the tokens.
+Use HTML when the page is a screen of its own: a dashboard, an interactive view, a game, a custom drawing. An HTML page owns its look. It can set its own fonts (a font of the device by name, or a font in the page as a `data:` address in `@font-face`), colors, layout, animation and scripts, as any web page does, and Coconut refuses none of that. Design it well: a page that a person opens each day deserves real design, with its own hierarchy, charts and color, in light and in dark mode (`prefers-color-scheme`).
 
-Use only the parts of the kit. Coconut refuses a class that neither the stylesheet of the kit nor a `<style>` of the page defines, and the refusal lists the classes of the kit. A class that a script of the page names, for example to find its elements, passes.
+Two limits stay, because a page is a closed snapshot. It cannot load another file (a `<link>`, an `<iframe>`, a script with `src`, an image at a web address), and it cannot use the network (`fetch`, a web socket). Put the styles, the scripts and the data in the page. Coconut refuses a save that breaks one of the two, and names the reason.
+
+The kit is there when you want it, and it is only a default. The page has d3 and Plot (Observable Plot), the tokens of the app (`var(--bg)`, `var(--text)`, `var(--text-2)`, `var(--line)`, `var(--c1)` to `var(--c6)`, `var(--alert)`, and `coconut.palette` in a script), and the same blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. A rule of the page wins over a rule of the kit.
 
 ## The rules of every page
 
-1. **Blocks first.** Write Markdown with the blocks above. Never set a font, a color or a space yourself.
+1. **Blocks first, in Markdown.** A Markdown page is made of the blocks above, and Coconut sets its font, colors and space. An HTML page sets its own (see "An HTML page"); rules 5, 7, 8 and 9 are about Markdown blocks and do not bind it.
 2. **The lead says the one thing.** It names the period or the scope, and it is true for all the data. When part of the data is missing or has no value, the lead says so. Wrong: "Your agents spent $5.26 this week." when 99% of the tokens have no price. Right: "From Nov 23 to Nov 29, the usage with a price cost $5.26. 99% of the tokens had no price."
 3. **Only numbers from a tool or a file.** Never invent, guess or fill a number. When a tool gives a judgment, such as a status or a change, copy it. Do not compute it yourself.
 4. **One format for each kind of number.** Never write three decimals.
