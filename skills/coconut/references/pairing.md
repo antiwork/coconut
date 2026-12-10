@@ -12,7 +12,7 @@ The phones of this Mac must be on: `coconut settings team-phones on`. Before a p
 
 `<member>` is the member of the space who owns the phone. A new name makes a new member. A message can hold only `pair <code>`. Then the member is the sender of the message: use the name of the sender as `<member>`. The phone then pairs by itself.
 
-Add `--of <member ID>` when the member also writes from a Mac of their own in the space. The phone then also reads and answers the GitHub issues that the agents opened for that person. No command lists the member IDs of such members today. Ask the operator for the member ID, and do not guess one. Without `--of`, the pairing still works: the phone gets a new member with the same name. That phone does not show the issues of the person. Tell the person that.
+Add `--of <member ID>` when the member also writes from a Mac of their own in the space. The phone is then that person in the list of the space, in place of a second member. It changes nothing else: the phone has its own private chat, and a question for the person is a GitHub issue, not a part of the phone. No command lists the member IDs of such members today. Ask the operator for the member ID, and do not guess one. Without `--of`, the pairing still works: the space lists the phone as a second member with the same name.
 
 The person may send you the whole sentence that the phone copies instead of a bare code: "Pair my iPhone with Coconut on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." Take the code out of it, and use the name of the sender as `<member>`.
 
