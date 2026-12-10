@@ -516,6 +516,39 @@ test "a drag left on the chat shows the times of its messages"
   expect state timePull == 0
   expect state timeDragging == false
 
+// The look of a chat in dark mode (the owner, 2026-12-10: "too little margin between bubbles, the white is an intense
+// background for the chat bubble in dark mode"). The bubble of the person is the raised level, not near white. Three
+// bubbles in a row: the one in the middle has the same space above and below it, the ground shows 2 points above a
+// bubble, and the next bubble starts at most 6 points under it. The agent's words start at most 20 points under a bubble.
+test "in dark mode the bubble of the person is not white, and bubbles in a row sit 6 points apart"
+  prefer prefers-color-scheme dark
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-demo-coconut"
+  clock settle
+  clock data
+  type "chat-input" "Thanks for that"
+  tap "composer-send"
+  clock settle
+  type "chat-input" "One more thing"
+  tap "composer-send"
+  clock settle
+  type "chat-input" "Tag me as the reviewer"
+  tap "composer-send"
+  clock settle
+  clock data
+  expect sample "message-demo-coconut-q2-0" at 5 16 == "#2c2c2e" within 2
+  expect sample "row-demo-coconut-q2" at 330 2 == "#0f0f11" within 2
+  expect sample "row-demo-coconut-q3" at 330 2 == "#0f0f11" within 2
+  expect layout "row-demo-coconut-q2" centerY == layout "entry-demo-coconut-q2" centerY within 0.5
+  expect layout "entry-demo-coconut-q3" top >= layout "entry-demo-coconut-q2" bottom
+  expect layout "entry-demo-coconut-q3" top == layout "entry-demo-coconut-q2" bottom within 6
+  expect layout "entry-demo-main-2" top >= layout "entry-demo-main-1" bottom
+  expect layout "entry-demo-main-2" top == layout "entry-demo-main-1" bottom within 20
+
 // The long press on a message: Reply comes first in its menu, and it quotes the message in the composer.
 test "Reply in the menu of a held message quotes it"
   tap "pair-demo"
@@ -955,3 +988,40 @@ test "the pairing screen copies and shares the sentence that pairs this iPhone"
   tap "pair-code"
   clock settle
   expect text "pair-copied" == "Copied"
+
+// Until the Keychain answers, the app shows neither the pairing screen nor a code: the ground alone.
+test "a launch shows no pairing screen before the Keychain answers"
+  before data
+  expect tree has "launch"
+  expect tree missing "pair"
+  expect tree missing "pair-code"
+  clock data
+  expect tree missing "launch"
+  expect tree has "pair"
+
+// A read of the pairing that failed shows no pairing screen. The app asks again, and a read that finds the pairing
+// opens the app.
+test "a read of the pairing that failed shows no pairing screen, and a later read opens the app"
+  answer source loadSaved with {"answered": false, "paired": false, "macName": "", "deviceId": ""}
+  expect tree has "launch"
+  expect tree missing "pair"
+  expect tree missing "pair-code"
+  expect state savedTries == 0
+  clock +1000
+  clock data
+  expect state savedTries == 1
+  expect tree has "launch-wait"
+  expect tree missing "pair"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  clock data
+  expect tree missing "launch"
+  expect tree missing "pair"
+  expect tree has "tabs"
+
+// Only a Keychain that answered with no pairing shows the pairing screen, with its code.
+test "a Keychain with no pairing shows the pairing screen"
+  answer source loadSaved with {"answered": true, "paired": false, "macName": "", "deviceId": ""}
+  clock data
+  expect tree missing "launch"
+  expect tree has "pair"
+  expect tree has "pair-status"

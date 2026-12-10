@@ -189,12 +189,14 @@ keeps only the home screen families, so the Mac app has no widget and no App Gro
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a file, a page of the Library, a background process of the harness that ended and an activity
 line, laid out as Messages (the owner, 2026-11-30 and 2026-12-04: "more like imessage"): the bubble of the person
-is the system blue with white words on the right, at most 75% of the width, round at 18, and only the last bubble of
+is the soft black of a control with white words on the right (in dark mode the raised level, #2c2c2e, with near white
+words, never the near white of a control: `bubbleFill`), at most 75% of the width, round at 18, and only the last bubble of
 a group has the small corner (`Message.tail`). The agent's words have no bubble (the owner, 2026-12-04: "a more
 editorial feel with richer formatting"): plain text on the ground at the full width between the margins, as the
-chat of Home shows them, with the same part (`Bubble`). The person's rows sit 2 points apart and 10 from
-the other side; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
-message and the long one read as one text. Rows are 16 points from the edges. A code
+chat of Home shows them, with the same part (`Bubble`). The person's bubbles of a group sit 6 points apart, and a bubble sits 16 points
+under the agent's words; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
+message and the long one read as one text. Each space is the same wherever it comes: the foot of a row depends on
+the row after it (`tail`) and its head on the row before it (`follows`). Rows are 24 points from the edges. A code
 block shows as a page shows it: a quiet surface round at 10 that scrolls sideways; a code line never wraps. A table
 (GitHub's form) has no box: a 13 gray header, a hairline above each row, and each column as wide as its longest cell (72
 to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points among its columns, `Cells.span` is the width of its columns, and its rows are as wide as the text, so the hairlines end at its right edge. A table that is wider than the screen scrolls sideways to the
@@ -411,6 +413,17 @@ scheme (`app.json` `host.ios.urlSchemes`), so the link opens it at the `pair` ro
 in place of the answer in the box (`takeLink`), and the same link pasted into the field of the pairing screen does the
 same. "Try the demo" shows the fixture instead.
 
+Pairing at a launch. The app shows the pairing screen and makes a code only when the Keychain answered that it holds
+no pairing (`answered` of `loadSaved`, `noPairing` in `app.contract`). While the read runs, and after a read that
+failed, the screen shows the ground alone, with a spinner once a read failed. The app then reads again after 1 second,
+twice after 3 seconds, then every 15 seconds, and each time it comes to the front. `loadPairing` keeps only a pairing
+that it found, so a later read asks the Keychain again. Exact gives a Keychain item that it could not read at the
+launch as none, and reads again later. So a Keychain that shows no pairing is in doubt while the phone still keeps a
+state of a Mac in its cache: `loadSaved` then answers 6 times that it cannot tell, and after that it shows the pairing
+screen. A phone that this run unpaired, or that the Mac refused, shows the pairing screen at once. The reason:
+after an update from TestFlight a paired phone showed the pairing screen and a new code, and minutes later it
+connected with its old pairing.
+
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
 the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconut on your Mac"
 with "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac."; "Send this command" with the command in a cell (monospaced, one line at the
@@ -539,7 +552,7 @@ app:/tmp/upload` and `fs.write app:/tmp/upload`, so attachments need a new binar
 Cache. The phone keeps the last state of the Mac in SQLite (`app:/data/coconut.db`, one row of the table `snapshot`:
 the route of the Mac and its state as JSON, with the chats with space agents and their newest 50 messages each, kept with
 no typing sign), as the Swift app keeps `snapshot.json`. `loadSaved` of a launch with
-a pairing reads it before the first screen, and `sync` again before the socket opens (three times in all while the storage does not answer), so Home and the
+a pairing reads it before the first screen, and `sync` again before the socket opens (three times in all while the storage does not answer). Each waits at most 1.5 seconds for the read, so a slow storage holds neither the first screen nor the connection; a state that comes later shows with the next answer of `sync`. So Home and the
 chats show at once, also without the Mac, with "Connecting to <Mac>…" or the reason that the relay or the Mac does not
 answer until it does (a ticket of the relay that fails says why with the next answer of `sync`). Sends then fail with
 that reason. The first read of the launch still takes the whole state, which replaces the kept one, so a kept state
