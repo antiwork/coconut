@@ -8,17 +8,16 @@
    scripts/team.py work against it.
 3. It keeps the agents that this Mac declares for the space, and it saves their pages for the space.
 4. It gives the messages of the team chat that name an agent with its chat connected to the agent runner of that agent,
-   and writes the replies into the chat (team_turns.py). The adapter of the `coconut` plugin in the mode `team` takes
-   the turns with the routes poll, events and messages of the bridge (gateway_bridge.py).
+   and writes the replies into the chat (team_turns.py). The `coconut` adapter of the harness takes the turns with
+   the routes poll, events and messages of the bridge (gateway_bridge.py).
 
 It imports no harness module. It reads and changes no file
-under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
+under an agent folder, starts no harness, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
 a space, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
-Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of an agent
-(scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the agent before the first change
-of the home, and `chat` after the last one.
+Only the operator's command `coconut team connect-chat` sets `chat` on the record of an agent
+(scripts/team_chat.py), in a process of its own. It changes no file in the agent folder.
 The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of an agent are files in
 `<home>/pages/`.
 
@@ -35,7 +34,7 @@ Routes, each with the token of the bridge file:
   the agents that answer in their direct chats, and the spaces in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
   `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
-  true while the agent folder of the agent has, or may have, the changes of `coconut team connect-chat`. Each agent in `GET`
+  the mark of an earlier version, which `coconut team disconnect-chat` sets to false. Each agent in `GET`
   also has `adapter`: whether the adapter of its agent runner polls now.
 
 `chat` says that the agent answers in the team chat. A declared agent starts with false. The step that connects the agent
@@ -321,8 +320,8 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhoneIssues, Te
 
     def team_change_bot(self, bot_id: str, data: dict) -> dict:
         """Change the name, the avatar, the color or `chat` of an agent. The next pass writes its `bot` entry in each
-        space. Only `coconut team connect-chat` sets `chat` true, and `disconnect-chat` sets it false before it takes
-        the plugin away. An agent whose chat goes off stops its running turns and queues no new trigger."""
+        space. Only `coconut team connect-chat` sets `chat` true, and `disconnect-chat` sets it false. An agent whose
+        chat goes off stops its running turns and queues no new trigger."""
         if 'home' in data:
             raise ServiceError(400, 'An agent keeps its agent folder. Remove the agent, then declare it again with the new '
                                     'home.')
@@ -356,7 +355,7 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhoneIssues, Te
         same transaction. The next pass replaces its entries with `delete` entries."""
         with self.transaction():
             agent = self._declared_agent(bot_id)
-            # The plugin in the agent folder would stay. Only the command that added it takes it away.
+            # The agent still answers, or has the mark of an earlier version. `disconnect-chat` clears both.
             if agent.get('chat') is True or agent.get('plugin') is True:
                 raise ServiceError(409, CHAT_CONNECTED.format(name=agent['name']))
             for space in self.team_store.rooms_of(bot_id):
