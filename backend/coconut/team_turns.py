@@ -39,7 +39,7 @@ from pathlib import Path
 import threading
 import time
 
-from .gateway_bridge import GatewayBusy, GatewayInterrupted, GatewayStopped, GatewayUnavailable
+from .gateway_bridge import UNSURE, GatewayBusy, GatewayInterrupted, GatewayStopped, GatewayUnavailable
 from .team_directs import member_id
 from .team_store import ACTIVE, CHOICE, MAX_TEXT, TRIGGER_SECONDS, shown_text
 from .team_sync import ROOM_ERRORS
@@ -73,6 +73,8 @@ BOT_TURNS = 4
 CONTEXT_MESSAGES = 20
 # What the chat shows when a turn fails. The agent writes it as its own message.
 UNAVAILABLE = 'The agent on this Mac does not answer now, so I cannot answer. Write again later.'
+# Added for a home that counts as one of an outside adapter only because the record was lost (gateway_bridge.Homes).
+LOST_RECORD = 'Coconut on this Mac lost its record of which program answers for this agent.'
 UNFINISHED = 'I could not finish my answer. Write again if you still need it.'
 # A trigger runs at most this often: once, and once again after a restart of the service or of the agent runner.
 RUNS = 2
@@ -524,7 +526,9 @@ class TeamTurns:
                     return True
                 # A parked profile has no gateway, so a wait does not help.
                 if (Path(home) / 'gateway.parked').exists() or time.monotonic() >= deadline:
-                    reply.say(UNAVAILABLE)
+                    # A home that lost its record of the answerers says what a person does (gateway_bridge.UNSURE).
+                    reply.say(f'{UNAVAILABLE} {LOST_RECORD} {UNSURE}' if self.gateway_bridge.unsure(home)
+                              else UNAVAILABLE)
                     return True
                 if self.stopping.wait(1):
                     return False

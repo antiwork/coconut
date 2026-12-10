@@ -278,7 +278,7 @@ class Chat:
         if problem:
             # The message is the whole answer. A failed turn would add a second message of the service to it.
             log.warning('A turn did not run: the harness %s is %s.', tool.name,
-                        {tool.MISSING: 'missing', tool.SIGNED_OUT: 'signed out'}.get(problem, 'not set up'))
+                        {tool.MISSING: 'missing', tool.SIGNED_OUT: 'signed out'}.get(problem, 'not usable in the agent folder'))
             return ('success' if self.say(turn, 'runner', problem) else 'failure'), None
         session = self.runner.session(self.id)
         if session and tool.session_lost(self.home, session):
@@ -523,8 +523,9 @@ class Runner:
 def status(data: Path) -> dict:
     """Each harness, the chosen one and whether it is the default, and the answerer of each home of the record. It names
     no secret: an account is the label that the harness itself reports."""
-    from ..gateway_bridge import Homes
-    homes = Homes(data)
+    from ..gateway_bridge import UNSURE, Homes
+    # A read only: `status` makes, moves and writes nothing.
+    homes = Homes(data, read_only=True)
     found = []
     for name in NAMES:
         tool = harness(name, data)
@@ -532,10 +533,13 @@ def status(data: Path) -> dict:
                       **tool.account()})
     name, was_set = setting(data)
     return {'harness': chosen(data), 'setting': name, 'default': not was_set, 'harnesses': found,
+            # `unsure` of a home: a start lost the record and wrote the home as outside. `note` says what a person does.
+            **({'note': UNSURE} if homes.unsure else {}),
             # A home with `outside` has an outside adapter, and the runner takes no turn there until a person runs `use`.
             # `signed_in` is of the chosen harness for that home. For mote, `key_in` says where its key is: 'home' for the
             # `.env` of the agent folder, 'data' for the key file of the data folder.
             'homes': [{'home': home, 'outside': home in homes.outside, 'bundled': home in homes.bundled,
+                       'unsure': home in homes.unsure,
                        **({name: value for name, value in harness(chosen(data), data).account(Path(home)).items()
                            if name in ('signed_in', 'key_in')} if chosen(data) else {})}
                       for home in sorted(homes.outside | homes.bundled)]}
@@ -573,7 +577,10 @@ def main(argv=None) -> int:
             print('Harness: ' + (answer['harness'] or 'off. No runner starts.')
                   + (' (the default)' if answer['default'] else ''))
             for home in answer['homes']:
-                if home['outside']:
+                if home['unsure']:
+                    print(f'{home["home"]}: Coconut lost its record of the answerers, so the runner takes no turn '
+                          f'there. {answer["note"]}')
+                elif home['outside']:
                     print(f'{home["home"]}: an outside adapter answers. The runner takes no turn there.')
             for found in answer['harnesses']:
                 state = ('signed in' if found['signed_in'] else 'signed out') if found['installed'] else 'not installed'

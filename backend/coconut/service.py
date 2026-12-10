@@ -61,6 +61,7 @@ import threading
 
 from .documents import SCHEMA as DOCUMENTS_SCHEMA, Documents
 from .gateway_bridge import GatewayBridge
+from .runner import setting as runner_setting
 from .page_files import FilePages, scan, taken
 from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder, encoded, now, open_store,
                            release_data_folder, take_data_folder, uid)
@@ -188,8 +189,10 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, Tea
         self.gateway_bridge = GatewayBridge(self.root)
         # The `usage` of a `done` of a turn of a space (usage.record_gateway_usage).
         self.gateway_bridge.spent = self.record_gateway_usage
-        # A Mac from before the runner of Coconut keeps its outside adapter (gateway_bridge.Homes).
-        self.gateway_bridge.seed(agent['home'] for agent in self._all('bots') if agent.get('chat') is True)
+        # A Mac from before the runner of Coconut keeps its outside adapter (gateway_bridge.Homes). The setting file
+        # of the harness says that a person chose one (GatewayBridge.seed).
+        self.gateway_bridge.seed((agent['home'] for agent in self._all('bots') if agent.get('chat') is True),
+                                 person=runner_setting(self.root)[1])
         self._init_team()
         self._init_team_turns()
         # The setting `team-phones`: the phones of the members (team_phones.py).
