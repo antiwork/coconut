@@ -6,7 +6,7 @@ Coconut has three parts:
 - The one service on the Mac (`backend/coconut/service.py`). `python3 -m coconut` starts it.
 - Coconut.app without a window (`mac/`): the login items, the updates and the `coconut` tool.
 
-The service runs no agent. The harness of each agent runs its turns. An adapter of that harness takes each
+The service runs no agent itself. The harness of each agent runs its turns. An adapter of that harness takes each
 turn from the service over the `/v1/gateway/*` routes (`backend/coconut/gateway_bridge.py`). The runner of Coconut
 (`backend/coconut/runner/`) is one adapter: the service starts it as a child process, unless the setting `harness`
 says `off`. The phone of a member
@@ -104,15 +104,22 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 - `outside` lists each home for which an outside adapter ever polled. The runner takes no turn of such a home, with no
   limit of time, also when the adapter is silent and after a restart. The runner does not poll for it, and it does not
   count as an adapter of that home. `outside` of an agent in `GET /v1/team/bots` and of a home in `status` says so.
+- A Mac whose record has a home in `outside`, and where no person chose a harness, works with outside adapters. There
+  each home that the runner never answered counts as a home of an outside adapter, also an agent whose chat goes on
+  later and whose adapter did not poll yet.
+- A record that cannot be read counts as no record: the file goes to `homes.json.bad`, and the start writes the home
+  of each agent with its chat on as `outside` again. Each write reads the file again under a lock and syncs it to the
+  disk, so `use` of a person and the running service never write over each other.
 - A data folder without the record is from before the runner, or new. At the first start, each agent that already
   answers in its chats got that from an outside adapter, so its home goes into `outside`. So a Mac with an outside
   adapter that updates to the runner sees one new process that takes no turn.
 - `bundled` lists each home of which the runner took a turn.
-- After a start of the service, the runner gets no turn of a home for 90 seconds
-  (`gateway_bridge.GRACE_SECONDS`), so an outside adapter polls first: its poll waits at most 25 seconds, and after a
-  fault it tries again at most 60 seconds later. A home in `bundled` has no such wait. A turn that comes in the wait
-  is not dropped: it waits for the end of the wait (`team_turns.TeamTurns._team_turn`). At worst, the first message
-  to a new agent in the first 90 seconds after a start of the service gets its answer up to 90 seconds later.
+- On a Mac without a home in `outside`, the runner gets no turn of a home for 90 seconds
+  (`gateway_bridge.GRACE_SECONDS`) after its first poll for the home, or after the chat of the agent went on, so an
+  outside adapter polls first: its poll waits at most 25 seconds, and after a fault it tries again at most 60 seconds
+  later. A home in `bundled` has no such wait. A turn that comes in the wait is not dropped: it waits for the end of
+  the wait (`team_turns.TeamTurns._team_turn`). At worst, the first message to a new agent in those 90 seconds gets
+  its answer up to 90 seconds later. With the runner off, and for a home of an outside adapter, no turn waits longer.
 - Only a person empties `outside`: `python -m coconut.runner use mote` (or `use claude-code`) does it and sets
   `chosen`, so no home has the wait. It is the step that moves a Mac from an outside adapter to the runner. Stop the
   outside adapter too: one that still polls is in the record again at its next poll, and has the turns again.
@@ -126,14 +133,17 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
 - `mote` is the harness of a new Mac. Coconut has a copy of mote in `vendor/mote/` (`scripts/vendor_mote.py`), so the
   Mac needs no install. The agent folder is the home of mote. The key of the model is in `<data>/mote/mote.env`
   (mode 0600) on a new Mac. An agent folder that is a mote home already, with one of the key names in its own `.env`,
-  runs with the variables of that file, and the runner copies no key from one file to the other. Such a home stays as
-  it is: mote makes its files only in a folder without `config.json`, and the runner writes `config.json` only when
-  it names no owner, because mote runs no turn without one. A home with `.git` in it gets one commit for each turn:
+  runs with the key of that file, and the runner copies no key from one file to the other. Of a key file, the mote
+  process gets only the key names and the address of the model. Such a home stays as it is: mote makes its files only
+  in a folder without `config.json`, and the runner writes `config.json` only when the folder is a mote home that
+  names no owner, because mote runs no turn without one. A `config.json` of another program stays, and the agent says
+  that the Mac is not set up. A home with `.git` in it gets one commit for each turn:
   mote does that for each home under git (`mote git`), with or without the runner.
 - `claude-code` runs `claude -p` with the login of the person on the Mac. Coconut copies no token.
 - A run has full access to the Mac, as the person at the Mac has. mote runs each shell command without a question, and
   Claude Code runs with `--permission-mode bypassPermissions`. The runner starts no confined run.
-- A session that the harness no longer has starts a new one, so a chat is never stuck on a lost session.
+- A session that the harness no longer has starts a new one, so a chat is never stuck on a lost session. Only the word
+  of the harness forgets a session: a run that fails in another way is a failed turn that keeps it.
 - Each harness process leads a process group, and `<data>/runner/running.json` names the groups that run. The end of
   a turn kills what is left of its group. A runner that starts ends the groups that a killed runner left, so a session
   never has two processes.
