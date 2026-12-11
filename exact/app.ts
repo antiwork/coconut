@@ -203,6 +203,9 @@ interface ChatState {
   // "Conversations with an agent"): `main`, the ID of one that the person started, or '' on a Mac without them.
   directAgent?: string;
   thread?: string;
+  // A group chat (GroupOf), and the name of its agent ('' for none).
+  group?: GroupOf;
+  groupAgent?: string;
   // The Mac's mark (`card` of a chat of the Mac) of a chat that an earlier version of the app closed by itself: an
   // archived one is no chat that the person deleted (loadHome).
   selfClosed?: boolean;
@@ -435,6 +438,20 @@ const build = (): State => {
       message(`${summary}-5`, 'text', false, -5 * HOUR + 4 * MINUTE, 'Tuesday had one bank that turned down', { author: 'Juno', streaming: true }),
     ],
   });
+  // A group chat of the space that the person made, with two members and the space agent: each message of another
+  // names who wrote it.
+  chats.set(FIXTURE_GROUP, {
+    id: FIXTURE_GROUP, kind: 'direct', agentId: '', agentName: 'Launch week', title: 'Launch week', label: 'Launch week',
+    run: null, unread: 2, readMark: '', queue: [], coconut: false, directAgent: FIXTURE_GROUP.slice(3), thread: '',
+    group: { id: 'launch', mine: true, agent: FIXTURE_SPACE_AGENT.slice(3), createdAt: '', members: [{ member: 'you', name: 'You', you: true }, ...fixtureSpace.people.map((name) => ({ member: name.toLowerCase(), name }))] },
+    groupAgent: 'Juno',
+    messages: [
+      message(`${FIXTURE_GROUP}-1`, 'text', true, -50 * MINUTE, 'Are we ready for the launch on Thursday?', { reads: true }),
+      message(`${FIXTURE_GROUP}-2`, 'text', false, -48 * MINUTE, 'The page is ready. The pricing table still needs a check.', { author: 'Maya' }),
+      message(`${FIXTURE_GROUP}-3`, 'text', false, -47 * MINUTE, 'I checked the pricing table against the plans: all three prices match.', { author: 'Juno' }),
+      message(`${FIXTURE_GROUP}-4`, 'text', false, -20 * MINUTE, 'Then I send the email on Thursday at nine.', { author: 'Leo' }),
+    ],
+  });
   return { zero: null, chats, agents, spaceName: fixtureSpace.name, counter: 0, mainId: FIXTURE_MAIN };
 };
 
@@ -596,10 +613,11 @@ const lastLine = (chat: ChatState): string => {
     const photo = m.kind === 'photos' ? m.photos[m.photos.length - 1] : undefined;
     const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? untabled(m.body) : '';
     if (text === '') continue;
-    // The line is plain text: the bold of a word in the Markdown goes.
-    return (m.mine ? 'You: ' : '') + text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\s+/g, ' ');
+    // The line is plain text: the bold of a word in the Markdown goes. A group chat names who wrote it.
+    return (m.mine ? 'You: ' : chat.group && m.author !== '' ? `${m.author}: ` : '') + text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\s+/g, ' ');
   }
-  return 'No messages yet';
+  // A group chat without a message shows who is in it.
+  return chat.group ? membersLine(chat.group, chat.groupAgent ?? '') : 'No messages yet';
 };
 
 // The line under the name of a chat (BotRowSubtitle): one fact in bold, then the last message, as the second line of
@@ -610,7 +628,9 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
   const status = chat.run ? 'working' : 'idle';
   const [lead, line] = chat.run ? ['Working…', lastLine(chat)]
     : ['', lastLine(chat)];
-  const at = newest(chat);
+  // A group chat without a message has the time of its start.
+  const said = newest(chat);
+  const at = Number.isFinite(said) || !chat.group ? said : (s.zero === null ? 0 : parse(chat.group.createdAt) - s.zero);
   return {
     // One row is one chat: an agent's main chat is titled by the agent, a further one by its topic with
     // the agent's name under it (`agent`). So is a space agent's.
@@ -714,15 +734,24 @@ interface LvDirectSummary { member: string; member_name: string; bot?: string; b
 // `direct_files`: the chats with its agents take photos and files (a phone member of a space).
 // `members`: the other members of the space, by name (the service leaves out the reader); `bot_only` marks an agent.
 interface LvMember { member?: string; name: string; this_mac?: boolean; bot_only?: boolean }
-interface LvRoom { room: string; name: string; state: string; members?: LvMember[]; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean }
-interface LiveSpace { space: string; name: string; directs: LiveDirect[] }
+interface LvRoom { room: string; name: string; state: string; members?: LvMember[]; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean; groups?: LvGroup[]; group_people?: LvPerson[] }
+// A group chat of the list of the spaces (`groups`, docs/team-log.md, "Group chats of phone members"): a chat of chosen
+// members of the space, with the agent (`agent`: its space bot ID) or with none. `mine` marks the chat that the person
+// made, who alone changes its name and its members. `changed` differs whenever a message, a reaction, the name or a
+// member does.
+interface LvPerson { member: string; name: string; you?: boolean }
+interface LvGroup { id: string; name: string; mine: boolean; agent: string | null; agent_name?: string | null; members: LvPerson[]; unread: number; typing?: number | null; created_at: string; changed?: string }
+// `people`: the members that the person can put into a group chat; absent from a Mac without group chats.
+interface LiveSpace { space: string; name: string; directs: LiveDirect[]; people?: LvPerson[] }
 // A direct chat of this Mac's person with a space agent that runs on another Mac (docs/team-log.md, "Direct chat with an
 // agent"). `other` is its space bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
 // `card` marks a question or a tapped answer of an earlier version of the app: both show as plain messages.
 interface LvDirectMessage {
   id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null;
+  // Who wrote a message of a group chat (the agent too); a chat with an agent names none.
+  writer_name?: string | null;
   // The message that this one answers: its first words, and its files from a Mac that sends them (2026-12-10 on).
-  reply?: { id?: string; this_mac: boolean; text: string; files?: LvDirectMessage['files'] } | null;
+  reply?: { id?: string; this_mac: boolean; text: string; writer_name?: string | null; files?: LvDirectMessage['files'] } | null;
   // The message that this one answers.
   reply_to?: string | null;
   reactions?: LvReaction[] | null;
@@ -743,7 +772,19 @@ interface LiveDirect {
   changed?: string;
   // What the chat cost (`GET <chat>/usage`), from a Mac that says it (2026-12-11 on).
   usage?: LvUsage;
+  // A group chat: `other` is then `g-<room>-<group>`, and its route is /v1/team/rooms/<room>/groups/<group>.
+  group?: GroupOf;
 }
+// What a chat keeps of its group: its ID on the Mac, whether the person made it, its agent (a space bot ID, or '' for a
+// chat of people only), its members, and when it started.
+interface GroupOf { id: string; mine: boolean; agent: string; members: LvPerson[]; createdAt: string }
+// The route of a chat on the Mac: of a chat with a space agent, or of a group chat.
+const chatBase = (d: LiveDirect): string => `/v1/team/rooms/${encodeURIComponent(d.space)}/${d.group ? `groups/${encodeURIComponent(d.group.id)}` : `directs/${encodeURIComponent(d.other)}`}`;
+// The members of a group chat in one line: "You, Maya and Leo", with the agent last.
+const membersLine = (g: GroupOf, agentName: string): string => {
+  const names = [...g.members.map((m) => (m.you ? 'You' : m.name)).sort((a, b) => Number(b === 'You') - Number(a === 'You')), ...(agentName === '' ? [] : [agentName])];
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+};
 // One turn of an agent in a chat: the reply that it wrote (`message`, null for none), its cost in US dollars (null: the
 // Mac has no price for its model), whether that cost is an estimate from the price file of the Mac, its tokens, and
 // `split`, the cost by kind of token (null without a price).
@@ -765,6 +806,8 @@ let drafting = true;
 const SPACE_PAGE = 50;
 // The fixture's space agent, by the id that `openDirect` opens for the space bot ID `t-acme-juno`.
 const FIXTURE_SPACE_AGENT = 'dm-t-acme-juno';
+// The fixture's group chat: `dm-g-<room>-<group>`, as a group chat of the Mac.
+const FIXTURE_GROUP = 'dm-g-acme-launch';
 // A chat with a space agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
 const threadChatId = (agent: string, thread: string): string => (thread === '' || thread === 'main' ? `dm-${agent}` : `dm-${agent}-${thread}`);
 // The chats that the person deleted (archived on this Mac): the list of the Mac leaves them out, so the phone
@@ -851,6 +894,7 @@ const readSpacesNow = async (mac: Tunnel): Promise<boolean> => {
   const listed: LiveSpace[] = await allEnded(spaces.map(async (r) => ({
     space: r.room, name: r.name,
     directs: await directsOf(ask, r, archived, failed),
+    ...(r.groups ? { people: r.group_people ?? [] } : {}),
   })));
   // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing, and
   // readSpaces reads once more (the update poll can have taken the write's event already).
@@ -946,8 +990,27 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
     }));
     return chats.filter((c): c is LiveDirect => c !== null);
   }));
-  return [...found.values(), ...more.flat()];
+  return [...found.values(), ...more.flat(), ...(await groupsOf(ask, r))];
 };
+// The group chats of a space, each with the newest page of its messages. A chat whose `changed` and unread count are
+// those of the phone's copy keeps its messages.
+const groupsOf = (ask: Ask, r: LvRoom): Promise<LiveDirect[]> => allEnded((r.groups ?? []).map(async (g): Promise<LiveDirect> => {
+  const other = `g-${r.room}-${g.id}`;
+  const d: LiveDirect = {
+    id: threadChatId(other, ''), space: r.room, other, name: g.name, unread: g.unread ?? 0, messages: [], thread: '', title: g.name, typing: (g.typing ?? 0) > 0, files: false,
+    group: { id: g.id, mine: g.mine === true, agent: g.agent ?? '', members: g.members ?? [], createdAt: g.created_at },
+  };
+  const had = liveSpaces.find((l) => l.space === r.room)?.directs.find((h) => h.id === d.id);
+  const same = g.changed !== undefined && !!had && had.changed === g.changed && had.unread === d.unread;
+  d.messages = same && had ? had.messages : await threadMessages(ask, chatBase(d), '', d.id);
+  d.changed = same || !had || d.messages !== had.messages ? g.changed : undefined;
+  // Only a chat with an agent has turns that cost.
+  const ended = had?.typing === true && !d.typing;
+  d.usage = d.group?.agent === '' || usageOff || d.typing || (same && !ended && had?.usage !== undefined) ? had?.usage : await threadUsage(ask, chatBase(d), 'group', had?.usage);
+  return d;
+}));
+// The name of the agent of a group chat, as each message of the agent names it.
+const groupAgentName = (d: LiveDirect): string => (d.group?.agent ? liveSpaces.flatMap((t) => t.directs).find((x) => !x.group && x.other === d.group?.agent)?.name ?? d.messages.find((m) => !m.this_mac && m.writer_name && !d.group?.members.some((p) => p.name === m.writer_name))?.writer_name ?? 'Agent' : '');
 // The newest page of one chat with a space agent. A page that fails keeps the messages that the phone had for that chat
 // (also those of the cache), only of the same thread: `main` and the one chat of a Mac without chats share an id.
 const threadMessages = async (ask: Ask, base: string, thread: string, id: string): Promise<LvDirectMessage[]> => {
@@ -958,7 +1021,7 @@ const threadMessages = async (ask: Ask, base: string, thread: string, id: string
 };
 // What one chat with a space agent cost. An answer that fails keeps the cost that the phone had.
 const threadUsage = async (ask: Ask, base: string, thread: string, had: LvUsage | undefined): Promise<LvUsage | undefined> => {
-  const answer = await ask('GET', `${base}/usage${thread === '' ? '' : `?thread=${encodeURIComponent(thread)}`}`).catch(() => null);
+  const answer = await ask('GET', `${base}/usage${thread === '' || thread === 'group' ? '' : `?thread=${encodeURIComponent(thread)}`}`).catch(() => null);
   // An older Mac has no such route. A chat that the Mac deleted meanwhile answers 404 too, so only `main` decides.
   if (answer?.status === 404 && (thread === '' || thread === 'main')) usageOff = true;
   if (answer?.status !== 200) return had;
@@ -983,7 +1046,7 @@ const quoteOf = (d: LiveDirect, reply: NonNullable<LvDirectMessage['reply']>): P
     return { key: `file:${file}`, file, url: '', caption: '', width: picture.width ?? 0, height: picture.height ?? 0 };
   };
   return {
-    quote: reply.text.split('\n')[0] || (picture ? 'Photo' : files[0]?.name ?? ''), quoteAuthor: reply.this_mac ? 'You' : d.name,
+    quote: reply.text.split('\n')[0] || (picture ? 'Photo' : files[0]?.name ?? ''), quoteAuthor: reply.this_mac ? 'You' : d.group ? reply.writer_name ?? '' : d.name,
     quoteRow: reply.id ? `${d.id}-${reply.id}` : '', quotePhoto: photo(),
   };
 };
@@ -1001,7 +1064,8 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   if (photo && photo.address.startsWith('https:')) {
     return message(id, 'photos', false, at, '', { author: d.name, entry: m.id, photos: [photoRef(photo.address, photo.caption)], from: `assistant ${d.other}` });
   }
-  return message(id, 'text', mine, at, m.text, { author: mine ? '' : d.name, entry: m.id, ...quote });
+  // A message of a group chat names its writer.
+  return message(id, 'text', mine, at, m.text, { author: mine ? '' : d.group ? m.writer_name ?? '' : d.name, entry: m.id, ...quote });
 };
 // The photos of a chat with a space agent: the files that the phone can make a tile of (FileRules.isImageName).
 const PHOTO_TYPE = /^image\/(png|jpe?g|gif|webp|hei[cf])$/i;
@@ -1365,6 +1429,7 @@ const fromSnapshot = (snap: Snapshot): State => {
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server }))),
         ...(draft && coming !== '' && !'[SILENT]'.startsWith(coming) ? [message(`${d.id}-draft`, 'text', false, rel(draft.created_at), draft.text, { author: d.name, streaming: true })] : [])],
       archived: archivedThreads.has(d.id), directAgent: d.other, thread: d.thread, selfClosed: d.selfClosed,
+      ...(d.group ? { group: d.group, groupAgent: groupAgentName(d) } : {}),
     });
   }
   const state: State = { zero: server, chats, agents, spaceName: liveSpaces[0]?.name ?? '', counter: 0, mainId };
@@ -1992,6 +2057,7 @@ const none: Agent = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false,
+  group: false, canManage: false, members: [], membersLine: '',
   heard: '', heardAt: 0, readTo: 0, files: 0, cost: '', costLine: '', costs: [],
 };
 
@@ -2206,7 +2272,7 @@ const reactInDirect = (chat: ChatState, m: Msg, emoji: string, on: boolean): Cha
     return true;
   });
   if (!direct) return done;
-  const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
+  const base = chatBase(direct);
   return later('chat', async () => {
     try {
       const answer = (await write('PUT', `${base}/messages/${entry}/reaction`, { emoji: after })) as { message?: { reactions?: LvReaction[] | null } };
@@ -3550,7 +3616,7 @@ const sources: Sources = {
     const agents = ordered(s).sort((a, b) => coconut(b) - coconut(a) || Number(b.id === mainId) - Number(a.id === mainId));
     // The space agents, each by its original chat (also before its first message): in the pencil's menu a tap
     // starts a new chat with it. A space has no chat of people.
-    const spaceAgents = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c))
+    const spaceAgents = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c) && !c.group)
       .map((c): Agent => ({ id: c.id, name: c.agentName }));
     const main = agents.find((p) => p.id === mainId);
     return {
@@ -3561,13 +3627,16 @@ const sources: Sources = {
       // The bar of the one bar writes to the first space agent: the files that one message to it takes.
       spaceFiles: spaceAgents.length > 0 ? fileLimit(spaceAgents[0].id, 'direct', live) : 0,
       spaceName: live ? macSpace : s.spaceName,
+      // The members that the person can put into a group chat, and whether the Mac has group chats at all.
+      groups: live ? liveSpaces.some((t) => t.people !== undefined) : true,
+      groupPeople: (live ? liveSpaces.find((t) => t.people !== undefined)?.people ?? [] : fixtureSpace.people.map((name) => ({ member: name.toLowerCase(), name }))).map((p) => ({ id: p.member, name: p.name })),
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       // A space has no main agent to choose (`main_agent` of `has` is false): only the fixture shows the choice.
       mainAgent: !live,
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut chat is always the first row; then the newest (the owner, 2026-11-30: Chats).
       // A direct chat shows once it holds a message.
-      chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.length > 0)).map((c) => rowOf(s, c, at))
+      chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.length > 0 || c.group !== undefined)).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       // A chat that an earlier version of the app closed by itself (`selfClosed`) is no chat that the person deleted:
@@ -3908,6 +3977,10 @@ const sources: Sources = {
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
       canDelete: chat.kind === 'agent' && chat.id === chat.agentId && !chat.coconut,
       canRename: chat.kind === 'agent' && chat.renamable === true,
+      // A group chat: who is in it, and whether the person made it and so changes its name and its members.
+      group: chat.group !== undefined, canManage: chat.group?.mine === true,
+      members: (chat.group?.members ?? []).filter((m) => !m.you).map((m) => m.member),
+      membersLine: chat.group ? membersLine(chat.group, chat.groupAgent ?? '') : '',
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
       readTo: replyRead(chat),
@@ -4035,6 +4108,86 @@ const sources: Sources = {
   },
   renameChat: async (): Promise<{ ok: boolean; error: string }> => ({ ok: true, error: '' }),
 
+  // New group chat: a chat of the person with the chosen members of the space (`members`, their member IDs), and with
+  // the space agent of the chat `agentChat`, or with no agent (''). The Mac makes it (POST .../groups), and the answer
+  // is the id of its chat, which the view opens.
+  makeGroup: async ([name, agentChat, members]): Promise<{ id: string }> => {
+    const title = name.trim().replace(/\s+/g, ' ');
+    if (title === '' || members.length === 0) return { id: '' };
+    const s = ensure();
+    if (!useLive) {
+      s.counter += 1;
+      const id = `dm-g-${fixtureSpace.room}-new${s.counter}`;
+      const agent = s.chats.get(agentChat);
+      s.chats.set(id, {
+        id, kind: 'direct', agentId: '', agentName: title, title, label: title, messages: [], run: null, unread: 0, readMark: '', queue: [], coconut: false,
+        directAgent: id.slice(3), thread: '', groupAgent: agent?.agentName ?? '',
+        group: { id: `new${s.counter}`, mine: true, agent: agent ? agentChat.slice(3) : '', createdAt: '', members: [{ member: 'you', name: 'You', you: true }, ...fixtureSpace.people.filter((p) => members.includes(p.toLowerCase())).map((p) => ({ member: p.toLowerCase(), name: p }))] },
+      });
+      return { id };
+    }
+    const space = liveSpaces.find((t) => t.people !== undefined);
+    if (!space) return { id: '' };
+    try {
+      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(space.space)}/groups`, { name: title, members, ...(agentChat === '' ? {} : { agent: agentChat.slice(3) }) })) as { group?: LvGroup };
+      wrote();
+      await readSpaces(tunnel as Tunnel).catch(() => undefined);
+      if (latest) liveState = fromSnapshot(latest);
+      version += 1;
+      return { id: made.group ? threadChatId(`g-${space.space}-${made.group.id}`, '') : '' };
+    } catch (error) {
+      lastError = failed(error);
+      return { id: '' };
+    }
+  },
+
+  // Members of a group chat that the person made: its name and the whole list of its other members after the change
+  // (PATCH .../groups/<group>). A member that the list lacks no longer sees the chat.
+  changeGroup: async ([chatId, name, members]): Promise<{ ok: boolean; error: string }> => {
+    const title = name.trim().replace(/\s+/g, ' ');
+    const chat = ensure().chats.get(chatId);
+    if (!chat?.group?.mine || title === '' || members.length === 0) return { ok: false, error: '' };
+    if (!useLive) {
+      Object.assign(chat, { agentName: title, title, label: title });
+      chat.group = { ...chat.group, members: [...chat.group.members.filter((m) => m.you), ...fixtureSpace.people.filter((p) => members.includes(p.toLowerCase())).map((p) => ({ member: p.toLowerCase(), name: p }))] };
+      return { ok: true, error: '' };
+    }
+    const direct = directOf(chatId);
+    if (!direct?.group) return { ok: false, error: '' };
+    try {
+      await write('PATCH', chatBase(direct), { name: title, members });
+      wrote();
+      await readSpaces(tunnel as Tunnel).catch(() => undefined);
+      if (latest) liveState = fromSnapshot(latest);
+      version += 1;
+      return { ok: true, error: '' };
+    } catch (error) {
+      return { ok: false, error: failed(error) };
+    }
+  },
+
+  // Leave of a group chat: the chat goes from the list of the person (POST .../groups/<group>/leave).
+  leaveGroup: async ([chatId]): Promise<{ ok: boolean; error: string }> => {
+    const s = ensure();
+    if (!s.chats.get(chatId)?.group) return { ok: false, error: '' };
+    if (!useLive) {
+      s.chats.delete(chatId);
+      return { ok: true, error: '' };
+    }
+    const direct = directOf(chatId);
+    if (!direct?.group) return { ok: false, error: '' };
+    try {
+      await write('POST', `${chatBase(direct)}/leave`, {});
+      wrote();
+      await readSpaces(tunnel as Tunnel).catch(() => undefined);
+      if (latest) liveState = fromSnapshot(latest);
+      version += 1;
+      return { ok: true, error: '' };
+    } catch (error) {
+      return { ok: false, error: failed(error) };
+    }
+  },
+
   // The unread mark of the chat goes at once from Home and Recent; one that the Mac did not take comes back.
   markRead: ([id, opened, upTo]) => {
     const s = ensure();
@@ -4060,7 +4213,7 @@ const sources: Sources = {
     if (!direct) return done;
     return later('', async () => {
       try {
-        const read = newest > 0 ? (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) })) as { unread?: number } : {};
+        const read = newest > 0 ? (await write('POST', `${chatBase(direct)}/read`, { first: newest, ...threadOf(direct) })) as { unread?: number } : {};
         // The Mac counts what stays unread after the position, and the mark shows that count.
         const now = directOf(id);
         if (now) now.unread = read.unread ?? 0;
@@ -4199,7 +4352,7 @@ const sources: Sources = {
         if (send.files.length > SPACE_FILES) throw new Error(`A message to this agent takes at most ${SPACE_FILES} files.`);
         const spaceBase = `/v1/team/rooms/${encodeURIComponent(direct.space)}`;
         const ids = await upload(storage, send.words, send.files, send.photos, spaceFile(spaceBase));
-        const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(direct.other)}/messages`, {
+        const made = (await write('POST', `${chatBase(direct)}/messages`, {
           text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
         })) as { thread?: string; message?: LvDirectMessage };
         // The accepted message keeps its rows (`went`, with the Mac's ID) in the chat of its thread until a read of that

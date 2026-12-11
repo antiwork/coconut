@@ -132,6 +132,68 @@ test "Chat has one list of its chats"
   expect tree has "chats-list"
   expect tree has "chat-fixture-coconut"
 
+// The owner, 2026-12-10: group chats. A chat with chosen members of the space, with or without the agent, is a row
+// of Chat, and each message of another member names who wrote it.
+test "Chat lists a group chat, and a message of another member names its writer"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect tree has "chat-dm-g-acme-launch"
+  expect text "chat-dm-g-acme-launch-title" == "Launch week"
+  expect text "chat-dm-g-acme-launch-preview" == "Leo: Then I send the email on Thursday at nine."
+  tap "chat-dm-g-acme-launch"
+  clock settle
+  clock data
+  clock settle
+  expect text "group-title" == "Launch week"
+  expect text "group-people" == "You, Maya, Leo and Juno"
+  expect text "author-dm-g-acme-launch-2" == "Maya"
+  expect text "author-dm-g-acme-launch-3" == "Juno"
+  expect text "author-dm-g-acme-launch-4" == "Leo"
+  expect tree missing "author-dm-g-acme-launch-1"
+
+test "New group chat makes a chat with the chosen members and no agent, and its maker changes the members"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chats-new-group"
+  clock settle
+  expect text "group-heading" == "New group chat"
+  expect state groupReady == false
+  tap "group-agent-none"
+  tap "group-member-maya"
+  clock settle
+  type "group-name" "Design review"
+  expect state groupReady == true
+  type "group-name" key "Enter"
+  clock data
+  clock settle
+  expect state groupedId == "dm-g-acme-new1"
+  expect text "group-title" == "Design review"
+  expect text "group-people" == "You and Maya"
+  // The maker adds a member in Members of the "..." of the chat.
+  tap "agent-actions"
+  clock settle
+  tap "group-members"
+  clock settle
+  expect text "group-heading" == "Members"
+  tap "group-member-leo"
+  clock settle
+  type "group-name" key "Enter"
+  clock data
+  clock settle
+  expect state regroupedOk == true
+  expect text "group-people" == "You, Maya and Leo"
+  // The chat is a row of Chat, with its members until it has a message.
+  tap "chat-back"
+  clock settle
+  expect text "chat-dm-g-acme-new1-title" == "Design review"
+  expect text "chat-dm-g-acme-new1-preview" == "You, Maya and Leo"
+
 // The owner, 2026-12-10: a chat shows what it cost. Each reply that ended a turn has its dollars under it, the chat
 // has its total at the top, and a tap on either opens the cost by kind of token with a line on what would lower it.
 test "a chat shows what each reply and the whole chat cost, and a tap says what it paid for"
