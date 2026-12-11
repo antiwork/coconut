@@ -1,0 +1,95 @@
+diff --git a/scripts/publisher.mjs b/scripts/publisher.mjs
+index d9a00131d..6011bca71 100644
+--- a/scripts/publisher.mjs
++++ b/scripts/publisher.mjs
+@@ -38,7 +38,7 @@ export function defaultRelease(commit, now = new Date(), nonce = randomBytes(8).
+ /** The streams of `channel` with their frozen cohorts (LLP 1030.007 D1).
+  * Push can start any stream from a production build receipt. Deploy uses
+  * production receipts for repair and to start Android streams (D4). */
+-export async function streams(origin, app, channel, { deploying = false, platforms = [], builds = [] } = {}) {
++export async function streams(origin, app, channel, { deploying = false, platforms = [], builds = [], skipRenamedHead = false } = {}) {
+   const out = [];
+   const productionBuilds = builds.filter(({ trust, compat: { inputs } }) => trust === 'production'
+     && inputs.platform !== 'web' && inputs.store?.L !== '0' && (!platforms.length || platforms.includes(inputs.platform)));
+@@ -69,6 +69,13 @@ export async function streams(origin, app, channel, { deploying = false, platfor
+     if (platforms.length && platform && !platforms.includes(platform)) continue;
+     if (!cohort) {
+       const problem = head ? 'the head carries no cohort receipt' : `the head is not admissible (${admission?.problem ?? record?.cohortProblem ?? 'unauthenticated'})`;
++      // Coconuts' patch (.github/exact-patches in antiwork/coconut): a stream whose head names the app by an older
++      // display name cannot be admitted, and its binary cannot take this update either, so push leaves it as it is
++      // and a new binary starts a new stream. Every other inadmissible head still refuses the push.
++      if (!deploying && skipRenamedHead && /^the head calls /.test(admission?.problem ?? '')) {
++        out.push({ stream, platform, skipped: problem });
++        continue;
++      }
+       if (!deploying) refuse(`${streamPath(stream)}: ${problem}; run deploy`);
+       out.push({ stream, platform, problem });
+       continue;
+diff --git a/scripts/push.mjs b/scripts/push.mjs
+index 355336d08..d35cfbf40 100644
+--- a/scripts/push.mjs
++++ b/scripts/push.mjs
+@@ -92,7 +92,14 @@ export async function pusher(opts) {
+     // Coconuts' patch (.github/exact-patches in antiwork/coconut): EXACT_PUSH_PLATFORMS=macos pushes only to the
+     // streams of the platforms it names, as `deploy --platform` does. The workflow's Mac push uses it.
+     const platforms = (process.env.EXACT_PUSH_PLATFORMS ?? '').split(',').filter(Boolean);
+-    const found = await streams(origin, app, channel, { platforms, builds: readBuilds(app, env) });
++    // EXACT_PUSH_SKIP_RENAMED_HEAD=1 (skip-renamed-head.patch): the workflow sets it for push and check.
++    const skipRenamedHead = process.env.EXACT_PUSH_SKIP_RENAMED_HEAD === '1';
++    const discovered = await streams(origin, app, channel, { platforms, builds: readBuilds(app, env), skipRenamedHead });
++    // Coconuts' patch: a stream whose head names the app by an older display name stays as it is; it is named here and
++    // in the refusal below, and it takes no update until a new binary starts a new stream.
++    const skipped = discovered.filter((s) => s.skipped);
++    for (const s of skipped) console.log(`  ${s.platform ?? 'unknown'} ${s.stream.compatibilityId.slice(0, 8)} — left as it is: ${s.skipped}; a new binary starts a new stream`);
++    const found = discovered.filter((s) => !s.skipped);
+     const updates = await streamCandidates(app, origin, found, env, { baker, tools });
+     const bakedIn = seconds(started);
+     const release = defaultRelease(gitHead()).replace(/^r-/, 'p-');
+@@ -104,7 +111,10 @@ export async function pusher(opts) {
+     const frozen = updates.filter((update) => update.superseded?.length);
+     const current = updates.filter((update) => !update.superseded?.length);
+     const why = (update) => `its binary predates these sources (${listed(update.superseded)}); ${binaryCommand(app, update.row.platform)} starts a new stream`;
+-    if (!current.length) refuse(`no stream on the channel ${channel} can take this as an update: ${frozen.map((update) => `${name(update.row)}: ${why(update)}`).join('; ')}`);
++    if (!current.length) {
++      const reasons = [...skipped.map((s) => `${s.stream.compatibilityId.slice(0, 8)}: ${s.skipped}`), ...frozen.map((update) => `${name(update.row)}: ${why(update)}`)];
++      refuse(`no stream on the channel ${channel} can take this as an update: ${reasons.join('; ')}`);
++    }
+     for (const update of frozen) console.log(`  ${name(update.row)} — frozen: ${why(update)}`);
+     // Every current stream is checked before any is published.
+     // One whose binary provably cannot run the update is left as a superseded stream is (LLP 1156.006.000 D25,
+diff --git a/scripts/push.test.mjs b/scripts/push.test.mjs
+index 77af3121c..c32652868 100644
+--- a/scripts/push.test.mjs
++++ b/scripts/push.test.mjs
+@@ -1442,3 +1442,31 @@ test('older cohorts reject bundles that add, change, or remove plan-bound requir
+   expect(classifyArtifacts(makeCandidate({}, [widget]), makeCohort({})).bundle).toBe(false);
+   expect(classifyArtifacts(makeCandidate({}, [widget]), makeCohort({ iconFillRules: ['evenodd'], atomFace: ['source', 'label'] })).bundle).toBe(true);
+ });
++
++test('push leaves a stream whose head names an older display name as it is, and still refuses any other bad head', async () => {
++  const { root, app, cohort, streams } = harness(classifyArtifacts);
++  try {
++    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
++    const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
++    app.displayName = 'Coconuts';
++    app.manifest.deploy.signing = { key: 'test', keys: { test: raw } };
++    cohort.compat.inputs.platform = 'ios';
++    const stream = { channel: 'prod', compatibilityId: cohort.compat.id };
++    const bundle = { plan: { bytes: Buffer.from('old'), sha256: sha256(Buffer.from('old')), formatVersion: 4, kernelSchema: '0'.repeat(16) }, assets: [] };
++    const origin = new DirectoryOrigin(resolve(root, 'origin'));
++    const renamed = streamHead({ app: { ...app, displayName: 'Coconut' }, bundle, stream, seq: 7, release: 'old' });
++    renamed.cohort = cohort;
++    renamed.signature = { keyId: 'test', ed25519: sign(null, canonicalBytes(renamed), privateKey).toString('base64') };
++    await origin.putHead(stream, Buffer.from(JSON.stringify(renamed)), { previousDigest: null });
++    await expect(streams(origin, app, 'prod')).rejects.toThrow('the head is not admissible');
++    const found = await streams(origin, app, 'prod', { skipRenamedHead: true });
++    expect(found).toHaveLength(1);
++    expect(found[0].cohort).toBeUndefined();
++    expect(found[0].skipped).toContain('"Coconut"');
++    const other = generateKeyPairSync('ed25519');
++    const bad = streamHead({ app, bundle, stream, seq: 8, release: 'bad' });
++    bad.signature = { keyId: 'test', ed25519: sign(null, canonicalBytes(bad), other.privateKey).toString('base64') };
++    await origin.putHead(stream, Buffer.from(JSON.stringify(bad)), { previousDigest: (await origin.head(stream)).sha256 });
++    await expect(streams(origin, app, 'prod', { skipRenamedHead: true })).rejects.toThrow('does not verify');
++  } finally { fs.rmSync(root, { recursive: true, force: true }); }
++});

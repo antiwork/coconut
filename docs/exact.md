@@ -1291,7 +1291,10 @@ The target of Exact is 100 ms from saving an edit to seeing it, on the web host 
    `coconut-exact-mac-receipt`, only for macOS streams. CI applies `.github/exact-patches/push-dry-run.patch`, the dry
    run of `check`, and `push-platforms.patch`, which keeps the Mac run from the old AppDrop iPhone streams of that id
    (`EXACT_PUSH_PLATFORMS`); when `EXACT_COMMIT` moves, check
-   that it applies.
+   that it applies. `skip-renamed-head.patch` (`EXACT_PUSH_SKIP_RENAMED_HEAD`) lets `push` leave a stream whose head
+   names the app by an older display name as it is, instead of refusing the whole push: the binary behind such a head
+   cannot take the update either, and a new binary starts a new stream. Any other head that does not admit still
+   refuses the push, and the run still fails when no stream can take the update.
    Icons: a system symbol and an SVG path icon go over the air. Exact records only whether the app has any icon with
    `fill-rule="evenodd"`, and a binary takes no update that changes this. `assets/icons/tray.svg` and `pages.svg` are
    such icons since build 41, so do not remove the last one. A raster icon that is new or changed needs a new binary.
