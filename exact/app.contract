@@ -8,13 +8,13 @@
 // the Mac's Coconuts through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
 // socket, `deliver` lets the answers that wait for it go on, and `live` is the handshake and the sync.
 // Before a pairing the app shows a pairing code and nothing else. The tests have no Mac: a build for them answers
-// from preview.json, a copy of a preview fixture (`fixture`). The colours are black and white (app.forma) with the tokens of the one bar
+// from preview.json, a copy of a preview fixture (`fixture`). The colours are black and white, but for the blue bubble of the person (app.forma), with the tokens of the one bar
 // (parts.contract): the platform's roles (`-exact-background`, `-exact-label`, …) wherever a role exists, and the
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName from "./parts.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -410,6 +410,8 @@ component Coconut
   mutation pastedNow as shape Pasted queue then tookPaste
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
+  // Increase Contrast: the bubble of the person takes its deeper blue (parts.contract, bubbleFill).
+  derive sharp = viewport.prefersContrast == "more"
   derive mode = saved.fixture and fixture ? "fixture" : saved.paired ? "live" : "pair"
   // The Keychain answered, and it holds no pairing. Until then the phone cannot tell (the read runs, or it failed):
   // `mode` is "pair" so that nothing of a Mac loads, and the screen shows neither the pairing screen nor a code.
@@ -564,6 +566,8 @@ component Coconut
   derive heldReacts = match heldMessage.at(0) { case some(x) => x.react, case none => false }
   derive heldWaits = match heldMessage.at(0) { case some(x) => x.held, case none => false }
   derive heldReactions = match heldMessage.at(0) { case some(x) => x.chosen, case none => [] }
+  // Whether a sum that the cost sheet shows is an estimate from list prices: the chat's, or the reply's that it opened on.
+  derive costEstimated = chat.costEstimated or chat.costs.filter(c => c.id == costId and c.estimated).length > 0
   derive reactionChoices = chat.kind == "agent" ? ["👍", "👎", "❤️", "😄", "🎉", "👀"] : ["👍", "❤️", "😂", "😮", "😢", "🙏"]
   // The lifted group in place: the capsule 8 points above the bubble, the menu 8 points under it; moved only as far as
   // it must to stay on the screen, as Messages moves it.
@@ -1060,6 +1064,13 @@ component Coconut
       saveName()
     else if url == "/do/save-group"
       saveGroup()
+    // The Share sheet: Cancel, Send and the agent of a row. Nothing took these links before, so none of the three acted.
+    else if url == "/do/share-cancel"
+      shareCancel()
+    else if url == "/do/share-send"
+      shareSend()
+    else if url.startsWith("/do/choose-share-to?id=")
+      chooseShareTo(url.replaceAll("/do/choose-share-to?id=", ""))
     else if not (url.includes("device=") and saved.deviceId != "" and not url.includes(`device=${saved.deviceId}`))
       nav = go(nav, url)
   // Settings: the Mac of this phone and its notifications, a screen on the stack. The space menu of Home opens it.
@@ -1813,12 +1824,21 @@ component Coconut
             // Messages' lift, 1.095 of its size from its outer edge, in one 240 ms curve with no step between. The outer edge
             // stays put by a move of half the growth (4.75% of its width) with the origin in the middle, so Core Animation
             // runs it rather than sampling it. Under Reduce Motion it stays at its size.
-            column padding=(heldMine ? "7px 12px" : "9px 14px") border-radius=18 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" scale=(still ? 1 : 1.095) translate=(still ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? "light-dark(#1c1c1e, #2c2c2e)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
-              if heldParas.length > 0
-                column color=(heldMine ? "light-dark(#ffffff, #f2f2f7)" : "-exact-label")
-                  Paras(paras=heldParas)
+            // The lifted bubble of the person is the bubble of the chat: the same blue, white words, padding, corners
+            // and line height (`Bubble`), so its words stand where they stood.
+            column padding=(heldMine ? "10px 15px" : "9px 14px") border-radius=20 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" scale=(still ? 1 : 1.095) translate=(still ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? bubbleFill(sharp) : "light-dark(#e9e9eb, #2c2c2e)") accent-color=(heldMine ? onBubble() : ink()) testId="hold-bubble"
+              if heldMine
+                column color=onBubble() line-height=1.5
+                  if heldParas.length > 0
+                    Paras(paras=heldParas, blue=true)
+                  else
+                    text heldBody markup="markdown" line-clamp=12 class=Breaks
               else
-                text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #f2f2f7)" : "-exact-label") class=Breaks
+                column color="-exact-label"
+                  if heldParas.length > 0
+                    Paras(paras=heldParas, blue=false)
+                  else
+                    text heldBody markup="markdown" line-clamp=12 class=Breaks
             column width=250 padding="8px 0px" border-radius=20 background-color=raised() box-shadow="inset 0 0 0 0.5px light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.12))" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
               // As Messages: Reply first, for a message that takes one.
               if heldReacts
@@ -1946,11 +1966,20 @@ component Coconut
         textarea value=heldDraft input=typeHeld autofocus=true rows=4 field-sizing="content" min-height=120 aria-label="Message" border="none" background-color="transparent" width="100%" box-sizing="border-box" padding="8px 16px" testId="held-field"
       // The cost of a reply and of the chat: the dollars, the tokens of each kind with what each paid, and one line on
       // what would lower it. All of it is on the phone already, so the sheet costs no tokens.
-      dialog id="cost-sheet" navigationDetent="medium" close=costClosed width="100%" box-sizing="border-box" testId="cost-sheet"
+      // It names no height, so on an iPhone the sheet is as tall as what it says, three lines or a reply with its four
+      // rows, up to the full height, where a long breakdown at a large text size scrolls (the owner, 2026-12-11; it
+      // stood at half the screen, which cut "This chat" off under a reply).
+      dialog id="cost-sheet" close=costClosed width="100%" box-sizing="border-box" testId="cost-sheet"
         // Its head is the head of every sheet: the name in the middle, and Done where the other sheets have Save.
+        // Done is the prominent item of the bar (the owner, 2026-12-11: the action that confirms a sheet is the
+        // prominent button). It can be, since it only closes the sheet, which UIKit does itself. Save, Create and Send
+        // cannot yet: the prominent style is a native button's, a native button takes no link, and a bar button of the
+        // release binary follows only a link (`goTo`). Its fill is an accent of its own: the ink in light mode and a
+        // gray in dark mode, since UIKit and AppKit write the words of a filled button in white, which the near white
+        // ink of dark mode would hide (white on #636366 is 6.0:1).
         header class=SheetHead justify-content="flex-end"
           text "Cost" role="heading" font-weight=600 aria-level=2 class=SheetName testId="cost-heading"
-          button commandfor="cost-sheet" command="close" buttonStyle="plain" class=SheetAct testId="cost-done"
+          button commandfor="cost-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="cost-done"
             text "Done"
         // The sums are in the app's strong weight (600), and each kind of token is a row of a grouped list, as a row of
         // Settings: its name, then its tokens in gray and what they paid in one column at the right, with a hairline
@@ -1972,14 +2001,18 @@ component Coconut
                         text p.cost font="-exact-subheadline" min-width="3.5rem" text-align="right" font-variant-numeric="tabular-nums"
               if c.hint != ""
                 text c.hint font="-exact-subheadline" testId="cost-hint"
-              if c.estimated
-                text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label"
           column gap=4 testId="cost-chat"
             text "This chat" font="-exact-footnote" color="-exact-secondary-label"
             text chat.cost font="-exact-title3" font-weight=600 font-variant-numeric="tabular-nums" testId="cost-chat-total"
             text chat.costLine font="-exact-subheadline" color="-exact-secondary-label" testId="cost-chat-line"
-          if costId == ""
-            text "Tap the cost under a reply to see what it paid for." font="-exact-subheadline" color="-exact-secondary-label"
+          // The foot of the sheet. That the sums are an estimate stands once, as its last line, for the reply and
+          // the chat together (the owner, 2026-12-11; it stood under the reply and again in the line of the chat).
+          if costId == "" or costEstimated
+            column gap=4
+              if costId == ""
+                text "Tap the cost under a reply to see what it paid for." font="-exact-subheadline" color="-exact-secondary-label"
+              if costEstimated
+                text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label" testId="cost-estimate"
       // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
       dialog id="rename-sheet" navigationDetent="medium" close=renameClosed width="100%" box-sizing="border-box" testId="rename-sheet"
         header class=SheetHead
@@ -1991,11 +2024,12 @@ component Coconut
         column padding="8px 16px 16px"
           input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
       // Color of the open chat: the colors in one card, the one of the chat checked, and under it the way back to no
-      // color: "Remove color" while the chat has one, else "None", checked. Done closes the sheet with no change.
+      // color: "Remove color" while the chat has one, else "None", checked. Done closes the sheet with no change, and
+      // is the prominent item with its own accent, as Done of Cost is (the owner, 2026-12-11: one form for every sheet).
       dialog id="color-sheet" navigationDetent="medium" close=colorClosed width="100%" box-sizing="border-box" testId="color-sheet"
         header class=SheetHead justify-content="flex-end"
           text "Color" role="heading" font-weight=600 aria-level=2 class=SheetName testId="color-heading"
-          button commandfor="color-sheet" command="close" buttonStyle="plain" class=SheetAct testId="color-done"
+          button commandfor="color-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="color-done"
             text "Done"
         column padding="8px 16px 24px" gap=20
           column role="radiogroup" aria-label="Color" border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
@@ -2246,8 +2280,20 @@ component Coconut
                         ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
                           image "symbol:back" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
                     // A group chat names who is in it: the name over its members, in one capsule as high as the controls.
-                    if chat.group
-                      column pointer-events="auto" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" padding="4px 16px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=veil()
+                    // For the person who made the chat it presses, as the name of a group does in Messages, and opens
+                    // Members (the owner, 2026-12-11), so it is glass with the press of every control; VoiceOver reads
+                    // "Launch week, members". For a member, who has no Members, it presses nothing, so it is flat: a
+                    // capsule in the ground of the screen, which keeps its words readable over the messages. The
+                    // words start at the left of their box and the box is in the middle: a long name cut in the
+                    // middle of its box loses the end of its ellipsis.
+                    if chat.group and chat.canManage
+                      button press=openMembers appearance="none" pointer-events="auto" display="flex" flex-direction="column" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" text-align="start" padding="4px 16px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true -exact-press-haptic="impact-soft" aria-label=`${chat.title}, members` testId="group-capsule"
+                        :active
+                          -exact-press-scale = (still ? 1 : 0.97)
+                        text chat.title font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 line-height=(20 / 15) color=ink() line-clamp=1 testId="group-title"
+                        text chat.membersLine font="-exact-footnote" font-size="min(-exact-footnote, 16px)" line-height=(16 / 13) color=quiet() line-clamp=1 testId="group-people"
+                    else if chat.group
+                      column pointer-events="auto" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" padding="4px 16px" border-radius=22 background-color=ground() testId="group-label"
                         text chat.title font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 line-height=(20 / 15) color=ink() line-clamp=1 testId="group-title"
                         text chat.membersLine font="-exact-footnote" font-size="min(-exact-footnote, 16px)" line-height=(16 / 13) color=quiet() line-clamp=1 testId="group-people"
                     row flex=1 flex-shrink=0 justify-content="flex-end" align-items="center" gap=8
@@ -2270,8 +2316,9 @@ component Coconut
                       // depends on its neighbour (`tail`: no row follows it; `follows`), so a space is the same wherever
                       // it comes: bubbles of the person in a group sit 6 points apart, and a bubble sits 16 points under
                       // the words of the agent. An agent's rows read as one text: a paragraph space of 12 points after
-                      // its own row, 20 after the person's. Rows are 24 points from the edges of the screen.
-                      column padding="0px 24px" padding-top=(m.mine ? (m.follows ? 3 : 8) : (m.follows ? 6 : 10)) padding-bottom=(m.mine ? (m.tail ? 10 : 3) : (m.tail ? 8 : 6)) testId=`row-${m.id}`
+                      // its own row, 20 after the person's. Rows are 24 points from the edges of the screen; a row of the
+                      // person stands 20 points from the right edge, as the bubble of the owner's reference (2026-12-11).
+                      column padding="0px 24px" padding-right=(m.mine ? 20 : 24) padding-top=(m.mine ? (m.follows ? 3 : 8) : (m.follows ? 6 : 10)) padding-bottom=(m.mine ? (m.tail ? 10 : 3) : (m.tail ? 8 : 6)) testId=`row-${m.id}`
                         if m.stamped
                           DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
                         if m.newLine
@@ -2282,7 +2329,7 @@ component Coconut
                           if m.kind == "text"
                             // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                             // Messages: a small capsule with a line around it. A tap on one removes it.
-                            Bubble(m=m, hold=holdMessage(m.id), still=still, plain=false, titled=oneVoice, resend=sendChat, source=goQuote(m.quoteRow), about=openPage(m.aboutKey))
+                            Bubble(m=m, hold=holdMessage(m.id), still=still, plain=false, sharp=sharp, titled=oneVoice, resend=sendChat, source=goQuote(m.quoteRow), about=openPage(m.aboutKey))
                               if m.reactions.length > 0
                                 row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                   for r in m.reactions key=r
@@ -2299,7 +2346,7 @@ component Coconut
                                   PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0), retry=retryPhoto(p.key))
                               else
                                 // The row runs to the edges of the screen; its first and last photo keep the margin of the text.
-                                scroll align-self="stretch" margin="0px -24px" padding="0px 24px" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
+                                scroll align-self="stretch" margin=(m.mine ? "0px -20px 0px -24px" : "0px -24px") padding=(m.mine ? "0px 20px 0px 24px" : "0px 24px") overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
                                   row gap=8
                                     for p, i in m.photos key=p.key
                                       PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
@@ -2542,12 +2589,14 @@ component Coconut
               // What another app shared (app.json share_target): the agent, a note with the words, the files, Cancel and Send.
               if e.name == "share"
                 column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="share-form" position="absolute" inset=0 display="flex" flex-direction="column" testId="share-sheet"
-                  header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                    button href="/do/share-cancel" aria-label="Cancel" testId="share-cancel"
-                      image "symbol:close"
-                    text "Send to an agent" role="heading" font-weight=600
-                    button href="/do/share-send" aria-label="Send" disabled=(not shareReady) testId="share-send"
-                      image "symbol:checkmark"
+                  // Its head is the head of every sheet, in words (the owner, 2026-12-11): Cancel, the name, Send. It
+                  // had an x and a check where the other four sheets say Cancel and Save.
+                  header class=SheetHead
+                    button href="/do/share-cancel" class=SheetAct testId="share-cancel"
+                      text "Cancel"
+                    text "Send to an agent" role="heading" font-weight=600 class=SheetName testId="share-heading"
+                    button href="/do/share-send" disabled=(not shareReady) opacity=(shareReady ? 1 : 0.4) class=SheetAct testId="share-send"
+                      text "Send"
                   list id="share-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
                     if mode != "live"
                       section

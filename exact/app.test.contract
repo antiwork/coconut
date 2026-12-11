@@ -175,6 +175,12 @@ test "New group chat makes a chat with the chosen members and no agent, and its 
   expect state groupedId == "dm-g-acme-new1"
   expect text "group-title" == "Design review"
   expect text "group-people" == "You and Maya"
+  // The name of the chat opens Members for its maker, as the name of a group does in Messages.
+  tap "group-capsule"
+  clock settle
+  expect text "group-heading" == "Members"
+  tap "group-cancel"
+  clock settle
   // The maker adds a member in Members of the "..." of the chat.
   tap "agent-actions"
   clock settle
@@ -216,13 +222,16 @@ test "a chat shows what each reply and the whole chat cost, and a tap says what 
   expect text "cost-reply-model" == "Claude Fable 5.2 · 3 min 34 s"
   expect text "cost-hint" == "Most of it paid to keep new context. A message soon after the last one reads it for a small part of this."
   expect text "cost-chat-total" == "$0.96"
-  expect text "cost-chat-line" == "2 replies · 1.6M tokens · an estimate from list prices"
+  // That the sums are an estimate stands once, as the last line of the sheet, under a reply and under the chat alone.
+  expect text "cost-chat-line" == "2 replies · 1.6M tokens"
+  expect text "cost-estimate" == "An estimate from list prices."
   tap "cost-done"
   clock settle
   tap "chat-cost"
   clock settle
   expect tree missing "cost-reply"
   expect text "cost-chat-total" == "$0.96"
+  expect text "cost-estimate" == "An estimate from list prices."
 
 // The design audit of 2026-12-10. What the chat cost is the small glass control at the right edge, where the three dots
 // are, and its sheet has the head of every sheet: the name in the middle and Done at the right, on one line. The web
@@ -263,6 +272,7 @@ test "the top of a group chat stays one bar at the largest text size" on web
   expect layout "group-title" top >= 0
   expect layout "group-people" bottom <= 52
   expect layout "group-title" centerX == layout "chat-screen" centerX within 1
+  expect layout "group-capsule" height >= 44
   expect layout "chat-back" height == 44
   expect layout "agent-actions" height == 44
   // Back at the size of every other test, so `verify` reads the end of this one as it reads theirs.
@@ -758,10 +768,11 @@ test "a drag left on the chat shows the times of its messages"
   expect state timeDragging == false
 
 // The look of a chat in dark mode (the owner, 2026-12-10: "too little margin between bubbles, the white is an intense
-// background for the chat bubble in dark mode"). The bubble of the person is the raised level, not near white. Three
+// background for the chat bubble in dark mode"; 2026-12-11: the bubble of the person is blue). In dark mode it is the
+// deeper blue of a large fill, not the bright blue of iOS and not near white. Three
 // bubbles in a row: the one in the middle has the same space above and below it, the ground shows 2 points above a
 // bubble, and the next bubble starts at most 6 points under it. The agent's words start at most 20 points under a bubble.
-test "in dark mode the bubble of the person is not white, and bubbles in a row sit 6 points apart"
+test "in dark mode the bubble of the person is the deeper blue, and bubbles in a row sit 6 points apart"
   stored fixture true
   prefer prefers-color-scheme dark
   clock data
@@ -781,7 +792,7 @@ test "in dark mode the bubble of the person is not white, and bubbles in a row s
   tap "composer-send"
   clock settle
   clock data
-  expect sample "message-fixture-coconut-q2-0" at 5 16 == "#2c2c2e" within 2
+  expect sample "message-fixture-coconut-q2-0" at 5 16 == "#0a6fe0" within 2
   expect sample "row-fixture-coconut-q2" at 330 2 == "#0f0f11" within 2
   expect sample "row-fixture-coconut-q3" at 330 2 == "#0f0f11" within 2
   expect layout "row-fixture-coconut-q2" centerY == layout "entry-fixture-coconut-q2" centerY within 0.5
@@ -789,6 +800,56 @@ test "in dark mode the bubble of the person is not white, and bubbles in a row s
   expect layout "entry-fixture-coconut-q3" top == layout "entry-fixture-coconut-q2" bottom within 6
   expect layout "entry-fixture-main-2" top >= layout "entry-fixture-main-1" bottom
   expect layout "entry-fixture-main-2" top == layout "entry-fixture-main-1" bottom within 20
+
+// The bubble of the person in light mode (the owner, 2026-12-11: "make the bubbles more human and not black maybe
+// blue?", then a picture of the shape). It is the blue of Messages, a shade deeper so that its white words have
+// 4.5:1 or more. Its corner is round, so the ground shows at its first point. One line is 10 points of padding, a
+// line of 1.5 times the body size and 10 points again. It ends 20 points from the right edge of the screen, and
+// words of two lines fill 79% of the 346 points between the margins. Under Increase Contrast it is the deeper blue,
+// on which white words have 7.6:1.
+test "the bubble of the person is the blue of Messages, round, and 20 points from the right edge" on web
+  size 390x844
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-fixture-coconut"
+  clock settle
+  clock data
+  clock settle
+  expect sample "message-fixture-main-1-0" at 5 22 == "#0070f0" within 2
+  expect sample "message-fixture-main-1-0" at 1 1 == "#f2f2f7" within 2
+  expect layout "message-fixture-main-1-0" height == 44 within 0.5
+  expect layout "message-fixture-main-1-0" right == 370 within 0.5
+  expect layout "message-fixture-main-3-0" right == 370 within 0.5
+  expect layout "message-fixture-main-3-0" width == 273.3 within 0.5
+  prefer prefers-contrast more
+  clock settle
+  expect sample "message-fixture-main-1-0" at 5 22 == "#0040dd" within 2
+  // Back at the contrast of every other test, so `verify` reads the end of this one as it reads theirs.
+  prefer prefers-contrast no-preference
+  clock settle
+
+// The Share sheet has the head of every sheet, in words (the owner, 2026-12-11). A bar button follows its link (see
+// `goTo`), and so does a row of the agents, so the test sends the links that they follow: an agent is chosen, and
+// Cancel closes the sheet. Nothing took these links before.
+test "the Share sheet says Cancel and Send in words, and its links act"
+  stored fixture true
+  clock data
+  clock settle
+  type "app" "/share?text=The%20Friday%20refunds%20report"
+  clock settle
+  expect text "share-heading" == "Send to an agent"
+  expect text "share-cancel" == "Cancel"
+  expect text "share-send" == "Send"
+  type "app" "/do/choose-share-to?id=dm-t-acme-juno"
+  clock settle
+  expect state shareTo == "dm-t-acme-juno"
+  expect tree has "share-sheet"
+  type "app" "/do/share-cancel"
+  clock settle
+  expect tree missing "share-sheet"
 
 // The long press on a message: Reply comes first in its menu, and it quotes the message in the composer.
 test "Reply in the menu of a held message quotes it"

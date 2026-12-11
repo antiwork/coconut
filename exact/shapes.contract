@@ -265,9 +265,10 @@ shape Chat
   // The most files that one message of this chat takes: 0 in a chat with a space agent whose Mac takes none.
   files: number
   // What the chat cost so far ("$1.84", or tokens without a price; "" when the Mac says none), a line on what that
-  // counts, and the cost of each reply that shows one.
+  // counts, whether it is an estimate from list prices, and the cost of each reply that shows one.
   cost: string
   costLine: string
+  costEstimated: bool
   costs: Cost[]
 
 // One checkbox of the task list of an issue: its number among the checkboxes of the body, its words, and whether it is ticked.
@@ -393,10 +394,12 @@ shape Page
   visibilityState: string
   platform: string
 
-// The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader).
+// The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader), and
+// Increase Contrast (`prefersContrast` is "more") deepens the blue of the person's bubble.
 shape Viewport
   prefersReducedMotion: bool
   prefersColorScheme: string
+  prefersContrast: string
   width: number
   height: number
   accessibilityTextSize: bool
