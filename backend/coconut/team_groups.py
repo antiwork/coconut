@@ -107,6 +107,53 @@ class TeamGroups:
         # The triggers of a group chat have a chat of their own from here on (TeamStore.trigger_chat).
         self.team_store.groups = True
 
+    # The operator of the Mac
+
+    def _team_route(self, method: str, path: str, data: dict) -> dict:
+        """`GET` and `POST /v1/team/rooms/<room>/groups` for a tool of this Mac, with the token of the bridge file
+        (server.py): the operator of the Mac lists the group chats of a space, or makes one for a phone member, as that
+        member would on the phone. So an agent of the Mac can set up the chats of a team. Only with the phones on."""
+        parts = path.strip('/').split('/')[2:]
+        if not self.team_phones or len(parts) != 3 or parts[0] != 'rooms' or parts[2] != 'groups':
+            return super()._team_route(method, path, data)
+        space = parts[1]
+        if method == 'GET':
+            with self.lock:
+                self._group_active(space)
+                rows = self.db.execute('SELECT id, creator FROM team_groups WHERE room=? ORDER BY created_at, id',
+                                       (space,)).fetchall()
+                return {'room': space, 'people': self._group_people(space, ''),
+                        'groups': [self._group_view(space, self._group(space, group), creator)
+                                   for group, creator in rows]}
+        if method != 'POST':
+            raise ServiceError(404, NO_ROUTE)
+        with self.lock:
+            self._group_active(space)
+            people = self._group_people(space, '')
+            agents = {name: team_id(space, share) for share, name in self._phone_names(self.team_store.room(space)).items()}
+
+        def person(value) -> str:
+            """A phone member of the space by member ID, or by a name that only one of them has."""
+            found = [row['member'] for row in people
+                     if isinstance(value, str) and value.strip() in (row['member'], row['name'])]
+            if len(found) != 1:
+                raise ServiceError(409, f'{value!r} is not one phone member of this space. Give a member ID of '
+                                   '`people` of GET of this route. Nothing changed.')
+            return found[0]
+        members = data.get('members')
+        if not isinstance(members, list):
+            raise ServiceError(400, 'Name the members of the chat as a list of member IDs or names.')
+        agent = data.get('agent')
+        if agent is not None:
+            if not isinstance(agent, str):
+                raise ServiceError(400, 'Name the agent of the chat by its name or its space agent ID.')
+            # The name of an agent that the phones of the space see, or its space agent ID.
+            agent = agents.get(agent, agent)
+        made = self._group_create(space, person(data.get('creator')), dict(
+            name=data.get('name'), members=[person(member) for member in members],
+            **({} if agent is None else {'agent': agent})), '')
+        return made
+
     # Reads. The caller holds the service lock.
 
     def _group(self, space: str, group, member: str | None = None) -> dict | None:

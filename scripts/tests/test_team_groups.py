@@ -64,6 +64,26 @@ class TeamGroups(unittest.TestCase):
         self.assertEqual([g['name'] for g in rooms['groups']], ['DevOps'])
         self.assertEqual([p['name'] for p in rooms['group_people']], ['Ann', 'Ben', 'Dan'])
 
+    def test_the_operator_of_the_mac_makes_a_group_for_a_member_by_names(self):
+        made = self.service.team_request('POST', BASE, {'name': 'Design', 'creator': 'Ann', 'members': ['Ben']})['group']
+        self.assertEqual((made['creator'], made['agent']), (ANN, None))
+        self.assertEqual([m['name'] for m in made['members']], ['Ann', 'Ben'])
+        with_agent = self.service.team_request(
+            'POST', BASE, {'name': 'DevOps', 'creator': ANN, 'members': [CAT], 'agent': 'Juno'})['group']
+        self.assertEqual(with_agent['agent'], AGENT)
+        self.assertEqual(sorted(g['name'] for g in self.ask(ANN, 'GET')['groups']), ['Design', 'DevOps'])
+        self.assertTrue(self.ask(ANN, 'GET')['groups'][0]['mine'])
+        listed = self.service.team_request('GET', BASE, {})
+        self.assertEqual(sorted(g['name'] for g in listed['groups']), ['Design', 'DevOps'])
+        self.assertEqual([p['name'] for p in listed['people']], ['Ann', 'Ben', 'Cat', 'Dan'])
+        for bad in ({'name': 'X', 'creator': 'Nobody', 'members': ['Ben']},
+                    {'name': 'X', 'creator': 'Ann', 'members': ['Nobody']},
+                    {'name': 'X', 'creator': 'Ann', 'members': 'Ben'},
+                    {'name': 'X', 'creator': 'Ann', 'members': ['Ben'], 'agent': ['Juno']}):
+            with self.assertRaises(ServiceError):
+                self.service.team_request('POST', BASE, bad)
+        self.assertEqual(len(self.service.team_request('GET', BASE, {})['groups']), 2)
+
     def test_a_group_needs_a_name_and_members_of_the_space(self):
         for body, status in (({'name': ' ', 'members': [BEN]}, 400), ({'name': 'A', 'members': []}, 400),
                              ({'name': 'A', 'members': ['9' * 64]}, 409),
