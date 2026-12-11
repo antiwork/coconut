@@ -98,7 +98,7 @@ A person at the Mac opens Coconuts (`/Applications/Coconut.app`). Its window sho
 
 The phone of a member of a space pairs with a Mac of that space. Before a pairing, turn the phones of the Mac on: `coconuts settings phones on`.
 
-1. Open Coconuts on the phone. Before a pairing, it shows a one-time code. **Copy** on the code copies a whole sentence for whoever runs the Mac, and **Share** gives it to the system share sheet: "Pair my iPhone with Coconuts on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." Send that sentence to the agent of the Mac, in any chat. `coconut pair` is the earlier name of `coconuts member pair`, and it still works.
+1. Open Coconuts on the phone. Before a pairing, it shows a one-time code. **Copy** on the code copies a whole sentence for whoever runs the Mac, and **Share** gives it to the system share sheet: "Pair my iPhone with Coconuts on this Mac: run `coconuts member pair <code> <my name>`, with my name in place of <my name>." Send that sentence to the agent of the Mac, in any chat. A phone with an earlier app writes `coconut pair` there, the earlier name of the same command, and it still works.
 2. The agent runs `/Applications/Coconut.app/Contents/Helpers/coconuts member pair <code> <member> [<space>]` on the Mac. Add `--of <member ID>` when that member also has a Mac in the space.
 3. The phone pairs by itself.
 

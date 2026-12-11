@@ -40,7 +40,7 @@ enum PhoneStage: Equatable {
 }
 
 /// The setup window: what it shows, and the work behind each button. The steps are the functions of CoconutKit that
-/// `coconut setup`, `coconut settings team-phones` and `coconut pair-link` run too. Nothing stores how far the set-up
+/// `coconuts setup`, `coconuts settings phones` and `coconuts member invite` run too. Nothing stores how far the set-up
 /// is: each refresh reads it from the Mac (SetupStatus).
 @MainActor
 @Observable

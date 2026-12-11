@@ -413,7 +413,7 @@ component Coconut
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
   // What Copy and Share carry: a whole instruction that an agent can act on in any chat, with the code in it. The person
   // puts their own name in place of `<my name>`. The bare command sits inside it, so one sentence serves both.
-  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconuts on this Mac: run \`coconut pair ${code.code} <my name>\`, with my name in place of <my name>.`
+  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconuts on this Mac: run \`coconuts member pair ${code.code} <my name>\`, with my name in place of <my name>.`
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code ended." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
@@ -2700,12 +2700,12 @@ component Coconut
                           text "Share" font="-exact-subheadline" font-weight=600 color=ink()
                       text "Copy and Share give the whole sentence, with the code in it." font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
                 // The other way round, for a person who cannot send the command: the Mac makes a link
-                // (`coconut pair-link`), and the person pastes it here. The camera opens the same link from its QR code.
+                // (`coconuts member invite`), and the person pastes it here. The camera opens the same link from its QR code.
                 PairRow(title="Or paste a link from your Mac")
                   input value=linkDraft input=typeLink placeholder="coconut://pair/…" aria-label="Pairing link from your Mac" autocapitalize="none" autocorrect="off" spellcheck=false font="-exact-body" font-family="monospace" border="none" background-color=cardFill() border-radius=10 padding="12px" margin-top=6 width="100%" box-sizing="border-box" testId="pair-link"
                   if linkNote != ""
                     text linkNote font="-exact-footnote" color="-exact-secondary-label" margin-top=4 testId="pair-link-note"
-                // The Mac prints the link as a QR code (`coconut pair-link`); the back camera reads it. Only a phone
+                // The Mac prints the link as a QR code (`coconuts member invite`); the back camera reads it. Only a phone
                 // whose platform reads a QR code and has a camera offers it.
                 if canScan
                   PairRow(title="Or scan the code from your Mac")

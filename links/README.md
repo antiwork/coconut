@@ -4,7 +4,7 @@ The web form of an invite link, `https://coconut.gumroad.com/i/<token>`, and the
 app owns that path.
 
 ```
-accepts https://coconut.gumroad.com/i/<token>   → page: the team name, the expiry, the `coconut team join` command
+accepts https://coconut.gumroad.com/i/<token>   → page: the name of the space, the expiry, the `coconuts space join` command
 accepts https://coconut.gumroad.com/i/<token>/  → the same page: a browser adds one slash at the end of a path
 accepts https://coconut.gumroad.com/.well-known/apple-app-site-association
                                                → the associated domain file, as Apple reads it
@@ -12,7 +12,7 @@ accepts https://coconut.gumroad.com/review     → the page of App Review: a for
 ```
 
 A person shares the web form, because a mail or a chat keeps an https link. The page names the space, says when the
-invite ends, tells the person to paste its address into `coconut team join` on the Mac that joins, and links the
+invite ends, tells the person to paste its address into `coconuts space join` on the Mac that joins, and links the
 download. The token is the same bytes as in `coconut://team/<token>`, so the tool takes either form
 (docs/team-log.md, "Invite and join"). A change of `src/worker.js` reaches the page only with a deploy of this Worker.
 
