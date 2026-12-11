@@ -25,6 +25,10 @@ you wanted to". And of the work before that day: "too much a competitor to consu
 Coconuts, with an s (the owner, 2026-12-10). The name hints at how crazy this way to run a company is, and at the
 future of work.
 
+The full name is Coconuts for Work (the owner, 2026-12-10). It is the name where the product is named as a title: the
+App Store and TestFlight, the site, the README, the window of the Mac app, and the repository, `coconuts-for-work`. A
+sentence says Coconuts, and so does the label under the icon of the iPhone app, where the full name does not fit.
+
 ## Before each change
 
 Ask these questions before you start, and again before you merge:

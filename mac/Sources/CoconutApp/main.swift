@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             content.sizingOptions = [.preferredContentSize]
             let window = NSWindow(contentViewController: content)
             window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-            window.title = "Coconuts"
+            window.title = "Coconuts for Work"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = true

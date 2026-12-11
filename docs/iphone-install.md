@@ -12,7 +12,7 @@ action of `.github/workflows/app-store.yml` after it; the action adds the newest
 See [Apple’s TestFlight instructions](https://testflight.apple.com/).
 
 Coconuts uses Gumroad's team, `66LJACJ2U7`, and bundle ID `com.gumroad.coconut`.
-Its App Store Connect name is **Coconut Work**, because Apple refuses plain Coconut, the name of another developer's app.
+Its name on the App Store and in TestFlight is **Coconuts for Work**. Until 2026-12-10 it was Coconut Work, because Apple refuses plain Coconut, the name of another developer's app.
 TestFlight and the App Store show that name. The installed app displays **Coconuts**.
 The [private group](https://appstoreconnect.apple.com/teams/69a6de79-1356-47e3-e053-5b8c7c11a4d1/apps/6810507745/testflight/groups/3c816f8d-3acf-49fd-b6dd-68e59ecc7069) has automatic distribution enabled.
 

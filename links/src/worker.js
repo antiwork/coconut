@@ -200,9 +200,9 @@ export default {
 
     const match = url.pathname.match(/^\/i\/(.+)$/);
     if (!match) {
-      const body = `<h1>Coconuts</h1><p>An invite link looks like <code>coconut.gumroad.com/i/&lt;token&gt;</code>.</p>
+      const body = `<h1>Coconuts for Work</h1><p>An invite link looks like <code>coconut.gumroad.com/i/&lt;token&gt;</code>.</p>
 <p class="small"><a href="${DOWNLOAD}">Download Coconuts for Mac</a></p>`;
-      return page({ title: 'Coconuts', body }, url.pathname === '/' ? 200 : 404);
+      return page({ title: 'Coconuts for Work', body }, url.pathname === '/' ? 200 : 404);
     }
 
     // A browser adds one slash at the end of a path, and the app takes that form too. A path with a broken percent

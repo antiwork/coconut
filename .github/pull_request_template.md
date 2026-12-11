@@ -13,7 +13,7 @@
 
 ## Direction
 
-- [ ] This change helps a business run on GitHub, or brings code, accounting or support closer to one place ([VISION.md](https://github.com/antiwork/coconut/blob/main/VISION.md)).
+- [ ] This change helps a business run on GitHub, or brings code, accounting or support closer to one place ([VISION.md](https://github.com/antiwork/coconuts-for-work/blob/main/VISION.md)).
 - [ ] It adds nothing that a consumer tool does as well or better.
 
 Design rules: none broken
