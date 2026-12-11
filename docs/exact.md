@@ -55,7 +55,8 @@ the rows of Recent; a section with no chat shows no title. Its tab counts the un
 
 Ask is above the tab bar on every tab (`navigationTabAccessory`, UIKit's tab bar accessory on iOS 26). It looks like a
 field and is a button, which opens the field over the screen. Send goes the way of the bar's Send (`barAsk`): the
-words start a new chat with the agent of the bar, and that chat opens. A line of the bar (a send that did not go, a
+words start a new chat with the agent of the bar, and the field stays open and empty for the next chat, with the
+toast of the new chat over it; a sentence that opens a place closes the field. A line of the bar (a send that did not go, a
 changed layout) shows on the button. The sheet has no choice of agent: `asks` of `loadHome`, which the first tab
 layout read, is gone. The tab bar and Ask hide under a chat, the photos, a file and the page of
 an issue.
@@ -796,8 +797,11 @@ What each part does:
 - Words alone on Home, a page, All pages or Recent go first to the one call of the bar (below). Words in the
   chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.spaceFiles`); elsewhere the bar says so and keeps the words.
-- A send from the bar that ends at the agent (`toAgent`) starts a new chat, with or without files, and opens it at once
-  (`startChat`, `afterStart`); there is no screen of the bar's own. On a Mac of a space agent the words go as
+- A send from the bar that ends at the agent (`toAgent`) starts a new chat, with or without files (`startChat`,
+  `afterStart`). The chat does not open: the bar stays, empty and in use, and a toast over the field says
+  `Sent “<first line>”` (or `Sent your file(s)`) with Open, which opens that chat (`startedChat`, `openStarted`).
+  So a person can start several chats in a row. The toast stays while the person types the next words, and goes
+  after 10 seconds, at the next Send, or with another line of the bar. A share still opens its chat. On a Mac of a space agent the words go as
   `POST /v1/team/rooms/<room>/directs/<agent>/messages` with `thread: "new"`, after one upload for each file, which the
   message names in `files`. The Mac answers the new chat and the message as the chat shows it, so the chat opens
   with no read of the spaces after that one request. The title of the chat is the first line of the words; for files alone it is `Photo` when all

@@ -164,6 +164,10 @@ component Coconut
   state barY = 0
   state aboutOffAt = -1
   state barNote = ""
+  // The chat that the last Send of the bar started, and its line over the field (the toast): a tap on Open opens that
+  // chat. The field stays, empty, for the next chat, so a person can start several in a row.
+  state startedChat = ""
+  state startedNote = ""
   // The one call of the bar (`decideWords`): the page that the words came from (its title and key name it to the
   // agent); the layout before a change by a sentence, for its Undo; and the text size that the root has now.
   state askTitle = ""
@@ -507,6 +511,8 @@ component Coconut
   derive sizeNow = sizeHeld != "" ? sizeHeld : layout.textSize
   // Undo is open while a change has its file before, and no Undo waits for its answer.
   derive undoOpen = layoutBefore != "" and undoAt <= arrangeDone
+  // The line of the bar is the toast of a chat that the bar started, until another line takes its place.
+  derive startedOpen = startedChat != "" and barNote != "" and barNote == startedNote
   // The answer of the Undo of a layout change: the file after it, and why it did not happen.
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
@@ -776,7 +782,8 @@ component Coconut
     streaming = on
 
   // Ask above the tab bar opens the field over the screen. Send goes the way of the bar's Send (barAsk): the words
-  // start a chat with the agent, and that chat opens. A line of the bar (`barNote`) shows on the button.
+  // start a chat with the agent, and the field stays with the toast of that chat over it. A line of the bar
+  // (`barNote`) shows on the button.
   action tapTell
     tellOpen = true
     showModal("tell-sheet")
@@ -796,9 +803,9 @@ component Coconut
     tellOpen = false
     close("tell-sheet")
   // Above a tab that shows its page, the words name that page to the agent, and the chat shows it under them.
+  // The field stays open after Send, for the next chat; a sentence that opens a place closes it.
   action sendTell
     if barCanSend
-      closeTellSheet()
       barAsk(tabAboutTitle, tabAboutTitle != "" ? tabKey(nav.tab) : "")
 
   action back
@@ -1052,7 +1059,8 @@ component Coconut
     openURL("app-settings:")
   action pickMain(id: string)
     mainPick = id
-  // Words of the bar start a new chat, which opens; words that did not go come back to the bar.
+  // Words of the bar start a new chat, and the bar stays: a toast over the field names the chat, and its Open opens it.
+  // A share opens its chat, as before. Words that did not go come back to the bar.
   action afterStart
     if startedId == ""
       // The bar is one bar: the words and the files come back together to it where the person is now, in front of a newer draft.
@@ -1063,11 +1071,17 @@ component Coconut
         attached = filesHere ? barFiles.concat(attached) : barFiles
         photos = filesHere ? barPhotos.concat(photos) : barPhotos
         attachedAt = attachPlace
-    else
+    else if sendFrom == "share"
       // A file that the person picked for the next message stays: that chat does not open over it.
       if top(nav).id == sendRoute and attached.length == 0
         leaveBar()
         openChat(startedId)
+    else
+      let first = match barWords.split("\n").at(0) { case some(l) => l.trim(), case none => "" }
+      let note = first != "" ? `Sent “${first}”` : (barFiles.length == 1 ? "Sent your file" : "Sent your files")
+      startedChat = startedId
+      startedNote = note
+      barNote = note
     barFiles = []
     barPhotos = []
   // A drag of the transcript to the left shows the times; letting go springs the rows back, as Messages.
@@ -1132,9 +1146,10 @@ component Coconut
     after(1, showBar)
   action showBar
     barDownAt = -1
+  // Typing keeps the toast of a started chat, so the next chat can be written while it shows.
   action editBar(v: string)
     tellDraft = v
-    barNote = ""
+    barNote = startedOpen ? barNote : ""
     searchAt = searchHere and (v.trim() != "" or barFocus) ? top(nav).id : -1
   // Words typed on Home, Recent or All pages search there. Any way off that screen (a notification, a result, Back,
   // Settings) clears them, so they never wait in the field of a page as words the person did not write
@@ -1219,8 +1234,12 @@ component Coconut
     else if decidedAction == "layout"
       barNote = decidedReason
     else if decidedAction == "open" and decidedKind == "chat"
+      if tellOpen
+        closeTellSheet()
       openChat(decidedTarget)
     else if decidedAction == "open"
+      if tellOpen
+        closeTellSheet()
       openPin(decidedTarget)
     // Work for an agent when the phone has none yet: the words come back to an empty field.
     else if barTo == ""
@@ -1250,6 +1269,21 @@ component Coconut
   action endNote
     barNote = ""
     layoutBefore = ""
+    startedChat = ""
+  // The control of the line of the bar: Open of a started chat, else Undo of a layout change.
+  action noteAct
+    if startedOpen
+      openStarted()
+    else
+      undoLayout()
+  action openStarted
+    let id = startedChat
+    startedChat = ""
+    barNote = ""
+    if tellOpen
+      closeTellSheet()
+    leaveBar()
+    openChat(id)
   // The text size of the layout (`text`), which a sentence changes: a share of the size of the system, so Dynamic Type
   // still counts. The root keeps the system's size until the layout names another.
   task sizingText when sizeNow != textSet key=sizeNow
@@ -1864,7 +1898,7 @@ component Coconut
                             PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
                             PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent", still=still)
                             view width=8 height=1 flex-shrink=0 aria-hidden=true
-                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
+                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                         if searching and tellDraft.trim() != ""
                           AskOffer(agent=agentName, send=barSend, still=still)
                         FileChips(count=attached.length)
@@ -1976,7 +2010,7 @@ component Coconut
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
-                    AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
+                    AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                       if searching and tellDraft.trim() != ""
                         AskOffer(agent=agentName, send=barSend, still=still)
                       FileChips(count=attached.length)
@@ -2128,11 +2162,11 @@ component Coconut
                   // in the bar's layer above the field, so the field never covers it.
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     if actLine != "" and e.params.id == pageId
-                      BarNote(canUndo=(actUrl != ""), undo=undoPageAct, still=still)
+                      BarNote(canUndo=(actUrl != ""), undo=undoPageAct, act="Undo", still=still)
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
                     if oneBar
-                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=pageSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
+                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=pageSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                         if barAbout != ""
                           AboutLine(title=barAbout, drop=dropBarAbout, still=still, test="bar-about")
                         FileChips(count=attached.length)
@@ -2256,7 +2290,7 @@ component Coconut
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     if oneBar
-                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=undoOpen, undo=undoLayout, still=still)
+                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                         if searching and tellDraft.trim() != ""
                           AskOffer(agent=agentName, send=barSend, still=still)
                         FileChips(count=attached.length)
@@ -2379,7 +2413,7 @@ component Coconut
                   // The one line of a link of the page: what it did, Undo while it waits, and a tap opens the chat.
                   if actLine != "" and nav.tab == e.name and tabPageId == pageId
                     column class=BarLayer
-                      BarNote(canUndo=(actUrl != ""), undo=undoPageAct, still=still)
+                      BarNote(canUndo=(actUrl != ""), undo=undoPageAct, act="Undo", still=still)
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
               // Chat: one list of the inbox and the chats (see below), as the rows of Recent.
@@ -2428,8 +2462,12 @@ component Coconut
           background-color="transparent"
         column flex=1 press=closeTellSheet aria-hidden=true
         column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 32px)" translate=`0px ${tellPull}px` transition=(tellPulling or still ? "none" : "translate -exact-spring(600, 49, 1)") testId="tell-fade"
+          // The line of the bar shows over the field too: the toast of a started chat with its Open, or why words did not go.
+          if barNote != ""
+            BarNote(canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+              text barNote font="-exact-subheadline" line-clamp=2 class=Breaks
           row testId="tell-capsule"
-            Composer(field="tell-input", value=tellDraft, edit=editBar, paste=pastePhoto, placeholder=`Ask ${agentName}`, about=false, canSend=barCanSend, send=sendTell, busy=false, running=false, stop=sendTell, focus=true, keys=(viewport.keyboardHeight > 0), still=still, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
+            Composer(field="tell-input", value=tellDraft, edit=editBar, paste=pastePhoto, placeholder=`Ask ${agentName}`, about=false, canSend=barCanSend, send=sendTell, busy=(pending(decided) or pending(started)), running=false, stop=sendTell, focus=true, keys=(viewport.keyboardHeight > 0), still=still, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
       // The tab bar (UITabBarController, iOS 26's glass): Finance, Product, Support and Chat. Chat counts its unread chats.
       // It hides under a chat, the photos, a file and the page of an issue, and the one bar
       // has none.

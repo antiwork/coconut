@@ -367,6 +367,7 @@ component AskBar
     busy: bool
     canUndo: bool
     undo: action
+    act: string
     still: bool
   slot
   view
@@ -375,7 +376,7 @@ component AskBar
         row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 background-color=graySoft()
           Working(word="Thinking")
       else if note != ""
-        BarNote(canUndo=canUndo, undo=undo, still=still)
+        BarNote(canUndo=canUndo, undo=undo, act=act, still=still)
           text note font="-exact-subheadline" line-clamp=2 class=Breaks
       row align-items="flex-end" gap=8 pointer-events="auto"
         ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true)
@@ -402,19 +403,21 @@ component AskBar
                   image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 color=onInk()
 
 // The one line over the field of the one bar: what changed or why words did not go (the caller's slot), on the glass of
-// the bar tinted with the raised surface, so the words behind it never mix with its words. Undo is a small glass control.
+// the bar tinted with the raised surface, so the words behind it never mix with its words. Its control (`act`: Undo, or
+// Open of a chat that the bar started) is a small glass control, which goes under the words when they need the width.
 component BarNote
   props
     canUndo: bool
     undo: action
+    act: string
     still: bool
   slot
   view
-    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 2px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=raised() pointer-events="auto" testId="bar-note"
+    row align-self="center" align-items="center" flex-wrap="wrap" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 2px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=raised() pointer-events="auto" testId="bar-note"
       children
       if canUndo
-        Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label="Undo", test="bar-undo")
-          text "Undo" font="-exact-subheadline" font-weight=600 color=ink()
+        Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label=act, test=(act == "Open" ? "bar-open" : "bar-undo"))
+          text act font="-exact-subheadline" font-weight=600 color=ink()
 
 // The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. Nothing
 // is behind the pins and the field: no ground and no fade, so the glass floats over the words that scroll under it. The screen of the one bar ends over the home indicator and the scroller does not,

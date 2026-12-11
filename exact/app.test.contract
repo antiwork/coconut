@@ -88,8 +88,9 @@ test "One bar in Settings takes the tab bar away, and Show the tab bar brings it
   expect tree has "tab-chats"
   expect text "finance-title" == "Finance"
 
-// Ask above the tab bar: its field takes the words, and Send starts a chat with the agent, which opens.
-test "Ask above the tabs starts a chat with the agent"
+// Ask above the tab bar: its field takes the words, and Send starts a chat with the agent. The field stays, empty,
+// with the toast of the chat over it, so a second chat starts the same way; Open of the toast opens the newest one.
+test "Ask above the tabs starts chats with the agent, and the toast opens one"
   stored fixture true
   clock data
   clock settle
@@ -99,7 +100,26 @@ test "Ask above the tabs starts a chat with the agent"
   tap "tell-send"
   clock data
   clock settle
+  clock data
+  clock settle
+  expect tree missing "chat-input"
+  expect state tellDraft == ""
+  expect state tellOpen == true
+  expect state barNote == "Sent “Is the queue quiet?”"
+  type "tell-input" "Any refunds today?"
+  expect tree has "bar-open"
+  tap "tell-send"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect state barNote == "Sent “Any refunds today?”"
+  tap "bar-open"
+  clock data
+  clock settle
   expect tree has "chat-input"
+  expect state tellOpen == false
+  expect state startedChat == ""
 
 // Chat: one list, the inbox of the member first, then the chats.
 test "Chat has one list of its chats"
@@ -122,6 +142,11 @@ test "Ask above a page tab shows in the chat what the words are about"
   clock settle
   type "tell-input" "Why 4 unassigned?"
   tap "tell-send"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  tap "bar-open"
   clock data
   clock settle
   expect tree has "chat-input"
@@ -783,8 +808,8 @@ test "Rename of a chat saves its name, and Cancel leaves the chat seen"
   expect state renameDraft == ""
   expect state chatSeen == true
 
-// A sentence of the bar that is work for the agent opens its new chat (docs/exact.md, "At once").
-test "hey from the bar opens a new chat"
+// A sentence of the bar that is work for the agent starts a new chat; the toast's Open opens it (docs/exact.md, "At once").
+test "hey from the bar starts a new chat, and the toast opens it"
   stored fixture true
   clock data
   clock settle
@@ -798,6 +823,14 @@ test "hey from the bar opens a new chat"
   clock settle
   type "bar-field" "hey"
   tap "bar-send"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect tree missing "chat-input"
+  expect state tellDraft == ""
+  expect state barNote == "Sent “hey”"
+  tap "bar-open"
   clock data
   clock settle
   expect tree has "chat-input"
@@ -906,6 +939,11 @@ test "a found message opens its chat, and the Ask offer opens a new chat with th
   clock data
   clock settle
   tap "bar-ask-send"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  tap "bar-open"
   clock data
   clock settle
   expect tree has "chat-input"
