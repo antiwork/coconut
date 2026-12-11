@@ -243,6 +243,18 @@ jobs:
           set -euo pipefail
           sh ../scripts/exact-own-id.sh push
 
+      # deploy builds the web artifact too, also for an iPhone or a Mac stream, and Exact builds that with one pinned
+      # nightly, its std sources and llvm-tools. push needs none of them, so setup and the cache do not bring them. The
+      # two commands are the ones that Exact prints when they are missing. Change the date with Exact's.
+      - name: Install the toolchain of the web artifact
+        if: ${{ startsWith(inputs.action, 'deploy') }}
+        env:
+          WEB_TOOLCHAIN: nightly-2026-08-21
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$WEB_TOOLCHAIN" --profile minimal --component rust-src --component llvm-tools
+          cargo "+$WEB_TOOLCHAIN" fetch --manifest-path "$(rustc "+$WEB_TOOLCHAIN" --print sysroot)/lib/rustlib/src/rust/library/Cargo.toml"
+
       # deploy-check gives no --yes, so Exact prints the table and publishes nothing.
       - name: Deploy a release to installed apps
         if: ${{ startsWith(inputs.action, 'deploy') }}
