@@ -17,29 +17,44 @@
 <body>
 <p><a href="/">Coconuts for Work</a></p>
 <h1>Privacy</h1>
-<p class="muted">Updated November 17, 2026</p>
+<p class="muted">Updated December 11, 2026</p>
 
-<p>Coconuts is an iPhone and Mac app to run your business on GitHub, with an agent built in. Your agents, chats,
-files and settings live on your own Mac. We do not run a server that stores them, and we do not collect data about you.</p>
+<p>Coconuts is an iPhone and Mac app to run your business on GitHub, with an agent built in.</p>
 
 <h2>What stays on your devices</h2>
 <p>Your messages, attachments, agent memory, Library pages and settings are stored on your Mac and on your paired
 iPhone. Your agents call the AI providers that you configure on your Mac, under your own accounts and their terms.</p>
+<p>If you sign in to GitHub, the app stores your sign-in token on your iPhone. The app sends your GitHub requests
+directly to GitHub.</p>
 
 <h2>The relay</h2>
 <p>Your iPhone reaches your Mac through a relay that Coconuts runs on Cloudflare. The connection is end-to-end
-encrypted between your iPhone and your Mac, so the relay cannot read what passes through it. The relay also delivers
-notifications through Apple Push Notification service. The Mac encrypts each notification preview, and only your
-iPhone can decrypt it. The relay keeps no message content and does not log request bodies.</p>
+encrypted between your iPhone and your Mac. The relay cannot read your private messages.</p>
+
+<h2>Push notifications</h2>
+<p>When you set up push notifications, your iPhone sends a device ID and an Apple push token to the relay. The relay
+checks that the request comes from Coconuts. It stores the identifiers to deliver notifications through Apple Push
+Notification service. Your Mac encrypts each preview so only your iPhone can read it.</p>
+<p>You can turn off notifications in iOS Settings. The relay deletes the device ID and push token after 180 days without a
+notification, and sooner when Apple reports that the app is no longer installed.</p>
 
 <h2>Teams</h2>
 <p>When you join a team, the Macs of its members exchange the messages and pages that you share with it, encrypted
-with the team's keys. The members of the team can read what you share with them.</p>
+with the team's keys. The members of the team can read what you share with them. The relay keeps these entries
+encrypted, and it cannot read them.</p>
+
+<h2>Public pages</h2>
+<p>If you make a page public, your Mac sends a readable copy to the relay. The relay stores the copy so anyone with
+the link can open it. Make the page private to remove the copy from the relay within a minute.</p>
+
+<h2>App Review</h2>
+<p>Apple's reviewers can use a separate demo Mac that we operate. The demo Mac stores their messages and sends them
+to the demo agent's AI provider to generate replies.</p>
 
 <h2>Analytics and ads</h2>
 <p>Coconuts has no analytics, no advertising and no tracking.</p>
 
 <h2>Contact</h2>
-<p>Questions: <a href="https://github.com/antiwork/coconuts-for-work/issues">github.com/antiwork/coconuts-for-work/issues</a>.</p>
+<p>For privacy questions or data deletion requests, email <a href="mailto:support@gumroad.com">support@gumroad.com</a>.</p>
 </body>
 </html>
