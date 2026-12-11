@@ -68,6 +68,8 @@ NO_TEAM = 'This phone is not in this team.'
 NOT_ACTIVE = 'This team is not active on this Mac now.'
 # The messages of one conversation of a chat (`thread`, an empty text for the original one).
 IN_THREAD = f"AND COALESCE({THREAD_OF}, '')=?"
+# The newest replies of a conversation that a turn of GET .../usage can name (usage.CHAT_TURNS turns, each a few).
+USAGE_REPLIES = 2000
 # A long poll waits at most this long. The socket of a request closes after 35 seconds (server.py).
 WAIT_SECONDS = 25
 # The calls of /v1/decide that one member can make in a minute: each call costs the Mac owner a model call.
@@ -372,6 +374,8 @@ class TeamPhones:
             return self._phone_read(space, member, share, data)
         if (method, rest) == ('GET', ['threads']):
             return self._phone_threads(space, member, share, data.get('archived') == 'include')
+        if (method, rest) == ('GET', ['usage']):
+            return self._phone_usage(space, member, share, data)
         if method == 'PUT' and len(rest) == 2 and rest[0] == 'threads':
             return self._phone_archive(space, member, share, rest[1], data, repeat)
         if method == 'PUT' and len(rest) == 3 and rest[0] == 'messages' and rest[2] == 'reaction':
@@ -504,6 +508,24 @@ class TeamPhones:
             messages = self._phone_view(space, member, share, rows[:limit], thread is not None)
         return {'room': space, 'bot': team_id(space, share), **thread_field(thread), 'messages': messages,
                 'before': rows[limit - 1]['first'] if len(rows) > limit else None}
+
+    def _phone_usage(self, space: str, member: str, share: str, data: dict) -> dict:
+        """GET .../usage: what the conversation `thread` of the chat cost (usage.chat_costs), so the app shows the cost
+        under each reply and of the whole conversation. Without `thread` it is the original conversation. The numbers
+        are those of the turns of the agent for this member in this conversation: its session is of this chat alone
+        (team_turns.chat_id), so the answer has nothing of another member."""
+        from .team_turns import chat_id
+        from .usage import chat_costs, runs_of_chat
+        with self.lock:
+            thread = self._phone_thread(space, member, share, data.get('thread'))
+            bot = next((bot for bot, entry in self.team_store.shares(space).items() if entry == share), None)
+            rows = self._phone_rows(space, member, share, f'AND d.writer!=? {IN_THREAD}', (member, thread or ''),
+                                    USAGE_REPLIES)
+            runs = runs_of_chat(self.db, chat_id(space, bot, member, thread)) if bot else []
+        replies = [(row['entry'], moment.timestamp()) for row in rows for moment in [instant(row['created_at'])]
+                   if moment]
+        return {'room': space, 'bot': team_id(space, share), **thread_field(thread),
+                **chat_costs(runs, replies, self.root)}
 
     def _phone_send(self, space: str, member: str, share: str, data: dict, repeat: str) -> dict:
         """A message of the member to the agent, and its trigger. With an `Idempotency-Key`, the entry ID comes from

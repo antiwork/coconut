@@ -84,17 +84,66 @@ def _price_file(path: Path) -> dict:
     return prices
 
 
+def _prices(root) -> dict:
+    """The prices of the default file, with those of the file of the data folder over them."""
+    return {**_price_file(PRICES), **_price_file(Path(root) / PRICES.name)}
+
+
+def _price_of(prices: dict, run: dict) -> dict | None:
+    return prices.get((run['model'], run['provider'])) or prices.get((run['model'], '*'))
+
+
 def priced(runs: list[dict], root) -> list[dict]:
     """The rows of turn_usage, each one without a cost with the cost of its tokens at the prices of today when its model
     has a price. The report marks that cost as an estimate. Coconuts stores no such cost, so a new price changes the
     cost of past days too. A row without tokens (a turn that Coconuts could not measure) keeps an unknown cost. The
     report of the projects keeps its answer CACHE_SECONDS, so a price edit shows there within one minute."""
-    prices = {**_price_file(PRICES), **_price_file(Path(root) / PRICES.name)}
+    prices = _prices(root)
     for run in runs:
-        price = prices.get((run['model'], run['provider'])) or prices.get((run['model'], '*'))
+        price = _price_of(prices, run)
         if run['cost_usd'] is None and price and any(run[field] for field in TOKEN_FIELDS):
             run['cost_usd'] = sum(run[field] * price[field] for field in TOKEN_FIELDS) / 1_000_000
     return runs
+
+
+# The newest turns of a chat that chat_costs lists. The totals count each turn.
+CHAT_TURNS = 100
+# A reply of a turn is written from a little before the start of the turn (the clocks of two threads) to a little after
+# its end (the last message, then the `done` with the usage).
+REPLY_BEFORE, REPLY_AFTER = 2.0, 10.0
+
+
+def chat_costs(runs: list[dict], replies: list[tuple[str, float]], root) -> dict:
+    """What one chat cost, for the app: the total, and each turn with the reply that it wrote. `runs` are the rows of
+    turn_usage of the chat (runs_of), and `replies` the messages of the agent in it, each with its entry ID and the
+    Unix time of its writing. The reply of a turn is its last message; a turn that wrote none (only a file, or a turn
+    that failed) has `message` None and counts in the total. A cost that the harness did not give is an estimate
+    from the price file (priced), marked `estimated`; without a price it is None, and `cost_known` of the chat is false
+    when no turn has a cost. `split` of a turn is its cost by kind of token."""
+    given, prices = {run['turn_id'] for run in runs if run['cost_usd'] is not None}, _prices(root)
+    runs = sorted(priced(runs, root), key=lambda run: run['ended_at'])
+    replies, taken, turns = sorted(replies, key=lambda reply: reply[1]), set(), []
+    for run, after in zip(runs, [*runs[1:], None]):
+        # The turns of a chat run one after another: a reply from the start of the next turn on is of that turn.
+        until = min(run['ended_at'] + REPLY_AFTER, after['started_at'] if after else math.inf)
+        wrote = [entry for entry, at in replies if run['started_at'] - REPLY_BEFORE <= at <= until
+                 and entry not in taken and (after is None or at < after['started_at'])]
+        taken.update(wrote)
+        cost = run['cost_usd']
+        # What each kind of token paid, at the prices of today and in the measure of the cost of the turn, so a person
+        # sees what to change. None without a price.
+        price = _price_of(prices, run)
+        parts = {field: run[field] * price[field] / 1_000_000 for field in TOKEN_FIELDS} if price else {}
+        scale = cost / sum(parts.values()) if cost and sum(parts.values()) > 0 else None
+        turns.append(dict(split=None if scale is None else {field: round(part * scale, 4) for field, part in parts.items()}, **dict(message=wrote[-1] if wrote else None, cost_usd=None if cost is None else round(cost, 4),
+                          estimated=cost is not None and run['turn_id'] not in given, model=run['model'],
+                          **{field: run[field] for field in TOKEN_FIELDS},
+                          seconds=round(max(0.0, run['ended_at'] - run['started_at'])), ended_at=run['ended_at'])))
+    known = [turn['cost_usd'] for turn in turns if turn['cost_usd'] is not None]
+    return dict(cost_usd=round(sum(known), 4), cost_known=bool(known),
+                cost_estimated=any(turn['estimated'] for turn in turns),
+                tokens=sum(turn[field] for turn in turns for field in TOKEN_FIELDS if field != 'reasoning_tokens'),
+                turns=turns[-CHAT_TURNS:], turn_count=len(turns))
 
 
 def _columns(db, table):
@@ -206,6 +255,13 @@ def runs_of(db, bot_id, chat_id=None, since=0.0) -> list[dict]:
     if chat_id is not None:
         query, values = query + ' AND chat_id=?', values + (chat_id,)
     cursor = db.execute(query, values)
+    names = [column[0] for column in cursor.description]
+    return [dict(zip(names, row)) for row in cursor]
+
+
+def runs_of_chat(db, chat_id: str) -> list[dict]:
+    """The rows of turn_usage of one chat, whichever agent the rows count under."""
+    cursor = db.execute('SELECT * FROM turn_usage WHERE chat_id=?', (chat_id,))
     names = [column[0] for column in cursor.description]
     return [dict(zip(names, row)) for row in cursor]
 

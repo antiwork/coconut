@@ -132,6 +132,36 @@ test "Chat has one list of its chats"
   expect tree has "chats-list"
   expect tree has "chat-fixture-coconut"
 
+// The owner, 2026-12-10: a chat shows what it cost. Each reply that ended a turn has its dollars under it, the chat
+// has its total at the top, and a tap on either opens the cost by kind of token with a line on what would lower it.
+test "a chat shows what each reply and the whole chat cost, and a tap says what it paid for"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-fixture-coconut"
+  clock settle
+  clock data
+  clock settle
+  expect text "chat-cost" == "$0.96"
+  expect text "cost-fixture-main-2" == "$0.03"
+  expect text "cost-fixture-main-4" == "$0.93"
+  expect tree missing "cost-fixture-main-1"
+  tap "cost-fixture-main-4"
+  clock settle
+  expect text "cost-reply-total" == "$0.93"
+  expect text "cost-reply-model" == "Claude Fable 5.2 · 3 min 34 s"
+  expect text "cost-hint" == "Most of it paid to keep new context. A message soon after the last one reads it for a small part of this."
+  expect text "cost-chat-total" == "$0.96"
+  expect text "cost-chat-line" == "2 replies · 1.6M tokens · an estimate from list prices"
+  tap "cost-done"
+  clock settle
+  tap "chat-cost"
+  clock settle
+  expect tree missing "cost-reply"
+  expect text "cost-chat-total" == "$0.96"
+
 // Ask above a tab that shows its page names the page: the chat shows it under the words.
 test "Ask above a page tab shows in the chat what the words are about"
   stored fixture true

@@ -741,7 +741,21 @@ interface LiveDirect {
   typing: boolean; files?: boolean; selfClosed?: boolean;
   // The `changed` of the Mac's list when the phone read these messages.
   changed?: string;
+  // What the chat cost (`GET <chat>/usage`), from a Mac that says it (2026-12-11 on).
+  usage?: LvUsage;
 }
+// One turn of an agent in a chat: the reply that it wrote (`message`, null for none), its cost in US dollars (null: the
+// Mac has no price for its model), whether that cost is an estimate from the price file of the Mac, its tokens, and
+// `split`, the cost by kind of token (null without a price).
+interface LvTurnCost {
+  message: string | null; cost_usd: number | null; estimated: boolean; model: string; seconds: number;
+  input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number;
+  split?: { input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number } | null;
+}
+// The cost of one chat: the total of its turns, its tokens, and its newest turns.
+interface LvUsage { cost_usd: number; cost_known: boolean; cost_estimated: boolean; tokens: number; turn_count: number; turns: LvTurnCost[] }
+// A Mac that has no `usage` route answers 404: the phone asks it no more until the app starts again.
+let usageOff = false;
 let liveSpaces: LiveSpace[] = [];
 // A reply that an agent still writes in a chat with a space agent: its words so far. The Mac keeps none of them: the
 // whole message takes its place. `drafting` is the switch of Settings (`showDrafts`): off, the phone asks for none.
@@ -923,6 +937,10 @@ const directsOf = async (ask: Ask, r: LvRoom, archived: Map<string, LiveDirect |
       into.messages = same && had ? had.messages : await threadMessages(ask, base, t.id, into.id);
       // A page that failed keeps the old messages (threadMessages) and no `changed`, so the next read asks again.
       into.changed = same || !had || into.messages !== had.messages ? t.changed : undefined;
+      // The cost comes when a turn ends, after its last message: the phone asks when the chat changed, when the agent
+      // stopped writing, and until it has an answer. While the agent writes, the cost of the turn is not known.
+      const ended = had?.typing === true && !into.typing;
+      into.usage = usageOff || into.typing || (same && !ended && had?.usage !== undefined) ? had?.usage : await threadUsage(ask, base, t.id, had?.usage);
       archived.set(into.id, null);
       return into === d ? null : into;
     }));
@@ -937,6 +955,15 @@ const threadMessages = async (ask: Ask, base: string, thread: string, id: string
   if (page.status === 200) return ((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? [];
   const had = directOf(id);
   return had?.thread === thread ? had.messages : [];
+};
+// What one chat with a space agent cost. An answer that fails keeps the cost that the phone had.
+const threadUsage = async (ask: Ask, base: string, thread: string, had: LvUsage | undefined): Promise<LvUsage | undefined> => {
+  const answer = await ask('GET', `${base}/usage${thread === '' ? '' : `?thread=${encodeURIComponent(thread)}`}`).catch(() => null);
+  // An older Mac has no such route. A chat that the Mac deleted meanwhile answers 404 too, so only `main` decides.
+  if (answer?.status === 404 && (thread === '' || thread === 'main')) usageOff = true;
+  if (answer?.status !== 200) return had;
+  const usage = (await jsonOf(answer)) as Partial<LvUsage>;
+  return Array.isArray(usage.turns) ? { cost_usd: usage.cost_usd ?? 0, cost_known: usage.cost_known === true, cost_estimated: usage.cost_estimated === true, tokens: usage.tokens ?? 0, turn_count: usage.turn_count ?? usage.turns.length, turns: usage.turns } : had;
 };
 const directOf = (chatId: string): LiveDirect | undefined => liveSpaces.flatMap((t) => t.directs).find((d) => d.id === chatId) ?? archivedThreads.get(chatId);
 // The chat that a write names: none on a Mac without chats.
@@ -1965,12 +1992,63 @@ const none: Agent = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false,
-  heard: '', heardAt: 0, readTo: 0, files: 0,
+  heard: '', heardAt: 0, readTo: 0, files: 0, cost: '', costLine: '', costs: [],
+};
+
+// MARK: The cost of a chat
+
+// The owner, 2026-12-10: "must have $ as part of chats that's important to encourage token frugality and should be easy
+// to debug cost and optimize easily from within". Each reply that ended a turn shows what the turn cost, the chat shows
+// its total, and a tap on either opens the cost by kind of token with one line on what would lower it.
+type Cost = Chat['costs'][number];
+const thousands = (n: number): string => {
+  const digits = String(Math.round(n));
+  const groups: string[] = [];
+  for (let end = digits.length; end > 0; end -= 3) groups.unshift(digits.slice(Math.max(0, end - 3), end));
+  return groups.join(',');
+};
+const money = (usd: number): string => (usd < 0.005 ? '<$0.01' : usd < 100 ? `$${usd.toFixed(2)}` : `$${thousands(usd)}`);
+const tokenCount = (n: number): string => (n >= 999500 ? `${(n / 1000000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+const spanOf = (seconds: number): string => (seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`);
+// The kinds of token of a turn in the order that a person reads them, with the names of the sheet.
+const COST_PARTS = [['input_tokens', 'New input'], ['cache_read_tokens', 'Read from the cache'], ['cache_write_tokens', 'Written to the cache'], ['output_tokens', 'Output']] as const;
+// What would lower the cost of a turn like this one, by the kind of token that cost the most. Without a price there is
+// no largest part, and no line.
+const COST_HINTS: Record<string, string> = {
+  input_tokens: 'Most of it paid to read text that the model had not seen. Shorter files and a narrower question cost less.',
+  cache_read_tokens: 'Most of it paid to read the chat so far. A new chat starts short.',
+  cache_write_tokens: 'Most of it paid to keep new context. A message soon after the last one reads it for a small part of this.',
+  output_tokens: 'Most of it paid for what the agent wrote and did. A smaller model costs less for work like this.',
+};
+// Under a reply: the dollars, or the tokens when the Mac has no price for the model.
+const costCaption = (t: LvTurnCost): string => {
+  const tokens = COST_PARTS.reduce((sum, [field]) => sum + (t[field] ?? 0), 0);
+  return t.cost_usd !== null ? money(t.cost_usd) : tokens > 0 ? `${tokenCount(tokens)} tokens` : '';
+};
+const costOf = (id: string, t: LvTurnCost): Cost => {
+  const split = t.split ?? null;
+  const most = split ? [...COST_PARTS].sort((a, b) => split[b[0]] - split[a[0]])[0][0] : 'input_tokens';
+  return {
+    id, cost: costCaption(t), model: t.model === '' ? '' : modelName(t.model), time: spanOf(Math.max(0, Math.round(t.seconds))),
+    estimated: t.estimated,
+    parts: COST_PARTS.map(([field, name]) => ({ name, tokens: tokenCount(t[field] ?? 0), cost: split ? money(split[field]) : '' })),
+    hint: split && split[most] > 0 ? COST_HINTS[most] : '',
+  };
+};
+// The cost of the fixture: the two replies of the main chat that ended a turn, a small one and a dear one.
+const fixtureUsage: Record<string, LvUsage> = {
+  'fixture-coconut': {
+    cost_usd: 0.9615, cost_known: true, cost_estimated: true, tokens: 1586362, turn_count: 2,
+    turns: [
+      { message: 'fixture-main-2', cost_usd: 0.032, estimated: true, model: 'claude-sonnet-5-5', seconds: 19, input_tokens: 30, output_tokens: 420, cache_read_tokens: 52000, cache_write_tokens: 9000, split: { input_tokens: 0.0001, output_tokens: 0.0042, cache_read_tokens: 0.0052, cache_write_tokens: 0.0225 } },
+      { message: 'fixture-main-4', cost_usd: 0.9295, estimated: true, model: 'claude-fable-5-2', seconds: 214, input_tokens: 412, output_tokens: 6120, cache_read_tokens: 1480000, cache_write_tokens: 38200, split: { input_tokens: 0.0033, output_tokens: 0.2448, cache_read_tokens: 0.296, cache_write_tokens: 0.3854 } },
+    ],
+  },
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
   quote: '', quoteAuthor: '', photos: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
-  quoteRow: '', quotePhotos: [], aboutKey: '', streaming: false, quotable: false,
+  quoteRow: '', quotePhotos: [], aboutKey: '', streaming: false, quotable: false, cost: '',
 };
 
 // MARK: Markdown in a bubble
@@ -3734,6 +3812,8 @@ const sources: Sources = {
     const held = new Set(chat.queue.map((h) => h.id));
     const editable = new Set(chat.queue.filter(changes).map((h) => h.id));
     const lines: Message[] = [];
+    // The message of the Mac that each line shows (`entry`; in the fixture the row itself): the cost of a turn names it.
+    const entries: string[] = [];
     let missing = 0;
     let lastDay = Number.NaN;
     let read = false;
@@ -3753,6 +3833,7 @@ const sources: Sources = {
       const last = lines[lines.length - 1];
       if (m.kind === 'photos' && previous?.kind === 'photos' && previous.from === m.from && last && dayOf(last.at) === day && time - (at + previous.at) < 15 * MINUTE) {
         lines[lines.length - 1] = { ...last, photos: [...last.photos, ...photos] };
+        entries[entries.length - 1] = m.entry ?? m.id;
       } else {
         // As Messages: a time in the middle above a row of a new day or after a quiet hour, and rows of one side
         // close together until the other side speaks, a notice comes, or a time shows.
@@ -3772,7 +3853,9 @@ const sources: Sources = {
           react: m.kind === 'text' && !m.failed && !m.streaming && !m.fixed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !useLive || !!m.entry),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
           bubbles: m.kind !== 'text' ? [] : m.mine ? [{ key: '0', paras: parasOf(m.body) }] : bubblesOf(parasOf(m.body)),
+          cost: '',
         });
+        entries.push(m.entry ?? m.id);
         // The person's own rows never take the line, and the person's words read the chat: no later row takes it.
         if (!m.mine || m.reads) read = false;
       }
@@ -3803,6 +3886,15 @@ const sources: Sources = {
       const answered = !stopped && lines.slice(lastMine + 1).some((l) => !l.mine);
       lines[lastMine] = { ...lines[lastMine], receipt: answered ? 'Read' : 'Delivered' };
     }
+    // The cost of each turn goes under the reply that ended it: the last row of that message.
+    const usage = useLive ? directOf(chat.id)?.usage : fixtureUsage[chat.id];
+    const costs: Cost[] = [];
+    for (const t of usage?.turns ?? []) {
+      const i = t.message === null ? -1 : entries.lastIndexOf(t.message);
+      if (i < 0 || lines[i].mine || costCaption(t) === '') continue;
+      lines[i] = { ...lines[i], cost: costCaption(t) };
+      costs.push(costOf(lines[i].id, t));
+    }
     // The working line is the last row of a chat whose agent works.
     if (chat.run) lines.push({ ...rowDefaults, id: 'working', kind: 'status' });
     const turn: Turn = chat.run
@@ -3820,6 +3912,10 @@ const sources: Sources = {
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
       readTo: replyRead(chat),
       files: fileLimit(chat.id, chat.kind, live),
+      // The total of the chat: dollars, or tokens when the Mac has no price for any of its turns.
+      cost: !usage ? '' : usage.cost_known ? money(usage.cost_usd) : usage.tokens > 0 ? `${tokenCount(usage.tokens)} tokens` : '',
+      costLine: !usage ? '' : `${usage.turn_count} ${usage.turn_count === 1 ? 'reply' : 'replies'} · ${tokenCount(usage.tokens)} tokens${usage.cost_estimated ? ' · an estimate from list prices' : ''}`,
+      costs,
     };
   },
 
