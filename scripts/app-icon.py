@@ -43,7 +43,7 @@ SHELL = ('M855.1 509.4C853.3 554.8 841.9 599.2 823.3 639.8C804.7 680.3 778.4 716
          'C854.4 463.9 856 486.8 855.1 509.4Z')
 SHELL_HOLES = [(354.5, 532.5, 39.35), (450.5, 627.5, 39.35), (324.5, 657.5, 39.35)]
 # The flat mark, drawn instead of the hairy coconut: the three eyes of a coconut, seen up close. Three black circles
-# stand on white, which fills the whole icon: Sahil asked for black on white, three circles in effect. Before that he
+# stand on white, which fills the whole icon: the owner asked for black on white, three circles in effect. Before that he
 # chose three dark circles on a brown fill as the most subtle coconut, which can also read as three coconuts, after he
 # found near-black on yellow too corporate and wanted no blue ground. `shell` fills the icon and `hole` is the colour
 # of the circles. The circles stand in an equilateral triangle with two in the top row and one centred below them, as
