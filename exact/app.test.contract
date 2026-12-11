@@ -831,6 +831,23 @@ test "the bubble of the person is the blue of Messages, round, and 20 points fro
   prefer prefers-contrast no-preference
   clock settle
 
+// A link in the bubble of the person is the white of its words, underlined (the owner, 2026-12-11: "fix contrast
+// issues with links inside bubble"): `verify` checks the contrast of the end screen, light and dark.
+test "a link in the bubble of the person is white and underlined" on web
+  size 390x844
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-fixture-coconut"
+  clock settle
+  clock data
+  type "chat-input" "The report is on [the refunds page](https://example.com/refunds), and the file at https://example.com/refunds.csv."
+  tap "composer-send"
+  clock settle
+  clock data
+
 // The Share sheet has the head of every sheet, in words (the owner, 2026-12-11). A bar button follows its link (see
 // `goTo`), and so does a row of the agents, so the test sends the links that they follow: an agent is chosen, and
 // Cancel closes the sheet. Nothing took these links before.

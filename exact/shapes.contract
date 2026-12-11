@@ -170,12 +170,15 @@ shape Group
 
 // One block of the Markdown of a bubble: a paragraph, a heading, a quote or a whole code block (`text`), or one list
 // item (`item`) with its level (0 for the first), its bullet or number (`mark`), and the space above it in points.
-// A paragraph whose only Markdown is bold also comes as `runs`: its words, each strong or not. Exact's Markdown reader
-// draws bold at 700, and the app has two weights; the runs draw it at 500 (ParaText). Empty for any other Markdown.
+// A paragraph whose only Markdown is bold, links and bare web addresses also comes as `runs`: its words, each strong or
+// not, and a link with its address (`href`, else empty). Exact's Markdown reader draws bold at 700, and the app has two
+// weights; the runs draw it at 500. A link run takes the ink of the words around it, underlined, on the blue bubble of
+// the person, where the reader's link blue has no contrast (ParaText). Empty for any other Markdown.
 shape Run
   key: string
   text: string
   strong: bool
+  href: string
 
 shape Para
   key: string

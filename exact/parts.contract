@@ -148,7 +148,7 @@ component Paras
         if b.kind == "item"
           row margin-top=b.space padding-left=(b.level * 18)
             text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
-            ParaText(b=b, grow=true)
+            ParaText(b=b, grow=true, blue=blue)
         // A code block and a table as a page shows them (kit/page.css, which rounds at 8): a code block is a quiet surface, round at 10,
         // that scrolls sideways when a line is wider than the screen; a code line never wraps. A table has no box: a hairline above each
         // row after the header, the header in 13 and the ink of its bubble at 60%. Each column is as wide as its longest cell (`w`, 72 to 200
@@ -165,18 +165,25 @@ component Paras
                   for c in r.cells key=c.key
                     text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") opacity=(c.strong ? 0.6 : 1) font-variant-numeric="tabular-nums" flex-grow=0 flex-shrink=0 width=c.w padding="8px 16px 8px 0px" box-sizing="border-box" class=Breaks
         else
-          ParaText(b=b, grow=false)
+          ParaText(b=b, grow=false, blue=blue)
 
-// The words of one paragraph: its runs, the strong ones at 500, or, for any other Markdown, Exact's reader.
+// The words of one paragraph: its runs, the strong ones at 500, or, for any other Markdown, Exact's reader. On the blue
+// bubble of the person a link is the white of the words around it, underlined (the owner, 2026-12-11): the link blue
+// of a host has no contrast on that blue. Elsewhere a link keeps the host's link colour.
 component ParaText
   props
     b: Para
     grow: bool
+    blue: bool
   view
-    if b.runs.length > 0
+    if b.runs.length > 0 and blue
       text flex-grow=(grow ? 1 : 0) min-width=0 margin-top=(grow ? 0 : b.space) class=Breaks
         for r in b.runs key=r.key
-          text r.text font-weight=(r.strong ? 600 : 400)
+          text r.text href=r.href font-weight=(r.strong ? 600 : 400) color=onBubble() text-decoration-line=(r.href == "" ? "none" : "underline")
+    else if b.runs.length > 0
+      text flex-grow=(grow ? 1 : 0) min-width=0 margin-top=(grow ? 0 : b.space) class=Breaks
+        for r in b.runs key=r.key
+          text r.text href=r.href font-weight=(r.strong ? 600 : 400)
     else
       text b.text markup="markdown" flex-grow=(grow ? 1 : 0) min-width=0 margin-top=(grow ? 0 : b.space) class=Breaks
 
