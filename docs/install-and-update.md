@@ -19,28 +19,29 @@ A Mac with no person at it can join a space from a message, as `coconuts member 
 | Command | What it does |
 |---|---|
 | `coconuts space` | Prints the spaces of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
-| `coconuts space create <name> [--member-name <text>]` | Makes a space. This Mac is its admin. `--member-name` is your name in the member list. |
+| `coconuts space create <name> [--member-name <text>] [--json]` | Makes a space. This Mac is its admin. `--member-name` is your name in the member list. |
 | `coconuts setup [--json]` | Prints where the set-up of this Mac stands, and the next step. See [the setup window](../mac/README.md#the-setup-window). |
-| `coconuts setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>]` | Makes your space, declares its agent for its folder, adds the agent and connects its chat. A second run is safe. It uses only a space of this name that this Mac administers and the agent of this folder; else it makes new ones. |
+| `coconuts setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>] [--json]` | Makes your space, declares its agent for its folder, adds the agent and connects its chat. A second run is safe. It uses only a space of this name that this Mac administers and the agent of this folder; else it makes new ones. |
 | `coconuts skills install [--folder <agent folder>]` | Copies the skills that Coconuts ships into `<agent folder>/skills`. It never replaces a skill that a person changed. `coconuts skills list` shows the state of each. |
-| `coconuts agent key --stdin` | Keeps the key of a model for the harness, read from standard input. `--remove` removes it. |
-| `coconuts agent use <harness>` | Chooses the harness of this Mac (`mote`, `claude-code` or `off`), and starts the service again after its running turns. `coconuts agent status` shows each harness. |
+| `coconuts agent key --stdin [--json]` | Keeps the key of a model for the harness, read from standard input. `--remove` removes it. |
+| `coconuts agent use <harness> [--json]` | Chooses the harness of this Mac (`mote`, `claude-code` or `off`), and starts the service again after its running turns. `coconuts agent status` shows each harness. |
 | `coconuts github status`, `coconuts github use <owner>/<name>` | Shows `gh`, its account and the repository of the work of the space, and sets that repository in `github.json` of the agent folder. |
-| `coconuts space join [--name <text>]` | Joins a space with the invite link on standard input, in the form of the app (`coconut://team/<token>`) or its web form (`https://coconut.gumroad.com/i/<token>`). `--name` is the name of this Mac in the member list. Without it, the service uses "Member". |
-| `coconuts agent new <name> [--home <path>]` | Declares an agent for the agent folder that it stands for. See [Set up a Mac for a space](#set-up-a-mac-for-a-space). |
-| `coconuts agent add <agent> [--space <name or ID>]` | Adds an agent of this Mac to the space. `<agent>` is the ID or the name of the agent. Case does not matter. |
-| `coconuts agent remove <agent> [--space <name or ID>]` | Removes an agent of this Mac from the space. |
-| `coconuts agent connect-chat <agent> [--confirm]` | Lets the agent answer in its direct chats. Without `--confirm`, it prints each change in the agent folder of the agent and changes nothing. See [Let the agent answer in its direct chats](#let-the-agent-answer-in-its-direct-chats). |
-| `coconuts agent disconnect-chat <agent>` | Takes away what `connect-chat` added. |
+| `coconuts space join [--name <text>] [--json]` | Joins a space with the invite link on standard input, in the form of the app (`coconut://team/<token>`) or its web form (`https://coconut.gumroad.com/i/<token>`). `--name` is the name of this Mac in the member list. Without it, the service uses "Member". |
+| `coconuts agent new <name> [--home <path>] [--json]` | Declares an agent for the agent folder that it stands for. See [Set up a Mac for a space](#set-up-a-mac-for-a-space). |
+| `coconuts agent add <agent> [--space <name or ID>] [--json]` | Adds an agent of this Mac to the space. `<agent>` is the ID or the name of the agent. Case does not matter. |
+| `coconuts agent remove <agent> [--space <name or ID>] [--json]` | Removes an agent of this Mac from the space. |
+| `coconuts agent connect-chat <agent> [--confirm] [--json]` | Lets the agent answer in its direct chats. Without `--confirm`, it prints each change in the agent folder of the agent and changes nothing. See [Let the agent answer in its direct chats](#let-the-agent-answer-in-its-direct-chats). |
+| `coconuts agent disconnect-chat <agent> [--json]` | Takes away what `connect-chat` added. |
 | `coconuts member [--json]`, `coconuts member remove <ID>` | Prints each phone member of the spaces of this Mac, or removes one phone or one member. See [Pair the iPhone](#pair-the-iphone) for `member invite` and `member pair`. |
 | `coconuts chat [--space <name or ID>] [--json]` | With the phones on: prints each group chat of the space, with its ID, its members and its agent. |
 | `coconuts chat create <name> --creator <member> --with <member>[,<member>]... [--agent <name>] [--space <name or ID>]` | Makes a group chat of phone members, as the member after `--creator` would on the phone ([the team log](team-log.md#group-chats-of-phone-members)). Without `--agent`, the chat has no agent. |
-| `coconuts spend [--days <N>]` | Prints the spend of the agents of this Mac as JSON. |
-| `coconuts space leave --confirm <name of the space> [--space <name or ID>]` | Leaves the space, and deletes its copy and its keys on this Mac. The name after `--confirm` chooses the space; `--space <ID>` is necessary only when two spaces of this Mac have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space. |
+| `coconuts spend [--days <N>] [--json]` | Prints the spend of the agents of this Mac as JSON. |
+| `coconuts space leave --confirm <name of the space> [--space <name or ID>] [--json]` | Leaves the space, and deletes its copy and its keys on this Mac. The name after `--confirm` chooses the space; `--space <ID>` is necessary only when two spaces of this Mac have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space. |
 
 - The invite link is a secret. The tool reads it only from standard input, and no output of the tool has it. In a terminal, the tool asks for the link and does not show it.
 - When this Mac is in more than one space, a command for one space needs `--space`.
-- A join that is done already prints "This Mac is already in this team." and exits with 0.
+- A join that is done already prints "This Mac is already in this space." and exits with 0.
+- Each command whose result an agent reads takes `--json`, and then prints one JSON object on standard output and nothing else. `skills/coconut/references/cli.md`, "JSON results", has the fields of each. A failure prints no JSON: its line goes to standard error.
 - Each error prints the text of the service and exits with a status that is not 0. A service that does not answer, a service without the team routes, and a Coconuts without its team helper each print one line that says what to do.
 - The command is one noun, then a verb, and the noun alone lists. The nouns are the words of the app: space, member, agent, chat, page, spend. The earlier names still work, and the help does not list them: `coconut` for `coconuts`, `team` for `space` and the agent commands, `phones` for `member`, `pair` for `member pair`, `pair-link` for `member invite`, `usage read` for `spend`. `coconuts help team` says which command each is now.
 - `COCONUT_INSTALL_DIR` points the tool at another install folder, for example the folder of a test service.
@@ -166,11 +167,11 @@ Run `coconuts status`. Expect:
 ```
 Service: running (/Users/<you>/Coconut)
 Agents: Reporter
-Team chat of Reporter: off. To turn it on, run: coconuts agent connect-chat Reporter
-Team: Example Team (active): 3 members, 2 agents, connected
+Chat of Reporter: off. To turn it on, run: coconuts agent connect-chat Reporter
+Space: Example Space (active): 3 members, 2 agents, connected
 ```
 
-A line that needs an action says what to run, for example `Teams: none. To join one, pipe an invite link to: coconuts space join`.
+A line that needs an action says what to run, for example `Spaces: none. To join one, pipe an invite link to: coconuts space join`.
 
 ### What the phone of a member shows
 
@@ -181,9 +182,9 @@ The state answer of the service (`GET /v1/state`) has `has`: what a person can d
 Each member of the spaces of the agent can then write to the agent in a direct chat, and the agent answers there. A space has no chat for everyone. It is one command for each agent, and you run it. Coconuts never does this by itself, and it never starts, stops or restarts your agent runner.
 
 1. Run `coconuts agent connect-chat Reporter`. It changes nothing yet. It prints what it would do: it sets the chat flag of the agent in the Coconuts service. It changes no file in the agent folder.
-2. Run `coconuts agent connect-chat Reporter --confirm`. Expect `The team chat of Reporter is connected.`
+2. Run `coconuts agent connect-chat Reporter --confirm`. Expect `The chat of Reporter is connected.`
 3. Start the agent, so that it polls the Coconuts service for the turns of the team chat (the address file is `<data>/gateway/bridge.json`).
-4. Run `coconuts status`. Expect `Team chat of Reporter: on. The agent takes the messages.` If the line says `on, but no agent takes the messages`, no agent polls the service: start the agent.
+4. Run `coconuts status`. Expect `Chat of Reporter: on. The agent takes the messages.` If the line says `on, but no agent takes the messages`, no agent polls the service: start the agent.
 
 To take it back:
 

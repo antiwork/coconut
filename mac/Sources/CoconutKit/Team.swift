@@ -28,14 +28,14 @@ public enum TeamCommand: Equatable, Sendable {
 
     public static let usage = """
         Usage: coconuts space [--json]
-               coconuts space create <name> [--member-name <text>]
-               coconuts space join [--name <text>]       (the invite link on standard input)
-               coconuts space leave --confirm <name of the space> [--space <name or ID>]
-               coconuts agent new <name> [--home <path>]
-               coconuts agent add <agent> [--space <name or ID>]
-               coconuts agent remove <agent> [--space <name or ID>]
-               coconuts agent connect-chat <agent> [--confirm]
-               coconuts agent disconnect-chat <agent>
+               coconuts space create <name> [--member-name <text>] [--json]
+               coconuts space join [--name <text>] [--json]       (the invite link on standard input)
+               coconuts space leave --confirm <name of the space> [--space <name or ID>] [--json]
+               coconuts agent new <name> [--home <path>] [--json]
+               coconuts agent add <agent> [--space <name or ID>] [--json]
+               coconuts agent remove <agent> [--space <name or ID>] [--json]
+               coconuts agent connect-chat <agent> [--confirm] [--json]
+               coconuts agent disconnect-chat <agent> [--json]
         """
 
     /// The text when `join` gets an argument. It does not repeat the argument, because that can be the link.
@@ -43,10 +43,14 @@ public enum TeamCommand: Equatable, Sendable {
         + "Pipe the link to the command, and do not put it in the command."
 
     /// The arguments of scripts/team_chat.py for a command that changes the agent folder of a bot, or nil.
-    public var chatArguments: [String]? {
+    public var chatArguments: [String]? { chatArguments(json: false) }
+
+    /// With `json`, the script prints one JSON object in place of its lines.
+    public func chatArguments(json: Bool) -> [String]? {
+        let json = json ? ["--json"] : []
         switch self {
-        case .connectChat(let bot, let confirm): return ["connect", bot] + (confirm ? ["--confirm"] : [])
-        case .disconnectChat(let bot): return ["disconnect", bot]
+        case .connectChat(let bot, let confirm): return ["connect", bot] + (confirm ? ["--confirm"] : []) + json
+        case .disconnectChat(let bot): return ["disconnect", bot] + json
         default: return nil
         }
     }
@@ -58,18 +62,34 @@ public enum TeamCommand: Equatable, Sendable {
         return 180
     }
 
-    /// Read the arguments after `team`. `--space` is the same option as `--team`, the earlier name. With `old`, the
-    /// list prints the words of the earlier name (TeamRoom.lines).
+    /// A command and whether its result is one JSON object (`--json`), for an agent that reads it.
+    public struct Request: Equatable, Sendable {
+        public var command: TeamCommand
+        public var json: Bool
+    }
+
+    /// Read the arguments after `team`, without the word of `--json`.
     public static func parse(_ arguments: [String], old: Bool = false) throws -> TeamCommand {
+        try request(arguments, old: old).command
+    }
+
+    /// Read the arguments after `team`. `--space` is the same option as `--team`, the earlier name. With `old`, the
+    /// list prints the words of the earlier name (TeamRoom.lines). Each form takes `--json`, once.
+    public static func request(_ arguments: [String], old: Bool = false) throws -> Request {
+        var json = false
+        let command = try read(arguments, old: old, json: &json)
+        return Request(command: command, json: json)
+    }
+
+    static func read(_ arguments: [String], old: Bool, json: inout Bool) throws -> TeamCommand {
         var positional: [String] = []
         var options: [String: String] = [:]
-        var json = false
         var confirmed = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
             index += 1
-            if argument == "--json" {
+            if argument == "--json" && !json {
                 json = true
                 continue
             }
@@ -97,12 +117,12 @@ public enum TeamCommand: Equatable, Sendable {
             }
             options[name] = value
         }
-        func only(_ allowed: Set<String>, json allowsJSON: Bool = false) throws {
-            guard Set(options.keys).isSubset(of: allowed), allowsJSON || !json else { throw TeamFailure.usage }
+        func only(_ allowed: Set<String>) throws {
+            guard Set(options.keys).isSubset(of: allowed) else { throw TeamFailure.usage }
         }
         switch positional.first {
         case nil:
-            try only([], json: true)
+            try only([])
             return .show(json: json, old: old)
         case "create":
             // --relay names a relay on this Mac, for a test. The usage does not show it.
@@ -315,6 +335,8 @@ struct TeamRoom: Decodable {
 public struct TeamTool: Sendable {
     /// The text of the join route when this Mac is in the team already (backend/coconut/team.py, team_join).
     public static let alreadyJoined = "This Mac is already in this team."
+    /// What the tool prints for it.
+    public static let alreadyMember = "This Mac is already in this space."
 
     let transport: TeamTransport
     let readLink: @Sendable () -> String?
@@ -325,23 +347,29 @@ public struct TeamTool: Sendable {
         self.readLink = readLink
     }
 
-    public func run(_ command: TeamCommand) async -> TeamOutput {
+    public func run(_ request: TeamCommand.Request) async -> TeamOutput {
+        await run(request.command, json: request.json)
+    }
+
+    /// With `json`, the output is one JSON object: the answer of the service where it has one (the list, create and
+    /// agent new), else a report of this tool (TeamReports.swift).
+    public func run(_ command: TeamCommand, json: Bool = false) async -> TeamOutput {
         do {
             switch command {
-            case .show(let json, let old):
-                return try await show(json: json, old: old)
+            case .show(let listJSON, let old):
+                return try await show(json: listJSON || json, old: old)
             case .create(let name, let memberName, let relay):
-                return try await create(name: name, memberName: memberName, relay: relay)
+                return try await create(name: name, memberName: memberName, relay: relay, json: json)
             case .join(let name):
-                return try await join(name: name)
+                return try await join(name: name, json: json)
             case .newBot(let name, let home):
-                return try await newBot(name, home: home)
+                return try await newBot(name, home: home, json: json)
             case .addBot(let bot, let team):
-                return try await addBot(bot, team: team)
+                return try await addBot(bot, team: team, json: json)
             case .removeBot(let bot, let team):
-                return try await removeBot(bot, team: team)
+                return try await removeBot(bot, team: team, json: json)
             case .leave(let team, let confirm):
-                return try await leave(team: team, confirm: confirm)
+                return try await leave(team: team, confirm: confirm, json: json)
             case .connectChat, .disconnectChat:
                 // The tool runs scripts/team_chat.py for these (TeamCommand.chatArguments).
                 return TeamOutput(lines: TeamFailure.usage.lines, status: 64)
@@ -358,12 +386,7 @@ public struct TeamTool: Sendable {
 
     func show(json: Bool, old: Bool = false) async throws -> TeamOutput {
         let data = try await call("GET", "/v1/team/rooms")
-        if json {
-            let object = try JSONSerialization.jsonObject(with: data)
-            let text = try JSONSerialization.data(withJSONObject: object,
-                                                  options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            return TeamOutput(lines: [String(decoding: text, as: UTF8.self)])
-        }
+        if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
         let answer = try decode(data)
         var lines = answer.helper == false ? TeamFailure.noHelper.lines : []
         if answer.rooms.isEmpty {
@@ -378,7 +401,7 @@ public struct TeamTool: Sendable {
         return TeamOutput(lines: lines)
     }
 
-    func join(name: String?) async throws -> TeamOutput {
+    func join(name: String?, json: Bool = false) async throws -> TeamOutput {
         guard let link = readLink()?.trimmingCharacters(in: .whitespacesAndNewlines), !link.isEmpty else {
             throw TeamFailure.noLink
         }
@@ -395,7 +418,8 @@ public struct TeamTool: Sendable {
         do {
             data = try await call("POST", "/v1/team/join", body)
         } catch let failure as TeamFailure where failure.lines == [Self.alreadyJoined] {
-            return TeamOutput(lines: [Self.alreadyJoined])
+            if json { return try .json(JoinReport(joined: false, alreadyMember: true, space: nil)) }
+            return TeamOutput(lines: [Self.alreadyMember])
         }
         let joined = try JSONDecoder.team.decode(Answer.self, from: data).room
         // The answer of the join has only this Mac. A pass reads the other members, and it waits at most 60 seconds.
@@ -414,27 +438,34 @@ public struct TeamTool: Sendable {
             throw TeamFailure("The join of the space \(room.name) did not finish. Pipe the same link to coconuts space join "
                               + "again.")
         }
+        if json { return try .json(JoinReport(joined: true, alreadyMember: false, space: SpaceReport(room))) }
         return TeamOutput(lines: ["This Mac joined the space \(room.name)."] + room.lines)
     }
 
     /// Declare a bot on this Mac. The service checks the name and the home, and takes its own agent folder when the
     /// command gives none.
-    func newBot(_ name: String, home: String?) async throws -> TeamOutput {
+    func newBot(_ name: String, home: String?, json: Bool = false) async throws -> TeamOutput {
         var body: [String: Any] = ["name": name]
         if let home {
             // The service takes only a full path. A path of the shell is relative to the current folder.
             body["home"] = URL(fileURLWithPath: NSString(string: home).expandingTildeInPath).standardizedFileURL.path
         }
-        let bot = try JSONDecoder.team.decode(Declared.self, from: try await call("POST", "/v1/team/bots", body)).bot
+        let data = try await call("POST", "/v1/team/bots", body)
+        let bot = try JSONDecoder.team.decode(Declared.self, from: data).bot
+        if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
         return TeamOutput(lines: ["This Mac declared the agent \(bot.name) for the agent folder \(bot.home).",
                                   "To add it to a space, run: coconuts agent add \(quoted(bot.name))"])
     }
 
-    func addBot(_ argument: String, team: String?) async throws -> TeamOutput {
+    func addBot(_ argument: String, team: String?, json: Bool = false) async throws -> TeamOutput {
         let answer = try decode(try await call("GET", "/v1/team/rooms"))
         let room = try choose(team, in: answer.rooms)
         let bot = try match(argument, in: answer.macBots, declare: true)
+        func report(changed: Bool) -> AgentSpaceReport {
+            AgentSpaceReport(agent: AgentReport(bot), space: SpaceReport(room), inSpace: true, changed: changed)
+        }
         if room.bots.contains(where: { $0.thisMac && $0.botId == bot.id }) {
+            if json { return try .json(report(changed: false)) }
             return TeamOutput(lines: ["The agent \(bot.name) is already in the space \(room.name)."])
         }
         _ = try await call("POST", "/v1/team/rooms/\(path(room.room))/bots", ["bot_id": bot.id])
@@ -442,10 +473,11 @@ public struct TeamTool: Sendable {
             throw TeamFailure("The service answered, but the agent \(bot.name) is not in the space \(room.name). Run "
                               + "coconuts space, then try again.")
         }
+        if json { return try .json(report(changed: true)) }
         return TeamOutput(lines: ["The agent \(bot.name) is in the space \(room.name) now."])
     }
 
-    func removeBot(_ argument: String, team: String?) async throws -> TeamOutput {
+    func removeBot(_ argument: String, team: String?, json: Bool = false) async throws -> TeamOutput {
         let answer = try decode(try await call("GET", "/v1/team/rooms"))
         let room = try choose(team, in: answer.rooms)
         // A bot of this Mac in the team can be missing from the list of bots that a team can take, for a short time.
@@ -456,7 +488,11 @@ public struct TeamTool: Sendable {
             }
         }
         let bot = try match(argument, in: bots)
+        func report(changed: Bool) -> AgentSpaceReport {
+            AgentSpaceReport(agent: AgentReport(bot), space: SpaceReport(room), inSpace: false, changed: changed)
+        }
         guard room.bots.contains(where: { $0.thisMac && $0.botId == bot.id }) else {
+            if json { return try .json(report(changed: false)) }
             return TeamOutput(lines: ["The agent \(bot.name) is not in the space \(room.name)."])
         }
         _ = try await call("DELETE", "/v1/team/rooms/\(path(room.room))/bots/\(path(bot.id))")
@@ -464,6 +500,7 @@ public struct TeamTool: Sendable {
             throw TeamFailure("The service answered, but the agent \(bot.name) is still in the space \(room.name). Run "
                               + "coconuts space, then try again.")
         }
+        if json { return try .json(report(changed: true)) }
         return TeamOutput(lines: ["The agent \(bot.name) is no longer in the space \(room.name)."])
     }
 
@@ -483,7 +520,7 @@ public struct TeamTool: Sendable {
             + " --confirm \(quoted(room.name))"
     }
 
-    func leave(team: String?, confirm: String?) async throws -> TeamOutput {
+    func leave(team: String?, confirm: String?, json: Bool = false) async throws -> TeamOutput {
         let answer = try decode(try await call("GET", "/v1/team/rooms"))
         let room: TeamRoom
         let command: String
@@ -493,6 +530,11 @@ public struct TeamTool: Sendable {
             // Without --confirm, the plan goes to standard output with exit 0, and each command stands on a line of
             // its own: the last line is a command to run.
             guard let confirm else {
+                if json {
+                    return try .json(LeaveReport(left: false, effects: Self.leaveEffects, commands: answer.rooms.map {
+                        LeaveReport.Choice(space: SpaceReport($0), command: leaveCommand($0, in: answer.rooms) + " --json")
+                    }))
+                }
                 return TeamOutput(lines: [Self.leaveNeedsName] + Self.leaveEffects
                                   + answer.rooms.flatMap { ["To leave \($0.name), run:", leaveCommand($0, in: answer.rooms)] })
             }
@@ -510,6 +552,11 @@ public struct TeamTool: Sendable {
                 + " --confirm \(quoted(room.name))"
         }
         guard let confirm else {
+            if json {
+                return try .json(LeaveReport(left: false, effects: Self.leaveEffects, commands: [
+                    LeaveReport.Choice(space: SpaceReport(room), command: command + " --json"),
+                ]))
+            }
             return TeamOutput(lines: [Self.leaveNeedsName, "This Mac leaves the space \(room.name)."] + Self.leaveEffects
                               + ["To leave, run:", command])
         }
@@ -522,6 +569,7 @@ public struct TeamTool: Sendable {
             throw TeamFailure("The service answered, but this Mac is still in the space \(room.name). Run coconuts space, "
                               + "then try again.")
         }
+        if json { return try .json(LeaveReport(left: true, space: SpaceReport(room))) }
         return TeamOutput(lines: ["This Mac left the space \(room.name)."])
     }
 

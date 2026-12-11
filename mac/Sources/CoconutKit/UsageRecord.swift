@@ -27,6 +27,11 @@ public struct UsageRun: Equatable, Sendable {
     /// Read the arguments after `usage`.
     public static func parse(_ arguments: [String]) throws -> UsageRun {
         if arguments.first == "read" {
+            // The answer is JSON with and without --json: the word is there so that each command takes it.
+            var arguments = arguments
+            if let index = arguments.firstIndex(of: "--json"), index == 1 || index == arguments.count - 1 {
+                arguments.remove(at: index)
+            }
             let days = arguments.count == 1 ? 7
                 : arguments.count == 3 && arguments[1] == "--days" ? Int(arguments[2]) : nil
             guard let days, (1...maxDays).contains(days) else { throw TeamFailure(lines: [usage], status: 64) }

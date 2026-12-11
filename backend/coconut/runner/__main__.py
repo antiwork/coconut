@@ -7,6 +7,8 @@
                                                                the chosen harness only, from files: no program runs
     python -m coconut.runner key --data-dir <dir>              keep the key of the model, read from standard input
     python -m coconut.runner key --remove --data-dir <dir>     remove that key
+    python -m coconut.runner key [--remove] --json --data-dir <dir>
+                                                               the same, and print {harness, key, changed}: never the key
 
 `use <harness>` and `key` refuse on a Mac where an outside adapter answers for an agent (the record of the homes), and
 on a Mac without that record while an agent has its chat on: `use` would hand that agent to this runner.
@@ -665,15 +667,24 @@ def read_key() -> str:
     return sys.stdin.read(4096)
 
 
-def keep_key(data: Path, remove: bool) -> int:
+def keep_key(data: Path, remove: bool, as_json: bool = False) -> int:
+    """Keep or remove the key of the model. With `as_json`, the output is one JSON object: the harness, whether it has
+    a key now, and whether this run changed that. No output has the key."""
+    def answer(key: bool, changed: bool) -> None:
+        print(json.dumps({'harness': name, 'key': key, 'changed': changed}, indent=2, sort_keys=True))
+
     name = chosen(data) or setting(data)[0]
     if name == OFF:
         print('The runner of Coconuts is off. Choose a harness first: coconuts agent use <harness>.', file=sys.stderr)
         return 1
     tool = harness(name, data)
     if remove:
-        print(f'Coconuts removed the key of the model of {tool.label}.' if tool.remove_key()
-              else f'Coconuts keeps no key of a model for {tool.label}. Nothing changed.')
+        removed = tool.remove_key()
+        if as_json:
+            answer(False, bool(removed))
+        else:
+            print(f'Coconuts removed the key of the model of {tool.label}.' if removed
+                  else f'Coconuts keeps no key of a model for {tool.label}. Nothing changed.')
         return 0
     try:
         tool.set_key(read_key())
@@ -684,6 +695,9 @@ def keep_key(data: Path, remove: bool) -> int:
         print(f'Coconuts could not write the key file ({type(error).__name__}). Nothing changed.', file=sys.stderr)
         return 1
     # Never the key, and never a part of it.
+    if as_json:
+        answer(True, True)
+        return 0
     print(f'Coconuts keeps the key of the model for {tool.label}, in a file that only you can read. '
           'The next message to the agent uses it.' + tool.key_note)
     return 0
@@ -705,6 +719,7 @@ def main(argv=None) -> int:
             command.add_argument('--home', type=Path)
         if name == 'key':
             command.add_argument('--remove', action='store_true')
+            command.add_argument('--json', action='store_true')
         if name in ('key', 'use'):
             command.add_argument('--take-over', action='store_true')
         command.add_argument('--data-dir', type=Path, required=True)
@@ -729,7 +744,7 @@ def main(argv=None) -> int:
                   'adapter: while it polls, it keeps the turns.')
         return 0
     if args.command == 'key':
-        return keep_key(data, args.remove)
+        return keep_key(data, args.remove, args.json)
     if args.command == 'status' and args.brief:
         print(json.dumps(brief(data, args.home.expanduser() if args.home else None), indent=1))
         return 0

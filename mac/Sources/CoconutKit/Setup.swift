@@ -544,18 +544,26 @@ public struct PairLink: Equatable, Sendable {
 extension TeamTool {
     /// `coconuts space create <name>`: make a space. This Mac is its admin. It replaces `python3 scripts/team.py create`
     /// for a person and an agent. `relay` is a relay on this Mac, for a test or a preview.
-    func create(name: String, memberName: String?, relay: String?) async throws -> TeamOutput {
-        let room = try await makeSpace(name: name, memberName: memberName, relay: relay)
+    func create(name: String, memberName: String?, relay: String?, json: Bool = false) async throws -> TeamOutput {
+        let data = try await makeSpaceAnswer(name: name, memberName: memberName, relay: relay)
+        let room = try JSONDecoder.team.decode(Answer.self, from: data).room
+        if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
         return TeamOutput(lines: ["This Mac made the space \(room.name).", "ID: \(room.room)",
                                   "To add an agent, run: coconuts agent new <name> --home <agent folder>"])
     }
 
     func makeSpace(name: String, memberName: String?, relay: String?) async throws -> TeamRoom {
+        try JSONDecoder.team.decode(Answer.self,
+                                    from: try await makeSpaceAnswer(name: name, memberName: memberName, relay: relay)).room
+    }
+
+    /// The answer of the service to `POST /v1/team/rooms`: `{"room": <the space>}`.
+    func makeSpaceAnswer(name: String, memberName: String?, relay: String?) async throws -> Data {
         if try decode(try await call("GET", "/v1/team/rooms")).helper == false { throw TeamFailure.noHelper }
         var body: [String: Any] = ["name": name]
         if let memberName { body["member_name"] = memberName }
         if let relay { body["relay"] = relay }
-        return try JSONDecoder.team.decode(Answer.self, from: try await call("POST", "/v1/team/rooms", body)).room
+        return try await call("POST", "/v1/team/rooms", body)
     }
 }
 
@@ -1065,11 +1073,11 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
 /// The words of `coconuts setup`.
 public enum SetupCommand: Equatable, Sendable {
     case show(json: Bool, github: Bool = false)
-    case space(you: String?, space: String?, agent: String?, folder: String?, relay: String?)
+    case space(you: String?, space: String?, agent: String?, folder: String?, relay: String?, json: Bool = false)
 
     public static let usage = """
         Usage: coconuts setup [--json] [--github]
-               coconuts setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
+               coconuts setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>] [--json]
         """
 
     public static func parse(_ arguments: [String]) throws -> SetupCommand {
@@ -1080,15 +1088,20 @@ public enum SetupCommand: Equatable, Sendable {
             return .show(json: arguments.contains("--json"), github: arguments.contains("--github"))
         }
         var options: [String: String] = [:]
-        var index = 1
+        var index = 1, json = false
         while index < arguments.count {
             let name = arguments[index]
+            if name == "--json" && !json {
+                json = true
+                index += 1
+                continue
+            }
             guard ["--you", "--space", "--agent", "--folder", "--relay"].contains(name), index + 1 < arguments.count,
                   options[name] == nil else { throw TeamFailure(lines: [usage], status: 64) }
             options[name] = arguments[index + 1]
             index += 2
         }
         return .space(you: options["--you"], space: options["--space"], agent: options["--agent"],
-                      folder: options["--folder"], relay: options["--relay"])
+                      folder: options["--folder"], relay: options["--relay"], json: json)
     }
 }
