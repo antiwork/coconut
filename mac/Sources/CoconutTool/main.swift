@@ -689,7 +689,7 @@ func readSetup(account: Bool) -> SetupStatus {
 func finishWords(_ command: Command, _ words: [String], options: Set<String> = [], flags: Set<String> = []) -> FinishWords {
     do {
         return try FinishWords.parse(words, options: options, flags: flags,
-                                     usage: "This is not a form of coconut \(command.name). Run coconuts help \(command.name).")
+                                     usage: "This is not a form of coconuts \(command.name). Run coconuts help \(command.name).")
     } catch let failure as TeamFailure {
         fail(failure.lines.joined(separator: "\n"), code: failure.status)
     } catch {
