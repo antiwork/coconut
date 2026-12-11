@@ -73,7 +73,8 @@ Use one word for one thing: in code, guides, docs and the app.
 
 - **space**: it has members, one agent and one folder. The home of the agent is that folder, and the pages of the space
   are in it. A space with one member and a space with many members are the same thing, with the same screens. Not: team,
-  room, owner, project.
+  room, owner.
+- **project**: a part of a space for one business or product of it, with its own agent folder inside the folder of the space. A chat may start in a project.
 - **member**: a person in a space.
 - **agent**: the one agent of a space. Not: bot.
 - **chat**. Not: conversation.
@@ -100,8 +101,9 @@ Read these before you change how data is kept or shared. If a change breaks one,
 
 - A space owns its agent and its pages. Everything else is a chat, and a thing that waits for a person is a GitHub
   issue (docs/issues.md).
-- There are no projects. Each space has one folder. Do not add a fixed list of
-  spaces, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
+- A space has projects (the owner, 2026-12-11: "There are projects now"). A project is a part of the space for one
+  business or product of it, with its own agent folder inside the folder of the space. A chat starts in a project, or in none: the choice is optional. The code holds no
+  fixed list of projects, spaces, agents or chats: a project is a setting of the space.
 - No name of a company, a repository or a product of one company is in the code. Such a name is a setting of a space.
 - A screen for one company or one space is a page that its agent writes, pinned as a tab. It is never app code.
 - What a person's screen shows (tabs, pins, text size) is one file, `layout.json`. The notification settings are a
