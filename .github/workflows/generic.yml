@@ -1,0 +1,26 @@
+# Coconuts for Work is for any business: what is specific to the company that makes it stays out of this repository
+# (CONTRIBUTING.md). The check reads each tracked file of the merge of the pull request into its base.
+name: generic
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: generic-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  generic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/generic_check.py
+      - run: python3 -m unittest scripts.tests.test_generic_check

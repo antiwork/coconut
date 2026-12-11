@@ -86,7 +86,7 @@ or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arr
 name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `oneBar`, and keeps the other fields of the Mac's file as they are. `oneBar` counts only in a file with `"version": 2`; the switch writes both. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
 older file with `tabs`, `opens`, `preset` or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). The fixture, a read that fails and a space without the ability
-`layout` keep the layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
+`layout` keep the layout on the phone. The file is the place for the app's options (the owner, 2026-12-02: "Basically app needs to be like
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
 
@@ -97,7 +97,7 @@ chats, the work hours and All pages, and shows the main agent only in the fixtur
 `<data>/members/<member>/layout.json` on that Mac, and the notifications have only the pause and Agents (`people`,
 `github` and `mail` are null; team_phone_push.py).
 
-The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
+The space button (the owner, 2026-12-04: "<company> > personal | settings"). A toolbar row at the top right of Home
 holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`):
 the name that the space gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
 (`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
@@ -223,7 +223,7 @@ UIKit's bar in glass: the title of the chat, else the name of its agent (`Bot.ch
 that came since the person last read the chat, at the read mark that the chat opened with (`UnreadMark`). The
 person's own rows never take it, and the words that the person writes after the mark read the chat, so no row after
 them takes it either. A message between
-agents names its sender and the others (`Gumclaw → Coconut`), a message of the person names the agents it went to, and
+agents names its sender and the others (`Juno → Coconut`), a message of the person names the agents it went to, and
 an answer quotes the message or the page that it answers (`MessageQuote`). A long press on a message lifts it in place, as Messages does
 (its frame, read with `frame(id)` at the press; the group moves only to stay on the screen): the screen blurs and
 dims so nothing behind reads, the reactions sit above it in one glass capsule (👍 👎 ❤️ 😄 🎉 👀, the same order each time; a
@@ -1012,7 +1012,7 @@ in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is 
 | Delivered and Read | A message sent while a turn works is held ("Delivered"); after Stop it stays "Delivered"; a held message that the next turn takes is "Read" once the agent answers |
 
 A held message needs a turn that takes time, and the fixture answers at once, so that row used a scratch copy of the
-service whose fixture turn waits 12 seconds. The hand-off needs an agent named Lin, so the check renamed the Gumroad
+service whose fixture turn waits 12 seconds. The hand-off needs an agent named Lin, so the check renamed the first
 agent. A page row needs a `document` message, which the fixture does not post, so it is not proved live.
 
 No demo, 2026-12-10. `bun exact.mjs test web`: 38 of 41 pass, one is for iOS only and two are for verify only (the
@@ -1313,7 +1313,7 @@ a `push --watch` update.
   changes. The data module reads the fixture's `task_id` links, the phase, detail and `phase_started_at` of a working
   task (else its `updated_at`) and the bots with `chat_of`.
 - The picker of the Swift message box (`NewChatBar`) lists the agents, then the agents of the spaces that the person
-  can write to (Gumclaw), and ends with All agents, and the iPhone shows the box above the tab bar on every tab, with
+  can write to (Juno), and ends with All agents, and the iPhone shows the box above the tab bar on every tab, with
   an agent and a suggestion of its own (`NewChatPlace`, `NewChatSuggestion`). This one lists the agents and ends
   with New agent, as asked; the app has no tabs or space chats yet. A message from Home always starts a new chat with
   the agent.
@@ -1345,7 +1345,7 @@ a `push --watch` update.
   every chat in one list, the unread ones first, archived chats among the others, and its title Agents in place of
   Chats. The rows name a further chat of an agent after the agent and its own title (`Bot.listName`, from the Mac's
   `chat_of` and `chat_title`), which a section of an agent names by its title alone; the Mac sends `project_key`
-  (coconut, gumroad, personal) for the order of the sections. Also the buttons at the top right of the Swift app's
+  (coconut, the company, personal) for the order of the sections. Also the buttons at the top right of the Swift app's
   Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Working, Pinned and Unread, and the grid of the agents that work (`ChatGridView`), which the Exact app
   has no deck for. Also the coconut of rows and buttons
   (`CoconutLoader` `.row` and `.button`): the Exact app has none of the rows and buttons that wait with it in Swift yet
@@ -1375,8 +1375,8 @@ name its parts as the parts to port.
 
 ### December 2026
 
-Sahil's goal (2026-11-26): by December 31 the Exact app replaces both Swift apps, the iPhone app first. Expo's SDK runs
-on iOS and Android but not on the Mac, so React Native alone would leave the Mac app in Swift. On 2026-12-01 Sahil moved
+The owner's goal (2026-11-26): by December 31 the Exact app replaces both Swift apps, the iPhone app first. Expo's SDK runs
+on iOS and Android but not on the Mac, so React Native alone would leave the Mac app in Swift. On 2026-12-01 the owner moved
 the iPhone up: "Let's switch by Dec 16. Or like asap." So the Exact app replaces the Swift iPhone app by December 16,
 sooner once its parts are ready, and the Mac keeps December 31.
 
@@ -1388,7 +1388,7 @@ sooner once its parts are ready, and the Mac keeps December 31.
 | Dec 13–16 | Phase 6 for the iPhone: the Exact app under `com.gumroad.coconut` on TestFlight, tried on two phones, then the Swift iPhone app stops shipping |
 | Dec 17–31 | Phase 5, the Mac, then its part of phase 6: the Swift Mac app stops shipping |
 
-The tabs (Sahil, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Finance, Product, Support and Chat
+The tabs (the owner, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Finance, Product, Support and Chat
 (`HomeTab`, issue #628), and on 2026-12-02 the two starting arrangements Manager and Maker. The owner deleted the tab
 layout on 2026-12-04, a tab layout came back as the default the same night, and it was deleted on 2026-12-05. On
 2026-12-09 the owner asked for the four tabs back as the default. The native Finance, Product and Support, their blockers

@@ -43,7 +43,18 @@ The check `evidence` (`scripts/evidence_check.py`) fails a pull request that cha
 
 ## Tests
 
-The repository has no tests, no commit hook and no regression CI. Do not write tests or run test suites. QA each change by hand
+## Keep the company out
+
+Coconuts for Work is for any business. What is specific to Gumroad or Antiwork stays in their own repositories: their
+people, their agents, their customers, their numbers, their internal issues. Here, write "the owner" for the person who
+decides, "Acme" for a company in an example and "Juno" for an agent in an example.
+
+The check `generic` (`scripts/generic_check.py`) fails a pull request with a line that names the company outside of an
+allowed use. An allowed use is structural (a bundle ID, a host of the service, this repository, the publisher of the
+license), and the script lists each one with its reason. A new kind of use needs a new entry there, in a pull request
+that says why. Run the check on each commit with `git config core.hooksPath .githooks`, once for each clone.
+
+The repository has few tests, one commit hook (the check above) and no regression CI. Do not write tests or run test suites. QA each change by hand
 before the push: build it and use it the way a person would (see [AGENTS.md](AGENTS.md)). The release agent starts the
 Mac release workflow twice a day.
 

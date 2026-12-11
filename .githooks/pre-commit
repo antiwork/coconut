@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep what is specific to the company out of a commit (scripts/generic_check.py). Turn the hooks on once with:
+#   git config core.hooksPath .githooks
+exec python3 scripts/generic_check.py --staged
