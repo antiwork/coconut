@@ -10,8 +10,8 @@ import hashlib
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-# The sha256 of VISION.md as the owner set it on 2026-12-10.
-VISION_SHA256 = '666eb074fa5f85af8333d890ad96934483f3e1155c81acfc54142696f1b21251'
+# The sha256 of VISION.md as the owner set it on 2026-12-10, with the full name of that day.
+VISION_SHA256 = '0511be9162b29e6353736415fcbde2c88f0c21386011c228ec0fcc33a75f27ec'
 SENTENCE = ('Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a '
             'GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.')
 REMINDERS = ('VISION.md', 'README.md', 'AGENTS.md', 'CONTRIBUTING.md', '.github/pull_request_template.md',

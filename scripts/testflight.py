@@ -18,7 +18,7 @@ import time
 import urllib.parse
 import urllib.request
 
-# The App Store Connect app "Coconut Work".
+# The App Store Connect app "Coconuts for Work".
 APP_ID = '6810507745'
 API = 'https://api.appstoreconnect.apple.com/v1'
 

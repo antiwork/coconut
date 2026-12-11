@@ -111,7 +111,7 @@ def merge(items: list[Item], new: Item, keep: int = KEEP) -> list[Item]:
 def render(items: list[Item]) -> bytes:
     feed = ElementTree.Element('rss', {'version': '2.0'})
     channel = ElementTree.SubElement(feed, 'channel')
-    ElementTree.SubElement(channel, 'title').text = 'Coconuts'
+    ElementTree.SubElement(channel, 'title').text = 'Coconuts for Work'
     ElementTree.SubElement(channel, 'link').text = FEED_URL
     ElementTree.SubElement(channel, 'description').text = 'Updates of Coconut.app'
     channel.extend(item.element() for item in items)

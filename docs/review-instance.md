@@ -87,7 +87,7 @@ The review service runs from a Git checkout in the home of the review user. It d
 on purpose: the Mac that App Review uses changes only when a person changes it.
 
 ```sh
-sudo -u $REVIEW_USER -H git clone https://github.com/antiwork/coconut.git "$INSTALL"
+sudo -u $REVIEW_USER -H git clone https://github.com/antiwork/coconuts-for-work.git "$INSTALL"
 ```
 
 `scripts/review_desk.py`, `review/agent` and `review/pages` are in the checkout only. An install from Coconut.app
@@ -241,14 +241,14 @@ Deploy the relay before the secrets, and the page after the relay:
 already covers each path of the host.
 
 Then give the password to App Store Connect. It goes through two secrets of the environment `mac-release`
-(https://github.com/antiwork/coconut/settings/environments), and the `listing` action of the workflow "App Store"
+(https://github.com/antiwork/coconuts-for-work/settings/environments), and the `listing` action of the workflow "App Store"
 writes them into the review details of the version and of TestFlight:
 
 ```sh
-gh secret set APP_REVIEW_DEMO_NAME --env mac-release --repo antiwork/coconut --body review
-gh secret set APP_REVIEW_DEMO_PASSWORD --env mac-release --repo antiwork/coconut     # asks for the value
-gh workflow run app-store.yml --repo antiwork/coconut -f action=listing
-gh workflow run app-store.yml --repo antiwork/coconut -f action=status   # says set or missing, never the value
+gh secret set APP_REVIEW_DEMO_NAME --env mac-release --repo antiwork/coconuts-for-work --body review
+gh secret set APP_REVIEW_DEMO_PASSWORD --env mac-release --repo antiwork/coconuts-for-work     # asks for the value
+gh workflow run app-store.yml --repo antiwork/coconuts-for-work -f action=listing
+gh workflow run app-store.yml --repo antiwork/coconuts-for-work -f action=status   # says set or missing, never the value
 ```
 
 App Store Connect needs a user name beside the password. The page asks for none, and the review notes say so.

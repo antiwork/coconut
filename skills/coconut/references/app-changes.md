@@ -1,6 +1,6 @@
 # Changing the Coconuts app, the tool or the service
 
-The source is the repository `antiwork/coconut`. The install folder `~/Coconut` is not the place to edit.
+The source is the repository `antiwork/coconuts-for-work`. The install folder `~/Coconut` is not the place to edit.
 
 - `exact/` is the app for the phone and the Mac (`docs/exact.md`).
 - `mac/` is Coconut.app without a window: the login items, the updates and the `coconut` tool.
