@@ -81,6 +81,10 @@ concurrency:
 env:
   # docs/exact.md records this commit. Each update must come from the Exact that built the binary.
   EXACT_COMMIT: 88fa1f1818895e776f6268caa9503b89ddf2e97b
+  # Where its setup downloads the pinned Hermes bundle. Exact at EXACT_COMMIT names
+  # github.com/expo/ibex, which no longer holds the release; the same bundle, byte for byte, is
+  # in github.com/expo/ibex2, and the installer's own mirror variable takes it from there.
+  HERMES_LEAN_SYS_MIRROR: https://github.com/expo/ibex2/releases/download
   BUN_VERSION: 1.4.4
   # The id of the TestFlight binary. exact-testflight.yml has the same value. Change both together.
   COCONUT_EXACT_BUNDLE_ID: com.gumroad.coconut
