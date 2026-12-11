@@ -20,12 +20,15 @@ unless the user asks.
 
 The main check is manual QA: use the change as a person would. The repository has no commit hook and no regression
 CI, and a test suite is no substitute for that. Two checks exist, and steps 3 and 4 below say when you run them: the
-checks of the Exact app, and the Codex review. A third runs by itself on each pull request: the check of the direction
-(`scripts/vision_check.py`). Add a test only where that part of the code already has tests.
+checks of the Exact app, and the Codex review. Two more run by themselves on each pull request: the check of the direction
+(`scripts/vision_check.py`) and the check of the before and after pictures (`scripts/evidence_check.py`). Add a test only where that part of the code already has tests.
 
 1. Make the change.
 2. QA it by hand: build and use the change the way a person would, in the Exact app or the running service. Check
-   the exact thing you changed and the screen or flow around it.
+   the exact thing you changed and the screen or flow around it. When a person can see the change, take a screenshot
+   or a video of before and of after, on the phone and the Mac where both show it, in light and in dark. They go into
+   the pull request (`CONTRIBUTING.md`, "Show a change that a person can see"): a pull request without them is not
+   ready, and the check `evidence` fails it.
 3. Fetch and rebase onto `origin/main`. Read the commits that came to `main` after your work started. When you
    changed `exact/`, run `bun exact.mjs verify` on top of them: two changes that each pass can fail together.
 4. A change to the service, to the team record or to how data is kept gets a second reader before the push: one Codex

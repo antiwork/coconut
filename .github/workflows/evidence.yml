@@ -1,0 +1,29 @@
+# A pull request that changes what a person sees shows it: a picture or a video of before and of after
+# (CONTRIBUTING.md). The check reads the names of the changed files and the description. It runs again when the
+# description changes.
+name: evidence
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The merge of the pull request into its base, with both parents: the change is HEAD^1 to HEAD.
+          fetch-depth: 2
+      - env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 scripts/evidence_check.py HEAD^1

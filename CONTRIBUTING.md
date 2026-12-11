@@ -21,6 +21,18 @@ Coconuts is a client for the harness of each agent. The harness runs each turn a
 - `docs/` holds only setup, architecture and the relay protocol. Fix a page there when your change makes it wrong. Do not add pages for reports, plans or one change.
 - Write docs and comments in short, plain sentences in the present tense.
 
+## Show a change that a person can see
+
+Each pull request that changes what a person sees has a screenshot or a video of **before** and of **after**. This is a requirement, and a pull request without them is not ready for review.
+
+- What a person sees: a screen, a tab, a page of the fixture, a text, a color or a motion of the app (`exact/`), the window of the Mac app (`mac/`), the site (`site/`), a page of the relay or the links, the App Store listing.
+- Show the phone and the Mac where both show the change, in light and in dark. For a flow or a motion, a video is better than stills.
+- Take them from the change as it runs: `bun exact.mjs verify` writes screenshots of each screen into `exact/.exact/verify/`, and `bun exact.mjs web` serves the app. For "before", use a second worktree at `origin/main`.
+- Put them in the description, under "Before / After", in a table. Attach the files with `gh pr create --attach ./before.png --attach ./after.png` or `gh pr edit --attach`, or drop them into the description. Never commit them to the repository.
+- When nothing that a person sees changes (the service, the docs, a skill, CI), write one line in the description instead: `Before/After: nothing a person sees changes (<why>)`.
+
+The check `evidence` (`scripts/evidence_check.py`) fails a pull request that changes such a file and has neither two pictures or videos nor that line.
+
 ## Code
 
 - The backend uses the Python standard library only. Do not add a dependency without a strong reason.
