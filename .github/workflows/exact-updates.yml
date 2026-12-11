@@ -28,7 +28,9 @@ name: Exact updates
 # comes from its production build receipt, which the build embeds in the app as receipt.json; the job takes it from
 # the newest coconut-exact-testflight-receipt artifact of exact-testflight.yml. Exact at the pinned commit gets the
 # patches in .github/exact-patches: push-dry-run.patch gives push the dry run of check (EXACT_PUSH_DRY_RUN=1), which
-# Exact's push lacks.
+# Exact's push lacks, and skip-renamed-head.patch lets push leave a stream whose head names the app by an older
+# display name as it is (EXACT_PUSH_SKIP_RENAMED_HEAD=1) instead of refusing the whole push: its binary cannot take
+# the update either, and a new binary starts a new stream.
 #
 # The Mac app (exact-mac.yml) keeps the id of app.json, so its stream is apart. After the iPhone, push and check run
 # once more with that id and the newest coconut-exact-mac-receipt, only for macOS streams (EXACT_PUSH_PLATFORMS of
@@ -239,6 +241,8 @@ jobs:
         env:
           EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake
           EXACT_PUSH_DRY_RUN: ${{ inputs.action == 'check' && '1' || '0' }}
+          # skip-renamed-head.patch: a stream whose head names the app by an older display name stays as it is.
+          EXACT_PUSH_SKIP_RENAMED_HEAD: '1'
         run: |
           set -euo pipefail
           sh ../scripts/exact-own-id.sh push
@@ -295,6 +299,7 @@ jobs:
         env:
           EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
           EXACT_PUSH_DRY_RUN: ${{ inputs.action == 'check' && '1' || '0' }}
+          EXACT_PUSH_SKIP_RENAMED_HEAD: '1'
           EXACT_PUSH_PLATFORMS: macos
         run: |
           set -euo pipefail
