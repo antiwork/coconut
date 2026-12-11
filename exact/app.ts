@@ -2130,12 +2130,40 @@ const LIST_ITEM = /^( *)([-*+]|\d{1,3}[.)])\s+(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 const BULLETS = ['•', '◦', '–'];
 const parasKept = new Map<string, Para[]>();
-// The runs of a paragraph whose only Markdown is `**bold**`, for the 500 weight (shape Run); none for any other mark.
+// The runs of a paragraph whose only Markdown is `**bold**`, `[words](https://…)` and bare web addresses (shape Run):
+// bold for the 500 weight, a link so that its bubble gives it the ink of its words (ParaText). None for any other mark,
+// which Exact's reader draws.
 const OTHER_MARK = /[*_`[\]~<>\\]|^\s*#/;
+const INLINE = /\*\*|\[([^[\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s()<>]+)\)|(?:https?:\/\/)[^\s<>()*]+/g;
 const strongRuns = (text: string): Para['runs'] => {
-  const parts = text.split('**');
-  if (parts.length < 3 || parts.length % 2 === 0 || parts.some((x) => OTHER_MARK.test(x))) return [];
-  return parts.flatMap((x, i) => (x === '' ? [] : [{ key: `${i}`, text: x, strong: i % 2 === 1 }]));
+  const runs: Para['runs'] = [];
+  let strong = false;
+  let marked = false;
+  let at = 0;
+  const words = (x: string, href = ''): boolean => {
+    if (x === '') return true;
+    if (href === '' && OTHER_MARK.test(x)) return false;
+    runs.push({ key: `${runs.length}`, text: x, strong, href });
+    return true;
+  };
+  for (const m of text.matchAll(INLINE)) {
+    const index = m.index ?? 0;
+    if (!words(text.slice(at, index))) return [];
+    at = index + m[0].length;
+    marked = true;
+    if (m[0] === '**') strong = !strong;
+    else if (m[2] !== undefined) {
+      if (OTHER_MARK.test(m[1])) return [];
+      words(m[1], m[2]);
+    } else {
+      // A bare address leaves the stop or bracket that ends its sentence outside the link.
+      const href = m[0].replace(/[.,;:!?'"]+$/, '');
+      at = index + href.length;
+      words(href, href);
+    }
+  }
+  if (!words(text.slice(at)) || strong || !marked) return [];
+  return runs;
 };
 // The bubbles of an agent's reply (Grok Bot): paragraphs that follow each other stay together; a list takes the line
 // before it when that line ends with ":"; a code block stands alone; the last paragraph of a group, when it is one short
@@ -2437,7 +2465,7 @@ const snippetOf = (plain: string, words: string[]): Snippet => {
   hit.forEach((strong, i) => {
     const last = runs[runs.length - 1];
     if (last && last.strong === strong) last.text += text[i];
-    else runs.push({ key: `${runs.length}`, text: text[i], strong });
+    else runs.push({ key: `${runs.length}`, text: text[i], strong, href: '' });
   });
   return runs;
 };

@@ -207,8 +207,11 @@ blue of iOS, which glares as a slab on the near black ground (`bubbleFill`, `onB
 iOS 26, white at 3.5:1 and 3.2:1), and in dark mode under Increase Contrast lighter still (#5cb8ff in Apple's table,
 white at 2.2:1). Under Increase Contrast the bubble is one deeper blue instead, #0040dd in both modes, where white
 words have 7.6:1 (`sharp`, from `prefersContrast` of the viewport). In
-the bubble, a link is the white of the words around it with the underline of the reader (the Markdown reader of an
-iPhone and a Mac draws a link in the ink of its text; the web host draws the browser's blue), the
+the bubble, a link is the white of the words around it, underlined, on every host (the owner, 2026-12-11: "fix contrast
+issues with links inside bubble"). The reader drew it in each host's link colour: the browser's blue on the web, the
+tint with no underline on an iPhone, and that blue on the blue fill has no contrast. So a paragraph whose only Markdown
+is bold, `[words](https://…)` links and bare web addresses comes as runs (`Run.href`), and `ParaText` writes the
+colour and the underline of each link run itself; a paragraph with any other Markdown still goes to the reader. The
 bar of a quote and inline code are white, a code block is a darker well (`bubbleWell`) and the hairlines of a table
 are white (`bubbleHair`). The shape is the
 owner's reference picture of the same day ("rounded and padding and margin like so. and line height and font size"),
