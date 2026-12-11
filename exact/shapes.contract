@@ -146,6 +146,8 @@ shape Message
   quotable: bool
   photos: Photo[]
   receipt: string
+  // What the turn that this reply ended cost ("$0.12", or tokens without a price), else empty.
+  cost: string
   held: bool
   // The reactions on the message, whether its menu offers them (a saved text), and the person's own among them, which
   // the menu shows selected. In a chat with an agent all of them are the person's.
@@ -199,6 +201,24 @@ shape Cells
 
 // What the agent of a chat does now. `startedAt` is the start of the turn, `stepAt` the start of its newest step, whose
 // command, file or query is `detail`. `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).
+// One kind of token of a turn: its name, its count and what it cost ("" without a price).
+shape CostPart
+  name: string
+  tokens: string
+  cost: string
+
+// What the turn that ended with the row `id` cost: the dollars (or the tokens without a price), the model, how long the
+// turn ran, whether the cost is an estimate from list prices, the cost by kind of token, and one line on what would
+// lower it ("" when no part has a price).
+shape Cost
+  id: string
+  cost: string
+  model: string
+  time: string
+  estimated: bool
+  parts: CostPart[]
+  hint: string
+
 shape Turn
   running: bool
   startedAt: number
@@ -235,6 +255,11 @@ shape Chat
   readTo: number
   // The most files that one message of this chat takes: 0 in a chat with a space agent whose Mac takes none.
   files: number
+  // What the chat cost so far ("$1.84", or tokens without a price; "" when the Mac says none), a line on what that
+  // counts, and the cost of each reply that shows one.
+  cost: string
+  costLine: string
+  costs: Cost[]
 
 // One checkbox of the task list of an issue: its number among the checkboxes of the body, its words, and whether it is ticked.
 shape IssueTask

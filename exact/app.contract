@@ -100,6 +100,8 @@ component Coconut
   // Rename of the open chat: the name in its sheet, and why the Mac kept the old one (a line over the field).
   state renameDraft = ""
   state renameLine = ""
+  // The reply whose cost the sheet shows ("" for the cost of the chat alone).
+  state costId = ""
   // The message of the open chat that the next one answers (Reply in its menu), with the first line
   // and the author that the composer quotes; "" for a plain message.
   state replyMsg = ""
@@ -1527,6 +1529,12 @@ component Coconut
     holdId = ""
   action heldEditClosed
     editingHeld = ""
+  // A tap on the cost under a reply, or on the cost of the chat at the top: the sheet says what it paid for.
+  action openCost(id: string)
+    costId = id
+    showModal("cost-sheet")
+  action costClosed
+    costId = ""
   action renameClosed
     renameDraft = ""
   action holdMessage(id: string, key: string)
@@ -1816,6 +1824,37 @@ component Coconut
           button href="/do/save-held" disabled=(heldDraft.trim() == "") testId="held-save"
             text "Save"
         textarea value=heldDraft input=typeHeld autofocus=true rows=4 field-sizing="content" min-height=120 aria-label="Message" border="none" background-color="transparent" width="100%" box-sizing="border-box" padding="8px 16px" testId="held-field"
+      // The cost of a reply and of the chat: the dollars, the tokens of each kind with what each paid, and one line on
+      // what would lower it. All of it is on the phone already, so the sheet costs no tokens.
+      dialog id="cost-sheet" navigationDetent="medium" close=costClosed width="100%" box-sizing="border-box" testId="cost-sheet"
+        header
+          text "Cost" role="heading" font-weight=600 aria-level=2
+          button commandfor="cost-sheet" command="close" testId="cost-done"
+            text "Done"
+        column padding="8px 16px 24px" gap=20
+          for c in chat.costs.filter(c => c.id == costId) key=c.id
+            column gap=10 testId="cost-reply"
+              text "This reply" font="-exact-footnote" color="-exact-secondary-label"
+              row justify-content="space-between" align-items="baseline" gap=12
+                text c.cost font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums" testId="cost-reply-total"
+                text (c.model != "" ? `${c.model} · ${c.time}` : c.time) font="-exact-subheadline" color="-exact-secondary-label" testId="cost-reply-model"
+              column border-radius=12 background-color="-exact-tertiary-fill" padding="4px 14px"
+                for p in c.parts key=p.name
+                  row justify-content="space-between" align-items="baseline" padding="8px 0px" gap=12
+                    text p.name font="-exact-subheadline" flex=1 min-width=0
+                    text `${p.tokens} tokens` font="-exact-subheadline" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
+                    if p.cost != ""
+                      text p.cost font="-exact-subheadline" min-width=56 text-align="right" font-variant-numeric="tabular-nums"
+              if c.hint != ""
+                text c.hint font="-exact-subheadline" testId="cost-hint"
+              if c.estimated
+                text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label"
+          column gap=4 testId="cost-chat"
+            text "This chat" font="-exact-footnote" color="-exact-secondary-label"
+            text chat.cost font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums" testId="cost-chat-total"
+            text chat.costLine font="-exact-subheadline" color="-exact-secondary-label" testId="cost-chat-line"
+          if costId == ""
+            text "Tap the cost under a reply to see what it paid for." font="-exact-subheadline" color="-exact-secondary-label"
       // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
       dialog id="rename-sheet" navigationDetent="medium" close=renameClosed width="100%" box-sizing="border-box" testId="rename-sheet"
         header
@@ -2031,6 +2070,11 @@ component Coconut
                     row pointer-events="auto"
                       ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
                         image "symbol:back" font="-exact-body" font-weight=600 color=ink()
+                    // What the chat cost so far, so a person sees a long chat grow dear. A tap opens the sheet.
+                    if chat.cost != ""
+                      button press=openCost("") appearance="none" pointer-events="auto" min-height=44 display="flex" align-items="center" aria-label=`This chat cost ${chat.cost}. Show the cost.` testId="chat-cost"
+                        row padding="6px 12px" border-radius=16 backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true
+                          text chat.cost font="-exact-footnote" font-weight=600 color=ink() font-variant-numeric="tabular-nums"
                     if chat.canDelete or chat.canRename
                       row pointer-events="auto"
                         ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false)
@@ -2104,6 +2148,10 @@ component Coconut
                           if m.kind != "status"
                             column position="absolute" top=0 bottom=0 right=-70 display="flex" justify-content="center" opacity=(timeShown * timeShown) translate=`${0 - timeTravel * 0.178571}px 0px` transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1), opacity 220ms ease-out") pointer-events="none" aria-hidden=true testId=`time-${m.id}`
                               text formatTime(m.at, time.utcOffset, "short") font="-exact-footnote" color="-exact-secondary-label" text-align="right" white-space="nowrap" font-variant-numeric="tabular-nums"
+                        // What the turn cost, under the reply that ended it. A tap says what it paid for.
+                        if m.cost != ""
+                          button press=openCost(m.id) appearance="none" align-self="flex-start" min-height=24 padding-top=4 aria-label=`This reply cost ${m.cost}. Show what it paid for.` testId=`cost-${m.id}`
+                            text m.cost font="-exact-footnote" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
                     // The space under the last message that the fade above the field lies over.
                     view height=72 aria-hidden=true testId="transcript-end"
                   // The transcript runs 72 points under the composer (the height of its one line), and ends with 72 points of space, so
