@@ -110,14 +110,20 @@ class TeamGroups:
     # Reads. The caller holds the service lock.
 
     def _group(self, space: str, group, member: str | None = None) -> dict | None:
-        """The group chat of a space, or None. With `member`, only while that member is in it."""
+        """The group chat of a space, or None. With `member`, only while that member is in it. When the member who
+        made the chat is no longer a phone member of the space (`coconut phones remove`), the member who is in the chat
+        the longest stands in its place."""
         if not self.team_phones or not group_id(group):
             return None
         row = self.db.execute('SELECT id, name, creator, bot, created_at FROM team_groups WHERE room=? AND id=?',
                               (space, group)).fetchone()
-        if row is None or member is not None and member not in self._group_members(space, group):
+        members = list(self._group_members(space, group)) if row else []
+        if row is None or member is not None and member not in members:
             return None
-        return dict(zip(('id', 'name', 'creator', 'bot', 'created_at'), row))
+        found = dict(zip(('id', 'name', 'creator', 'bot', 'created_at'), row))
+        if members and found['creator'] not in members:
+            found['creator'] = members[0]
+        return found
 
     def _group_members(self, space: str, group: str) -> dict[str, str]:
         """The members of a group chat that are still phone members of the space, each with its name, in the order in
@@ -351,6 +357,9 @@ class TeamGroups:
             chosen = self._group_chosen(space, member, data.get('members'))
             if not chosen:
                 raise ServiceError(400, 'Choose at least one other member.')
+            if repeat and self._group(space, group, member):
+                # The same key after a restart of the service: the chat that the first request made.
+                return {'room': space, 'group': self._group_view(space, self._group(space, group), member)}
             self.db.execute('INSERT INTO team_groups (room, id, name, creator, bot, created_at) VALUES (?, ?, ?, ?, ?, ?)',
                             (space, group, name, member, share, now()))
             for other in (member, *chosen):
