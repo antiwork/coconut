@@ -368,6 +368,26 @@ chat, a message of the kind `decision` without words makes no row, and one with 
 that the app once closed by itself after such a question (`card: true` in the Mac's list of chats) and that is
 archived stays out of Deleted chats.
 
+## Group chats
+
+A member of a space has group chats: a chat with chosen members of the space, with the space agent or with no agent
+(the owner, 2026-12-10; the service: docs/team-log.md, "Group chats of phone members"). The app shows them only with a
+Mac whose room view has `groups`.
+
+- A group chat is a row of Chat, as each chat: its name, and under it the last message with the name of its writer
+  ("Leo: ..."), or who is in it while it has no message. Its id is `dm-g-<room>-<group>`, which a notification opens.
+- New group chat, at the top of Chat, opens a sheet: the name, the agent or "No agent", and the members of the space,
+  each with a check while it is chosen. Create makes the chat on the Mac (`makeGroup`) and opens it. The action is a
+  row of the screen and not a button of the bar, because a bar button of the release binary follows only a link.
+- The chat is the transcript of a chat with a space agent. Each message of another member, and of the agent, has the
+  name of its writer over it. The top of the chat shows the name and who is in it. Reply and the six reactions work as
+  in a chat with a space agent, and each member sees a reaction. A group chat takes no photo and no file yet.
+- The "..." of the chat has Leave chat, and for the person who made the chat also Members: the same sheet with the name
+  and the members of the chat, and Save changes them (`changeGroup`).
+- The data module keeps a group chat as a chat with a space agent with `group` (app.ts, `GroupOf`): only its route on
+  the Mac differs (`chatBase`), so a send, a read mark and a reaction take the same path.
+- The fixture has one group chat, Launch week, with Maya, Leo and Juno.
+
 ## Inbox
 
 The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub

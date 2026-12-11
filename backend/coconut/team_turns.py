@@ -101,10 +101,12 @@ RULES_RECORD = ('For each decision or action, add one line to `{home}/record/YYY
                 '`references/record.md` of the skill coconut.')
 
 
-def member_rules(root: Path, member: str, home: str, direct: bool) -> str:
+def member_rules(root: Path, member: str, home: str, direct: bool, shared: str = '') -> str:
     """The rule about the record, and in a direct chat also the folder of the member at `<root>/members/<member>/`,
     which it makes. A shared chat gets no folder: its session serves every member. No folder when the member ID is not
-    valid, when the folder would be in the agent folder, or when it cannot be made."""
+    valid, when the folder would be in the agent folder, or when it cannot be made. A turn of a group chat
+    (team_groups.py) has the folder of the member who wrote its message, and `shared` after that rule: the other
+    members read the reply."""
     rules = '\n\n' + RULES_RECORD.format(home=home)
     if not direct or not member_id(member):
         return rules
@@ -117,14 +119,17 @@ def member_rules(root: Path, member: str, home: str, direct: bool) -> str:
     except (OSError, RuntimeError):
         return rules
     # Until a sandbox enforces it, only these rules keep the members apart.
-    return '\n\n' + RULES_MEMBER.format(folder=folder) + rules
+    return '\n\n' + RULES_MEMBER.format(folder=folder) + shared + rules
 
 
-def chat_id(room: str, bot: str, direct: str, thread: str | None = None) -> str:
+def chat_id(room: str, bot: str, direct: str, thread: str | None = None, group: str | None = None) -> str:
     """The chat of an agent in one conversation of a direct chat of a space, so two agents of this Mac and two conversations
     never share a session: `<bot>:team:<room>:direct:<member>` for the direct chat with the person `direct` (a member
     ID), and that ID with `:<thread>` for a conversation that the person started in it (docs/team-log.md,
-    "Conversations with an agent")."""
+    "Conversations with an agent"). A group chat of phone members (team_groups.py) is one session for all its members:
+    `<bot>:team:<room>:group:<group>`."""
+    if group:
+        return f'{bot}:team:{room}:group:{group}'
     return f'{bot}:team:{room}:direct:{direct}' + (f':{thread}' if thread else '')
 
 
@@ -132,7 +137,9 @@ def parse_chat(chat) -> tuple[str, str, str | None, str | None, str | None] | No
     """The space, the agent, the named chat, the person of a direct chat and the conversation of a direct chat (None for
     the original one) of a chat ID of a space, or None. A harness can still name the Team chat (`<bot>:team:<room>`, the
     third value None and no person) or a named chat (`<bot>:team:<room>:<chat>`) from a session of before 2026-12-04.
-    Such a chat has no person, so a send there goes nowhere (service.NO_PERSON)."""
+    Such a chat has no person, so a send there goes nowhere (service.NO_PERSON). A group chat of phone members
+    (`<bot>:team:<room>:group:<group>`, team_groups.py) gives its group ID in the place of the person: a group ID has 32
+    hex characters and a member ID 64, so the two never meet."""
     agent, separator, rest = str(chat).partition(':team:')
     space, _, place = rest.partition(':')
     if not (separator and space and agent):
@@ -141,6 +148,8 @@ def parse_chat(chat) -> tuple[str, str, str | None, str | None, str | None] | No
     member, _, thread = direct.partition(':')
     if kind == 'direct' and member:
         return space, agent, None, member, thread or None
+    if kind == 'group' and member and not thread:
+        return space, agent, None, member, None
     return space, agent, place or None, None, None
 
 
@@ -438,7 +447,7 @@ class TeamTurns:
                     with self.gateway_bridge.lock:
                         turn_id = self.gateway_bridge.submit_turn(
                             f'team:{space}:{agent}', home,
-                            chat_id(space, agent, turn['direct'], turn['thread']), turn['text'],
+                            chat_id(space, agent, turn['direct'], turn['thread'], turn.get('group')), turn['text'],
                             chat_name=turn['chat_name'], team=team, deadline=time.monotonic() + TURN_SECONDS)
                         reply.gateway_turn = turn_id
                         self._turns_replies[turn_id] = reply

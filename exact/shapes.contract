@@ -83,6 +83,9 @@ shape Home
   // The most files that one message to the first space agent takes (0 when its Mac takes none).
   spaceFiles: number
   spaceName: string
+  // The Mac has group chats, and the members of the space that the person can put into one (`id` is the member ID).
+  groups: bool
+  groupPeople: Agent[]
   mac: string
   // The choice of the main agent: the fixture has it, and a space has none (`main_agent` of `has` is false).
   mainAgent: bool
@@ -246,6 +249,12 @@ shape Chat
   canDelete: bool
   // An agent or a further chat of one that the person can rename: its "..." has Rename.
   canRename: bool
+  // A group chat of members of the space: `membersLine` names who is in it, `members` are the member IDs of the others,
+  // and `canManage` is true for the person who made it: its "..." has Members.
+  group: bool
+  canManage: bool
+  members: string[]
+  membersLine: string
   // The newest whole message from another side (empty: none). A change of it in the open chat is a message that came.
   heard: string
   // When that message was written: a change to an older one (the newest was unsent) is no message that came.

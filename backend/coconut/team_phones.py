@@ -27,6 +27,7 @@ message of the chat in one list.
 
 While a turn of an agent for the member waits or runs, the chat has `typing` (_phone_typing). The member reacts on a
 message of its chat (_phone_react). Photos and files are in team_phone_files.py, notifications in team_phone_push.py.
+The group chats of phone members, with or without an agent, are in team_groups.py.
 """
 from __future__ import annotations
 

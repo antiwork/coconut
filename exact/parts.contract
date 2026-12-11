@@ -182,7 +182,7 @@ component Bubble
     // one that a task held, Delivered or Read, as Messages.
     column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
       if m.author != "" and (m.mine or not titled)
-        text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=(m.mine ? 12 : 0)
+        text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=(m.mine ? 12 : 0) testId=`author-${m.id}`
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
       // As Messages: the person's bubble is at most 75% of the width between the margins, round at 18, in the ink of
@@ -479,6 +479,19 @@ component FileChip
         image "symbol:sf/paperclip" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
         text name font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 max-width=200
         image "symbol:close" font="-exact-caption2" font-weight=600 color=ink() aria-hidden=true
+
+// One row of the sheet of a group chat: an agent or a member of the space, with a check while it is chosen.
+component GroupChoice
+  props
+    name: string
+    on: bool
+    pick: action
+    test: string
+  view
+    button press=pick appearance="none" role="checkbox" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" text-align="start" color="inherit" testId=test
+      text name font="-exact-body" flex=1 min-width=0 line-clamp=1
+      if on
+        image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true
 
 component Working
   props
@@ -841,10 +854,10 @@ component ChatLine
         row align-items="baseline" gap=8 position="relative"
           if unread or hue != ""
             view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk(hue) aria-label=(unread ? "Unread" : "Working")
-          text title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0
+          text title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0 testId=`${test}-title`
           text time font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         if preview != ""
-          text preview font="-exact-subheadline" line-height=(20 / 15) color=(unread ? primary() : quiet()) line-clamp=2 class=Breaks
+          text preview font="-exact-subheadline" line-height=(20 / 15) color=(unread ? primary() : quiet()) line-clamp=2 class=Breaks testId=`${test}-preview`
         children
 
 // The result list of the bar, as the search of Messages. With no words it shows the newest chats, and a drag
