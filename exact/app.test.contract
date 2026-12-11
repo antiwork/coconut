@@ -224,6 +224,51 @@ test "a chat shows what each reply and the whole chat cost, and a tap says what 
   expect tree missing "cost-reply"
   expect text "cost-chat-total" == "$0.96"
 
+// The design audit of 2026-12-10. What the chat cost is the small glass control at the right edge, where the three dots
+// are, and its sheet has the head of every sheet: the name in the middle and Done at the right, on one line. The web
+// draws the head as written; an iPhone shows it in the bar of the sheet.
+test "the cost of a chat is a small control at the right, and its sheet has the head of every sheet" on web
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-fixture-coconut"
+  clock settle
+  clock data
+  clock settle
+  expect layout "chat-cost" height == 36
+  expect layout "chat-cost" right == layout "one-bar-box" right within 0.5
+  expect layout "chat-cost" centerY == layout "chat-back" centerY within 0.5
+  tap "chat-cost"
+  clock settle
+  expect layout "cost-heading" centerX == layout "cost-sheet" centerX within 1
+  expect layout "cost-done" centerY == layout "cost-heading" centerY within 1
+  expect layout "cost-done" left >= layout "cost-heading" right
+
+// The top of a chat is one bar at every text size: at the largest one the name of a group chat and its members still
+// stand in the 52 points over the first message, in the middle of the screen, and Back keeps its 44 points.
+test "the top of a group chat stays one bar at the largest text size" on web
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-dm-g-acme-launch"
+  clock settle
+  clock data
+  clock settle
+  prefer root-font-size "53"
+  clock settle
+  expect layout "group-title" top >= 0
+  expect layout "group-people" bottom <= 52
+  expect layout "group-title" centerX == layout "chat-screen" centerX within 1
+  expect layout "chat-back" height == 44
+  expect layout "agent-actions" height == 44
+  // Back at the size of every other test, so `verify` reads the end of this one as it reads theirs.
+  prefer root-font-size "16"
+  clock settle
+
 // Ask above a tab that shows its page names the page: the chat shows it under the words.
 test "Ask above a page tab shows in the chat what the words are about"
   stored fixture true

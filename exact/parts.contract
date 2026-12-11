@@ -74,7 +74,9 @@ component Quote
     id: string
   view
     button press=go disabled=(row == "") appearance="none" opacity=1 display="flex" gap=8 padding="4px 0px" text-align="start" color="inherit" aria-label=`${author != "" ? `${author}: ` : ""}${words}` testId=`quote-${id}`
-      view width=3 border-radius=2 align-self="stretch" background-color="-exact-secondary-label" aria-hidden=true
+      // The bar is the ink of the words around it at half strength, so it shows on the person's dark bubble as it
+      // does on the ground.
+      view width=3 border-radius=1.5 align-self="stretch" background-color="currentcolor" opacity=0.5 aria-hidden=true
       for p in photos key=p.key
         if p.state == "ready"
           image p.src width=36 height=36 border-radius=6 object-fit="cover" flex-shrink=0 aria-hidden=true testId=`quote-photo-${id}`
@@ -198,15 +200,17 @@ component Bubble
               -exact-press-scale = (still ? 1 : 1.048)
             BubbleWords(m=m, g=g, first=(i == 0), source=source)
         children
-      // What the person looked at when they asked. A tap opens that page.
+      // What the person looked at when they asked. A tap opens that page. Its touch reaches past its words at the sides
+      // only: the bubble is over it and Delivered under it.
       if m.mine and m.kind == "text" and m.detail != "" and m.aboutKey != ""
-        button press=about appearance="none" min-height=24 padding-right=4 aria-label=`${m.detail}. Open the page.` testId=`about-${m.id}`
+        button press=about appearance="none" min-height=24 padding-right=4 -exact-hit-slop="0px 12px" aria-label=`${m.detail}. Open the page.` testId=`about-${m.id}`
           text m.detail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
       else if m.mine and m.kind == "text" and m.detail != ""
         text m.detail font="-exact-footnote" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
-      // Not Delivered is red, and a tap sends the words again (`resend`): the field holds them.
+      // Not Delivered is red, and a tap sends the words again (`resend`): the field holds them. It is the last line
+      // under the message, so its touch reaches 44 points: into the margin and the space under it, not up.
       if m.receipt == "Not Delivered"
-        button press=resend appearance="none" min-height=24 padding-right=4 aria-label="Not Delivered. Send again." testId=`receipt-${m.id}`
+        button press=resend appearance="none" min-height=24 padding-right=4 -exact-hit-slop="0px 12px 20px 12px" aria-label="Not Delivered. Send again." testId=`receipt-${m.id}`
           text "Not Delivered" font="-exact-footnote" font-weight=400 color=attention()
       else if m.receipt != ""
         text m.receipt font="-exact-footnote" font-weight=400 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
@@ -276,7 +280,7 @@ component AboutLine
     row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId=test
       text `About: ${title}` font="-exact-subheadline" font-weight=400 color=quiet() line-clamp=1 flex=1 min-width=0
       ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=drop, label="Send without it", test=`${test}-drop`)
-        image "symbol:close" font="-exact-caption1" font-weight=600 color=ink()
+        image "symbol:close" font="-exact-caption1" font-size="min(-exact-caption1, 15px)" font-weight=600 color=ink()
 
 // The reply line at the top of the composer, as AboutLine: the arrow of Reply, who wrote the message and its first line
 // in the secondary colour, and a small glass control with an x that sends the words as a plain message.
@@ -291,7 +295,7 @@ component ReplyLine
       image "symbol:icon.reply" width="0.75rem" height="0.75rem" color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
       text (who != "" ? `${who}: ${words}` : words) font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
       ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=drop, label="Cancel reply", test="chat-reply-drop")
-        image "symbol:close" font="-exact-caption1" font-weight=600 color=ink()
+        image "symbol:close" font="-exact-caption1" font-size="min(-exact-caption1, 15px)" font-weight=600 color=ink()
 
 // The words of every text field of the app: the field of a chat and the field of the bar. The field's box is BarBox. The
 // words are 16 points in at the body size, and the placeholder is the search field's gray.
@@ -337,10 +341,10 @@ component Composer
         row align-items="center" margin-bottom=-2 flex-shrink=0 min-width=44
           if canSend
             ControlRound(first=true, d=30, still=still, keep=true, disabled=busy, pick=send, label="Send", test=sendTest)
-              image "symbol:send" font="-exact-subheadline" font-weight=600 color=onInk()
+              image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 color=onInk()
           else if running
             ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=stop, label="Stop", test="composer-stop")
-              image "symbol:stop-fill" font="-exact-footnote" font-weight=600 color=onInk()
+              image "symbol:stop-fill" font="-exact-footnote" font-size="min(-exact-footnote, 16px)" font-weight=600 color=onInk()
 
 // The one bar: the one control at the foot of every screen, above the keys as the chat's composer is. It floats over the
 // screen in a BarLayer. The plus is its own glass control at the left of the field (48 points at rest, 40 in a target of 44
@@ -480,15 +484,54 @@ component FileChip
         text name font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 max-width=200
         image "symbol:close" font="-exact-caption2" font-weight=600 color=ink() aria-hidden=true
 
-// One row of the sheet of a group chat: an agent or a member of the space, with a check while it is chosen.
+// The head of a sheet (a `dialog`), one look for every sheet: a row 44 points high as the bar of a UIKit sheet is, with
+// the button that closes the sheet at the left, the name of the sheet in the middle and its action at the right. An
+// iPhone shows the three in the sheet's own navigation bar, so this is the look of the hosts that draw the head as
+// written (the web, a Linux desktop, Android). Its words stop growing at 17 points, as the words of a UIKit bar do, so
+// the name stays between the buttons at every text size; a font written on a head does not reach the bar of an iPhone.
+style SheetHead
+  display="flex"
+  align-items="center"
+  justify-content="space-between"
+  position="relative"
+  min-height=44
+  padding="0px 16px"
+  box-sizing="border-box"
+  font-size="min(-exact-body, 17px)"
+// A button of the head: its word 20 points from the edge of the sheet at either side, in a touch 44 points high. A bar
+// of an iPhone takes the button's word and leaves its space out.
+style SheetAct
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  min-height=44
+  padding="0px 4px"
+// The name of a sheet: in the middle of the head, whatever stands at its sides (90 points are kept for each button), at
+// the size of a UIKit bar's title: the headline size, which stops at its 17 points. A name too wide for the room is
+// drawn smaller until it fits, as a UIKit title is.
+style SheetName
+  position="absolute"
+  left="50%"
+  top="50%"
+  translate="-50% -50%"
+  width="calc(100% - 180px)"
+  text-align="center"
+  white-space="nowrap"
+  font-size="min(-exact-headline, 17px)"
+  -exact-fit="shrink"
+
+// One row of the sheet of a group chat: an agent or a member of the space, with a check while it is chosen. It is a row
+// of a grouped list, as a row of Settings: a hairline is over it from the edge of its words to the right edge of the
+// card, but not over the first row (`first`).
 component GroupChoice
   props
     name: string
     on: bool
+    first: bool
     pick: action
     test: string
   view
-    button press=pick appearance="none" role="checkbox" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" text-align="start" color="inherit" testId=test
+    button press=pick appearance="none" role="checkbox" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" padding-right=14 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() text-align="start" color="inherit" testId=test
       text name font="-exact-body" flex=1 min-width=0 line-clamp=1
       if on
         image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true
@@ -597,7 +640,8 @@ component NoticeCard
 // newest step when that step is not the first: "Working 1h 20m · this step 5m". A new step resets only the step's
 // time, so a long wait does not read as a restart (the owner, 2026-12-01). The command of the step is not shown: it is
 // jargon (the owner, 2026-11-30). The model and the count of waiting messages are not shown. While the agent writes, a
-// small coconut juggles before the phase, except under Reduce Motion (`still`).
+// small coconut juggles before the phase, except under Reduce Motion (`still`). At a large text size the time of the
+// step goes to a second line of the bubble, so it never runs off the screen.
 component WorkingLine
   props
     turn: Turn
@@ -605,7 +649,7 @@ component WorkingLine
     still: bool
   view
     row padding="4px 0px 8px" testId="working"
-      row gap=6 align-items="center" min-width=0 padding="9px 14px" border-radius=20 background-color="light-dark(#e9e9eb, #2c2c2e)"
+      row gap="2px 6px" align-items="center" flex-wrap="wrap" min-width=0 padding="9px 14px" border-radius=20 background-color="light-dark(#e9e9eb, #2c2c2e)"
         if turn.writing and not still
           CoconutLoader(coconut=5, still=false, label="")
         text `${turn.phase} ${span(now - turn.startedAt)}` flex-shrink=0 font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-phase"
@@ -652,7 +696,10 @@ component IssueLine
     button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" background-color=hueWash("orange") aria-label=item.title testId=test
       column gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
-          view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk("orange") aria-label="Needs you"
+          // The dot is at the middle of the first line of the title (half of its line, 12 of the 17 points of the body
+          // size, so it grows with the text), as Mail and Messages set the dot of an unread row, also when the title
+          // takes three lines.
+          view position="absolute" left=-16 top="0.706rem" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk("orange") aria-label="Needs you"
           text item.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
           text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
@@ -672,7 +719,7 @@ component IssuePage
   view
     column gap=24 padding="32px 24px 0px" testId=`issue-page-${item.key}`
       column gap=8
-        text item.title role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="issue-title"
+        text item.title role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="issue-title"
         text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.author != "" ? ` · ${item.author}` : ""}${item.labels.length > 0 ? ` · ${item.labels.join(", ")}` : ""}` font="-exact-footnote" line-height=(16 / 13) color=quiet() class=Breaks testId="issue-meta"
       if item.body.length > 0
         column line-height=(24 / 17) testId="issue-body"
@@ -788,7 +835,7 @@ component HomeSection
     still: bool
   view
     row align-items="center" padding="0px 24px 8px"
-      text title role="heading" aria-level=2 font-size=28 font-weight=600 line-height=(32 / 28) flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
+      text title role="heading" aria-level=2 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
       if more != ""
         Control(first=false, small=true, still=still, disabled=false, pick=open, slop="4px 0px", label=more, test=`home-more-${title.toLowerCase()}`)
           text more font="-exact-subheadline" font-weight=600 color=ink()
@@ -853,7 +900,7 @@ component ChatLine
       column flex=1 min-width=0 align-self="stretch" gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
           if unread or hue != ""
-            view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk(hue) aria-label=(unread ? "Unread" : "Working")
+            view position="absolute" left=-16 top="0.706rem" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk(hue) aria-label=(unread ? "Unread" : "Working")
           text title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0 testId=`${test}-title`
           text time font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         if preview != ""
