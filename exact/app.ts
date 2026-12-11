@@ -2806,6 +2806,23 @@ const PAGE_EVERY = 4000;
 let pageGate = { id: '', open: Promise.resolve() };
 
 // The folder of pages holds the newest version of each page, and at most PAGE_FILES files.
+// What `live.pages` was when the list was last read in full, for the open of a kept page that skips the read.
+let keptAt: unknown = undefined;
+// The newest copy of a page that the phone keeps (`<id>-<version>-a3[-kit].html`), as an opened page, or null.
+const keptPage = async (storage: Storage, id: string): Promise<PageFile | null> => {
+  const names = (await storage.fs.readdir(PAGES).catch((): string[] => [])).filter((n) => n.startsWith(`${id}-`) && n.endsWith('.html'));
+  let best = '';
+  let at = -1;
+  for (const name of names) {
+    const stat = await storage.fs.stat(`${PAGES}/${name}`).catch(() => null) as { mtimeMs?: number; mtime?: Date | number } | null;
+    const time = stat?.mtimeMs ?? (stat?.mtime instanceof Date ? stat.mtime.getTime() : Number(stat?.mtime ?? 0));
+    if (stat && time >= at) { best = name; at = time; }
+  }
+  if (!best) return null;
+  const known = pageOf(id);
+  return { id, key: known?.key ?? '', title: known?.title ?? '', path: `${PAGES}/${best}`, error: '', old: false, gone: false };
+};
+
 const tidyPages = async (storage: Storage, id: string, keep: string): Promise<void> => {
   const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
   const many = names.length > PAGE_FILES;
@@ -3754,18 +3771,35 @@ const sources: Sources = {
 
   // A page as one HTML file (DocumentPage): the fixture's from the app's assets, the Mac's from GET /v1/documents/<id>/page
   // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
-  openPage: async ([id, live, _round, _changed], _store, storage): Promise<PageFile> => {
+  openPage: async ([id, live, _round, changed], _store, storage): Promise<PageFile> => {
     useLive = live;
     if (!live) {
       const page = fixturePages.find((d) => d.id === id);
       return page ? { id, key: '', title: page.title, path: `assets/fixture/pages/${id}.html`, error: '', old: false, gone: false } : pageFailed(id, '', 'This page is not in the fixture.');
     }
-    if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
+    // Not connected: the newest copy that the phone keeps opens, and only a page that it does not keep fails.
+    if (!connected()) return (await keptPage(storage, id)) ?? pageFailed(id, '', lastError || 'Your Mac is not connected.');
+    // The list is already here and `live.pages` has not changed since it was read: a page that the phone keeps opens at
+    // once, with no wait for the Mac. A change of `live.pages` runs this again and brings a newer version in.
+    const known = pageList.find((d) => d.id === id);
+    if (known && keptAt === changed) {
+      const path = `${PAGES}/${id}-${known.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
+      if (await storage.fs.stat(path).then(() => true, () => false)) return { id, key: known.key ?? '', title: known.title, path, error: '', old: false, gone: false };
+    }
     if (pageGate.id === id) await pageGate.open;
     pageGate = { id, open: new Promise<void>((resolve) => setTimeout(resolve, PAGE_EVERY)) };
     let title = '';
     try {
-      let page = (await readPageList()).find((d) => d.id === id);
+      let page: LvDocument | undefined;
+      try {
+        page = (await readPageList()).find((d) => d.id === id);
+        keptAt = changed;
+      } catch (error) {
+        // The list did not read: a kept copy of the page opens in its place.
+        const kept = await keptPage(storage, id);
+        if (kept) return kept;
+        throw error;
+      }
       // A key that a link names and the Library does not list: the Mac finds the page (GET /v1/documents/<key>).
       if (!page && /^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) {
         const found = await (tunnel as Tunnel).request('GET', `/v1/documents/${id}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
