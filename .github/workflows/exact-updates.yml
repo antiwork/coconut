@@ -14,6 +14,11 @@ name: Exact updates
 #          minute). A binary that cannot take it (one built before a grant) keeps what it has. When no binary can,
 #          the run fails and publishes nothing: the change then needs `build`.
 #   check  What push would publish to each stream, without publishing: the compile check of a change.
+#   deploy A release from main to every stream, with Exact's `deploy --yes`. push refuses a stream whose head it cannot
+#          admit and says "run deploy": for example after a change of the app's name, because the head names the app
+#          and a new binary of the same native code joins the same stream. deploy writes the head again, signed. It
+#          builds from a copy of the source, and takes the patched Exact and the changed app.json with --dirty.
+#   deploy-check  The table of deploy, without --yes: what each stream would take. It publishes nothing.
 #
 # Each action runs Exact through scripts/exact-own-id.sh with the id of the TestFlight binary (COCONUT_EXACT_BUNDLE_ID),
 # because the compatibility id of a stream depends on the app id. A binary with the id of app.json
@@ -57,9 +62,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: push sends an update to installed apps; check shows what push would send; build makes a new binary.
+        description: push sends an update to installed apps; check shows what push would send; build makes a new binary; deploy writes the head of each stream again, deploy-check shows what deploy would do.
         type: choice
-        options: [push, check, build]
+        options: [push, check, build, deploy, deploy-check]
         default: push
 
 permissions:
@@ -229,7 +234,7 @@ jobs:
           jq -r '"The receipt of binary \(.binary.sha256[0:12]), stream \(.compat.id[0:8])"' "$EXACT_BAKE_OUTPUT/ios-aarch64-apple-ios.build.json"
 
       - name: Push an update to installed apps
-        if: inputs.action != 'build'
+        if: ${{ inputs.action != 'build' && !startsWith(inputs.action, 'deploy') }}
         working-directory: exact
         env:
           EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake
@@ -237,6 +242,17 @@ jobs:
         run: |
           set -euo pipefail
           sh ../scripts/exact-own-id.sh push
+
+      # deploy-check gives no --yes, so Exact prints the table and publishes nothing.
+      - name: Deploy a release to installed apps
+        if: ${{ startsWith(inputs.action, 'deploy') }}
+        working-directory: exact
+        env:
+          EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake
+          YES: ${{ inputs.action == 'deploy' && '--yes' || '' }}
+        run: |
+          set -euo pipefail
+          sh ../scripts/exact-own-id.sh deploy ${YES:+"$YES"} --platform ios --dirty
 
       # The Mac steps run also after a failed iPhone push: the two streams are apart.
       - name: Restore the receipt of the newest Mac binary
@@ -262,7 +278,7 @@ jobs:
 
       # The id of app.json, so no exact-own-id.sh.
       - name: Push an update to installed Mac apps
-        if: ${{ !cancelled() && inputs.action != 'build' && env.MAC_RECEIPT == '1' }}
+        if: ${{ !cancelled() && inputs.action != 'build' && !startsWith(inputs.action, 'deploy') && env.MAC_RECEIPT == '1' }}
         working-directory: exact
         env:
           EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
@@ -271,6 +287,16 @@ jobs:
         run: |
           set -euo pipefail
           bun exact.mjs push
+
+      - name: Deploy a release to installed Mac apps
+        if: ${{ !cancelled() && startsWith(inputs.action, 'deploy') && env.MAC_RECEIPT == '1' }}
+        working-directory: exact
+        env:
+          EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
+          YES: ${{ inputs.action == 'deploy' && '--yes' || '' }}
+        run: |
+          set -euo pipefail
+          bun exact.mjs deploy ${YES:+"$YES"} --platform macos --dirty
 
       - name: Remove the signing key
         if: always()

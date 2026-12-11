@@ -1218,7 +1218,10 @@ The target of Exact is 100 ms from saving an edit to seeing it, on the web host 
    `push` publishes the Contract, the assets and `app.ts` to every installed binary that can take them, which takes
    them the next time the app comes to the foreground (`deploy.activate` is `immediate`) and no request runs: the app
    starts no read while an update waits, and a launch boots one that could not apply; `check` prints what `push`
-   would publish and publishes nothing. A stream is one binary's line of updates (a compatibility id), and the
+   would publish and publishes nothing. `deploy` runs Exact's `deploy --yes` for each stream, for the case where
+   `push` refuses a stream and says "run deploy": the head of a stream names the app, so after a change of the app's
+   name `push` no longer admits it, and a new binary does not help, because it joins the same stream. `deploy-check`
+   prints the table of `deploy` and publishes nothing: run it first. A stream is one binary's line of updates (a compatibility id), and the
    compatibility id depends on the app id, so all three actions run with the id of the TestFlight binary. The first push
    after a TestFlight build starts the stream of the new binary from its build receipt (the newest artifact
    `coconut-exact-testflight-receipt`), and later pushes find it on the origin. Its first update reloads the app once,
