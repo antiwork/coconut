@@ -580,7 +580,7 @@ def status(data: Path) -> dict:
 
 
 def brief(data: Path, home: Path | None) -> dict:
-    """The chosen harness for the set-up (`coconut setup --json` and the setup window, every two seconds): its name,
+    """The chosen harness for the set-up (`coconuts setup --json` and the setup window, every two seconds): its name,
     whether it is there, whether it has the key that it takes, whether it is signed in, and the persona file of the
     agent folder. `key` is true or false, never the key, and null for a harness that takes none. `signed_in` of a
     harness that signs in by itself is asked at most once in BRIEF_SECONDS, for at most BRIEF_WAIT seconds, and kept
@@ -668,7 +668,7 @@ def read_key() -> str:
 def keep_key(data: Path, remove: bool) -> int:
     name = chosen(data) or setting(data)[0]
     if name == OFF:
-        print('The runner of Coconuts is off. Choose a harness first: coconut agent use <harness>.', file=sys.stderr)
+        print('The runner of Coconuts is off. Choose a harness first: coconuts agent use <harness>.', file=sys.stderr)
         return 1
     tool = harness(name, data)
     if remove:

@@ -5,7 +5,7 @@ login item and keeps running when the person quits the app, but then nothing rea
 build. On 2026-11-24 a Mac stayed on the build of the day before, because Coconuts was quit from its menu.
 
 Every 30 minutes, while the app does not run, the service reads the feed of the app (SUFeedURL of its Info.plist). When
-the feed has a newer build, the service opens the app with `open -g`, in the background, as `coconut update` does.
+the feed has a newer build, the service opens the app with `open -g`, in the background, as `coconuts update` does.
 Sparkle's check is overdue by then, so Sparkle checks at once and installs without a question
 (Updater.updater(_:willInstallUpdateOnQuit:immediateInstallationBlock:)), and the new app installs its source in the
 service at launch (AppModel.start), after the running turns finish.

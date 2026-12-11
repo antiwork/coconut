@@ -6,7 +6,7 @@ by category. Write the same three boards as the sample pages of the review Mac.
 
 The three boards are `skills/coconut/references/board.html` with the data below, baked by `page_index.page` into
 `exact/assets/fixture/pages` (`docs/exact.md`, "The fixture of the tests"). The same boards go to `review/pages` as an
-agent writes them, with no frame of the viewer: the desk of the review Mac saves them with `coconut page save`
+agent writes them, with no frame of the viewer: the desk of the review Mac saves them with `coconuts page save`
 (`docs/review-instance.md`), so App Review sees the pages of the screenshots. Every figure is made up, for a small shop
 that does not exist. A figure that two pages show is computed once here, so the pages agree: a headline is the sum of
 its own series, a change is that sum against the sum of the window before, and the categories of Finance are those of
@@ -199,7 +199,7 @@ def review(data):
                                 if key != 'to' or not value.startswith('coconut://chat/')} for row in tile['rows']]}
              if 'rows' in tile else tile for tile in data['tiles']]
     content = board({**data, 'tiles': tiles})
-    # The rules of a save (`coconut page save`): the size, and no load of a file and no use of the network.
+    # The rules of a save (`coconuts page save`): the size, and no load of a file and no use of the network.
     try:
         documents.page_to_save({'key': data['key'], 'title': data['title'], 'format': 'html', 'content': content}, agent=True)
     except Exception as refused:

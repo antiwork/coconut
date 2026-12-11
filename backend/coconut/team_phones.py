@@ -3,7 +3,7 @@
 A member of a space can have no Mac of their own. With the setting `team-phones`, a file in the data folder, the
 service (service.py) pairs a phone of such a member and serves it on the tunnel listener, so the member
 writes to the agents of this Mac in a private chat. Without the setting, nothing of this module runs, and the store has
-none of its tables. `coconut settings team-phones on|off` of the Mac app writes and removes the file.
+none of its tables. `coconuts settings phones on|off` of the Mac app writes and removes the file.
 
 - The operator makes a pairing code for a named member of a space of this Mac (`phone_pairing`, the command
   `--team-only --pair --tunnel --member <name> [--team <team>]`). A new name makes the member: a member ID of 64
@@ -133,7 +133,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
     given = name.strip().lower() if isinstance(name, str) and MEMBER_ID.fullmatch(name.strip().lower()) else None
     name = name if given else checked_name(name, 'the name of the member', person=True)
     if not phones_on(data_dir):
-        raise ServiceError(409, 'The phones of the members are off on this Mac. Run coconut settings team-phones on.')
+        raise ServiceError(409, 'The phones of the members are off on this Mac. Run coconuts settings phones on.')
     path = Path(data_dir).expanduser() / 'coconut.sqlite3'
     if not path.is_file():
         raise ServiceError(409, 'Start the Coconuts service once in this data folder first.')
@@ -151,7 +151,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                      and (not given or home and home[0] == row[0])]
             if given and not spaces:
                 raise ServiceError(409, 'No phone member of an active space of this Mac has this member ID. Run '
-                                        'coconut phones.')
+                                        'coconuts member.')
             if len(spaces) != 1:
                 raise ServiceError(409, 'Name one active team of this Mac with --team.' if spaces or team is None
                                    else 'This Mac has no active team with this ID or name.')
@@ -294,14 +294,14 @@ class TeamPhones:
     def phone_pair(self, data: dict, peer: str) -> dict:
         """POST /v1/pair through the tunnel, with a code of `phone_pairing`. The device keeps the member of the code."""
         def bind(device_id):
-            # Only after a valid code. The refusal names no phone of another member: `coconut phones` shows them.
+            # Only after a valid code. The refusal names no phone of another member: `coconuts member` shows them.
             if relay_full(self.db, self.root, peer):
                 raise ServiceError(409, 'This Mac has no room for one more phone. Ask its owner to remove a phone.')
-            # A device of this Mac always has a member: a code without one (coconut pair <code>) pairs nothing.
+            # A device of this Mac always has a member: a code without one (coconuts member pair <code>) pairs nothing.
             member = self.db.execute('SELECT member FROM pairing WHERE hash=?', (digest(str(data['code'])),)).fetchone()
             if member[0] is None:
                 raise ServiceError(409, 'This code names no member of a space. Ask the owner of the Mac to pair your '
-                                        'phone with coconut pair <code> <member>.')
+                                        'phone with coconuts member pair <code> <member>.')
             self.db.execute('UPDATE devices SET member=? WHERE id=?', (member[0], device_id))
             # The limit of pair_device counts failed attempts only here: each member of a space pairs at the same time.
             # Its attempt is the newest row, in this transaction.

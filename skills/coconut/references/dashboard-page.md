@@ -17,10 +17,10 @@ jq -n --rawfile html skills/coconut/references/dashboard.html '{
   content: ($html + "\n<script type=\"application/json\" id=\"display-state\">" + ($data | tojson | gsub("</"; "<\\/")) + "</script>\n")}' > dashboard-save.json
 ```
 
-Save the page with `coconut page save` (`references/pages.md`), and give the content on standard input:
+Save the page with `coconuts page save` (`references/pages.md`), and give the content on standard input:
 
 ```
-jq -r .content dashboard-save.json | coconut page save --home /path/of/your/agent/folder \
+jq -r .content dashboard-save.json | coconuts page save --home /path/of/your/agent/folder \
   --key "$(jq -r .key dashboard-save.json)" --title "$(jq -r .title dashboard-save.json)" \
   --format html --audience team --file -
 ```

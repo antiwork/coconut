@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Let an agent of this Mac answer in its direct chats, or stop it: `coconut team connect-chat` and `disconnect-chat`.
+"""Let an agent of this Mac answer in its direct chats, or stop it: `coconuts agent connect-chat` and `disconnect-chat`.
 
     python3 scripts/team_chat.py connect <agent> [--confirm]
     python3 scripts/team_chat.py disconnect <agent>
@@ -45,7 +45,7 @@ def call(data: Path, method: str, path: str, body: dict | None = None) -> dict:
     try:
         bridge = json.loads((data / 'gateway/bridge.json').read_text())
     except (OSError, ValueError):
-        raise Stop('The Coconuts service did not start yet. Run coconut status, then try again.') from None
+        raise Stop('The Coconuts service did not start yet. Run coconuts status, then try again.') from None
     request = urllib.request.Request(bridge['url'] + path, method=method,
                                      data=None if body is None else json.dumps(body).encode(),
                                      headers={'Authorization': 'Bearer ' + bridge['token'],
@@ -60,7 +60,7 @@ def call(data: Path, method: str, path: str, body: dict | None = None) -> dict:
             text = None
         raise Stop(text or f'The Coconuts service answered {error.code}.') from None
     except OSError:
-        raise Stop('The Coconuts service does not answer. Run coconut status, then try again.') from None
+        raise Stop('The Coconuts service does not answer. Run coconuts status, then try again.') from None
 
 
 def find_bot(data: Path, argument: str) -> dict:
@@ -77,14 +77,14 @@ def find_bot(data: Path, argument: str) -> dict:
 def connect(data: Path, argument: str, confirm: bool) -> list[str]:
     bot = find_bot(data, argument)
     name = bot['name']
-    command = f'coconut team connect-chat {quoted(name)} --confirm'
+    command = f'coconuts agent connect-chat {quoted(name)} --confirm'
     who = f'Then {name} answers each member of its teams who names it in the team chat, with the tools of its harness.'
     if not confirm:
         return ['This command changes nothing yet. With --confirm, the service gives the turns of the team chat to '
                 f'the harness of {name}, which reads {data / "gateway/bridge.json"}.', who, 'To make the change, run:',
                 command]
     call(data, 'PATCH', f'/v1/team/bots/{bot["id"]}', {'chat': True})
-    return [f'The team chat of {name} is connected.', 'To check, run: coconut status']
+    return [f'The team chat of {name} is connected.', 'To check, run: coconuts status']
 
 
 def disconnect(data: Path, argument: str) -> list[str]:
@@ -131,7 +131,7 @@ def main(arguments=None) -> int:
         if not host.backend_module('service_base').team_folder(args.data_dir):
             raise Stop(FULL_MAC)
         if args.action == 'disconnect' and args.confirm:
-            raise Stop('coconut team disconnect-chat takes no --confirm.')
+            raise Stop('coconuts agent disconnect-chat takes no --confirm.')
         bot = find_bot(args.data_dir, args.bot)
         # The command reads the bot again under the lock, so it acts on the flags that the other command left.
         with home_lock(args.data_dir, bot['home'], bot['name']):

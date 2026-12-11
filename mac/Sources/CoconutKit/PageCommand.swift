@@ -1,6 +1,6 @@
 import Foundation
 
-/// `coconut page save|read|delete`: a page of the Library for an agent that Coconuts does not run, for example a mote
+/// `coconuts page save|read|delete`: a page of the Library for an agent that Coconuts does not run, for example a mote
 /// that a plugin starts. Such an agent has no coconut_save_document tool outside a turn that Coconuts started. The
 /// command calls the page routes of the tooling of the Mac with the token of the bridge file, and never prints the
 /// token: POST and DELETE /v1/gateway/document (backend/coconut/server.py, PAGE_ROUTE), and POST /v1/gateway/tools
@@ -12,7 +12,7 @@ public struct PageRun: Equatable, Sendable {
     public var file: String?
     public var json = false
 
-    public static let usage = "This is not a form of coconut page. Run coconut help page."
+    public static let usage = "This is not a form of coconuts page. Run coconuts help page."
     static let options = ["--home": "home", "--key": "key", "--title": "title", "--format": "format",
                           "--summary": "summary", "--audience": "audience", "--file": "file"]
     /// The options that each verb needs, and the other options that it takes.
@@ -55,14 +55,14 @@ public struct PageRun: Equatable, Sendable {
         while let handle, data.count <= Self.maxContent {
             let part: Data?
             do { part = try handle.read(upToCount: Self.maxContent + 1 - data.count) } catch {
-                throw TeamFailure("coconut page save: the input could not be read. Nothing changed.")
+                throw TeamFailure("coconuts page save: the input could not be read. Nothing changed.")
             }
             guard let part, !part.isEmpty else { break }
             data.append(part)
         }
-        guard data.count <= Self.maxContent else { throw TeamFailure("coconut page save: the content is over 512 KB.") }
+        guard data.count <= Self.maxContent else { throw TeamFailure("coconuts page save: the content is over 512 KB.") }
         guard handle != nil, let text = String(data: data, encoding: .utf8) else {
-            throw TeamFailure("coconut page save: \(TeamTool.shellWord(file ?? "")) is not a file of UTF-8 text.")
+            throw TeamFailure("coconuts page save: \(TeamTool.shellWord(file ?? "")) is not a file of UTF-8 text.")
         }
         return text
     }
@@ -101,12 +101,12 @@ extension AgentTool {
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
         } catch {
-            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut update, "
+            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconuts update, "
                                       + "then try again."], status: 1)
         }
     }
 
-    /// The JSON answer of the service, printed for a person or a script (coconut page, coconut usage).
+    /// The JSON answer of the service, printed for a person or a script (coconuts page, coconuts usage).
     static func text(_ data: Data) throws -> String {
         let answer = try JSONSerialization.jsonObject(with: data)
         let text = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])

@@ -294,7 +294,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
 
     def team_rooms(self) -> dict:
         """The spaces, `helper`, and `mac_bots`: the agents of this Mac that a space can take, so a tool can find an agent by
-        its name (`coconut team add-agent`). An archived or deleted agent is not in that list."""
+        its name (`coconuts agent add`). An archived or deleted agent is not in that list."""
         with self.lock:
             spaces = [self._team_view(space) for space in self.team_store.rooms()]
             agents = sorted(({'id': bot['id'], 'name': bot['name']} for bot in self._all('bots')

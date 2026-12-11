@@ -5,7 +5,7 @@
 Coconut.app updates itself with Sparkle from the Coconuts update feed. The app carries the Coconuts source. An update has two parts:
 
 1. Sparkle replaces Coconut.app and opens the new app. The service keeps running during this part.
-2. The new app installs its source in the install folder (default `~/Coconut`) with `coconut install-source --if-needed`. If another install still runs, for example the install of the earlier app, it waits for it, for up to 30 minutes. When that install put in the same source, it changes nothing.
+2. The new app installs its source in the install folder (default `~/Coconut`) with `coconuts install-source --if-needed`. If another install still runs, for example the install of the earlier app, it waits for it, for up to 30 minutes. When that install put in the same source, it changes nothing.
 
 The second part is safe for running work:
 
@@ -20,23 +20,23 @@ Sparkle runs only inside the app. While the app does not run, for example after 
 
 ## Update Coconuts now
 
-Run `coconut update` in a shell. The command asks the app to check the update feed. It returns when the install starts, and prints one of these results:
+Run `coconuts update` in a shell. The command asks the app to check the update feed. It returns when the install starts, and prints one of these results:
 
 - `Coconut.app <version> is up to date.`
 - `Installing Coconuts <version> now. ...` The service updates after its running agent work finishes, also the turn that ran the command.
 - `The update check failed: <reason>`
 
-Later, run `coconut status`. The update is complete when `Last update result` says `installed`.
+Later, run `coconuts status`. The update is complete when `Last update result` says `installed`.
 
-Do not add `--wait` inside an agent turn or your own turn. The service update waits for all running turns, so the command would wait for itself. A person in Terminal can use `coconut update --wait`. It waits up to 30 minutes for the end.
+Do not add `--wait` inside an agent turn or your own turn. The service update waits for all running turns, so the command would wait for itself. A person in Terminal can use `coconuts update --wait`. It waits up to 30 minutes for the end.
 
 ## Automatic updates
 
 When automatic updates are on, Coconut.app checks every hour and installs a new version without a question.
 
-- To turn them off: `coconut settings automatic-updates off`.
-- To turn them on: `coconut settings automatic-updates on`.
-- To show the settings: `coconut settings`.
+- To turn them off: `coconuts settings automatic-updates off`.
+- To turn them on: `coconuts settings automatic-updates on`.
+- To show the settings: `coconuts settings`.
 
 Ask the person before you change this setting.
 
@@ -44,7 +44,7 @@ Every Mac gets the same builds. Coconut.app has no update channel.
 
 ## Read the update state
 
-`coconut status` prints these update lines:
+`coconuts status` prints these update lines:
 
 | Line | Meaning |
 |---|---|

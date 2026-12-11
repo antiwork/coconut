@@ -27,7 +27,7 @@ curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash
 3. [Install the iPhone app](https://testflight.apple.com/join/BftxmcBQ). The window shows a code for it. Then point the camera of the iPhone at the pairing code in the window. An agent pairs a phone in a terminal: see [Pair the iPhone](docs/install-and-update.md#pair-the-iphone).
 4. In the same window, press **Start** at "Finish the set-up with Claude Code". [Claude Code](https://code.claude.com/docs/en/setup) opens in Terminal and does the rest: the skills of your agent, its model, and GitHub. It asks you two questions. Without Claude Code, see [Finish the set-up](docs/install-and-update.md#finish-the-set-up-the-skills-the-model-and-github).
 
-Your iPhone reaches the Mac through an encrypted relay, so the Mac needs no VPN and no open port. To update, run `coconut update`. More in [install and update](docs/install-and-update.md).
+Your iPhone reaches the Mac through an encrypted relay, so the Mac needs no VPN and no open port. To update, run `coconuts update`. More in [install and update](docs/install-and-update.md).
 
 ## Where it stands
 

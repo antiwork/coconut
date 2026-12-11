@@ -14,7 +14,7 @@ not a chat: nobody answers a line, and a line goes away when it ends.
 
 ## The recipe
 
-1. Keep one page with `coconut page save` (`references/pages.md`): key `status`, title `Status`, format `markdown`. The
+1. Keep one page with `coconuts page save` (`references/pages.md`): key `status`, title `Status`, format `markdown`. The
    same key replaces the page at each save, so the page is always the whole state, never a log.
 2. Rewrite the page when an alarm opens or ends, or when a watched state changes. Do not save when nothing changed.
 3. For a watch that has no event of its own, write the routine file `calendar/status-page.md` (`references/routines.md`)

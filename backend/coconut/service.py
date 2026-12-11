@@ -4,7 +4,7 @@
 
 1. It keeps the spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
    helper of team.py.
-2. It serves the space routes on the main listener with the token of <data>/gateway/bridge.json, so `coconut team` and
+2. It serves the space routes on the main listener with the token of <data>/gateway/bridge.json, so `coconuts space` and
    scripts/team.py work against it.
 3. It keeps the agents that this Mac declares for the space, and it saves their pages for the space.
 4. It gives the messages of the team chat that name an agent with its chat connected to the agent runner of that agent,
@@ -19,7 +19,7 @@ starts one more child, the runner, which runs the harness. The service still imp
 is one more adapter of the bridge. It takes no turn of a home with an outside adapter (gateway_bridge.Homes).
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
 a space, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
-Only the operator's command `coconut team connect-chat` sets `chat` on the record of an agent
+Only the operator's command `coconuts agent connect-chat` sets `chat` on the record of an agent
 (scripts/team_chat.py), in a process of its own. It changes no file in the agent folder.
 The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of an agent are files in
 `<home>/pages/`.
@@ -37,15 +37,15 @@ Routes, each with the token of the bridge file:
   the agents that answer in their direct chats, and the spaces in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
   `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
-  the mark of an earlier version, which `coconut team disconnect-chat` sets to false. Each agent in `GET`
+  the mark of an earlier version, which `coconuts agent disconnect-chat` sets to false. Each agent in `GET`
   also has `adapter`: whether the adapter of its agent runner polls now.
 
 `chat` says that the agent answers in the team chat. A declared agent starts with false. The step that connects the agent
 to its harness agent sets it to true. While it is true, the `bot` entry of the agent has `open: true`, so the app offers
 the agent after `@`. A change of `chat` writes the entry again in each space of the agent at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
-- `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run), and
-  `GET /v1/agents/usage` for `coconut usage read` (usage.usage_summary). Coconuts opens no agent folder here, so the
+- `POST /v1/agents/<name or ID>/usage` for `coconuts usage record` (usage.record_outside_run), and
+  `GET /v1/agents/usage` for `coconuts spend` (usage.usage_summary). Coconuts opens no agent folder here, so the
   spend of an agent is its rows of the usage record. `GET /v1/agents` stays refused: the agents of this Mac are in
   `GET /v1/team/bots`.
 - `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
@@ -85,9 +85,9 @@ MAX_HOME = 4096
 HOME = 'Give the agent folder of the agent as a full path that starts with /.'
 TEAM_FOLDER = 'Give the folder of the team as a full path that starts with /.'
 TEAM_PAGE = 'Each page of an agent here is for its spaces. Save the page with audience "team".'
-UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Declare the agent first: coconut team new-agent '
+UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Declare the agent first: coconuts agent new '
                 '<name> --home <path>.')
-CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconuts. Run coconut team disconnect-chat '
+CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconuts. Run coconuts agent disconnect-chat '
                   '{name} first, then remove the agent.')
 NO_BOT = {'name': None, 'avatar': '', 'color': ''}
 # The answer to a send of an agent that names no person (gateway_message, gateway_file): an alert or a report for the
@@ -178,7 +178,7 @@ class Service(TeamGroups, TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPho
             self.db.execute('CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
             self.db.executescript(DOCUMENTS_SCHEMA)
             self.db.executescript(TEAM_SCHEMA)
-            # The rows of `coconut usage record` (usage.record_outside_run) and of the `usage` of a gateway `done`.
+            # The rows of `coconuts usage record` (usage.record_outside_run) and of the `usage` of a gateway `done`.
             open_turn_usage(self.db)
         except BaseException:
             self.db.close()
@@ -331,7 +331,7 @@ class Service(TeamGroups, TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPho
 
     def team_change_bot(self, bot_id: str, data: dict) -> dict:
         """Change the name, the avatar, the color or `chat` of an agent. The next pass writes its `bot` entry in each
-        space. Only `coconut team connect-chat` sets `chat` true, and `disconnect-chat` sets it false. An agent whose
+        space. Only `coconuts agent connect-chat` sets `chat` true, and `disconnect-chat` sets it false. An agent whose
         chat goes off stops its running turns and queues no new trigger."""
         if 'home' in data:
             raise ServiceError(400, 'An agent keeps its agent folder. Remove the agent, then declare it again with the new '

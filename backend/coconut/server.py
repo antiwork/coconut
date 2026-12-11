@@ -224,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _service_routes(self, service, method, url):
         """The routes of the service (service.py): the space routes and the page route (POST saves, DELETE
-        deletes), for a tool of this Mac, the usage routes of `coconut usage record` and `coconut usage read`, and
+        deletes), for a tool of this Mac, the usage routes of `coconuts usage record` and `coconuts spend`, and
         the routes of the adapter (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route gets
         the refusal of the service (Service.refuse). The tunnel
         listener, which only the setting `team-phones` opens, serves the phones of the members (_team_phone)."""
@@ -322,7 +322,7 @@ def write_process_record(service, harness=None):
         'project': str(Path(__file__).resolve().parents[2]),
         'drain': service.drains,
         # An older Mac app and tool read `mode` (service.py). `phones` is the setting that this process serves
-        # (team_phones.py), which `coconut settings team-phones` checks.
+        # (team_phones.py), which `coconuts settings phones` checks.
         'mode': 'team', 'phones': service.team_phones,
         # The harness of the runner that this process started, or null (runner/__init__.py).
         'harness': harness,
@@ -355,9 +355,9 @@ def main(argv=None):
     phones = phones_on(args.data_dir)
     # Each check comes before a secret is made.
     if (args.member is not None or args.team is not None or args.of) and not phones:
-        parser.error('--member and --team work only with the phones of this Mac on: coconut settings team-phones on.')
+        parser.error('--member and --team work only with the phones of this Mac on: coconuts settings phones on.')
     if args.pair and not phones:
-        parser.error('The phones of this Mac are off, so it pairs no phone. Run coconut settings team-phones on.')
+        parser.error('The phones of this Mac are off, so it pairs no phone. Run coconuts settings phones on.')
     if args.pair or args.member is not None or args.team is not None:
         if not (args.pair and args.tunnel and args.member):
             parser.error('Give --pair --tunnel --member <name>: a member pairs only a phone, through the tunnel.')

@@ -88,11 +88,11 @@ public enum Skills {
     public static func install(install: Install, folder: URL, fileManager: FileManager = .default) throws -> [Item] {
         var directory: ObjCBool = false
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &directory), directory.boolValue else {
-            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconut setup space first, or give --folder.")
+            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconuts setup space first, or give --folder.")
         }
         let names = shipped(install: install)
         guard !names.isEmpty else {
-            throw TeamFailure("The install folder \(install.root.path) has no skills. Run coconut update, then try again.")
+            throw TeamFailure("The install folder \(install.root.path) has no skills. Run coconuts update, then try again.")
         }
         let skills = folder.appendingPathComponent("skills", isDirectory: true)
         guard (try? fileManager.destinationOfSymbolicLink(atPath: skills.path)) == nil else {
@@ -147,9 +147,9 @@ public enum Skills {
         case ("kept", "changed"?): return "\(item.name): kept. A person changed \(place), so Coconuts did not replace it."
         case ("kept", _): return "\(item.name): kept. \(place) is current."
         case ("installed", _): return "\(item.name): installed and current."
-        case ("older", _): return "\(item.name): installed, and the install has a newer one. Run: coconut skills install"
+        case ("older", _): return "\(item.name): installed, and the install has a newer one. Run: coconuts skills install"
         case ("changed", _): return "\(item.name): installed, and a person changed it. Coconuts does not replace it."
-        default: return "\(item.name): not installed. Run: coconut skills install"
+        default: return "\(item.name): not installed. Run: coconuts skills install"
         }
     }
 }
@@ -321,14 +321,14 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
         text.range(of: #"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"#, options: .regularExpression) != nil
     }
 
-    /// `coconut github use <owner>/<name>`: write the setting. The other fields of the file stay.
+    /// `coconuts github use <owner>/<name>`: write the setting. The other fields of the file stay.
     public static func use(_ repository: String, folder: URL, fileManager: FileManager = .default) throws {
         guard isRepository(repository) else {
             throw TeamFailure(lines: ["Give the repository as <owner>/<name>, for example ada/engine."], status: 64)
         }
         var directory: ObjCBool = false
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &directory), directory.boolValue else {
-            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconut setup space first.")
+            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconuts setup space first.")
         }
         var fields = ProcessFiles.jsonObject(at: file(folder: folder)) ?? [:]
         fields["repository"] = repository
@@ -376,7 +376,7 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
             gh.map { "gh: \($0)" } ?? "gh: not found. Install it with Homebrew: brew install gh",
             gh == nil ? "Signed in: unknown"
                 : login.map { "Signed in as: \($0)" } ?? "Signed in: no. Run it yourself in Terminal: gh auth login",
-            repository.map { "Repository: \($0)" } ?? "Repository: none. Run: coconut github use <owner>/<name>",
+            repository.map { "Repository: \($0)" } ?? "Repository: none. Run: coconuts github use <owner>/<name>",
         ]
     }
 }
@@ -395,7 +395,7 @@ public enum CommandFinder {
 
 // The guide
 
-/// The file of an agent folder that says who the agent is, at the start: `coconut agent folder`. The text ships with
+/// The file of an agent folder that says who the agent is, at the start: `coconuts agent folder`. The text ships with
 /// the skills, the runner names the file, and a file that is there stays as it is.
 public enum AgentFolder {
     public static func template(install: Install) -> URL {
@@ -415,7 +415,7 @@ public enum AgentFolder {
     public static func prepare(status: SetupStatus, install: Install, fileManager: FileManager = .default) throws
         -> (file: URL, made: Bool) {
         guard let folder = status.agentFolder, let agent = status.agent else {
-            throw TeamFailure("This Mac has no agent yet. Run coconut setup space first.")
+            throw TeamFailure("This Mac has no agent yet. Run coconuts setup space first.")
         }
         guard !status.outsideAdapter else {
             throw TeamFailure("A program of your own runs the agent in \(folder). Coconuts writes nothing into that folder.")
@@ -426,7 +426,7 @@ public enum AgentFolder {
         let file = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(name)
         if (try? fileManager.attributesOfItem(atPath: file.path)) != nil { return (file, false) }
         guard let template = try? String(contentsOf: template(install: install), encoding: .utf8) else {
-            throw TeamFailure("This Coconuts has no starter text. Run coconut update, then try again.")
+            throw TeamFailure("This Coconuts has no starter text. Run coconuts update, then try again.")
         }
         let data = Data(text(template: template, agent: agent, space: status.space ?? "", member: status.memberName).utf8)
         // A new file only, and never through a link.
@@ -478,8 +478,12 @@ public enum SetupGuide {
 
     /// The rules of `--allowedTools`, in the form of the permission rules of Claude Code: a command as written, with
     /// ` *` at the end for the words after it, and `//` before an absolute path of a file to read.
+    /// The tool has two names in its folder, `coconuts` and the earlier `coconut`, and the guide can use either.
     public static func allowed(install: Install, tool: URL) -> [String] {
-        commands.map { "Bash(\(tool.path) \($0))" } + ["Read(/\(Skills.shippedFolder(install).path)/**)"]
+        let folder = tool.deletingLastPathComponent()
+        let names = ["coconut", "coconuts"].contains(tool.lastPathComponent) ? ["coconut", "coconuts"] : [tool.lastPathComponent]
+        return names.flatMap { name in commands.map { "Bash(\(folder.appendingPathComponent(name).path) \($0))" } }
+            + ["Read(/\(Skills.shippedFolder(install).path)/**)"]
     }
 
     /// The script of the `.command` file. Claude Code starts in `folder(install)`, reads only the settings of the
@@ -535,7 +539,7 @@ public enum SetupGuide {
     }
 }
 
-/// The words of `coconut skills`, `coconut agent` and `coconut github`: the positional words, the options with a
+/// The words of `coconuts skills`, `coconuts agent` and `coconuts github`: the positional words, the options with a
 /// value, and the flags. A word that the command does not take is a TeamFailure with status 64.
 public struct FinishWords: Equatable, Sendable {
     public var positional: [String] = []

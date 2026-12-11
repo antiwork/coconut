@@ -76,7 +76,7 @@ The sidecar sends each stream to the backend's plain HTTP listener on `127.0.0.1
 
 The sidecar ends the session when a REQ_HEAD has a control character in its method, path, or a header. Such a character could add a header or a second request. A request body over 7 MB, or more than 32 MB of bodies in the sidecar at one time, gets the ERROR `too_large`. A backend that fails before the end of a response gets the ERROR `backend_down`, never END.
 
-The sidecar writes `status.json` when its state changes, and once a minute. `status.json` also holds `reconnects`, the connected sockets after the first one since the sidecar started, and `last_disconnect`, the end of the last connected socket: `{at, cause, code, domain, reason, detail}`. `coconut status` prints `last_disconnect` on the line `Last relay disconnect`.
+The sidecar writes `status.json` when its state changes, and once a minute. `status.json` also holds `reconnects`, the connected sockets after the first one since the sidecar started, and `last_disconnect`, the end of the last connected socket: `{at, cause, code, domain, reason, detail}`. `coconuts status` prints `last_disconnect` on the line `Last relay disconnect`.
 
 ### Connection events
 
@@ -182,7 +182,7 @@ The backend accepts a tunnel secret only with an `X-Coconut-Peer` key, and a TLS
 
 ## Pairing code from the iPhone
 
-The iPhone can start pairing without a link from the Mac. It makes a one-time pairing code, and the person sends the code to their harness. On the Mac, `coconut pair <code>` sends a version 2 setup to the iPhone through a rendezvous box on the relay. Then the iPhone pairs with the steps of pairing v2.
+The iPhone can start pairing without a link from the Mac. It makes a one-time pairing code, and the person sends the code to their harness. On the Mac, `coconuts member pair <code>` sends a version 2 setup to the iPhone through a rendezvous box on the relay. Then the iPhone pairs with the steps of pairing v2.
 
 The code is 16 random bytes (128 bits), written as 26 characters of unpadded lowercase base32. No redaction rule of the harness matches lowercase base32. The iPhone and the Mac derive these values from the 16 code bytes with HKDF-SHA256, an empty salt, and a 32-byte output:
 
@@ -211,7 +211,7 @@ The relay keeps the message until the iPhone deletes the box or the box expires.
 The pairing steps:
 
 1. The iPhone makes the code and the phone token, makes the box, and shows the message for the harness.
-2. The harness runs `coconut pair <code>` on the Mac. The command makes a version 2 setup, seals it, and sends it to the box.
+2. The harness runs `coconuts member pair <code>` on the Mac. The command makes a version 2 setup, seals it, and sends it to the box.
 3. The iPhone reads the message, opens it with the box key, and deletes the box.
 4. The iPhone pairs with the setup, as in steps 3 to 7 of pairing v2.
 

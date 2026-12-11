@@ -1,7 +1,7 @@
 ---
 name: coconut
 description: Update, pair, repair, and join spaces with Coconuts. Pages, issues, routines and usage.
-version: 1.7.1
+version: 1.8.0
 author: Coconuts
 platforms: [macos]
 metadata:
@@ -14,7 +14,7 @@ Coconuts is the app to run your business on GitHub, in a natural way, with an ag
 
 Coconuts is an app on the phone and one service on the Mac. The service keeps the spaces of this Mac, their chats and the pages of their agents. The harness of each agent runs its turns and takes them from the service. The service runs no agent itself: it starts the runner of Coconuts, which runs the agents on mote, unless the Mac has its own adapter for an agent or the runner is off. The phone reaches the service through an end-to-end encrypted relay.
 
-Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its record (`record/`), its copy of the skills of Coconuts (`skills/`) and, when pages are files, its pages (`pages/`). Coconuts changes no file there, except the page files. Three commands that a person or the set-up starts write there: `coconut skills install` (the skills), `coconut agent folder` (the starter file that says who the agent is, only when it is not there) and `coconut github use` (`github.json`, the repository on GitHub that holds the work of the space).
+Each agent has one agent folder. It holds the files of the agent: its memory (`memory/`), its routines (`calendar/`), its record (`record/`), its copy of the skills of Coconuts (`skills/`) and, when pages are files, its pages (`pages/`). Coconuts changes no file there, except the page files. Three commands that a person or the set-up starts write there: `coconuts skills install` (the skills), `coconuts agent folder` (the starter file that says who the agent is, only when it is not there) and `coconuts github use` (`github.json`, the repository on GitHub that holds the work of the space).
 
 Before you answer a detail question, read the matching reference:
 
@@ -43,40 +43,44 @@ Before you answer a detail question, read the matching reference:
 
 ## The command of the app
 
-The command of the app is `Coconut.app/Contents/Helpers/coconut`. Always run it by its full path in a shell:
+The command of the app is `Coconut.app/Contents/Helpers/coconuts`. Always run it by its full path in a shell:
 
 ```
-/Applications/Coconut.app/Contents/Helpers/coconut status
+/Applications/Coconut.app/Contents/Helpers/coconuts status
 ```
 
-If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Helpers/coconut`. Below, `coconut` means this full path.
+If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Helpers/coconuts`. Below, `coconuts` means this full path.
+
+Each command is one noun, then a verb: `coconuts space join`. The noun alone lists: `coconuts space`, `coconuts member`, `coconuts chat`. The nouns are the words of the app: space, member, agent, chat, page, spend.
 
 | Task | Command |
 |---|---|
-| Show the version, the update state, the service, and the relay | `coconut status` |
-| Install a newer Coconut.app now | `coconut update` |
-| Turn automatic updates on or off | `coconut settings automatic-updates on` or `off` |
-| Let the phones of the members pair, or stop them | `coconut settings team-phones on` or `off` |
-| Pair the phone of a member that shows a code | `coconut pair <code> <member>` |
-| Give a member a link or a QR code that pairs their phone | `coconut pair-link <member>` |
-| Show the spaces of this Mac, their members and their agents | `coconut team` |
-| Join a space with an invite link | pipe the link to `coconut team join` |
-| Add an agent to the space, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
-| Save or delete a page | `coconut page save`, `coconut page delete` |
-| Show where the set-up of this Mac stands | `coconut setup` |
-| Copy the skills of Coconuts into the agent folder | `coconut skills install` |
-| Give the agent the key of a model, read from standard input | `coconut agent key --stdin` |
-| Show `gh`, its account and the repository of the space, or set the repository | `coconut github status`, `coconut github use <owner>/<name>` |
-| Read or record the usage of the agents | `coconut usage read`, `coconut usage record` |
+| Show the version, the update state, the service, and the relay | `coconuts status` |
+| Install a newer Coconut.app now | `coconuts update` |
+| Turn automatic updates on or off | `coconuts settings automatic-updates on` or `off` |
+| Let the phones of the members pair, or stop them | `coconuts settings phones on` or `off` |
+| Pair the phone of a member that shows a code | `coconuts member pair <code> <member>` |
+| Give a member a link or a QR code that pairs their phone | `coconuts member invite <member>` |
+| Show the spaces of this Mac, their members and their agents | `coconuts space` |
+| Show the phone members of the spaces, or remove one | `coconuts member`, `coconuts member remove <ID>` |
+| Show the group chats of a space, or make one for its phone members | `coconuts chat`, `coconuts chat create <name> --creator <member> --with <member>,<member> [--agent <name>]` |
+| Join a space with an invite link | pipe the link to `coconuts space join` |
+| Add an agent to the space, or remove it | `coconuts agent add <agent>`, `coconuts agent remove <agent>` |
+| Save or delete a page | `coconuts page save`, `coconuts page delete` |
+| Show where the set-up of this Mac stands | `coconuts setup` |
+| Copy the skills of Coconuts into the agent folder | `coconuts skills install` |
+| Give the agent the key of a model, read from standard input | `coconuts agent key --stdin` |
+| Show `gh`, its account and the repository of the space, or set the repository | `coconuts github status`, `coconuts github use <owner>/<name>` |
+| Read or record the usage of the agents | `coconuts spend`, `coconuts usage record` |
 
-`coconut help <command>` prints the forms of one command. Most commands take `--json`. A wrong word, flag or number of arguments prints one line and exits with 64.
+`coconuts help <command>` prints the forms of one command. The earlier names still work, and the help does not list them: `coconut` for `coconuts`, `team` for `space` and the agent commands, `phones` for `member`, `pair` for `member pair`, `pair-link` for `member invite`, `usage read` for `spend`. An app before this change has only the earlier names: when `Helpers/coconuts` is not there, run `coconut update` first. Most commands take `--json`. A wrong word, flag or number of arguments prints one line and exits with 64.
 
 ## Procedure
 
-1. Run `coconut status` first. Read the lines `Service`, `Relay`, and `Last update error`.
+1. Run `coconuts status` first. Read the lines `Service`, `Relay`, and `Last update error`.
 2. Read the reference for the question.
 3. Before an action that stops work, tell the person and get a clear yes.
-4. Do the action. Then run `coconut status` again, and tell the person the result.
+4. Do the action. Then run `coconuts status` again, and tell the person the result.
 
 ## What an agent does through Coconuts
 
@@ -111,9 +115,9 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
   - The person must act or decide: one GitHub issue assigned to them.
   - The person should see where the work stands: a page of yours that the person can open. Keep it current, and keep no log of the same facts in another file.
   - Only you need it to continue later (a dead end, a missing credential): one note for one thing in your agent folder. Name it in your answer. Delete it when the thing is solved. It is never a log of your state.
-- A page is a page of the Library. Save it with `coconut page save` (`references/pages.md`). Each page of an agent is for its spaces, so each save has `--audience team`.
+- A page is a page of the Library. Save it with `coconuts page save` (`references/pages.md`). Each page of an agent is for its spaces, so each save has `--audience team`.
 - A routine is a calendar file `<agent folder>/calendar/<name>.md`. Coconuts does not run routines (`references/routines.md`).
-- The harness reports the usage of each turn to Coconuts. `coconut usage read` reads it and changes nothing.
+- The harness reports the usage of each turn to Coconuts. `coconuts spend` reads it and changes nothing.
 - Each chat runs one turn at a time. One agent runs at most 4 chats at the same time.
 
 ## Settings and "/help"
@@ -130,21 +134,21 @@ A space is people who share pages and talk to the agents of the space, each pers
 1. When a message has an invite link of a space (it starts with `coconut://team/`), pipe the link to the command. Never give the link as an argument:
 
    ```
-   printf '%s\n' '<the invite link>' | coconut team join --name '<name of this Mac>'
+   printf '%s\n' '<the invite link>' | coconuts space join --name '<name of this Mac>'
    ```
 
    Without `--name`, the member list shows "Member".
 2. Never repeat the link in a reply, a log, a file, or a memory. It lets any Mac into the space.
-3. Run `coconut team add-agent <agent>` to give an agent to the space. `<agent>` is the name or the ID of the agent. When this Mac is in more than one space, add `--team <name or ID>`.
-4. Run `coconut team` to read the members, the agents, and the sync error. Another Mac shows a new page after its next sync.
-5. A leave cannot be undone. Run `coconut team leave` without `--confirm` first, and show its text to the person. Run the command that it prints for the chosen space only after a clear yes.
+3. Run `coconuts agent add <agent>` to give an agent to the space. `<agent>` is the name or the ID of the agent. When this Mac is in more than one space, add `--space <name or ID>`.
+4. Run `coconuts space` to read the members, the agents, and the sync error. Another Mac shows a new page after its next sync.
+5. A leave cannot be undone. Run `coconuts space leave` without `--confirm` first, and show its text to the person. Run the command that it prints for the chosen space only after a clear yes.
 
 For each error, tell the person the line that the command printed.
 
 ## Pitfalls
 
-- Do not run `scripts/host.py restart` while agents work. It stops their turns at once. `coconut update` waits for running turns.
-- Do not use `coconut update --wait` inside your own turn. The update waits for your turn too.
+- Do not run `scripts/host.py restart` while agents work. It stops their turns at once. `coconuts update` waits for running turns.
+- Do not use `coconuts update --wait` inside your own turn. The update waits for your turn too.
 - Do not edit, move, or delete files in the install folder (default `~/Coconut`). An update refuses to replace a changed file.
 - Do not change the database with `sqlite3`, and do not delete `.runtime`. It holds the spaces, the chats and the pairing of the phones.
 - Do not copy model keys, OAuth tokens, or `.env` files between agent folders, into Coconuts, or into a chat.
@@ -153,4 +157,4 @@ For each error, tell the person the line that the command printed.
 
 ## Verification
 
-`coconut status` shows `Service: running`, and `Relay: connected`.
+`coconuts status` shows `Service: running`, and `Relay: connected`.

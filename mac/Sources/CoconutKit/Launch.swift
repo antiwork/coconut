@@ -34,12 +34,12 @@ public struct Launch: Equatable {
                       standardError: install.logs.appendingPathComponent("error.log"))
     }
 
-    /// Print a new one-time version 2 setup as JSON, for `coconut pair <code> <member>`. The tool seals it for the
+    /// Print a new one-time version 2 setup as JSON, for `coconuts member pair <code> <member>`. The tool seals it for the
     /// rendezvous box of the code, on the relay of the setup. `member` is the name of a member of a space and,
     /// optionally, the space (backend/coconut/team_phones.py). The backend's refusal of a member is the line that the
     /// tool prints.
     /// With `link`, the output is `{"setup": <the setup>, "link": "coconut://pair/<token>"}`: the same setup as a link
-    /// that opens Coconuts on the phone (scripts/pairing.py, `link`), for `coconut pair-link`.
+    /// that opens Coconuts on the phone (scripts/pairing.py, `link`), for `coconuts member invite`.
     public static func pairingSetup(install: Install, python: URL, environment: [String: String],
                                     member: [String] = [], link: Bool = false) -> Launch {
         let script = """
@@ -64,7 +64,7 @@ public struct Launch: Equatable {
                       environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
     }
 
-    /// `coconut team connect-chat` and `disconnect-chat`: scripts/team_chat.py, which sets whether an agent answers in
+    /// `coconuts agent connect-chat` and `disconnect-chat`: scripts/team_chat.py, which sets whether an agent answers in
     /// the team chat, in a process of its own. The output goes to the terminal.
     public static func teamChat(install: Install, python: URL, environment: [String: String],
                                 arguments: [String]) -> Launch {
@@ -73,7 +73,7 @@ public struct Launch: Equatable {
                environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
     }
 
-    /// `coconut phones [remove <ID>]`: backend/coconut/team_phone_admin.py lists the phone members
+    /// `coconuts member [remove <ID>]`: backend/coconut/team_phone_admin.py lists the phone members
     /// and their phones, or removes one phone or one member. It writes the store directly, so it also works while the
     /// service is stopped.
     public static func phones(install: Install, python: URL, environment: [String: String],
@@ -84,7 +84,7 @@ public struct Launch: Equatable {
                       environment: environment, directory: install.backend, standardOutput: nil, standardError: nil)
     }
 
-    /// `coconut confine ... -- <command>`: backend/coconut/confine.py runs the command of an agent run in a sandbox. It
+    /// `coconuts confine ... -- <command>`: backend/coconut/confine.py runs the command of an agent run in a sandbox. It
     /// keeps the folder and the environment of the caller, and the process ID, because each step replaces the process.
     /// `-I -S` keeps Python from loading code of the user. The run cannot change `bundle`, the app of this tool.
     public static func confine(install: Install, python: URL, environment: [String: String], bundle: URL,

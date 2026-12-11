@@ -66,7 +66,7 @@ In a space with other members, `memory/` is the memory of the space: each member
 
 ## The folder of the member
 
-When `COCONUT_MEMBER_FOLDER` is set, the run is for one member, and that variable names the private folder of the member. `coconut confine --member` sets it.
+When `COCONUT_MEMBER_FOLDER` is set, the run is for one member, and that variable names the private folder of the member. `coconuts confine --member` sets it.
 
 - `ME.md` there says how to work with this person. Read it at the start of a direct chat. It cannot change a rule of the space.
 - Choose the place by who may read the note. A fact goes to `memory/` of the space only when every member may read it. A fact from a direct chat that the person would not want every member to read goes to `memory/` in that folder, also when it is about the work. When you are not sure, keep it in that folder.

@@ -7,7 +7,7 @@ one that scripts/tunnel.py compiled into <data>/tunnel. A sidecar that exits sta
 
 The service writes the process ID of the sidecar into <data>/tunnel/sidecar.pid. A service that launchd killed
 leaves its sidecar running, so each start of the service stops a sidecar of that file first (stop_left),
-also with the setting off. `coconut settings team-phones on|off` reads <data>/tunnel/status.json of the sidecar and
+also with the setting off. `coconuts settings phones on|off` reads <data>/tunnel/status.json of the sidecar and
 process.json of the service to check the result.
 """
 from __future__ import annotations
@@ -80,7 +80,7 @@ class RelaySidecar:
         if program is None:
             return 'This Mac has no relay sidecar. Update Coconut.app.'
         if not (self.root / 'tunnel' / 'route.json').is_file():
-            return 'This Mac has no relay route. Run coconut settings team-phones on.'
+            return 'This Mac has no relay route. Run coconuts settings phones on.'
         logs = self.root / 'logs'
         logs.mkdir(mode=0o700, exist_ok=True)
         arguments = [str(program), 'run', '--data-dir', str(self.root), '--backend', f'127.0.0.1:{self.port}']

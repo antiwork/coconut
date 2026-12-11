@@ -1,6 +1,6 @@
 import Foundation
 
-/// What `coconut status` shows of the service: `GET /v1/team/status` (backend/coconut/service.py, team_status) and
+/// What `coconuts status` shows of the service: `GET /v1/team/status` (backend/coconut/service.py, team_status) and
 /// the names of the bots of `GET /v1/team/bots`.
 public struct TeamServiceStatus: Codable, Equatable, Sendable {
     public var version: String?
@@ -38,7 +38,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
 
     public struct Chat: Codable, Equatable, Sendable {
         public var bot: String
-        /// True after `coconut team connect-chat`. A service before the team chat sends no value.
+        /// True after `coconuts agent connect-chat`. A service before the team chat sends no value.
         public var connected: Bool
         /// True while the adapter of the agent runner of the bot polls the service.
         public var adapter: Bool
@@ -54,10 +54,10 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
             let name = TeamTool.shellWord(bot)
             guard connected else {
                 guard plugin else {
-                    return "Team chat of \(bot): off. To turn it on, run: coconut team connect-chat \(name)"
+                    return "Team chat of \(bot): off. To turn it on, run: coconuts agent connect-chat \(name)"
                 }
-                return "Team chat of \(bot): not finished. To turn it on, run: coconut team connect-chat \(name) "
-                    + "--confirm. To turn it off, run: coconut team disconnect-chat \(name)"
+                return "Team chat of \(bot): not finished. To turn it on, run: coconuts agent connect-chat \(name) "
+                    + "--confirm. To turn it off, run: coconuts agent disconnect-chat \(name)"
             }
             if let lacking {
                 return "Team chat of \(bot): on, but the agent of \(bot) is too old for it (it lacks \(lacking)). Update it, "
@@ -83,7 +83,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
         var bots: [Bot]
     }
 
-    /// Ask the service with the token of the bridge file, as `coconut team` does.
+    /// Ask the service with the token of the bridge file, as `coconuts space` does.
     public static func fetch(transport: TeamTransport) async throws -> TeamServiceStatus {
         let tool = TeamTool(transport: transport)
         var status = try JSONDecoder.team.decode(TeamServiceStatus.self, from: try await tool.call("GET", "/v1/team/status"))
@@ -97,7 +97,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
         return status
     }
 
-    /// The read of `coconut status`: the short timeout of a read, so a service that takes a connection but does not
+    /// The read of `coconuts status`: the short timeout of a read, so a service that takes a connection but does not
     /// answer cannot hold the other lines of the status.
     public static func read(install: Install) async -> Result<TeamServiceStatus, TeamFailure> {
         do {
@@ -111,7 +111,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
     }
 }
 
-/// `coconut status --json`: the install, the service, the relay sidecar of the phones, and the spaces.
+/// `coconuts status --json`: the install, the service, the relay sidecar of the phones, and the spaces.
 public struct StatusReport: Encodable, Equatable {
     public var install: String
     public var service: Status.Service
@@ -147,12 +147,12 @@ public struct StatusReport: Encodable, Equatable {
 }
 
 extension StatusText {
-    public static let missingHelper = "Coconuts cannot join a team: a part of the app is missing. Run coconut update."
-    public static let noBots = "Agents: none. To add one, run: coconut team new-agent <name>"
-    public static let noTeams = "Teams: none. To join one, pipe an invite link to: coconut team join"
+    public static let missingHelper = "Coconuts cannot join a space: a part of the app is missing. Run coconuts update."
+    public static let noBots = "Agents: none. To add one, run: coconuts agent new <name>"
+    public static let noTeams = "Teams: none. To join one, pipe an invite link to: coconuts space join"
     public static let noAnswer = "Teams: unknown, because the service does not answer."
 
-    /// The plain text of `coconut status`, for a person or an agent in a terminal: the update lines, the service, the
+    /// The plain text of `coconuts status`, for a person or an agent in a terminal: the update lines, the service, the
     /// relay, the bots and each team. A line that needs an action says what to run.
     public static func lines(version: String, preferences: UpdatePreferences, status: Status,
                              team: Result<TeamServiceStatus, TeamFailure>) -> [String] {

@@ -22,7 +22,7 @@ jq -n --rawfile html skills/coconut/references/board.html '{
   content: ($html + "\n<script type=\"application/json\" id=\"display-state\">" + ($data | tojson | gsub("<"; "\\u003c")) + "</script>\n")}' > board-save.json
 ```
 
-Save it with `coconut page save`, as `dashboard-page.md` shows. Each save replaces the page, so send all the data at each change.
+Save it with `coconuts page save`, as `dashboard-page.md` shows. Each save replaces the page, so send all the data at each change.
 
 ## The data
 

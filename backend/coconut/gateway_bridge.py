@@ -49,7 +49,7 @@ ADAPTER_SECONDS = 60
 # does not list the turn takes it again, and a turn that nobody shows for TAKE_SECONDS counts as not taken.
 HANDOFF_SECONDS = 5
 # What the harness of an adapter of the team chat lacks for the chat ( of a
-# poll): field names of the harness, separated by ", ". `coconut status` shows the text, so the bridge takes nothing else.
+# poll): field names of the harness, separated by ", ". `coconuts status` shows the text, so the bridge takes nothing else.
 LACKING = re.compile(r'[a-z_]+(, [a-z_]+)*')
 MAX_LACKING = 200
 MAX_TEXT = 200_000
@@ -63,7 +63,7 @@ MAX_TEXT = 200_000
 GRACE_SECONDS = 90
 # What a person does for a home that counts as one of an outside adapter only because the record was lost
 # (Homes.unsure). The log, `status` of the runner and the chat of the home say it.
-UNSURE = ('If this Mac has no program of its own for this agent, run `coconut agent use mote --take-over` '
+UNSURE = ('If this Mac has no program of its own for this agent, run `coconuts agent use mote --take-over` '
           '(python -m coconut.runner use mote --take-over --data-dir <data folder>).')
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'draft', 'tool', 'tool_result', 'subagent')
 

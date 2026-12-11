@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Build Coconut.app: the app, the `coconut` tool, the relay sidecar, the team helper and the two login items.
+"""Build Coconut.app: the app, the `coconuts` tool, the relay sidecar, the team helper and the two login items.
 
 The bundle:
   Contents/MacOS/Coconut                      the app, without a window (mac/Sources/CoconutApp)
   Contents/Helpers/coconut                    the tool that the login items run (mac/Sources/CoconutTool)
+  Contents/Helpers/coconuts                   the name of the tool that a person or an agent types: a link to it
   Contents/Helpers/tunnel-sidecar             the relay sidecar (scripts/tunnel-sidecar.swift)
   Contents/Helpers/team-helper                the helper of the team log (scripts/team-helper.swift)
   Contents/Frameworks/Sparkle.framework       the updater, which reads FEED_URL
   Contents/Library/LaunchAgents/*.plist       the login items (mac/LaunchAgents)
-  Contents/Resources/coconut-source.tar.gz    the source package (package()), which `coconut update` installs
+  Contents/Resources/coconut-source.tar.gz    the source package (package()), which `coconuts update` installs
   Contents/Resources/package.json             its package ID
   Contents/Resources/deploy.py                the scripts/deploy.py that installs it
   Contents/Resources/Coconut.icns             the app icon, made from mac/icon.png (scripts/mac-icon.swift)
@@ -101,7 +102,7 @@ def info_plist(version: str, build: str) -> dict:
         # One hour is the shortest interval that Sparkle allows. A check reads the appcast, about 3 KB.
         'SUEnableAutomaticChecks': True,
         'SUAutomaticallyUpdate': True,
-        # Without this key, Sparkle allows automatic installs only while automatic checks are on. Then `coconut update`
+        # Without this key, Sparkle allows automatic installs only while automatic checks are on. Then `coconuts update`
         # with automatic updates off made Sparkle ask in a window that nobody saw. See Updater.checkForRequest.
         'SUAllowsAutomaticUpdates': True,
         'SUScheduledCheckInterval': 3600,
@@ -146,6 +147,9 @@ def assemble(output: Path, version: str, build: str) -> Path:
         built = swift_products()
         shutil.copy2(built / 'CoconutApp', contents / 'MacOS/Coconut')
         shutil.copy2(built / 'CoconutTool', contents / 'Helpers/coconut')
+        # The command is `coconuts`. The file keeps the earlier name, which the login items and older guides use, and
+        # the new name is a link beside it, so one binary answers to both.
+        (contents / 'Helpers/coconuts').symlink_to('coconut')
         add_sparkle(built / 'Sparkle.framework', contents / 'Frameworks/Sparkle.framework')
         compile_helper(SIDECAR_SOURCES, contents / 'Helpers/tunnel-sidecar', scratch)
         # The service of a Mac without the Command Line Tools uses this helper (backend/coconut/team_helper.py).
@@ -246,7 +250,7 @@ def sign(app: Path, identity: str) -> None:
         options = ['--force', '--options', 'runtime', '--sign', identity, '--timestamp']
     sparkle = app / 'Contents/Frameworks/Sparkle.framework'
     for code in [sparkle / 'Versions/B/Autoupdate', sparkle / 'Versions/B/Updater.app', sparkle,
-                 *sorted((app / 'Contents/Helpers').iterdir())]:
+                 *sorted(code for code in (app / 'Contents/Helpers').iterdir() if not code.is_symlink())]:
         run(['codesign', *options, code])
     run(['codesign', *options, app])
     run(['codesign', '--verify', '--deep', '--strict', app])

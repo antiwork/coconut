@@ -15,7 +15,7 @@ public enum SetUpRequest {
 
     public static func asked(arguments: [String]) -> Bool { arguments.contains(argument) }
 
-    /// The arguments of `coconut install-source` that the app runs.
+    /// The arguments of `coconuts install-source` that the app runs.
     public static func installSourceArguments(ifNeeded: Bool) -> [String] {
         ifNeeded ? ["install-source", "--if-needed"] : ["install-source"]
     }
@@ -44,13 +44,13 @@ public enum RemoveRequest {
     /// - A store without the mark of the one service (service_base.MODE_MARK, the table `service_mode`) belongs to an old
     ///   full install: the one service writes the mark at its first start.
     /// - A bot whose record has `chat` or `plugin` has (or may have) the team chat of Coconuts in its agent folder, and
-    ///   only `coconut team disconnect-chat` takes that away (scripts/team_chat.py).
+    ///   only `coconuts agent disconnect-chat` takes that away (scripts/team_chat.py).
     /// The question works also when the service is down. A store that does not read gives a refusal too: the removal
     /// cannot know.
     public static func refusal(install: Install) -> String? {
         let path = install.data.appendingPathComponent("coconut.sqlite3").path
         guard FileManager.default.fileExists(atPath: path) else { return nil }
-        let unknown = "Coconuts could not read its store, so it removed nothing. Run coconut status, then try again."
+        let unknown = "Coconuts could not read its store, so it removed nothing. Run coconuts status, then try again."
         // First read-only, with a wait while the service holds the store, for example while it starts. A store in
         // WAL mode whose last writer was killed needs a recovery, which a read-only connection cannot run: the second
         // try opens it for writing, without creating a file. The recovery changes no row, and the removal deletes the
@@ -61,7 +61,7 @@ public enum RemoveRequest {
             guard case .success(let names) = rows(path: path, flags: flags, query: chatBotsQuery) else { continue }
             guard !names.isEmpty else { return nil }
             return "The agent folder of \(names.joined(separator: ", ")) has the team chat of Coconuts. For each agent, "
-                + "run coconut team disconnect-chat <agent>, then remove Coconuts."
+                + "run coconuts agent disconnect-chat <agent>, then remove Coconuts."
         }
         return unknown
     }
@@ -145,8 +145,8 @@ public enum RemoveRequest {
     }
 
     /// The preferences that Coconuts writes for an install, which a removal deletes, so a later set-up starts clean:
-    /// Start at Login, the update state of `coconut status` and `coconut update`, the automatic update setting of
-    /// `coconut settings`, and `InstallMode`, which an older app wrote. `InstallDirectory` stays: it names a checkout.
+    /// Start at Login, the update state of `coconuts status` and `coconuts update`, the automatic update setting of
+    /// `coconuts settings`, and `InstallMode`, which an older app wrote. `InstallDirectory` stays: it names a checkout.
     public static let preferenceKeys = [
         "InstallMode", "startAtLogin", UpdatePreferences.resultKey, UpdatePreferences.pendingInstallKey,
         UpdatePreferences.requestKey, UpdatePreferences.automaticChecksKey, UpdatePreferences.automaticInstallKey,

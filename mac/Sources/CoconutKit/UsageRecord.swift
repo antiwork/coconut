@@ -1,23 +1,23 @@
 import CryptoKit
 import Foundation
 
-/// `coconut usage record`: the usage of one run that Coconuts did not start, for example a helper `mote` that a script
+/// `coconuts usage record`: the usage of one run that Coconuts did not start, for example a helper `mote` that a script
 /// of an agent starts. The service keeps it as a turn of the agent (backend/coconut/usage.py, record_outside_run), so
 /// the Spend page counts it. It is a bridge: when Coconuts starts helpers through its runner, the runner records them,
 /// and this command goes.
 ///
-/// `coconut usage read [--days N]` prints the spend of this Mac as JSON (usage.py, usage_summary), for an agent that a
+/// `coconuts spend [--days N]` prints the spend of this Mac as JSON (usage.py, usage_summary), for an agent that a
 /// harness outside Coconuts runs. Such an agent has no coconut_read_usage tool.
 public struct UsageRun: Equatable, Sendable {
     public var agent = ""
-    /// The days of `coconut usage read`, or nil for `coconut usage record`.
+    /// The days of `coconuts spend`, or nil for `coconuts usage record`.
     public var days: Int?
-    /// The most days of `coconut usage read`: USAGE_DAYS // 2 of backend/coconut/team_usage.py.
+    /// The most days of `coconuts spend`: USAGE_DAYS // 2 of backend/coconut/team_usage.py.
     public static let maxDays = 42
     public var fields: [String: String] = [:]
     public var json = false
 
-    public static let usage = "This is not a form of coconut usage. Run coconut help usage."
+    public static let usage = "This is not a form of coconuts usage. Run coconuts help usage."
     /// Each option and the field of the service that it fills. The numbers are whole token counts or Unix seconds.
     static let options = ["--harness": "harness", "--model": "model", "--provider": "provider", "--run": "run",
                           "--session": "session", "--input": "input_tokens", "--output": "output_tokens",
@@ -105,8 +105,8 @@ public struct UsageRun: Equatable, Sendable {
         let missing = [("--run", "run"), ("--harness", "harness"), ("--model", "model"), ("--started", "started_at"),
                        ("--ended", "ended_at")].filter { (fields[$0.1] ?? "").isEmpty }.map(\.0)
         guard missing.isEmpty else {
-            throw TeamFailure(lines: ["coconut usage record needs " + missing.joined(separator: ", ")
-                                      + ", or --from-mote-session. Run coconut help usage."], status: 64)
+            throw TeamFailure(lines: ["coconuts usage record needs " + missing.joined(separator: ", ")
+                                      + ", or --from-mote-session. Run coconuts help usage."], status: 64)
         }
         var body: [String: Any] = [:]
         for (field, value) in fields {
@@ -114,13 +114,13 @@ public struct UsageRun: Equatable, Sendable {
                 body[field] = value == "true"
             } else if field.hasSuffix("_tokens") {
                 guard let number = Int(value), number >= 0 else {
-                    throw TeamFailure(lines: ["coconut usage: \(TeamTool.shellWord(value)) is not a token count. Give a "
+                    throw TeamFailure(lines: ["coconuts usage: \(TeamTool.shellWord(value)) is not a token count. Give a "
                                               + "whole number, 0 or more."], status: 64)
                 }
                 body[field] = number
             } else if field.hasSuffix("_at") {
                 guard let number = Double(value), number > 0 else {
-                    throw TeamFailure(lines: ["coconut usage: \(TeamTool.shellWord(value)) is not a time in Unix seconds."],
+                    throw TeamFailure(lines: ["coconuts usage: \(TeamTool.shellWord(value)) is not a time in Unix seconds."],
                                       status: 64)
                 }
                 body[field] = number
@@ -151,7 +151,7 @@ extension AgentTool {
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
         } catch {
-            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut update, "
+            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconuts update, "
                                       + "then try again."], status: 1)
         }
     }

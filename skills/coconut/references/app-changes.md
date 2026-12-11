@@ -32,7 +32,7 @@ The person sees the installed service, not `main`. Before you write a fix:
 A short request ("Coconuts needs to be X") is often for something that landed on `main` but has not reached the devices of the person. Grep `origin/main` for the words of the feature, and read `docs/`. Then build nothing, and answer what the person needs: is it on their Mac and their phone?
 
 1. Find the commit and its build number. A build number is the commit count: `git rev-list --count <sha>`.
-2. Mac: compare with the `Coconut.app` line of `coconut status` (the build is in parentheses).
+2. Mac: compare with the `Coconut.app` line of `coconuts status` (the build is in parentheses).
 3. Report for each device: on it now, or which build brings it. Say what you did not see yourself.
 
 ## Check by hand
