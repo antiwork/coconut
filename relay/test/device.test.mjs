@@ -114,3 +114,17 @@ test('a registration from before the limit starts its time at the first alarm', 
   assert.ok(Date.now() - active < 1000);
   assert.equal(relay.alarm(), active + RETENTION);
 });
+
+test('a sweep gives an old registration its retention time and erases a route an older relay turned off', async () => {
+  const kept = device();
+  await kept.register();
+  delete kept.stored.get('registration').active;
+  kept.stored.get('registration-reply').expires = 0;
+  await kept.call('POST', '/sweep');
+  assert.equal(kept.alarm(), kept.stored.get('registration').active + RETENTION);
+  const off = device();
+  await off.register();
+  off.stored.get('registration').enabled = false;
+  await off.call('POST', '/sweep');
+  assert.equal(personal(off.stored), null);
+});

@@ -42,6 +42,8 @@ export class PushDevice {
       await store.put('registration', registration);
     }
     if (registration?.enabled && registration.active + RETENTION <= now) await this.erase(registration);
+    // A route that an older relay turned off kept its token: it is erased now.
+    else if (registration && !registration.enabled && registration.token) await this.erase(registration);
     await this.schedule(now);
   }
 
@@ -72,6 +74,11 @@ export class PushDevice {
     const path = new URL(request.url).pathname;
     const now = Date.now();
     const store = this.ctx.storage;
+    // The worker's operator route runs the alarm once, so a registration made before the retention limit gets it.
+    if (path === '/sweep') {
+      await this.alarm();
+      return reply({ swept: true });
+    }
     if (path === '/v1/challenge') {
       const challenge = randomBytes(32).toString('base64');
       await store.put('challenge', { value: challenge, expires: now + 300000 });

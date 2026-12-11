@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 export { PushDevice } from './device.js';
 import { handleTunnel } from './tunnel.js';
 export { Tunnel } from './tunnel.js';
@@ -69,6 +69,15 @@ export default {
         return env.DEVICES.get(env.DEVICES.idFromName(match[1])).fetch(new Request(request.url, {
           method: request.method, headers: request.headers, body: text || undefined,
         }));
+      }
+      // The operator runs the alarm of one push object by its Durable Object ID (from the Cloudflare API), so a
+      // registration made before the retention limit gets one. The route exists only while the ADMIN_TOKEN secret does.
+      const sweep = /^\/v1\/admin\/devices\/([a-f0-9]{64})\/sweep$/.exec(path);
+      if (sweep && request.method === 'POST' && env.ADMIN_TOKEN) {
+        const given = createHash('sha256').update(request.headers.get('authorization') || '').digest();
+        const wanted = createHash('sha256').update('Bearer ' + env.ADMIN_TOKEN).digest();
+        if (!timingSafeEqual(given, wanted)) return new Response(null, { status: 401 });
+        return env.DEVICES.get(env.DEVICES.idFromString(sweep[1])).fetch(new Request('https://device/sweep', { method: 'POST' }));
       }
       return new Response(null, { status: 404 });
     } catch { return new Response(null, { status: 400 }); }
