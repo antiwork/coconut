@@ -21,7 +21,7 @@ unless the user asks.
 The main check is manual QA: use the change as a person would. The repository has no regression
 CI, and a test suite is no substitute for that. Two checks exist, and steps 3 and 4 below say when you run them: the
 checks of the Exact app, and the Codex review. Two more run by themselves on each pull request: the check of the direction
-(`scripts/vision_check.py`) and the check of the before and after pictures (`scripts/evidence_check.py`). A third keeps the company out (`scripts/generic_check.py`, and CONTRIBUTING.md, "Keep the company out"): nothing specific to Gumroad or Antiwork goes into this repository, so write "the owner", "Acme" and "Juno" in examples and notes. It also runs as the commit hook of `.githooks`. Add a test only where that part of the code already has tests.
+(`scripts/vision_check.py`) and the check of the before and after pictures (`scripts/evidence_check.py`). A third reads each commit for the model that wrote it (`scripts/provenance_check.py`, below). A fourth keeps the company out (`scripts/generic_check.py`, and CONTRIBUTING.md, "Keep the company out"): nothing specific to Gumroad or Antiwork goes into this repository, so write "the owner", "Acme" and "Juno" in examples and notes. Both also run as the commit hooks of `.githooks`. Add a test only where that part of the code already has tests.
 
 1. Make the change.
 2. QA it by hand: build and use the change the way a person would, in the Exact app or the running service. Check
@@ -37,6 +37,22 @@ checks of the Exact app, and the Codex review. Two more run by themselves on eac
 
 Each commit message and each pull request ends with one line: `Design rules: none broken`, or
 `Breaks: <rule>, because <reason>`. A change with no such line is not ready.
+
+After that line and a blank line, each commit message ends with one paragraph that says which model wrote the commit,
+who served it and what it was asked (CONTRIBUTING.md, "Say which model wrote a commit"):
+
+```
+AI-Model: <the exact ID of your model>
+AI-Provider: <who serves it>
+AI-Prompt: <the first prompt, in the person's words>
+AI-Prompt: <the next prompt>
+```
+
+Write one `AI-Prompt:` for each prompt that led to the commit, in their order. The prompts are public: write
+`[redacted]` in the place of a name, a mail address, a phone number, a detail of a customer or of money, a secret and
+the name of a company. When a prompt is mostly such details, write what it asked and start with `(summarised)`. Never
+leave a prompt out. Add no `Co-Authored-By` line for a model. The description of a pull request ends with the same
+paragraph. The check `provenance` fails a commit without it.
 
 Preserve other changes and never force-push `main`. Promptly revert a change that causes a confirmed fault, then fix
 forward. In your report, say what you checked by hand and what you did not.

@@ -17,3 +17,9 @@
 - [ ] It adds nothing that a consumer tool does as well or better.
 
 Design rules: none broken
+
+<!-- Which model wrote this (CONTRIBUTING.md, "Say which model wrote a commit"). Keep this paragraph as the last lines, with no blank line in it. Each commit message ends with the same paragraph. One AI-Prompt line for each prompt, in their order. The prompts are public: write [redacted] for a name, a mail address, a phone number, a detail of a customer or of money, a secret and the name of a company. When no model wrote any of it: `AI-Model: none`, and nothing else. -->
+
+AI-Model: <exact model id>
+AI-Provider: <who served it>
+AI-Prompt: <the prompt, as given>
