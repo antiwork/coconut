@@ -1,0 +1,39 @@
+# Each commit says which model wrote it, who served that model and what it was asked, as git trailers at the end of
+# its message (CONTRIBUTING.md). `main` takes a pull request with a merge commit or with a squash that keeps the commit
+# messages, and takes pushes, so the check reads the commits: those of a pull request, and those of a push to `main`.
+# It also reads the description, and runs again when the description changes.
+name: provenance
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provenance-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  provenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The whole history: the check lists the commits of the range.
+          fetch-depth: 0
+      - run: python3 -m unittest scripts.tests.test_provenance_check
+      # The checkout of a pull request is its merge into the base: HEAD^1 is the base and HEAD^2 is the head.
+      - if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 scripts/provenance_check.py HEAD^1..HEAD^2
+      - if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/provenance_check.py "$BEFORE..HEAD"

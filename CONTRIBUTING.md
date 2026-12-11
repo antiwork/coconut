@@ -33,6 +33,43 @@ A pull request that adds a screen for something that the command cannot do says 
 - `docs/` holds only setup, architecture and the relay protocol. Fix a page there when your change makes it wrong. Do not add pages for reports, plans or one change.
 - Write docs and comments in short, plain sentences in the present tense.
 
+## Say which model wrote a commit
+
+Each commit says which model wrote it, who served that model, and what the model was asked. When a change goes wrong months later, the prompt is the fastest way to learn what the change was for, and the model and the provider say which system did the work.
+
+The record is three [git trailers](https://git-scm.com/docs/git-interpret-trailers). They are the last paragraph of the commit message, after the `Design rules:` line and a blank line:
+
+```
+Design rules: none broken
+
+AI-Model: claude-opus-5-5
+AI-Provider: Anthropic
+AI-Prompt: Let a person give a chat a color.
+AI-Prompt: Keep the choice in layout.json, as the bar does.
+```
+
+- `AI-Model` is the exact ID of the model, as the tool reports it (`claude-opus-5-5`, `gpt-5.4`). It is not the name of a product or of a tool. Write the line again for each more model that wrote a part.
+- `AI-Provider` is who served the model: `Anthropic`, `OpenAI`, `Amazon Bedrock`, `Google Vertex AI`.
+- `AI-Prompt` is one line for each prompt, in their order, in the words that were used. A long prompt goes on with lines that start with a space. Write the prompts that made the change what it is. Leave out "yes" and "continue".
+- A commit that no model wrote has `AI-Model: none` and nothing else.
+- `AI-Model` names the model, so a commit needs no `Co-Authored-By` line for a model. A `Co-authored-by:` line for a person can stand in the same paragraph.
+
+The prompts are public with the commit, and this repository is public. Before you write a prompt down, write `[redacted]` in the place of:
+
+- a name, a mail address, a phone number, an address and each other personal detail, of a customer, a colleague or any other person;
+- a secret: a key, a token, a password, a link that gives access;
+- a detail of a customer, of money, of the law or of security that is not public;
+- the name of a company and what is specific to it ("Keep the company out", below).
+
+When a prompt is mostly such details, write what it asked for in your own words and start the line with `(summarised)`. Never leave a prompt out because it needs this work.
+
+Where the record goes:
+
+- Each commit has it, with the prompts that led to that commit. `main` takes a pull request with a merge commit, or with a squash that keeps the commit messages, and it takes pushes. So the message of each commit is what `git log --format='%(trailers:key=AI-Model)'` and `git log --grep='AI-Prompt:'` find on `main`. A pull request with more than one commit merges with a merge commit, because a squash joins the messages and only the last paragraph stays a trailer.
+- The description of a pull request ends with the same paragraph, with the prompts of all its commits, so a reader of the pull request has them.
+
+The check `provenance` (`scripts/provenance_check.py`) fails a pull request, or a push to `main`, with a commit that has no such paragraph. A merge commit needs none. The check also fails a prompt, in a commit or in the description, that has a mail address, a phone number or a text with the shape of a key. It cannot tell a name or a private number from other words: that part is the work of the author and of the reader. The same check is the `commit-msg` hook of `.githooks`.
+
 ## Show a change that a person can see
 
 Each pull request that changes what a person sees has a screenshot or a video of **before** and of **after**. This is a requirement, and a pull request without them is not ready for review.
@@ -64,9 +101,10 @@ decides, "Acme" for a company in an example and "Juno" for an agent in an exampl
 The check `generic` (`scripts/generic_check.py`) fails a pull request with a line that names the company outside of an
 allowed use. An allowed use is structural (a bundle ID, a host of the service, this repository, the publisher of the
 license), and the script lists each one with its reason. A new kind of use needs a new entry there, in a pull request
-that says why. Run the check on each commit with `git config core.hooksPath .githooks`, once for each clone.
+that says why. Run the check on each commit with `git config core.hooksPath .githooks`, once for each clone. That
+also turns on the hook of the check `provenance`.
 
-The repository has few tests, one commit hook (the check above) and no regression CI. Do not write tests or run test suites. QA each change by hand
+The repository has few tests, two commit hooks (the check above and the check `provenance`) and no regression CI. Do not write tests or run test suites. QA each change by hand
 before the push: build it and use it the way a person would (see [AGENTS.md](AGENTS.md)). The release agent starts the
 Mac release workflow twice a day.
 

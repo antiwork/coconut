@@ -1,0 +1,5 @@
+#!/bin/sh
+# Each commit says which model wrote it, who served that model and what it was asked (scripts/provenance_check.py).
+# Turn the hooks on once with:
+#   git config core.hooksPath .githooks
+exec python3 scripts/provenance_check.py --message "$1"
