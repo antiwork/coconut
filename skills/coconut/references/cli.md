@@ -6,6 +6,8 @@ Each command is one noun, then a verb, and the noun alone lists. The nouns are t
 
 A word that is not a command, an unknown flag, or a wrong number of arguments prints one line on standard error and exits with 64. Nothing changes.
 
+Each command whose result you read takes `--json`. It then prints one JSON object on standard output and nothing else. A failure prints no JSON: its line goes to standard error, and the exit status is not 0. See [JSON results](#json-results).
+
 | Command | What it does |
 |---|---|
 | `coconuts status` | Prints the app version, the update settings, the last update check and error, and the state of the service, the relay, the agents and the spaces. |
@@ -15,40 +17,78 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconuts update --json` | Prints only the result as JSON: `outcome` (`up_to_date`, `installing`, `installed`, `failed`, `no_answer` or `timeout`), `version`, `before`, and `message`. |
 | `coconuts settings [--json]` | Prints the update settings. With `--json`: `automatic_updates`. |
 | `coconuts settings automatic-updates on` or `off` | Turns automatic updates on or off. |
-| `coconuts settings phones on` or `off` | Lets the phones of the members pair with this Mac, or stops them. The service starts again. |
+| `coconuts settings phones on` or `off` `[--json]` | Lets the phones of the members pair with this Mac, or stops them. The service starts again. |
 | `coconuts member invite <member> [<space>] [--of <member ID>] [--json]` | Makes a one-time pairing link for a phone of a member and shows it as a QR code. The person pastes the link on the pairing screen of the phone, or the camera reads the code. It needs the phones on. |
-| `coconuts member pair <code> <member> [<space>] [--of <member ID>]` | Pairs the phone of a member that shows this code. It needs the phones on. See `references/pairing.md`. |
+| `coconuts member pair <code> <member> [<space>] [--of <member ID>] [--json]` | Pairs the phone of a member that shows this code. It needs the phones on. See `references/pairing.md`. |
 | `coconuts member [--json]` | Prints each phone member, with the member ID and the ID of each phone. |
-| `coconuts member remove <phone ID or member ID>` | Removes one phone, or a member with all of its phones. |
-| `coconuts space` | Prints the spaces of this Mac: the name, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
-| `coconuts space create <name> [--member-name <text>]` | Makes a space. This Mac is its admin. |
-| `coconuts space join [--name <text>]` | Joins a space with the invite link on standard input. Never put the link in the command. |
-| `coconuts agent new <name> [--home <path>]` | Declares an agent for its agent folder. |
-| `coconuts agent add <agent> [--space <name or ID>]` | Adds an agent of this Mac to the space, by its name or its ID. |
-| `coconuts agent remove <agent> [--space <name or ID>]` | Removes an agent of this Mac from the space. |
-| `coconuts space leave --confirm <name of the space> [--space <name or ID>]` | Leaves the space. The name after `--confirm` chooses the space; `--space <ID>` is necessary only when two spaces have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space, changes nothing, and exits with 0. |
+| `coconuts member remove <phone ID or member ID> [--json]` | Removes one phone, or a member with all of its phones. |
+| `coconuts space [--json]` | Prints the spaces of this Mac: the name, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
+| `coconuts space create <name> [--member-name <text>] [--json]` | Makes a space. This Mac is its admin. |
+| `coconuts space join [--name <text>] [--json]` | Joins a space with the invite link on standard input. Never put the link in the command. |
+| `coconuts agent new <name> [--home <path>] [--json]` | Declares an agent for its agent folder. |
+| `coconuts agent add <agent> [--space <name or ID>] [--json]` | Adds an agent of this Mac to the space, by its name or its ID. |
+| `coconuts agent remove <agent> [--space <name or ID>] [--json]` | Removes an agent of this Mac from the space. |
+| `coconuts space leave --confirm <name of the space> [--space <name or ID>] [--json]` | Leaves the space. The name after `--confirm` chooses the space; `--space <ID>` is necessary only when two spaces have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space, changes nothing, and exits with 0. |
 | `coconuts chat [--space <name or ID>] [--json]` | Prints each group chat of the space: its name, its ID, its members and its agent. It needs the phones on. With `--json`, the answer of the service: `groups`, and `people` with each phone member. |
 | `coconuts chat create <name> --creator <member> --with <member>[,<member>]... [--agent <name>] [--space <name or ID>] [--json]` | Makes a group chat of phone members, as the member after `--creator` would on the phone. A member is a member ID, or a name that only one phone member of the space has. Without `--agent`, the chat has no agent. A refusal prints the text of the service, and nothing changes. |
-| `coconuts agent connect-chat <agent> [--confirm]` | Lets the agent answer each member of its spaces who writes to it. Without `--confirm`, it prints each change and changes nothing. |
-| `coconuts agent disconnect-chat <agent>` | Takes away what `connect-chat` added. |
+| `coconuts agent connect-chat <agent> [--confirm] [--json]` | Lets the agent answer each member of its spaces who writes to it. Without `--confirm`, it prints each change and changes nothing. |
+| `coconuts agent disconnect-chat <agent> [--json]` | Takes away what `connect-chat` added. |
 | `coconuts setup [--json] [--github]` | Prints where the set-up of this Mac stands and the next step. With `--json`, also the end of the set-up: `harness`, `key` (true or false, never the key), `signed_in`, `outside` (a program of the person's own answers for the agent), `model_by`, `skills`, `github` and `finish`. `--github` also asks `gh` who is signed in. See `references/set-up-a-mac.md`. |
-| `coconuts setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>]` | Makes the space of the person, with its agent and the folder of the agent. A second run is safe. |
+| `coconuts setup space [--you <name>] [--space <name>] [--agent <name>] [--folder <path>] [--json]` | Makes the space of the person, with its agent and the folder of the agent. A second run is safe. |
 | `coconuts skills list [--folder <agent folder>] [--json]` | Prints each skill that Coconuts ships, and whether the agent folder has it: `installed`, `missing`, `older` or `changed`. |
 | `coconuts skills install [--folder <agent folder>] [--json]` | Copies the skills that Coconuts ships into `<agent folder>/skills`. It prints `copied`, `updated` or `kept` for each. It never replaces a skill that a person changed. |
 | `coconuts agent status [--json]` | Prints the harness that runs the agents of this Mac, and for each harness whether it is installed and signed in. |
-| `coconuts agent folder` | Writes the starter file that says who the agent is into the agent folder, when the file is not there. |
-| `coconuts agent key --stdin` | Keeps the key of a model for the harness, read from standard input, in a file with mode 0600. Never give a key as an argument. Without `--stdin`, in a terminal, it asks for the key and does not show it. |
-| `coconuts agent key --remove` | Removes that key. |
-| `coconuts agent use <harness>` or `off` | Chooses the harness that runs the agents of this Mac (`mote` or `claude-code`), or turns the runner off. It starts the service again after the running turns. On a Mac where a program of the person's own answers for an agent, `agent use <harness>` and `agent key` change nothing and say so; only a person adds `--take-over`. |
+| `coconuts agent folder [--json]` | Writes the starter file that says who the agent is into the agent folder, when the file is not there. |
+| `coconuts agent key --stdin [--json]` | Keeps the key of a model for the harness, read from standard input, in a file with mode 0600. Never give a key as an argument. Without `--stdin`, in a terminal, it asks for the key and does not show it. |
+| `coconuts agent key --remove [--json]` | Removes that key. |
+| `coconuts agent use <harness>` or `off` `[--json]` | Chooses the harness that runs the agents of this Mac (`mote` or `claude-code`), or turns the runner off. It starts the service again after the running turns. On a Mac where a program of the person's own answers for an agent, `agent use <harness>` and `agent key` change nothing and say so; only a person adds `--take-over`. |
 | `coconuts github status [--folder <agent folder>] [--json]` | Prints the path of `gh`, the account that it is signed in as, and the repository of the work of the space. |
-| `coconuts github use <owner>/<name> [--folder <agent folder>]` | Writes the repository of the work of the space into `github.json` of the agent folder. `--folder` can name only the folder of the agent of this Mac. |
+| `coconuts github use <owner>/<name> [--folder <agent folder>] [--json]` | Writes the repository of the work of the space into `github.json` of the agent folder. `--folder` can name only the folder of the agent of this Mac. |
 | `coconuts usage record --agent <name or ID> ...` | Records the usage of one run that Coconuts did not get from the harness. See below. |
-| `coconuts spend [--days <N>]` | Prints the spend of the agents of this Mac for the last N days (1 to 42, 7 by default) as JSON. See `references/spend-page.md`. |
+| `coconuts spend [--days <N>] [--json]` | Prints the spend of the agents of this Mac for the last N days (1 to 42, 7 by default) as JSON, with and without `--json`. See `references/spend-page.md`. |
 | `coconuts page save --home <agent folder> --key <key> --title <title> [--format markdown\|html] [--summary <text>] --audience team --file <path or -> [--json]` | Saves a page of the Library. See below. |
 | `coconuts page delete --home <agent folder> --key <key> [--json]` | Deletes the page of the key with all its versions. A key with no page changes nothing. |
 | `coconuts version [--json]` | Prints the version of Coconut.app. With `--json`: `version` and `build`. |
 
 `coconuts page read` exists, but the service refuses it: the service reads no page for an agent.
+
+## JSON results
+
+With `--json`, a command prints one JSON object. Read the fields below, not the lines for a person: the lines can change. A field without a value is not in the object, except where the table says `null`.
+
+| Command with `--json` | The object |
+|---|---|
+| `status` | See [JSON status](#json-status). |
+| `update` | `outcome`, `version`, `before`, `message`. |
+| `settings`, `settings automatic-updates on\|off` | `automatic_updates`. |
+| `settings phones on\|off` | `phones` (true or false), `service` (`already`: the service served the setting, nothing started again; `not_running`: the setting is written, and the service reads it when it starts; `restarted`), `messages` (the lines of the progress). |
+| `space` | The answer of the service: `rooms` (each space, with `room` as its ID, `name`, `state`, `is_admin`, `members`, `bots`, `sync`), `mac_bots` (the agents of this Mac), `helper`. |
+| `space create` | The answer of the service: `room`, the new space, as in `rooms`. |
+| `space join` | `joined`, `already_member`, `space` (`id`, `name`). When this Mac was in the space already: `joined` false, `already_member` true, no `space`, exit 0. |
+| `space leave` | With `--confirm`: `left` true, `space` (`id`, `name`). Without: `left` false, `effects` (what a leave does), `commands` (for each space: `space`, and the `command` that leaves it). |
+| `member` | `members`: each phone member with its phones. |
+| `member invite` | `link`, `png`, `expires`. It does not wait for the phone. |
+| `member pair` | `paired` true, `member` (the name that you gave). It waits for the phone and prints no progress. |
+| `member remove` | What the removal took away. |
+| `agent status` | `harness` (`null` when the runner is off), `setting`, `default`, `homes`, `harnesses`. |
+| `agent new` | The answer of the service: `bot`, the new agent (`id`, `name`, `home`). |
+| `agent add`, `agent remove` | `agent` (`id`, `name`), `space` (`id`, `name`), `in_space` (whether the agent is in the space now), `changed` (false when it was so already). |
+| `agent connect-chat`, `agent disconnect-chat` | `agent` (`id`, `name`), `connected` (whether the agent answers in its chats now), `changed`. For `connect-chat` without `--confirm`: nothing changed, and `command` is the command that makes the change. |
+| `agent folder` | `file` (the path of the starter file), `made` (false when the file was there). |
+| `agent key --stdin`, `agent key --remove` | `harness`, `key` (true or false: whether the harness has a key now, never the key), `changed`. |
+| `agent use` | `harness` (the name, or `null` for off), `messages` (the lines of the runner and of the restart of the service). |
+| `chat`, `chat create` | The answer of the service: `groups` and `people`, or `group`. |
+| `setup` | The facts of the set-up. |
+| `setup space` | `space` (`id`, `name`), `agent` (its name), `folder`, `chat` (whether the chat of the agent is on), `made` (the steps that this run did, of `space`, `agent`, `add`, `chat`). |
+| `skills list`, `skills install` | A JSON list, not an object, as before: one object for each skill, with `name`, `state` and `reason`. |
+| `github status` | `gh`, `login`, `repository`, `ready`, `asked`. A field with no value is `null`. |
+| `github use` | `repository`, `file` (the path of `github.json`). |
+| `usage record` | The answer of the service: `recorded`, `name`. |
+| `spend`, `page read` | The answer of the service. These two print JSON with and without `--json`. |
+| `page save`, `page delete` | The answer of the service: `status`, and for a save `version` and `notes`. |
+| `version` | `version`, `build`. |
+
+`confine`, `help`, `install-source` and `service` take no `--json`: they have no result to read.
 
 ## Earlier names
 
@@ -109,6 +149,8 @@ The rules of `references/pages.md` hold.
 | `team_chats` | The chat state of each agent. |
 | `teams` | The spaces of this Mac. |
 | `team_error` | Why the service gave no spaces. Only when `teams` is missing. |
+
+The fields `teams`, `team_chats`, `team_error` and `bots` keep their earlier names, so that a script that reads them still works. The lines of `coconuts status` for a person say `Space:`, `Spaces:` and `Chat of <agent>:`.
 
 ## Setup and removal
 

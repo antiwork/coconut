@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Let an agent of this Mac answer in its direct chats, or stop it: `coconuts agent connect-chat` and `disconnect-chat`.
 
-    python3 scripts/team_chat.py connect <agent> [--confirm]
-    python3 scripts/team_chat.py disconnect <agent>
+    python3 scripts/team_chat.py connect <agent> [--confirm] [--json]
+    python3 scripts/team_chat.py disconnect <agent> [--json]
 
 `connect` without `--confirm` changes nothing: it prints what it would do and the command that does it. With
 `--confirm` it sets `chat` on the record of the agent in the service, so the service gives the turns of the team chat
 to the harness of the agent, which polls the bridge of the service (`<data>/gateway/bridge.json`). `disconnect` sets
 `chat` to false, so no new turn starts. Both commands are safe to repeat, and neither starts or stops a harness.
+
+With `--json`, the output is one JSON object: `agent` with the ID and the name, `connected` (whether the agent answers
+in its chats now), `changed` (whether this run changed that), and for a `connect` without `--confirm` the `command`
+that makes the change. A refusal prints no JSON: its line goes to standard error, with status 1.
 
 The data folder of an old full install refuses both.
 """
@@ -74,25 +78,33 @@ def find_bot(data: Path, argument: str) -> dict:
     return found[0]
 
 
-def connect(data: Path, argument: str, confirm: bool) -> list[str]:
+def report(bot: dict, connected: bool, command: str | None = None) -> dict:
+    """What `--json` prints: the agent, whether it answers in its chats now, and whether this run changed that."""
+    answer = {'agent': {'id': bot['id'], 'name': bot['name']}, 'connected': connected,
+              'changed': connected != bool(bot.get('chat'))}
+    return dict(answer, command=command) if command else answer
+
+
+def connect(data: Path, argument: str, confirm: bool) -> tuple[list[str], dict]:
+    """The lines for a person, and the report of `--json`."""
     bot = find_bot(data, argument)
     name = bot['name']
     command = f'coconuts agent connect-chat {quoted(name)} --confirm'
-    who = f'Then {name} answers each member of its teams who names it in the team chat, with the tools of its harness.'
+    who = f'Then {name} answers each member of its spaces who writes to it, with the tools of its harness.'
     if not confirm:
-        return ['This command changes nothing yet. With --confirm, the service gives the turns of the team chat to '
-                f'the harness of {name}, which reads {data / "gateway/bridge.json"}.', who, 'To make the change, run:',
-                command]
+        return (['This command changes nothing yet. With --confirm, the service gives the turns of the chats of '
+                 f'{name} to the harness of {name}, which reads {data / "gateway/bridge.json"}.', who,
+                 'To make the change, run:', command], report(bot, bool(bot.get('chat')), command + ' --json'))
     call(data, 'PATCH', f'/v1/team/bots/{bot["id"]}', {'chat': True})
-    return [f'The team chat of {name} is connected.', 'To check, run: coconuts status']
+    return [f'The chat of {name} is connected.', 'To check, run: coconuts status'], report(bot, True)
 
 
-def disconnect(data: Path, argument: str) -> list[str]:
+def disconnect(data: Path, argument: str) -> tuple[list[str], dict]:
     bot = find_bot(data, argument)
     # `plugin` is the mark of an earlier version, which held the agent and Coconuts until this command ran.
     call(data, 'PATCH', f'/v1/team/bots/{bot["id"]}', {'chat': False})
     call(data, 'PATCH', f'/v1/team/bots/{bot["id"]}', {'plugin': False})
-    return [f'{bot["name"]} no longer answers in the team chat.']
+    return [f'{bot["name"]} no longer answers in its chats.'], report(bot, False)
 
 
 @contextlib.contextmanager
@@ -125,6 +137,7 @@ def main(arguments=None) -> int:
     parser.add_argument('action', choices=['connect', 'disconnect'])
     parser.add_argument('bot', metavar='agent')
     parser.add_argument('--confirm', action='store_true')
+    parser.add_argument('--json', action='store_true')
     parser.add_argument('--data-dir', type=Path, default=host.DEFAULT_DATA, help=argparse.SUPPRESS)
     args = parser.parse_args(arguments)
     try:
@@ -135,12 +148,12 @@ def main(arguments=None) -> int:
         bot = find_bot(args.data_dir, args.bot)
         # The command reads the bot again under the lock, so it acts on the flags that the other command left.
         with home_lock(args.data_dir, bot['home'], bot['name']):
-            lines = connect(args.data_dir, args.bot, args.confirm) if args.action == 'connect' else disconnect(
+            lines, answer = connect(args.data_dir, args.bot, args.confirm) if args.action == 'connect' else disconnect(
                 args.data_dir, args.bot)
     except Stop as stop:
         print(stop, file=sys.stderr)
         return 1
-    print('\n'.join(lines))
+    print(json.dumps(answer, indent=2, sort_keys=True) if args.json else '\n'.join(lines))
     return 0
 
 

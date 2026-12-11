@@ -1,7 +1,7 @@
 ---
 name: coconut
 description: Update, pair, repair, and join spaces with Coconuts. Pages, issues, routines and usage.
-version: 1.8.0
+version: 1.9.0
 author: Coconuts
 platforms: [macos]
 metadata:
@@ -72,6 +72,8 @@ Each command is one noun, then a verb: `coconuts space join`. The noun alone lis
 | Give the agent the key of a model, read from standard input | `coconuts agent key --stdin` |
 | Show `gh`, its account and the repository of the space, or set the repository | `coconuts github status`, `coconuts github use <owner>/<name>` |
 | Read or record the usage of the agents | `coconuts spend`, `coconuts usage record` |
+
+Each command whose result you read takes `--json` and then prints one JSON object: read its fields, not the lines for a person (`references/cli.md`, "JSON results"). A failure prints its line on standard error and exits with a status that is not 0.
 
 `coconuts help <command>` prints the forms of one command. The earlier names still work, and the help does not list them: `coconut` for `coconuts`, `team` for `space` and the agent commands, `phones` for `member`, `pair` for `member pair`, `pair-link` for `member invite`, `usage read` for `spend`. An app before this change has only the earlier names: when `Helpers/coconuts` is not there, run `coconut update` first. Most commands take `--json`. A wrong word, flag or number of arguments prints one line and exits with 64.
 

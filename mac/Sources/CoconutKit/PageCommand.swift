@@ -18,7 +18,8 @@ public struct PageRun: Equatable, Sendable {
     /// The options that each verb needs, and the other options that it takes.
     static let verbs: [String: (needs: Set<String>, takes: Set<String>)] = [
         "save": (["--home", "--key", "--title", "--audience", "--file"], ["--format", "--summary", "--json"]),
-        "read": (["--home"], ["--key"]),
+        // The answer of a read is JSON with and without --json.
+        "read": (["--home"], ["--key", "--json"]),
         "delete": (["--home", "--key"], ["--json"]),
     ]
     /// MAX_CONTENT of backend/coconut/documents.py: the service refuses a larger page.

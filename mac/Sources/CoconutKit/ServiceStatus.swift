@@ -26,8 +26,8 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
         public var error: String?
         public var socket: Bool
 
-        /// One line for a person: "Example Team (active): 3 members, 2 bots, connected". The socket is a word of the
-        /// code, so the line says whether the team is connected.
+        /// One line for a person: "Example Space (active): 3 members, 2 agents, connected". The socket is a word of
+        /// the code, so the line says whether the space is connected.
         public var line: String {
             "\(name) (\(state)): \(Self.count(members, "member")), \(Self.count(bots, "agent")), "
                 + (socket ? "connected" : "not connected")
@@ -54,17 +54,17 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
             let name = TeamTool.shellWord(bot)
             guard connected else {
                 guard plugin else {
-                    return "Team chat of \(bot): off. To turn it on, run: coconuts agent connect-chat \(name)"
+                    return "Chat of \(bot): off. To turn it on, run: coconuts agent connect-chat \(name)"
                 }
-                return "Team chat of \(bot): not finished. To turn it on, run: coconuts agent connect-chat \(name) "
+                return "Chat of \(bot): not finished. To turn it on, run: coconuts agent connect-chat \(name) "
                     + "--confirm. To turn it off, run: coconuts agent disconnect-chat \(name)"
             }
             if let lacking {
-                return "Team chat of \(bot): on, but the agent of \(bot) is too old for it (it lacks \(lacking)). Update it, "
+                return "Chat of \(bot): on, but the agent of \(bot) is too old for it (it lacks \(lacking)). Update it, "
                     + "then restart the agent \(bot)."
             }
-            return adapter ? "Team chat of \(bot): on. The agent takes the messages."
-                : "Team chat of \(bot): on, but no agent takes the messages. Start the agent \(bot)."
+            return adapter ? "Chat of \(bot): on. The agent takes the messages."
+                : "Chat of \(bot): on, but no agent takes the messages. Start the agent \(bot)."
         }
     }
 
@@ -120,7 +120,8 @@ public struct StatusReport: Encodable, Equatable {
     public var bots: [String]?
     public var teamChats: [TeamServiceStatus.Chat]?
     public var teams: [TeamServiceStatus.Room]?
-    /// Why the service gave no teams.
+    /// Why the service gave no spaces. The fields `teams`, `team_chats` and `team_error` keep their names: an agent
+    /// can read them, and a rename would break it.
     public var teamError: String?
 
     public init(status: Status, team: Result<TeamServiceStatus, TeamFailure>) {
@@ -149,11 +150,11 @@ public struct StatusReport: Encodable, Equatable {
 extension StatusText {
     public static let missingHelper = "Coconuts cannot join a space: a part of the app is missing. Run coconuts update."
     public static let noBots = "Agents: none. To add one, run: coconuts agent new <name>"
-    public static let noTeams = "Teams: none. To join one, pipe an invite link to: coconuts space join"
-    public static let noAnswer = "Teams: unknown, because the service does not answer."
+    public static let noSpaces = "Spaces: none. To join one, pipe an invite link to: coconuts space join"
+    public static let noAnswer = "Spaces: unknown, because the service does not answer."
 
     /// The plain text of `coconuts status`, for a person or an agent in a terminal: the update lines, the service, the
-    /// relay, the bots and each team. A line that needs an action says what to run.
+    /// relay, the agents and each space. A line that needs an action says what to run.
     public static func lines(version: String, preferences: UpdatePreferences, status: Status,
                              team: Result<TeamServiceStatus, TeamFailure>) -> [String] {
         var lines = updateLines(version: version, preferences: preferences)
@@ -166,10 +167,10 @@ extension StatusText {
             lines.append(answer.botNames.isEmpty ? noBots : "Agents: \(answer.botNames.joined(separator: ", "))")
             lines += answer.chats.map(\.line)
             if answer.rooms.isEmpty {
-                lines.append(noTeams)
+                lines.append(noSpaces)
             }
             for room in answer.rooms {
-                lines.append("Team: \(room.line)")
+                lines.append("Space: \(room.line)")
                 if let error = room.error {
                     lines.append("Sync error: \(error)")
                 }
