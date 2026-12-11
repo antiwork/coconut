@@ -126,9 +126,13 @@ with Try again. The Mac sends every notification: `notifies` of `notification_se
 notifies and the work hours that an older app saved stay stored and do nothing; the routes
 (`PUT /v1/settings/notifications`, `schedule` of `PUT /v1/device/push`) still answer an older app. Focus and the
 app's notification settings of iOS do the rest. There is no second pairing
-yet. The last row of a paired phone, "Unpair this iPhone", asks once, sends `DELETE /v1/device/push` (it waits at
-most 2 seconds and ignores a failure), and then forgets the pairing as a revoked phone does: the phone shows a new
-code. The Mac keeps its row of the phone, but the phone no longer has the key. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
+yet. The last row of a paired phone, "Unpair this iPhone", asks once, sends `DELETE /v1/device/push` to the Mac and
+`DELETE /v1/routes/<route>` with the manage token to the relay (it waits at most 2 seconds for both and ignores a
+failure), and then forgets the pairing as a revoked phone does: the phone shows a new code. A phone that forgets its
+pairing, also a revoked one, asks the relay to erase its registration and forgets its routing key and App Attest key, so
+a new pairing makes a new route (`dropRoute` in `exact/push.ts`). The relay then keeps only the hashes of the route's
+two tokens and answers a send 410. It erases a registration that sent nothing for 180 days by itself, and the phone
+asks for a new route when its route is 30 days old. The Mac keeps its row of the phone, but the phone no longer has the key. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
 
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it to each notification of

@@ -35,7 +35,8 @@ export const unregisterPush = (write: Write): Promise<unknown> => write('DELETE'
 // relay's Durable Object, the X25519 key the Mac seals to, and the route of the last registration with what it was for.
 // The notification service (modules/apple/notification-service) reads this item too: the key, the Mac's sender key
 // that it opens with, and the device ID that the opened payload must name.
-type Kept = { keyId: string; privateKey: string; publicKey: string; signature?: string; route?: RelayRoute & { manage_token: string };
+// `route.at` is when the relay gave the route, in ms.
+type Kept = { keyId: string; privateKey: string; publicKey: string; signature?: string; route?: RelayRoute & { manage_token: string; at?: number };
   deviceId?: string; sender?: string };
 type Proof = { format: string; token: string; keyId?: string | null };
 export type RelayDeps = {
@@ -57,7 +58,7 @@ const b64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 const std = (url: string): string => url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (url.length % 4)) % 4);
-const read = (deps: RelayDeps): Kept | null => {
+const read = (deps: Pick<RelayDeps, 'get'>): Kept | null => {
   try { return JSON.parse(deps.get() ?? '') as Kept; } catch { return null; }
 };
 const fresh = async (deps: RelayDeps): Promise<Kept> => {
@@ -82,18 +83,25 @@ const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Recor
   return value;
 };
 
+const RENEW = 30 * 86400000;
+
 // The relay's route for this phone: challenge, App Attest over the payload, register. The payload carries `app_id`,
 // so the relay sends with this app's topic; `attest_key_id` names Exact's App Attest key, which is not
 // the routing key. A route the relay gave for the same device, token, environment and Mac is used again.
+// `now` is the time since 1970 in ms, 0 when the app does not know it yet (a data module reads no clock).
 export const relayRoute = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
-  config: PushConfig): Promise<RelayRoute | undefined> => {
+  config: PushConfig, now = 0): Promise<RelayRoute | undefined> => {
   if (!config.configured || !config.sender_public_key) throw fault('This Mac gave no relay setup', { name: 'NoRelayConfig' });
   if (config.relay_url !== deps.relay) throw fault('This Mac names another relay', { name: 'OtherRelay' });
   const keep = (value: Kept): void => deps.set(JSON.stringify({ ...value, deviceId, sender: config.sender_public_key }));
   let kept = read(deps) ?? (await fresh(deps));
   keep(kept);
   const signature = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
-  if (kept.signature === signature && kept.route) return { route_id: kept.route.route_id, send_token: kept.route.send_token, public_key: kept.publicKey };
+  // The relay erases a route that sent nothing for 180 days (relay/src/device.js, RETENTION), so a route older than
+  // RENEW is asked for again: a phone that runs keeps its route, one that is gone loses it.
+  if (kept.signature === signature && kept.route && (!now || now - (kept.route.at ?? 0) < RENEW)) {
+    return { route_id: kept.route.route_id, send_token: kept.route.send_token, public_key: kept.publicKey };
+  }
   for (let attempt = 0; ; attempt++) {
     const account = kept.keyId;
     const { challenge, registered } = await post(deps, 'challenge', { key_id: kept.keyId }).catch((error) => {
@@ -136,10 +144,25 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
     const [route_id, send_token, manage_token] = [hex(route.route_id), hex(route.send_token), hex(route.manage_token)];
     if (!route_id || !send_token || !manage_token) throw fault('The relay gave a bad route', { name: 'BadRoute' });
     const signed = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
-    kept = { ...kept, signature: signed, route: { route_id, send_token, manage_token, public_key: kept.publicKey } };
+    kept = { ...kept, signature: signed, route: { route_id, send_token, manage_token, public_key: kept.publicKey, ...(now ? { at: now } : {}) } };
     keep(kept);
     return { route_id, send_token, public_key: kept.publicKey };
   }
+};
+
+// A phone that is no longer paired keeps no route: it asks the relay to erase the registration (DELETE with the manage
+// token; the relay keeps only a mark that answers the Mac 410), forgets its routing key and its App Attest key, and a
+// new pairing makes a new route. A relay that does not answer erases the registration after 180 days.
+export const dropRoute = async (deps: Pick<RelayDeps, 'relay' | 'fetch' | 'resetAttestation' | 'get'>, forget: () => void): Promise<void> => {
+  const kept = read(deps);
+  forget();
+  if (!kept) return;
+  const reset = deps.resetAttestation({ account: kept.keyId }).catch(() => undefined);
+  if (kept.route?.manage_token) {
+    await deps.fetch(`${deps.relay}/v1/routes/${kept.route.route_id}`, { method: 'DELETE',
+      headers: { Authorization: `Bearer ${kept.route.manage_token}` }, body: '' }).catch(() => undefined);
+  }
+  await reset;
 };
 
 // A build that the relay refuses (one of another team, as a build installed by cable with a personal team: App Attest
@@ -152,10 +175,10 @@ let reason = '';
 let aborted = 0;
 export const pushFault = (): string => reason;
 export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
-  config: PushConfig, force = false): Promise<RelayRoute | undefined> => {
+  config: PushConfig, force = false, now = 0): Promise<RelayRoute | undefined> => {
   if (failed && !force) return undefined;
   try {
-    const route = await relayRoute(deps, deviceId, token, environment, config);
+    const route = await relayRoute(deps, deviceId, token, environment, config, now);
     failed = false;
     reason = '';
     aborted = 0;

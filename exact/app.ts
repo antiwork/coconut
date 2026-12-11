@@ -23,7 +23,7 @@ import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEv
 import { attest, resetAttestation } from '@exact/attestation';
 import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
-import { pushFault, registerPush, relayOrDirect, unregisterPush, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
+import { dropRoute, pushFault, registerPush, relayOrDirect, unregisterPush, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, parseSetup, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
@@ -1477,6 +1477,14 @@ const loadPairing = (store: Store): Pairing | null => {
   }
   return pairing ?? null;
 };
+// The relay route of this phone ends with its pairing (dropRoute); a second call finds nothing kept.
+const dropPushRoute = (store: Store): Promise<void> => dropRoute({ relay: RELAY, fetch, resetAttestation, get: () => store.get(PUSH) }, () => {
+  try {
+    store.forget(PUSH);
+  } catch {
+    // Nothing kept.
+  }
+});
 // A phone that is no longer paired keeps nothing of the Mac: not its keys, its state, its cache or its models.
 const forget = (store: Store, storage: Storage): void => {
   pairing = null;
@@ -1516,6 +1524,7 @@ const forget = (store: Store, storage: Storage): void => {
   } catch {
     // Nothing kept.
   }
+  void dropPushRoute(store);
   void withCache(storage, (db) => db.execute('DELETE FROM snapshot')).catch(() => undefined);
 };
 
@@ -3101,7 +3110,7 @@ const pushNow = async (subscription: PushSubscription, environment: 'development
   const route = await relayOrDirect({
     relay: RELAY, appId, fetch, attest, resetAttestation, keys: () => newKeys(), random,
     get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
-  }, deviceId, token, environment, config, force);
+  }, deviceId, token, environment, config, force, launchAt);
   const signed = [deviceId, token, environment, route?.route_id ?? '', route?.send_token ?? ''].join(':');
   lastPush = { subscription, config, environment, route };
   if (signed === pushedAs) return;
@@ -4499,10 +4508,12 @@ const sources: Sources = {
   // waits for its answer. A round that still connects is left to finish.
   wakeRound: () => ({ ok: writing === 0 && conn !== null && conn.open && conn.ended === '' && conn.key === roundKey }),
 
-  // Unpair this iPhone: the Mac stops its notifications to this phone if it answers within 2 seconds (a failure counts
-  // for nothing), then the phone keeps nothing of the Mac, as after a revoked pairing. The Mac keeps its row of the phone.
+  // Unpair this iPhone: the Mac stops its notifications to this phone and the relay erases its registration, each if it
+  // answers within 2 seconds (a failure counts for nothing), then the phone keeps nothing of the Mac, as after a revoked
+  // pairing. The Mac keeps its row of the phone.
   unpair: async (_args, store, storage) => {
-    await Promise.race([unregisterPush(write).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    const relay = dropPushRoute(store);
+    await Promise.race([Promise.all([unregisterPush(write).catch(() => undefined), relay]), new Promise((resolve) => setTimeout(resolve, 2000))]);
     forget(store, storage);
     return { ok: true };
   },
