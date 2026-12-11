@@ -2320,8 +2320,8 @@ component Coconut
                         image "symbol:back" font="-exact-body" font-weight=600 color=ink()
                       ControlRound(first=false, d=44, still=still, keep=false, disabled=(viewAt >= viewed.length - 1), pick=showPhoto(viewAt + 1), label="Next photo", test="viewer-next")
                         image "symbol:forward-chevron" font="-exact-body" font-weight=600 color=ink()
-              // A file of a chat with a space agent, full screen: Close, its name, and the file in a web view with no
-              // scripts, or why it did not open.
+              // A file of a chat with a space agent, full screen: Close, its name, and a video or a sound in a player, any
+              // other file in a web view with no scripts, or why it did not open.
               if e.name == "file"
                 column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="file-viewer"
                   row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
@@ -2329,7 +2329,11 @@ component Coconut
                       image "symbol:close" font="-exact-body" font-weight=600 color=ink()
                     text fileShown.title role="heading" aria-level=2 flex=1 text-align="center" font-weight=600 line-clamp=1 testId="file-title"
                     view width=44 height=44
-                  if fileShown.id == e.params.id and fileShown.path != ""
+                  // A video or a sound plays in a player with its controls (openFile keeps its ending); any other file
+                  // shows in the web view.
+                  if fileShown.id == e.params.id and fileShown.path != "" and [".mp4", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".aac"].map(x => fileShown.path.toLowerCase().endsWith(x)).includes(true)
+                    video fileShown.path aria-label=fileShown.title autoplay=true playsinline=true controls=true object-fit="contain" flex=1 min-height=0 width="100%" testId="file-player"
+                  else if fileShown.id == e.params.id and fileShown.path != ""
                     iframe fileShown.path sandbox="" title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"
                   else if fileShown.id == e.params.id and fileShown.error != ""
                     EmptyState(symbol="symbol:document", title="This file did not open.", message=fileShown.error)

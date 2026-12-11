@@ -3588,7 +3588,8 @@ const sources: Sources = {
     // The name starts with the count of pairings, so a copy of an earlier pairing is never read. A file that the phone
     // keeps opens with no connection; only a file that it does not keep needs the Mac.
     const ext = /\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? '';
-    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${/^\.(pdf|png|jpe?g|gif|heic|webp)$/.test(ext) ? ext : '.txt'}`;
+    // A video or a sound keeps its own ending, so the file viewer plays it and does not show its bytes as text.
+    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${/^\.(pdf|png|jpe?g|gif|heic|webp|mp4|mov|m4v|mp3|m4a|wav|aac)$/.test(ext) ? ext : '.txt'}`;
     try {
       if (!(await storage.fs.stat(path).then(() => true, () => false))) {
         if (!connected()) return pageFailed(id, file.name, lastError || 'Your Mac is not connected.');
