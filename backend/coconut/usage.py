@@ -93,13 +93,38 @@ def _price_of(prices: dict, run: dict) -> dict | None:
     return prices.get((run['model'], run['provider'])) or prices.get((run['model'], '*'))
 
 
+def named(runs: list[dict]) -> list[dict]:
+    """The rows, each one without a model with the model and the provider of the turn of the same chat and harness
+    nearest before it, else nearest after it. mote names its model when a session starts, so a later turn of the
+    session comes without one, and such a turn had no price: its reply showed tokens in place of dollars. A chat runs
+    on one model unless a person changes it, so this is an estimate, as each cost from the price file is. A row whose
+    chat has no model at all stays as it is."""
+    chats: dict = {}
+    for run in sorted(runs, key=lambda run: run['started_at']):
+        chats.setdefault((run.get('chat_id'), run.get('harness')), []).append(run)
+    for rows in chats.values():
+        known = None
+        for run in rows:
+            if run['model']:
+                known = run
+            elif known:
+                run['model'], run['provider'] = known['model'], run['provider'] or known['provider']
+        after = None
+        for run in reversed(rows):
+            if run['model']:
+                after = run
+            elif after:
+                run['model'], run['provider'] = after['model'], run['provider'] or after['provider']
+    return runs
+
+
 def priced(runs: list[dict], root) -> list[dict]:
     """The rows of turn_usage, each one without a cost with the cost of its tokens at the prices of today when its model
     has a price. The report marks that cost as an estimate. Coconuts stores no such cost, so a new price changes the
     cost of past days too. A row without tokens (a turn that Coconuts could not measure) keeps an unknown cost. The
     report of the projects keeps its answer CACHE_SECONDS, so a price edit shows there within one minute."""
     prices = _prices(root)
-    for run in runs:
+    for run in named(runs):
         price = _price_of(prices, run)
         if run['cost_usd'] is None and price and any(run[field] for field in TOKEN_FIELDS):
             run['cost_usd'] = sum(run[field] * price[field] for field in TOKEN_FIELDS) / 1_000_000
@@ -119,7 +144,8 @@ def chat_costs(runs: list[dict], replies: list[tuple[str, float]], root) -> dict
     Unix time of its writing. The reply of a turn is its last message; a turn that wrote none (only a file, or a turn
     that failed) has `message` None and counts in the total. A cost that the harness did not give is an estimate
     from the price file (priced), marked `estimated`; without a price it is None, and `cost_known` of the chat is false
-    when no turn has a cost. `split` of a turn is its cost by kind of token."""
+    when no turn has a cost. `split` of a turn is its cost by kind of token. A turn that names no model takes the
+    model of its chat (named)."""
     given, prices = {run['turn_id'] for run in runs if run['cost_usd'] is not None}, _prices(root)
     runs = sorted(priced(runs, root), key=lambda run: run['ended_at'])
     replies, taken, turns = sorted(replies, key=lambda reply: reply[1]), set(), []

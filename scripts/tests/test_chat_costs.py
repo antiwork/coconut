@@ -58,6 +58,25 @@ class ChatCosts(unittest.TestCase):
         self.assertAlmostEqual(sum(split.values()), 1.0, places=3)
         self.assertEqual(split['input_tokens'], 0.8)
 
+    def test_a_turn_that_names_no_model_takes_the_model_of_its_chat(self):
+        Path(self.root, 'prices.json').write_text(
+            '{"models": [{"model": "m", "provider": "*", "input": 2, "output": 10, "cache_read": 0, "cache_write": 0}]}')
+        first = dict(run('a', 100, 130, None, model='m', input_tokens=1_000_000), chat_id='c', harness='mote')
+        later = dict(run('b', 200, 230, None, model='', input_tokens=500_000), chat_id='c', harness='mote', provider='')
+        other = dict(run('x', 150, 160, None, model='', input_tokens=500_000), chat_id='d', harness='mote', provider='')
+        costs = chat_costs([first, later], [], self.root)
+        self.assertEqual([turn['model'] for turn in costs['turns']], ['m', 'm'])
+        self.assertEqual([turn['cost_usd'] for turn in costs['turns']], [2.0, 1.0])
+        self.assertTrue(costs['turns'][1]['estimated'])
+        self.assertEqual(chat_costs([other], [], self.root)['turns'][0]['cost_usd'], None)
+
+    def test_a_first_turn_without_a_model_takes_the_model_of_the_next_turn(self):
+        Path(self.root, 'prices.json').write_text(
+            '{"models": [{"model": "m", "provider": "*", "input": 2, "output": 10, "cache_read": 0, "cache_write": 0}]}')
+        first = dict(run('a', 100, 130, None, model='', input_tokens=1_000_000), chat_id='c', harness='mote', provider='')
+        later = dict(run('b', 200, 230, None, model='m', input_tokens=500_000), chat_id='c', harness='mote')
+        self.assertEqual(chat_costs([first, later], [], self.root)['turns'][0]['cost_usd'], 2.0)
+
     def test_a_reply_after_the_start_of_the_next_turn_is_of_that_turn(self):
         costs = chat_costs([run('a', 100, 130, 0.1), run('b', 131, 135, 0.2)], [('only', 132)], self.root)
         self.assertEqual([turn['message'] for turn in costs['turns']], [None, 'only'])
