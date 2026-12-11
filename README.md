@@ -10,8 +10,8 @@ Most apps ask you to work for them: you open them, learn them, and keep them tid
 
 - **Inbox.** The GitHub issues that wait for you, one each, as GitHub has them.
 - **Chats.** Chats with your agents and with the members of your space.
-- **Pages.** Things an agent makes for you: your notes, a report, this month's spending. You ask for a page, and you change it the same way.
-- **Agents.** Each agent is a folder of plain files on your Mac: its instructions, memory, skills and calendar. You choose what runs them: mote, Claude Code or Codex.
+- **Pages.** What an agent keeps for the business: the Finance, Product and Support tabs, a report, this month's spending. You ask for a page, and you change it the same way.
+- **Agents.** An agent is built in: mote. Each agent is a folder of plain files on your Mac: its instructions, memory, skills and calendar. You can run it with Claude Code or Codex instead.
 
 ## Install
 
