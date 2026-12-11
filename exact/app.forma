@@ -1,19 +1,31 @@
 // Coconuts' palette is black and white (the owner, 2026-11-30: "change color scheme to black and white, doesn't need
 // to be pure black though"). The page, the cards, the separators and the labels are the platform's roles
 // (`-exact-background`, `-exact-secondary-background`, `-exact-separator`, `-exact-label`). What has no role is written
-// here: the ink of every control and of the bubble of the person (a soft black in light mode, a near white in
+// here: the ink of every control (a soft black in light mode, a near white in
 // dark mode, also the accent of the app on the root), the words and symbols on that ink, the gray bubble of an agent
 // and the three grays of the faces. Colour carries one status only: the red of work that failed or of an agent that
 // cannot run, and of a destructive action. The list of Chat adds three hues (the owner, 2026-12-10: "add some fun vibrancy
-// colors pink orange purple"): pink unread, purple at work, orange waiting on the person (parts.contract, hueInk). The contracts write these values out, because the SDK snapshot that Exact
+// colors pink orange purple"): pink unread, purple at work, orange waiting on the person (parts.contract, hueInk).
+// The bubble of the person is blue (the owner, 2026-12-11: "make the bubbles more human and not black maybe blue?"):
+// the person's own bubbles are blue, as in Messages, and everything else stays black and white, so no control, link
+// or other surface takes this blue. The color that a person gives a chat is that person's mark, with four values of
+// its own (parts.contract, colorInk). The contracts write these values out, because the SDK snapshot that Exact
 // Build compiles with (2026-11-14) refuses a token name as a colour.
 forma coconut
 
 theme
-  // Controls, links, selection, the bubble of the person and the unread badge.
+  // Controls, links, selection and the unread badge.
   ink.control = light-dark(#1c1c1e, #f2f2f7)
   // Words and symbols on ink.control: 17:1 in light mode, 16:1 in dark mode.
   ink.on-control = light-dark(#ffffff, #1c1c1e)
+  // The bubble of the person: the blue of Messages a shade deeper in light mode (#007aff gives white words 4.0:1)
+  // and the deeper blue of a large fill in dark mode (the bright blue of iOS glares as a slab on the near black
+  // ground); under Increase Contrast one deeper blue.
+  bubble.mine = light-dark(#0070f0, #0a6fe0)
+  bubble.mine-contrast = light-dark(#0040dd, #0040dd)
+  // Words and links on bubble.mine: white, at 4.6:1 in light mode and 4.8:1 in dark mode; 7.6:1 under Increase
+  // Contrast.
+  ink.on-bubble = light-dark(#ffffff, #ffffff)
   // The bubble of an agent: the gray of Messages in light mode, a dark gray in dark mode.
   bubble.other = light-dark(#e9e9eb, #2c2c2e)
   // Words in red: an error, a failed step (the increased-contrast system red in light mode, 4.5:1 on white).

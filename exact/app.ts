@@ -2058,7 +2058,7 @@ const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false,
   group: false, canManage: false, members: [], membersLine: '',
-  heard: '', heardAt: 0, readTo: 0, files: 0, cost: '', costLine: '', costs: [],
+  heard: '', heardAt: 0, readTo: 0, files: 0, cost: '', costLine: '', costEstimated: false, costs: [],
 };
 
 // MARK: The cost of a chat
@@ -4039,7 +4039,9 @@ const sources: Sources = {
       files: fileLimit(chat.id, chat.kind, live),
       // The total of the chat: dollars, or tokens when the Mac has no price for any of its turns.
       cost: !usage ? '' : usage.cost_known ? money(usage.cost_usd) : usage.tokens > 0 ? `${tokenCount(usage.tokens)} tokens` : '',
-      costLine: !usage ? '' : `${usage.turn_count} ${usage.turn_count === 1 ? 'reply' : 'replies'} · ${tokenCount(usage.tokens)} tokens${usage.cost_estimated ? ' · an estimate from list prices' : ''}`,
+      // That the cost is an estimate is a line of its own at the foot of the sheet (`costEstimated`), not a part of this one.
+      costLine: !usage ? '' : `${usage.turn_count} ${usage.turn_count === 1 ? 'reply' : 'replies'} · ${tokenCount(usage.tokens)} tokens`,
+      costEstimated: !!usage && usage.cost_estimated,
       costs,
     };
   },

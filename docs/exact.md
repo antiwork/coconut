@@ -26,7 +26,7 @@ in `backend/` is unchanged.
 | `layout-map.ts` | The parts of the screen that a sentence can change, for the one call of the bar (One bar), and the fixture's keyword matcher |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
-| `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
+| `app.forma` | Black and white, not the Swift app's `Theme.swift`, but for the bubble of the person, which is blue as in Messages (the owner, 2026-12-11; see Chat below): the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the blue of the person's bubble and the white on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts and the pages of the fixture (`assets/fixture`) |
 
 The app opens on a tab bar with four tabs, Finance, Product, Support and Chat, in that order (the owner, 2026-12-09: "finance product support are the names"; the pages keep the keys `grow`, `ship` and `support`; and "ship
@@ -195,14 +195,34 @@ keeps only the home screen families, so the Mac app has no widget and no App Gro
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a file, a page of the Library, a background process of the harness that ended and an activity
 line, laid out as Messages (the owner, 2026-11-30 and 2026-12-04: "more like imessage"): the bubble of the person
-is the soft black of a control with white words on the right (in dark mode the raised level, #2c2c2e, with near white
-words, never the near white of a control: `bubbleFill`), at most 75% of the width, round at 18, and only the last bubble of
-a group has the small corner (`Message.tail`). The agent's words have no bubble (the owner, 2026-12-04: "a more
+is on the right and blue with white words, as in Messages (the owner, 2026-12-11: "make the bubbles more human and not
+black maybe blue?"). The decision: the person's own bubbles are blue, as in Messages; everything else stays black and
+white. So this blue is on no control, no link of the app and no other surface, and the black and white of 2026-11-30
+(`app.forma`) stands for the rest. The color that a person gives a chat (Color in its three dots, `colorInk` in
+`parts.contract`) is that person's mark of the chat and has four values of its own; its Blue is not this blue. The blue is #0070f0 in light mode, the blue of Messages (#007aff) a shade deeper,
+so that white words in body regular have 4.6:1 (on #007aff they have 4.0:1, under the 4.5:1 that `verify` asks of the
+words of a message), and in dark mode the deeper #0a6fe0 of a large fill (Dark mode, below; 4.8:1), not the bright
+blue of iOS, which glares as a slab on the near black ground (`bubbleFill`, `onBubble`). It is written out and is not the role
+`-exact-system-blue`: that role is the blue of words, lighter than these two in both modes (#0088ff and #0091ff on
+iOS 26, white at 3.5:1 and 3.2:1), and in dark mode under Increase Contrast lighter still (#5cb8ff in Apple's table,
+white at 2.2:1). Under Increase Contrast the bubble is one deeper blue instead, #0040dd in both modes, where white
+words have 7.6:1 (`sharp`, from `prefersContrast` of the viewport). In
+the bubble, a link is the white of the words around it with the underline of the reader (the Markdown reader of an
+iPhone and a Mac draws a link in the ink of its text; the web host draws the browser's blue), the
+bar of a quote and inline code are white, a code block is a darker well (`bubbleWell`) and the hairlines of a table
+are white (`bubbleHair`). The shape is the
+owner's reference picture of the same day ("rounded and padding and margin like so. and line height and font size"),
+measured: round at 20 on every corner, so no bubble has the small corner of a tail; the words 10 points from its top
+and its foot and 15 from its sides; body size with lines 1.5 times the size apart (25.5 points at the default size); at
+most 79% of the width between the margins (283 points of a 402 point screen, as the long message of the picture
+is); and 20 points from the right edge of the screen. The copy that a long press
+lifts is the same bubble. The agent's words have no bubble (the owner, 2026-12-04: "a more
 editorial feel with richer formatting"): plain text on the ground at the full width between the margins, as the
 chat of Home shows them, with the same part (`Bubble`). The person's bubbles of a group sit 6 points apart, and a bubble sits 16 points
 under the agent's words; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
 message and the long one read as one text. Each space is the same wherever it comes: the foot of a row depends on
-the row after it (`tail`) and its head on the row before it (`follows`). Rows are 24 points from the edges. A code
+the row after it (`tail`) and its head on the row before it (`follows`). Rows are 24 points from the edges; a row of the
+person ends 20 points from the right edge, as the bubble of the reference does. A code
 block shows as a page shows it: a quiet surface round at 10 that scrolls sideways; a code line never wraps. A table
 (GitHub's form) has no box: a 13 gray header, a hairline above each row, and each column as wide as its longest cell (72
 to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points among its columns, `Cells.span` is the width of its columns, and its rows are as wide as the text, so the hairlines end at its right edge. A table that is wider than the screen scrolls sideways to the
@@ -331,7 +351,8 @@ control never sits on a glass surface, except Send inside the field. Each contro
 (`-exact-press-haptic`) and scales to 0.97 on a press, except under Reduce Motion (`still`). A screen with a Back uses the
 native bar, which draws the Back and the arrows as glass; only the chat has `navigationBar="none"`, so its Back and three
 dots float over the messages. The native parts keep their own look, because Exact cannot restyle them: menus and
-pickers, switches, the system alert, the bars of the sheets (Cancel and Save of Edit message and Rename), the
+pickers, switches, the system alert, the bars of the sheets (Cancel and Save of Edit message and Rename, Cancel and
+Create or Save of a group chat, Cancel and Send of the Share sheet, Done of Cost and of Color), the
 lists of Settings and Notifications, and the keyboard.
 
 The field of the bar centers its line by layout: its text column is as high as the field (48 points, 40 with the keys
@@ -345,7 +366,8 @@ address with a caption line above it) and an image that the person attached. In 
 (`gateway_file`, by its type or its name) is a photo, and the words of its message (one line, at most 300 characters)
 are its caption, not a bubble of their own; a message that is one Markdown image with an https address is a photo
 too. Photos that one agent sent one after another on one day are one row. A photo keeps its own ratio and is never
-cropped, so a chart shows whole: one photo is at most 280 points wide and 300 high on its side of the chat; more share
+cropped, so a chart shows whole: one photo is at most 280 points wide and 300 high on its side of the chat, round at
+20 as the bubble of the person is; more share
 one height of 180 points and scroll sideways to the edges of the screen, each with its caption under it and a hairline around it, so a white picture keeps its edge
 on the white page (the Swift tile has none). A tap opens the photos full screen on black, with Close, the
 caption, which one is in view and the next and the last one (`PhotoViewer`, without its zoom and swipe). The row of
@@ -384,7 +406,8 @@ Mac whose room view has `groups`.
   name of its writer over it. The top of the chat shows the name and who is in it. Reply and the six reactions work as
   in a chat with a space agent, and each member sees a reaction. A group chat takes no photo and no file yet.
 - The "..." of the chat has Leave chat, and for the person who made the chat also Members: the same sheet with the name
-  and the members of the chat, and Save changes them (`changeGroup`).
+  and the members of the chat, and Save changes them (`changeGroup`). A press on the name at the top of the chat opens
+  the same Members, as the name of a group does in Messages.
 - The data module keeps a group chat as a chat with a space agent with `group` (app.ts, `GroupOf`): only its route on
   the Mac differs (`chatBase`), so a send, a read mark and a reaction take the same path.
 - The fixture has one group chat, Launch week, with Maya, Leo and Juno.
@@ -843,8 +866,10 @@ What each part does:
   and the field says "Ask <agent>". A new visit of the
   screen brings the pill back; nothing is stored.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 chats, and nothing else.
-  A chat row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
-  semibold with the time at the right, and two gray lines of the last message (`ChatLine`). No face.
+  A chat row copies the Messages list: a dot in the left padding when it is unread, the name in body
+  semibold with the time at the right, and two gray lines of the last message (`ChatLine`). The two lines are gray on
+  an unread row too (the owner, 2026-12-11), as in Messages and Mail: the dot, the wash of the row and the name say
+  unread. No face.
 - A swipe right goes back, as on every stack screen.
 
 ### Type and grid
@@ -864,18 +889,32 @@ the default size, so it grows as the body does. The dot of a row is at the middl
 every size, as Mail sets it, also under a title of three lines. Chrome that floats over a screen grows one or two steps
 and then stops, written `min(role, cap)`, as the words and the items of a UIKit bar do: the top row of a chat (Back,
 the name of a group chat over its members in a capsule 44 points high, what the chat cost, the three dots) and the
-symbol of every round control. So the row never covers the messages. What the chat cost is the small glass control in
+symbol of every round control. So the row never covers the messages. The capsule of a group chat is a control for
+the person who made the chat (the owner, 2026-12-11): a press opens Members, VoiceOver reads "<name>, members", and it
+is glass as every control. For a member, who has no Members, it presses nothing and is flat: a capsule in the ground
+of the screen. What the chat cost is the small glass control in
 gray, beside the three dots in every chat; the cost under a reply, About and Not Delivered stay small lines and reach
 a touch of 44 points past their words (`-exact-hit-slop`), down and into the margin, not up into the message. A sheet
 has one head (`SheetHead`, `SheetAct`, `SheetName` in `parts.contract`): the button that closes it at the left, its
 name in the middle, its action at the right; an iPhone draws the three in the sheet's own bar, and the other hosts
-draw them as written. A card of rows in a sheet is a grouped list: a hairline between two rows, from the edge of the
+draw them as written. Every sheet says them in words (the owner, 2026-12-11): Cancel and Save (Edit message,
+Rename), Cancel and Create or Save (a group chat), Cancel and Send (the Share sheet, which had an x and a check) and
+Done (Cost, and Color of a chat). The action that confirms a sheet is its prominent button (the same decision). Done
+of Cost and of Color is (`buttonStyle="filled"`, `SheetGo`: the prominent item of an iPhone's bar). Its fill is an accent of its own, the ink
+in light mode and a gray (#636366) in dark mode, because UIKit and AppKit write the words of a filled button in
+white, which the near white ink of dark mode would hide. Save, Create and Send are
+not yet, and show as plain items of the bar: the prominent style belongs to a native button, a native button takes no
+link, and a bar button of the release binary follows only a link (`goTo`). They can be once a binary delivers the
+press of a bar button; a check drawn as a 36-point badge would work today, but it is a symbol and not a word. The
+Cost sheet names no height, so an iPhone makes it as tall as what it says, up to the full height, where a long
+breakdown scrolls (it stood at half the screen). That its sums are an estimate from list prices stands once, as its
+last line. A card of rows in a sheet is a grouped list: a hairline between two rows, from the edge of the
 words to the right edge of the card.
 
 Dark mode of the one bar and the page kit (2026-12-04, after Superhuman's "How to design delightful dark themes"):
 three levels, and a nearer surface is never darker than the one behind it. The ground is #0f0f11, not pure black; a
-list and a tile are #1c1c1e; the bar, a pin, a menu and the person's bubble are raised
-(#2c2c2e, or glass over it). The words are white at 90% and the gray words white at 65%. A large colour fill is deeper
+list and a tile are #1c1c1e; the bar, a pin and a menu are raised
+(#2c2c2e, or glass over it); the person's bubble is the deeper blue of a large fill (#0a6fe0, since 2026-12-11). The words are white at 90% and the gray words white at 65%. A large colour fill is deeper
 than the iOS colour with the same hue (the Send fill #0a6fe0); blue words take the iOS blue
 of increased contrast (#409cff), so they keep 5:1 or more on the raised level. The tokens are in `parts.contract`
 (`ground`, `cardFill`, `raised`, `primary`, `quiet`) and in `page.css`.
@@ -1137,7 +1176,10 @@ extension cannot ship as an update). The app gets the App Group only for the inb
 to the app as `ExactShareGroup` (`host/apple/extensions.mjs`, `shareInfo`), and only `ExactAppGroup`, which a widget or
 a Live Activity gives, moves the app's stores into the group (`WidgetContainer.swift`). So the share sheet moves no
 files or kept states, and the file lock behind `0xdead10cc` (above) stays out of the group. Words that did not go wait in `shareKept`; the files do not, because their tokens end with
-the launch.
+the launch. Cancel, Send and a row of the picker are links that `goTo` takes (`/do/share-cancel`, `/do/share-send`,
+`/do/choose-share-to`); until 2026-12-11 nothing took them, so none of the three acted. Not checked yet on an iPhone:
+the sheet with these three, and a share that starts the app cold with the tab bar, which `tabKept` may send to Finance
+(a test that starts at `/share` shows Finance).
 
 ### TestFlight for the Exact app
 

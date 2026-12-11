@@ -35,10 +35,22 @@ fn colorTint(c: string): string = c == "yellow" ? "light-dark(rgba(255,231,140,0
 // The color of the chat `id`, or "" when it has none. `heldId` is the chat whose choice shows at once (`held`), before
 // the layout holds it.
 fn colorOf(colors: ChatColor[], heldId: string, held: string, id: string): string = id == heldId and id != "" ? held : match first(colors.filter(c => c.id == id)) { case some(c) => c.color, case none => "" }
-// The bubble of the person: the soft black of a control in light mode. In dark mode it is the raised level, not the
-// near white of a control: a white bubble on the near black ground glares. Its words and its links are near white in both.
-fn bubbleFill(): string = "light-dark(#1c1c1e, #2c2c2e)"
-fn onBubble(): string = "light-dark(#ffffff, #f2f2f7)"
+// The bubble of the person is blue, as in Messages (the owner, 2026-12-11: "make the bubbles more human and not black
+// maybe blue?"). This blue is on nothing else of the app: no control, link or other surface takes it, and the color
+// that a person gives a chat (above) has its own four values. Light mode has the blue of Messages
+// a shade deeper (#0070f0 for #007aff), so that white words in body regular have 4.6:1: on #007aff they have 4.0:1,
+// under the 4.5:1 that the words of a message need (`verify` names each one). Dark mode has the deeper blue of a
+// large colour fill (docs/exact.md, "Dark mode": #0a6fe0, white words at 4.8:1), since the bright blue of iOS glares
+// as a slab on the near black ground. Both are written out and not `-exact-system-blue`: that role is the blue of
+// words, lighter than these in both modes, and under Increase Contrast in dark mode lighter still (white words on it
+// fall to 2.2:1). Under Increase Contrast (`sharp`) the bubble is one deeper blue instead, #0040dd, with white words at
+// 7.6:1. Its words and its links are white in all of them.
+fn bubbleFill(sharp: bool): string = sharp ? "light-dark(#0040dd, #0040dd)" : "light-dark(#0070f0, #0a6fe0)"
+fn onBubble(): string = "light-dark(#ffffff, #ffffff)"
+// A well in the person's bubble (a code block) and a hairline in it (a table): black and white over the blue, since
+// the gray of the ground turns muddy on it.
+fn bubbleWell(): string = "light-dark(rgba(0,0,0,0.2), rgba(0,0,0,0.2))"
+fn bubbleHair(): string = "light-dark(rgba(255,255,255,0.35), rgba(255,255,255,0.35))"
 fn attention(): string = "light-dark(#d70015, #ff453a)"
 fn line(): string = "-exact-separator"
 
@@ -115,16 +127,21 @@ component BubbleWords
     first: bool
     // A tap on the quote.
     source: action
+    // On the blue bubble of the person.
+    blue: bool
   view
     column gap=4
       if first and m.quote != ""
         Quote(author=m.quoteAuthor, words=m.quote, photos=m.quotePhotos, row=m.quoteRow, go=source, id=m.id)
-      Paras(paras=g.paras)
+      Paras(paras=g.paras, blue=blue)
 
 // Markdown in blocks (Para): a list item's bullet hangs 18 points before its words, each level 18 points in.
 component Paras
   props
     paras: Para[]
+    // On the blue bubble of the person: a code block is a darker well and a table's hairlines are white, and a table
+    // runs to the sides of the bubble, not of the screen.
+    blue: bool
   view
     column
       for b in paras key=b.key
@@ -138,13 +155,13 @@ component Paras
         // points; a short table shares out what it lacks of 330 among its columns, and its rows are as wide as the text, so the hairlines end at its right edge); a table that is wider than the screen scrolls sideways, and the next column shows at the
         // edge. A long cell wraps in its column and a row is as high as its tallest cell.
         else if b.kind == "code"
-          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()
+          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=(blue ? bubbleWell() : graySoft())
             text b.text font="-exact-subheadline" font-family="ui-monospace" white-space="pre" padding=12
         else if b.kind == "table"
-          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space margin-left=-24 margin-right=-24 testId="table"
-            column padding="0px 24px" box-sizing="border-box" min-width="100%"
+          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space margin-left=(blue ? -15 : -24) margin-right=(blue ? -15 : -24) testId="table"
+            column padding=(blue ? "0px 15px" : "0px 24px") box-sizing="border-box" min-width="100%"
               for r in b.rows key=r.key
-                row align-items="flex-start" align-self="stretch" min-width=r.span border-top-width=(r.key == "0" ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+                row align-items="flex-start" align-self="stretch" min-width=r.span border-top-width=(r.key == "0" ? 0 : 0.5) border-top-style="solid" border-top-color=(blue ? bubbleHair() : hair())
                   for c in r.cells key=c.key
                     text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") opacity=(c.strong ? 0.6 : 1) font-variant-numeric="tabular-nums" flex-grow=0 flex-shrink=0 width=c.w padding="8px 16px 8px 0px" box-sizing="border-box" class=Breaks
         else
@@ -173,6 +190,8 @@ component Bubble
     still: bool
     // The one bar (canvas v5 "Plain talk"): the person's lines are quiet gray capsules, not the ink bubble.
     plain: bool
+    // Increase Contrast is on: the bubble of the person is the deeper blue.
+    sharp: bool
     // No author line: one agent writes, so its name is implied (the one bar's chats). A message of the person's
     // side that names who wrote it (Coconuts for the person) keeps its line.
     titled: bool
@@ -198,18 +217,28 @@ component Bubble
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=(m.mine ? 12 : 0) testId=`author-${m.id}`
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
-      // As Messages: the person's bubble is at most 75% of the width between the margins, round at 18, in the ink of
-      // a bubble (`bubbleFill`: soft black, the raised level in dark mode), and only the last bubble of a group has
-      // the small corner (`tail`); bubbles of one message sit 2 points apart. An agent's blocks (`bubbles`) are
-      // paragraphs 10 points apart at the full width. Each block is pressed and held on its own.
-      column gap=(m.mine ? 2 : 10) align-items=(m.mine ? "flex-end" : "stretch") align-self=(m.mine ? "auto" : "stretch") max-width=(not m.mine ? "100%" : (plain ? "87%" : "75%")) position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
+      // The person's bubble, in the blue of Messages (`bubbleFill`) with white words. Its shape is the owner's
+      // reference (2026-12-11, "rounded and padding and margin like so. and line height and font size", measured from
+      // the picture): round at 20 on every corner, so the small corner of the last bubble of a group is gone; the words
+      // 10 points from its top and foot and 15 from its sides; body size, with lines 1.5 times the size apart (25.5
+      // points at the default size); at most 79% of the width between the margins, which is 283 points of a 402 point
+      // screen, as the long message of the picture is. Bubbles of one message sit 2 points apart. An agent's blocks (`bubbles`) are paragraphs 10 points
+      // apart at the full width, in the line height of the body role. Each block is pressed and held on its own.
+      column gap=(m.mine ? 2 : 10) align-items=(m.mine ? "flex-end" : "stretch") align-self=(m.mine ? "auto" : "stretch") max-width=(not m.mine ? "100%" : (plain ? "87%" : "79%")) position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
         for g, i in m.bubbles key=g.key
           // Messages (iOS 26, measured frame by frame: exact-look/metrics.md) grows a held bubble about 5 percent while
           // the finger holds it; the host eases it there on its press curve. Reduce Motion keeps it still.
-          column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : bubbleFill()) color=(m.mine and not plain ? onBubble() : primary()) accent-color=(m.mine and not plain ? onBubble() : ink()) testId=`message-${m.id}-${g.key}`
+          column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(not m.mine ? "0px" : plain ? "7px 12px" : "10px 15px") border-radius=20 box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : bubbleFill(sharp)) color=(m.mine and not plain ? onBubble() : primary()) accent-color=(m.mine and not plain ? onBubble() : ink()) testId=`message-${m.id}-${g.key}`
             :active
               -exact-press-scale = (still ? 1 : 1.048)
-            BubbleWords(m=m, g=g, first=(i == 0), source=source)
+            // The line height of the blue bubble is on a box of its own with a fixed value, and the agent's words say
+            // none: a line height that the data decides ("normal" for the agent) stops the web build, whose first
+            // run has no `CSS.supports` to read a word with.
+            if m.mine and not plain
+              column line-height=1.5
+                BubbleWords(m=m, g=g, first=(i == 0), source=source, blue=true)
+            else
+              BubbleWords(m=m, g=g, first=(i == 0), source=source, blue=false)
         children
       // What the person looked at when they asked. A tap opens that page. Its touch reaches past its words at the sides
       // only: the bubble is over it and Delivered under it.
@@ -228,6 +257,8 @@ component Bubble
 
 // One photo (PhotoTileRow.tile): a tile of 280 by 180 points alone, 236 by 180 beside others, with its caption under it.
 // A photo alone whose size the Mac knows keeps its shape, from 140 to 360 points high, as Messages shows a picture.
+// It is round at 20, as the bubble of the person is (the owner's reference, 2026-12-11, whose photo and bubble share one corner),
+// and so is the button around it, so the wash of a press or of a pointer over it keeps the corner.
 // A hairline keeps the edge of a white picture on the white page. A photo that loads shows the coconut that waits, still
 // under Reduce Motion (`still`), and one that did not load says so; a tap opens a photo that has loaded, and a tap on one
 // that did not load tries again (`retry`). The tile keeps its full strength while no tap opens it (`opacity=1`, which
@@ -251,8 +282,8 @@ component PhotoTile
     else
       open()
   view
-    button press=tap disabled=(photo.state == "loading") opacity=1 appearance="none" display="flex" flex-direction="column" gap=4 padding=0 width=w flex-shrink=0 text-align="start" aria-label=(photo.caption != "" ? `Photo, ${photo.caption}` : "Photo") testId=`photo-${photo.key}`
-      column width=w height=h box-sizing="border-box" border-radius=12 border-width=1 border-style="solid" border-color=line() overflow="hidden" background-color=surface() align-items="center" justify-content="center"
+    button press=tap disabled=(photo.state == "loading") opacity=1 appearance="none" display="flex" flex-direction="column" gap=4 padding=0 width=w flex-shrink=0 border-radius=20 text-align="start" aria-label=(photo.caption != "" ? `Photo, ${photo.caption}` : "Photo") testId=`photo-${photo.key}`
+      column width=w height=h box-sizing="border-box" border-radius=20 border-width=1 border-style="solid" border-color=line() overflow="hidden" background-color=surface() align-items="center" justify-content="center"
         if photo.state == "ready"
           image photo.src width=w height=h object-fit="contain" aria-hidden=true testId="photo-image"
         else if photo.state == "failed"
@@ -517,6 +548,16 @@ style SheetAct
   justify-content="center"
   min-height=44
   padding="0px 4px"
+// The action that confirms a sheet where it is the prominent button (`buttonStyle="filled"`): on the hosts that draw the
+// head as written, the platform's filled button in the accent that the button names, 36 points high as a small
+// control. An iPhone draws its own prominent bar item. It names no corner: a native button refuses one.
+style SheetGo
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  min-height=36
+  padding="0px 16px"
+  font-weight=600
 // The name of a sheet: in the middle of the head, whatever stands at its sides (90 points are kept for each button), at
 // the size of a UIKit bar's title: the headline size, which stops at its 17 points. A name too wide for the room is
 // drawn smaller until it fits, as a UIKit title is.
@@ -753,7 +794,7 @@ component IssuePage
         text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.author != "" ? ` · ${item.author}` : ""}${item.labels.length > 0 ? ` · ${item.labels.join(", ")}` : ""}` font="-exact-footnote" line-height=(16 / 13) color=quiet() class=Breaks testId="issue-meta"
       if item.body.length > 0
         column line-height=(24 / 17) testId="issue-body"
-          Paras(paras=item.body)
+          Paras(paras=item.body, blue=false)
       if item.tasks.length > 0
         column gap=12 testId="issue-tasks"
           for t in item.tasks key=`${t.index}`
@@ -764,7 +805,7 @@ component IssuePage
         column gap=4 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`issue-comment-${c.key}`
           text `${c.author} · ${compactAge(c.at, now, offset)}` font="-exact-footnote" line-height=(16 / 13) color=quiet()
           column line-height=(24 / 17)
-            Paras(paras=c.body)
+            Paras(paras=c.body, blue=false)
       children
 
 // One look for a thing that a person presses: Liquid Glass (`backgroundMaterial="glass"`), with the same size, the same
@@ -941,7 +982,8 @@ component ChatLine
           text title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0 testId=`${test}-title`
           text time font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         if preview != ""
-          text preview font="-exact-subheadline" line-height=(20 / 15) color=(unread ? primary() : quiet()) line-clamp=2 class=Breaks testId=`${test}-preview`
+          // Gray, read or unread (the owner, 2026-12-11), as Messages and Mail: the dot, the wash and the name say unread.
+          text preview font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks testId=`${test}-preview`
         children
 
 // The result list of the bar, as the search of Messages. With no words it shows the newest chats, and a drag
