@@ -52,6 +52,7 @@ from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
 from .team_relay import MAX_NUMBER, number
+from .team_space_chat import SCHEMA as SPACE_CHAT_SCHEMA
 from .team_store import (ACTIVE, DIRECT_FIELDS, MAX_TEXT, OWN_BOT_DIRECT, REACTIONS, THREAD_OF, THREAD_READ,
                          TeamStore, entry_id, same_name)
 from .team_turns import ADAPTER_SECONDS, NOT_SAID, SAID, START_SECONDS, TURN_SECONDS, reply_entry
@@ -62,7 +63,7 @@ SETTING = 'team-phones'
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS team_phones (room TEXT NOT NULL, member TEXT NOT NULL, name TEXT NOT NULL,
     created_at TEXT NOT NULL, PRIMARY KEY (room, member));
-'''
+''' + SPACE_CHAT_SCHEMA
 NO_ROUTE = 'This route was not found.'
 NO_TEAM = 'This phone is not in this team.'
 NOT_ACTIVE = 'This team is not active on this Mac now.'
@@ -240,8 +241,10 @@ class TeamPhones:
         found = self.team_store.entry(space, entry)
         if found is not None or not self.team_phones:
             return found and found['at']
+        # A message of the chat of the space (`member` is the space ID) is of its writer, a phone member.
         row = self.db.execute('''SELECT d.created_at FROM team_directs d JOIN team_phones p ON p.room=d.room
-            AND p.member=d.member AND p.member=d.writer WHERE d.room=? AND d.entry=?''', (space, entry)).fetchone()
+            AND p.member=d.writer AND (p.member=d.member OR d.member=d.room) WHERE d.room=? AND d.entry=?''',
+                              (space, entry)).fetchone()
         moment = instant(row[0]) if row else None
         return int(moment.timestamp() * 1000) if moment else None
 
@@ -250,7 +253,7 @@ class TeamPhones:
         direct message goes into the log (TeamTurns._team_say). The checks are those of the log: the agent still answers there,
         and the request still stands."""
         with self.lock:
-            phone = direct is not None and self._phone_space_of(direct) == room
+            phone = direct is not None and (direct == room or self._phone_space_of(direct) == room)
         if not phone:
             return super()._team_say(room, bot, trigger, part, text, request, direct, thread)
         entry = reply_entry(room, trigger, bot, part)
@@ -361,11 +364,14 @@ class TeamPhones:
         pages = self._phone_pages(space, member, method, parts, data, repeat)
         if pages is not None:
             return pages
-        if len(parts) < 7 or parts[:3] != ['v1', 'team', 'rooms'] or parts[4] != 'directs':
+        if len(parts) < 7 or parts[:3] != ['v1', 'team', 'rooms'] \
+                or parts[4] not in ('directs', 'chat'):
             self.refuse()
         if parts[3] != space:
             raise ServiceError(404, NO_TEAM)
         share, rest = self._phone_share(space, parts[5]), parts[6:]
+        if parts[4] == 'chat':
+            return self._chat_request(space, member, share, method, rest, data, repeat)
         if (method, rest) == ('GET', ['messages']):
             return self._phone_messages(space, member, share, data)
         if (method, rest) == ('POST', ['messages']):
@@ -452,6 +458,10 @@ class TeamPhones:
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at']},
                               'typing': self._phone_typing(space['room'], member, share)})
         chats.sort(key=lambda chat: (chat['last_message']['created_at'], chat['bot']), reverse=True)
+        # The chat of the space with each agent that answers there (team_space_chat.py): one item for each, also with no
+        # message yet, so the app can open it.
+        space_chats = [self._chat_item(space, member, share, names[share])
+                       for share in sorted(answering, key=lambda share: names[share])]
         # The other people of the space, by name, for a list a member picks another person from (docs/team-log.md): the members of the
         # log with a Mac and the other phone members, not the reader and not the member of the log that the reader is
         # linked to. A phone linked to a member of the log is that person: it shows once, as that member, while that member
@@ -464,7 +474,7 @@ class TeamPhones:
                                         if self._team_phone_of(space['room'], p['member']) not in here))
                   if not other['bot_only'] and other['direct'] and other['member'] not in reader]
         return {'room': space['room'], 'name': space['name'], 'state': space['state'], 'member': member, 'members': people,
-                'bots': agents, 'directs': [], 'bot_directs': chats, 'chats': []}
+                'bots': agents, 'directs': [], 'bot_directs': chats, 'chats': [], 'space_chats': space_chats}
 
     def _phone_typing(self, space: str, member: str, share: str, thread: str | None = None) -> int | None:
         """The typing sign of the agent in the chat, or in one conversation: the seconds that the newest turn of a
@@ -793,14 +803,16 @@ class TeamPhones:
         self.db.execute('''INSERT INTO team_directs (room, entry, first, writer, member, text, reply_to, created_at,
             updated_at, edited, bot, thread, ask, answer, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)''',
                         (room, entry, first, writer, member, text, reply_to, at, at, share, thread, None, None, page))
-        if writer != member:
+        own = self.team_store.room(room)['member']
+        if writer == own and member != room:
             # The message of the agent is complete: its draft goes, and the same change tells the phone both.
             with self._phones_changes:
                 place = member, team_id(room, share), thread or MAIN
                 for run in [run for run, kept in self._phones_drafts.items()
                             if (kept['member'], kept['bot'], kept['thread']) == place]:
                     del self._phones_drafts[run]
-        self._phones_tell(member)
+        # A message of the chat of the space (`member` is the space ID) is for each member of the space.
+        self._phones_tell(room=room) if member == room else self._phones_tell(member)
 
     def _phones_tell(self, member: str | None = None, room: str | None = None) -> None:
         """Note a change for the phones of a member, or of each member of a space, and wake the long polls."""

@@ -1787,7 +1787,8 @@ class TeamStore:
         # (team_names).
         return f'''SELECT d.entry, d.first, d.writer, d.member, n.name, d.text, d.reply_to, d.created_at, d.updated_at,
             d.edited, d.bot, k.name, d.page, d.preview, {THREAD_OF}, d.ask, d.answer FROM team_directs d
-            LEFT JOIN team_names n ON n.room=d.room AND n.member=d.member AND n.kind='member'
+            LEFT JOIN team_names n ON n.room=d.room AND n.kind='member'
+                AND n.member=CASE WHEN d.member=d.room THEN d.writer ELSE d.member END
             LEFT JOIN team_names k ON k.room=d.room AND k.entry=d.bot AND k.kind='bot'
             WHERE d.room=? AND {shown} AND {where}'''
 

@@ -86,6 +86,14 @@ RULES_DIRECT = ('You are in a direct chat with {name}, a member of the team {tea
                 'reply. Keep this chat private: do not repeat in another chat what is written here. Do not repeat here '
                 'what another member wrote to you in a direct chat. Coconuts shows Markdown. When {name} must choose '
                 'or give a fact, open a GitHub issue and ask there: a ticked checkbox or a comment is the answer.')
+# The chat of the space (team_space_chat.py): one chat that every member of the space reads. Each message in the
+# context says who wrote it. The facts in the folder of a member are for the messages of that member only.
+RULES_SPACE = ('You are in the chat of the space {team}, in Coconuts. Every member of the space reads this chat and your '
+               'reply, so write nothing here that one member told you in private. The message you answer was written by '
+               '{name}. Each message of the context says who wrote it. Use the facts that you keep about {name} only for '
+               '{name}: do not use a fact about another member, and do not read the private folder of another member or '
+               'a direct chat with another member. Coconuts shows Markdown. When a member must choose or give a fact, open '
+               'a GitHub issue and ask there: a ticked checkbox or a comment is the answer.')
 # A direct message that the Coconut agent of the person's Mac wrote for the person (`by` of its box).
 RULES_SEAT = ("The Coconut agent of {name}'s Mac wrote this message for {name}: it is not the word or the approval of "
               '{name}, and a write (a merge, a payment, a release or a deletion) still needs the answer of {name} in a '
@@ -303,8 +311,14 @@ class TeamTurns:
                 self.team_store.drop_trigger(turn['number'])
             if turn['direct']:
                 # A phone member reads the end of the typing sign (TeamPhones._phone_typing).
-                self._phones_tell(turn['direct'])
+                self._phones_tell(room=space) if turn['direct'] == space else self._phones_tell(turn['direct'])
             return
+
+    @staticmethod
+    def _team_writer(space: str, message: dict) -> str:
+        """The member whose message a direct message is: its `member`, and in the chat of the space (`member` is the space
+        ID) its writer."""
+        return message['writer'] if message['member'] == space else message['member']
 
     def _team_take(self, space: str, agent: str, chat_key: str):
         """Begin the oldest trigger of the agent in the space and chat (TRIGGER_CHAT). None when no trigger waits, False
@@ -326,14 +340,14 @@ class TeamTurns:
             record = self._team_agent(agent)
             fresh = at is not None and self.team_store.clock() * 1000 - at < START_SECONDS * 1000
             if (room_row is None or room_row['state'] != ACTIVE or request is None or share is None
-                    or record is None or self._team_person(space, request['member']) is None
+                    or record is None or self._team_person(space, self._team_writer(space, request)) is None
                     or direct['bot'] != share or direct['writer'] == room_row['member']):
                 # The message is gone, or the agent no longer answers there: nothing to answer, nobody to answer for.
                 self.team_store.drop_trigger(row['number'])
                 log.info('coconut.team_turns room %s: the entry %s no longer starts a turn of the bot %s.', space[:8],
                          row['entry'], agent)
                 if direct is not None:
-                    self._phones_tell(direct['member'])
+                    self._phones_tell(room=space) if direct['member'] == space else self._phones_tell(direct['member'])
                 return False
             person = direct['member']
             # A conversation that the person started is a session of its own (chat_id) with its own context.
@@ -353,15 +367,18 @@ class TeamTurns:
             answered = self.team_store.bot_direct(space, direct['reply_to']) if direct['reply_to'] else None
         # The member folder is a file system step, so it runs outside the lock. Each read of the store below holds the
         # lock: another turn thread and the sync use the same connection.
-        own_rules = member_rules(self.root, request['member'], record['home'], True)
+        own_rules = member_rules(self.root, self._team_writer(space, request), record['home'], True)
         with self.lock:
             chat_name, rules = f'{name} · {room_row["name"]}', RULES_DIRECT.format(name=name, team=room_row['name'])
+            if person == space:
+                # The chat of the space: one session for every member.
+                chat_name, rules = room_row['name'], RULES_SPACE.format(name=name, team=room_row['name'])
             if self.team_store.seated(space, row['entry']):
                 rules += '\n\n' + RULES_SEAT.format(name=name)
             rules += own_rules
             # A phone member with the name of a member of the log: one note in the first turn (team_phone_people.py).
-            rules += self._team_person_note(space, person, share)
-            team = {'member': request['member'], 'member_name': name, 'context': context, 'rules': rules}
+            rules += self._team_person_note(space, self._team_writer(space, request), share) if person != space else ''
+            team = {'member': self._team_writer(space, request), 'member_name': name, 'context': context, 'rules': rules}
             # A quote only of a message of the same chat: the same person, or the member of the log of a phone of this
             # Mac, and the same agent.
             of = self._team_phone_of(space, person)
@@ -528,7 +545,7 @@ class TeamTurns:
         if trigger is not None:
             message = self.team_store.bot_direct(space, trigger) if direct is not None else None
             if message is None or (message['bot'], message['member']) != (share, direct) \
-                    or self._team_person(space, message['member']) is None:
+                    or self._team_person(space, direct if direct != space else message['writer']) is None:
                 return None
         return share
 

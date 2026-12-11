@@ -171,7 +171,8 @@ class TeamPhonePush:
         """A message of an agent into the chat of a phone member waits SETTLE seconds, then notifies. A question is a
         GitHub issue (docs/issues.md), so this Mac notifies no question. The caller holds the lock."""
         super()._phone_write(room, entry, writer, member, share, text, reply_to, thread, page)
-        if writer != member:
+        # The chat of the space (`member` is the space ID) sends no notification yet (team_space_chat.py).
+        if writer != member and member != room:
             self._push_later(SETTLE, room, member, share, entry, None, 0)
 
     def _push_settings(self, member: str, data: dict | None = None) -> dict:

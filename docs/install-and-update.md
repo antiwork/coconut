@@ -173,7 +173,7 @@ The state answer of the service (`GET /v1/state`) has `has`: what a person can d
 
 ### Let the agent answer in its direct chats
 
-Each member of the spaces of the agent can then write to the agent in a direct chat, and the agent answers there. A space has no chat for everyone. It is one command for each agent, and you run it. Coconuts never does this by itself, and it never starts, stops or restarts your agent runner.
+Each member of the spaces of the agent can then write to the agent in a direct chat, and the agent answers there. A space also has one chat of the agent that all phone members share. It is one command for each agent, and you run it. Coconuts never does this by itself, and it never starts, stops or restarts your agent runner.
 
 1. Run `coconut team connect-chat Reporter`. It changes nothing yet. It prints what it would do: it sets the chat flag of the agent in the Coconuts service. It changes no file in the agent folder.
 2. Run `coconut team connect-chat Reporter --confirm`. Expect `The team chat of Reporter is connected.`

@@ -73,6 +73,7 @@ from .team_phone_pages import TeamPhonePages
 from .team_phone_people import TeamPhonePeople
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
+from .team_space_chat import TeamSpaceChat
 from .team_sync import TEAM_EVENT
 from .usage import Usage, open_turn_usage
 from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts
@@ -150,7 +151,7 @@ def code_version(project: Path) -> str | None:
 
 
 class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
-              TeamPhones, TeamTurns, Documents, Team, Usage):
+              TeamPhones, TeamSpaceChat, TeamTurns, Documents, Team, Usage):
     """The one service object. server.Handler serves it with Handler._service_routes."""
 
     # An update waits for a running turn of an agent (TeamTurns._team_poll_drain, host.drain_for_update).
@@ -160,7 +161,8 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
     # (TeamPhoneFiles._phone_layout), its notification settings and work hours (team_phone_push.py) and the list of
     # pages (_phone_library), and its deleted chats (TeamPhones._phone_threads). `phone_request` serves no choice of a
     # main agent.
-    has = {'layout': True, 'main_agent': False, 'deleted_chats': True, 'work_hours': True, 'all_pages': True}
+    has = {'layout': True, 'main_agent': False, 'deleted_chats': True, 'work_hours': True, 'all_pages': True,
+           'space_chat': True}
 
     def __init__(self, data_dir, phones: bool = False):
         self.root, self.process_lock = take_data_folder(data_dir)
