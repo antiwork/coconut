@@ -35,8 +35,8 @@ encrypted between your iPhone and your Mac. The relay cannot read your private m
 <p>When you set up push notifications, your iPhone sends a device ID and an Apple push token to the relay. The relay
 checks that the request comes from Coconuts. It stores the identifiers to deliver notifications through Apple Push
 Notification service. Your Mac encrypts each preview so only your iPhone can read it.</p>
-<p>You can turn off notifications in iOS Settings. The relay keeps the device ID and push token until you delete the
-app or ask us to remove them.</p>
+<p>You can turn off notifications in iOS Settings. The relay deletes the device ID and push token after 180 days without a
+notification, and sooner when Apple reports that the app is no longer installed.</p>
 
 <h2>Teams</h2>
 <p>When you join a team, the Macs of its members exchange the messages and pages that you share with it, encrypted
