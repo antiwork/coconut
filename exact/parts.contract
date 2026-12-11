@@ -249,10 +249,10 @@ component PhotoTile
       if photo.caption != ""
         text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w class=Breaks
 
-// Every switch of the app: on, the system green of iOS (light #34c759, dark #30d158), as UISwitch draws it; off, the
-// system's gray track. The knob is white. The root's black accent must not reach it, so the switch sets its own.
-// The web draws it so. Exact's iOS host (2026-12-04) still draws the root's black: in a grouped list it sets
-// `onTintColor` to UIKit's dynamic tint, which resolves to the accent of `main`.
+// Every switch of the app, drawn by the contract so that it reads the same on every host: on, the system green of iOS
+// (light #34c759, dark #30d158); off, the system's gray track (light #e9e9ea, dark #39393d). The knob is white.
+// Exact's iOS host draws a native switch in the root's black accent whatever `accent-color` says (it maps any
+// accent to UIKit's tint), and a black track hides the knob, so the app draws its own. Size is UISwitch's: 51 by 31.
 component Switch
   props
     on: bool
@@ -260,7 +260,8 @@ component Switch
     label: string
     id: string
   view
-    input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
+    button press=change(not on) appearance="none" display="flex" align-items="center" justify-content=(on ? "flex-end" : "flex-start") width=51 height=31 padding=2 box-sizing="border-box" border-radius=16 flex-shrink=0 background-color=(on ? "light-dark(#34c759, #30d158)" : "light-dark(#e9e9ea, #39393d)") aria-label=label aria-checked=on role="switch" testId=id
+      column width=27 height=27 border-radius=14 background-color="#ffffff" aria-hidden=true
 
 // The About line at the top of the field, inside its glass as ReplyLine: what the words are about (a page)
 // as one plain quiet line, and one small glass control with an x that sends the words without it (a touch area of 44).
