@@ -1844,6 +1844,11 @@ component Coconut
                   // leading side of iOS is for Back). A glass capsule as the plus button, the name and a small chevron; a
                   // tap opens the space menu under it. It floats: the list scrolls under its glass. A phone that is not
                   // paired has no space yet. The search of the bar has no space, so it has no capsule.
+                  // The eye at the leading side (Home is the root, so it has no Back): all chats of the agent, as Recent lists them.
+                  if mode != "pair" and not searching
+                    row position="absolute" top="var(--exact-safe-area-inset-top)" left=16 z-index=3 pointer-events="none"
+                      button press=openRecent appearance="none" -exact-press-haptic="impact-soft" display="flex" align-items="center" justify-content="center" min-height=44 min-width=44 border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" aria-label="All chats" testId="chats-eye"
+                        image "symbol:sf/eye" font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
                   if mode != "pair" and not searching
                     row position="absolute" top="var(--exact-safe-area-inset-top)" right=16 z-index=3 pointer-events="none"
                       button popovertarget="space-menu" appearance="none" -exact-press-haptic="impact-soft" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 16px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" testId="space-button"

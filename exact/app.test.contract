@@ -528,6 +528,7 @@ test "the space menu of Home opens Settings"
   clock data
   clock settle
   expect text "space-button" == "Acme"
+  expect tree has "chats-eye"
   tap "space-button"
   clock settle
   tap "space-settings"
