@@ -1,6 +1,6 @@
 # Pages of the Library
 
-An agent saves a page with `coconut page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. A page is Markdown or HTML. Coconuts sets the font, the colors and the space of a Markdown page: the agent writes the words, the numbers and the blocks, and the rules below make it look right. An HTML page is a screen that the agent designs itself ("An HTML page").
+An agent saves a page with `coconuts page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. A page is Markdown or HTML. Coconuts sets the font, the colors and the space of a Markdown page: the agent writes the words, the numbers and the blocks, and the rules below make it look right. An HTML page is a screen that the agent designs itself ("An HTML page").
 
 ## Save a page
 
@@ -9,7 +9,7 @@ An agent saves a page with `coconut page save` (`references/cli.md`). The member
 - `format`: `markdown` or `html`. The content: at most 512 KB. `summary`: one line of at most 200 characters, for example "412 signups today, up 9%".
 - `audience`: always `team`. Each page of an agent is for its spaces.
 - The command cannot set or clear the end date of a page. A save keeps the end date that the page has.
-- `coconut page delete` deletes a page with all its versions. Never read the bridge file of Coconuts yourself.
+- `coconuts page delete` deletes a page with all its versions. Never read the bridge file of Coconuts yourself.
 
 ## The blocks of a Markdown page
 
@@ -162,7 +162,7 @@ A save of a Markdown page always works. When the page breaks one of five rules, 
 
 ## Pages as files
 
-On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`: `page.json` (the title, the format, the version and the other fields) and `page.md` or `page.html` (the content). The folder is in the folder of the space that a person set for your agent, else in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconuts next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with `coconut page save`.
+On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`: `page.json` (the title, the format, the version and the other fields) and `page.md` or `page.html` (the content). The folder is in the folder of the space that a person set for your agent, else in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconuts next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with `coconuts page save`.
 
 ## A guide for one kind of page
 

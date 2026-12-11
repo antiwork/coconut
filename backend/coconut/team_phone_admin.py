@@ -1,4 +1,4 @@
-"""`coconut phones`: list the phone members and their phones, and remove one phone or one member.
+"""`coconuts member`: list the phone members and their phones, and remove one phone or one member.
 
 The command writes the store directly, so it works while the service runs or is stopped, and with the setting
 `team-phones` on or off. A removal takes effect at once: the service reads the device of each request from the store
@@ -54,7 +54,7 @@ def relay_full(db, root, peer: str | None = None) -> str | None:
     if row is None:
         return None
     return (f'The relay of this Mac keeps {RELAY_PHONES} phones at most. One more phone would disconnect the oldest '
-            f'one, the phone {row[0]} of {row[1]}. Remove it first with coconut phones remove {row[0]}.')
+            f'one, the phone {row[0]} of {row[1]}. Remove it first with coconuts member remove {row[0]}.')
 
 
 def phones(db) -> list[dict]:
@@ -100,7 +100,7 @@ def remove(db, target: str) -> dict:
             result = {'removed': 'phone', 'device': target, 'member': owner['member'], 'name': owner['name'],
                       'deleted': deleted}
         else:
-            raise LookupError('No phone and no phone member of this Mac has this ID. Run coconut phones.')
+            raise LookupError('No phone and no phone member of this Mac has this ID. Run coconuts member.')
         result['peers'] = sorted(keys - {key for (key,) in db.execute('SELECT peer_key FROM devices')})
         db.execute('COMMIT')
     except BaseException:
@@ -147,8 +147,8 @@ def write_private(path: Path, value) -> None:
 
 
 def main(arguments: list[str]) -> int:
-    """`coconut phones [--json]` and `coconut phones remove <device ID or member ID> [--json]`."""
-    parser = argparse.ArgumentParser(prog='coconut phones')
+    """`coconuts member [--json]` and `coconuts member remove <device ID or member ID> [--json]`."""
+    parser = argparse.ArgumentParser(prog='coconuts member')
     parser.add_argument('--data-dir', required=True)
     parser.add_argument('action', nargs='?', choices=['remove'])
     parser.add_argument('target', nargs='?')

@@ -1,7 +1,7 @@
 """Usage of each agent by day, read from the rows of TURN_USAGE.
 
 Each row is one turn or one model call: the `usage` of a `done` event of the gateway (record_gateway_usage), a run that
-`coconut usage record` reports (record_outside_run), or a model call of Coconuts (decide.MODEL_CALLS). It has the tokens,
+`coconuts usage record` reports (record_outside_run), or a model call of Coconuts (decide.MODEL_CALLS). It has the tokens,
 the model, and the cost when the harness gives one (an estimate). A row without a cost gets an estimate from the price
 file (PRICES) when a report reads it. Coconuts opens no session store of a harness: the store of a harness is a copy.
 """
@@ -23,7 +23,7 @@ from .decide import MODEL_CALLS
 
 DEFAULT_DAYS = 30
 MAX_DAYS = 90
-# The days of the report that usage_summary slices: `coconut usage read` gives at most half of them, so a period has
+# The days of the report that usage_summary slices: `coconuts spend` gives at most half of them, so a period has
 # the period before it.
 USAGE_DAYS = 84
 # A report keeps its answer this long. The app asks again when a page opens.
@@ -425,7 +425,7 @@ class UsageRecord:
         self.record_turn_usage(turn_id, chat_id, data['harness'], data, started_at, starter=starter)
 
     def _usage_agent(self, ref: str) -> tuple[str, str]:
-        """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
+        """The ID and the name of the agent that a path names: by ID, else by name, as `coconuts agent` shows it (case and
         canonical form of the text do not matter). Several agents can have one name, for example a deleted one and a
         new one: the tool does not guess, it asks for the ID. An archived agent counts."""
         from .service_base import ServiceError
@@ -447,15 +447,15 @@ class UsageRecord:
                      for name in [named(bot)] if same(name) == same(ref)]
         if len(found) > 1:
             raise ServiceError(409, f'More than one agent of this Mac has the name {ref}. Nothing changed. Run '
-                               'coconut usage record --agent <ID> with one of these IDs: '
+                               'coconuts usage record --agent <ID> with one of these IDs: '
                                + ', '.join(agent[0] for agent in found) + '.')
         if not found:
-            raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run coconut team --json (field '
+            raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run coconuts space --json (field '
                                'mac_bots) to see them.')
         return found[0]
 
     def record_outside_run(self, ref: str, data) -> dict:
-        """`POST /v1/agents/<name or ID>/usage` (`coconut usage record`): the usage of one run that Coconuts did not
+        """`POST /v1/agents/<name or ID>/usage` (`coconuts usage record`): the usage of one run that Coconuts did not
         start, for example a helper `mote` that a script of the agent starts. It is a bridge: when Coconuts starts helpers through
         its runner, the runner records them, and this route goes.
 
@@ -542,7 +542,7 @@ class Usage(UsageRecord):
             return report, rows
 
     def usage_summary(self, days=7) -> dict:
-        """coconut_read_usage and `coconut usage read` (GET /v1/agents/usage): the spend of the last `days` days. The
+        """coconut_read_usage and `coconuts spend` (GET /v1/agents/usage): the spend of the last `days` days. The
         tool reads the usage and does the sums; the guide (skills/coconut/references/spend-page.md) says what a Spend
         page shows. Any agent can use it, for example to answer a question in a chat. Each row of `starters` has
         `name`: the name of the member with that ID (member_names), else None. It slices the report of the app

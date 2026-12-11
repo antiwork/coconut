@@ -1,11 +1,12 @@
-// The `coconut` tool in Coconut.app/Contents/Helpers. The login item runs `service`. A person or an agent runs `pair`,
-// `status` and `team`. A word that is not a command, an unknown flag or a wrong number of arguments prints one line and
-// exits with 64.
+// The `coconuts` tool in Coconut.app/Contents/Helpers. `coconut` is a second name of the same tool. The login item
+// runs `service`. A person or an agent runs the other commands: one noun, then a verb (`coconuts space join`), and the
+// noun alone lists. The nouns are the words that the app shows: space, member, agent, chat, page, spend. A word that is
+// not a command, an unknown flag or a wrong number of arguments prints one line and exits with 64.
 import CoconutKit
 import Foundation
 
 /// One command of the tool: its forms and what it does, one example, and the words that it takes. `flags` nil means
-/// that the command reads its own words (team, usage, page, confine).
+/// that the command reads its own words (space, member, chat, usage, page, confine).
 struct Command {
     let name: String
     let text: String
@@ -14,73 +15,112 @@ struct Command {
     var arguments: ClosedRange<Int> = 0...0
     /// Only the app and its login items run it. The help lists it under "For the app only".
     var appOnly = false
+    /// An earlier name. It works as before, and the list of the help does not show it.
+    var earlier = false
 }
 
 let commands = [
     Command(name: "status", text: """
           status [--json]
                     Print the version, the update settings, the last update check and error, and the state of the
-                    service, the relay, the agents and each team. --json prints the service state as JSON.
-        """, example: "coconut status --json", flags: ["--json"]),
+                    service, the relay, the agents and each space. --json prints the service state as JSON.
+        """, example: "coconuts status --json", flags: ["--json"]),
     Command(name: "update", text: """
           update [--wait] [--json]
                     Check for a newer Coconut.app now, and install it. Prints the result and returns when the install
                     starts: the service updates after its running agent work finishes, also the turn that ran this
-                    command. Run coconut status later to see the end. --wait waits for the end (not inside an agent
+                    command. Run coconuts status later to see the end. --wait waits for the end (not inside an agent
                     turn). --json prints only the result as JSON: outcome, version, before and message.
-        """, example: "coconut update", flags: ["--wait", "--json"]),
+        """, example: "coconuts update", flags: ["--wait", "--json"]),
     Command(name: "settings", text: """
           settings [--json]
                     Print the update settings.
           settings automatic-updates on|off [--json]
                     Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
-          settings team-phones on|off
-                    Let the phones of the members of the teams of this Mac pair with coconut pair <code> <member>,
-                    or stop them. The service starts again, and with the phones on it runs the relay sidecar. The
-                    command waits for that, and exits with 1 when it fails.
-        """, example: "coconut settings automatic-updates on", flags: ["--json"], arguments: 0...2),
-    Command(name: "pair", text: """
-          pair <code> <member> [<team>] [--of <member ID>]
-                    With the phones of the members on: pair the phone that shows this code for this member of a
-                    team. <team> names the team when the Mac has more than one. The member then writes to the agents
-                    of this Mac in a private chat. A new name makes a new member. For one more phone of a member, give
-                    its member ID (coconut phones) as <member>. --of with the member ID of a member of the team with a
-                    Mac links a new member to that person: the phone is that person in the list of the space, in
-                    place of a second member.
-        """, example: "coconut pair <the code on the phone> <member>", arguments: 2...3),
-    Command(name: "pair-link", text: """
-          pair-link <member> [<team>] [--of <member ID>] [--json]
-                    With the phones of the members on: make a one-time pairing link for a phone of this member,
-                    and show it as a QR code. The camera of the phone reads the code and opens Coconuts, which
-                    pairs. Prints the link, the code, the path of a PNG of the code and the expiry, then waits
-                    until the phone pairs. The link works once, for ten minutes: give it only to that member.
-                    <member>, <team> and --of are as in pair. --json prints the link, the PNG path and the expiry
-                    as JSON and does not wait.
-        """, example: "coconut pair-link <member>", flags: ["--json"], arguments: 1...2),
-    Command(name: "phones", text: """
-          phones [--json]
-                    Print each phone member of the teams of this Mac, with the member ID and the ID of each phone.
-          phones remove <phone ID or member ID> [--json]
+          settings phones on|off
+                    Let the phones of the members of the spaces of this Mac pair (coconuts member pair and coconuts
+                    member invite), or stop them. The service starts again, and with the phones on it runs the relay
+                    sidecar. The command waits for that, and exits with 1 when it fails.
+        """, example: "coconuts settings automatic-updates on", flags: ["--json"], arguments: 0...2),
+    Command(name: "space", text: """
+          space [--json]
+                    Print the spaces of this Mac: the name, the state, the admin, the members, the agents and the sync
+                    error. --json prints the answer of the service as JSON.
+          space create <name> [--member-name <text>]
+                    Make a space. This Mac is its admin. --member-name is your name in the member list.
+          space join [--name <text>]
+                    Join a space with the invite link on standard input. The link is a secret: pipe it to the command.
+                    --name is the name of this Mac in the member list.
+          space leave [--confirm <name of the space>] [--space <name or ID>]
+                    Leave the space, and delete its copy and its keys on this Mac. Without --confirm, print what a
+                    leave does and the command for each space, and change nothing. The name after --confirm chooses
+                    the space. --space <ID> is necessary only when two spaces of this Mac have the same name.
+        """, example: "printf '%s\\n' '<the invite link>' | coconuts space join", flags: nil),
+    Command(name: "member", text: """
+          member [--json]
+                    Print each phone member of the spaces of this Mac, with the member ID and the ID of each phone.
+          member invite <name> [<space>] [--of <member ID>] [--json]
+                    With the phones on: make a one-time pairing link for a phone of this member, and show it as a QR
+                    code. The camera of the phone reads the code and opens Coconuts, which pairs. Prints the link,
+                    the code, the path of a PNG of the code and the expiry, then waits until the phone pairs. The
+                    link works once, for ten minutes: give it only to that member. A new name makes a new member.
+                    For one more phone of a member, give its member ID as <name>. <space> names the space when the
+                    Mac has more than one. --of with the member ID of a member of the space with a Mac links a new
+                    member to that person: the phone is that person in the list of the space, in place of a second
+                    member. --json prints the link, the PNG path and the expiry as JSON and does not wait.
+          member pair <code> <name> [<space>] [--of <member ID>]
+                    With the phones on: pair the phone that shows this code for this member. The member then writes
+                    to the agents of this Mac in a private chat. <name>, <space> and --of are as in member invite.
+          member remove <phone ID or member ID> [--json]
                     Remove one phone, or a member with all of its phones. The phone says at once that it is no
-                    longer paired, also after team-phones goes off and on. The chat of a removed member stays.
-        """, example: "coconut phones remove <member ID>", flags: ["--json"], arguments: 0...2),
-    Command(name: "usage", text: """
-          usage record --agent <name or ID> --harness <name> --model <ID> [--provider <name>] --input <N>
-                    --output <N> --cache-read <N> --cache-write <N> [--reasoning <N>] --started <Unix seconds>
-                    --ended <Unix seconds> --run <ID of the run> [--session <text>] [--json]
-                    Record the usage of one run that Coconuts did not start, for example a helper mote that a script
-                    of the agent starts, so the Spend page counts it under the agent. The same --run a second time
-                    changes nothing.
-          usage record --agent <name or ID> --from-mote-session <session .jsonl> [--json]
-                    Read the model, the tokens and the times from a mote session and its .usage file. The run is the
-                    name of the session file and its number of calls, so after a resume only the new calls count. An
-                    option given beside it replaces what the file says.
-          usage read [--days <N>]
-                    Print the spend of the agents of this Mac for the last N days (1 to 42, 7 when not given) as
-                    JSON: the total, each agent, model, harness and starter. An agent that Coconuts does not run
-                    reads it outside a turn for a Spend page.
-        """, example: "coconut usage record --agent Care --from-mote-session \"$MOTE_HOME/sessions/<session>.jsonl\"",
-            flags: nil),
+                    longer paired, also after the phones go off and on. The chat of a removed member stays.
+        """, example: "coconuts member invite <name>", flags: nil),
+    Command(name: "agent", text: """
+          agent status [--json]
+                    Print the harness that runs the agents of this Mac, and for each harness whether it is on this
+                    Mac and signed in.
+          agent new <name> [--home <path>]
+                    Declare an agent for the agent folder that it stands for. Without --home, the service takes its
+                    own agent folder.
+          agent add <agent> [--space <name or ID>]
+                    Add an agent of this Mac to the space. <agent> is the ID or the name of the agent. --space is
+                    necessary when this Mac is in more than one space.
+          agent remove <agent> [--space <name or ID>]
+                    Remove an agent of this Mac from the space.
+          agent connect-chat <agent> [--confirm]
+                    Let the agent answer each member of its spaces who writes to it. Without --confirm, print each
+                    change in the agent folder of the agent and change nothing. With --confirm, make the changes.
+                    Then restart the agent runner of the agent yourself.
+          agent disconnect-chat <agent>
+                    Take away what connect-chat added. Then restart the agent runner of the agent yourself.
+          agent folder
+                    Write the starter file that says who the agent is into the folder of the agent of this Mac,
+                    when that file is not there. It never changes a file that is there.
+          agent key [--stdin]
+                    Keep the key of a model for the harness, in a file that only you can read. In a terminal, the
+                    command asks for the key and does not show it. --stdin reads it from standard input: pipe it,
+                    and never give a key as an argument. No output has the key.
+          agent key --remove
+                    Remove that key.
+          agent use <harness>|off
+                    Choose the harness that runs the agents of this Mac, or turn the runner off. When the login
+                    item runs the service, the command waits for the running turns and starts the service again.
+          agent use <harness> --take-over, agent key --stdin --take-over
+                    On a Mac where a program of your own answers for an agent, use and key change nothing and
+                    say so. --take-over hands that agent to the runner of Coconuts: stop your program first.
+        """, example: "pbpaste | coconuts agent key --stdin", flags: nil),
+    Command(name: "chat", text: """
+          chat [--space <name or ID>] [--json]
+                    With the phones on: print each group chat of the space, with its ID, its members and its agent.
+                    --space is necessary when this Mac is in more than one space. --json prints the answer of the
+                    service as JSON: the chats in groups, and each phone member in people.
+          chat create <name> --creator <member> --with <member>[,<member>]... [--agent <name>]
+                    [--space <name or ID>] [--json]
+                    Make a group chat of phone members, as the member after --creator would on the phone. --with
+                    names the other members, with a comma between them. A member is a member ID (coconuts member),
+                    or a name that only one phone member of the space has. --agent puts an agent of the space in
+                    the chat, by its name. Without it, the chat has no agent.
+        """, example: "coconuts chat create Launch --creator Ada --with Ben,Cleo --agent Juno", flags: nil),
     Command(name: "page", text: """
           page save --home <agent folder> --key <key> --title <title> [--format markdown|html] [--summary <text>]
                     --audience team --file <path or -> [--json]
@@ -92,35 +132,27 @@ let commands = [
                     list of the pages. The service of today refuses it outside a turn.
           page delete --home <agent folder> --key <key> [--json]
                     Delete the page of the key with all its versions. A key with no page changes nothing.
-        """, example: "coconut page save --home \"$HOME/agents/care\" --key spend --title Spend --audience team --file spend.md",
+        """, example: "coconuts page save --home \"$HOME/agents/care\" --key spend --title Spend --audience team --file spend.md",
             flags: nil),
-    Command(name: "team", text: """
-          team [--json]
-                    Print the teams of this Mac: the name, the state, the admin, the members, the agents and the sync
-                    error. --json prints the answer of the service as JSON.
-          team create <name> [--member-name <text>]
-                    Make a space. This Mac is its admin. --member-name is your name in the member list.
-          team join [--name <text>]
-                    Join a team with the invite link on standard input. The link is a secret: pipe it to the command.
-                    --name is the name of this Mac in the member list.
-          team new-agent <name> [--home <path>]
-                    Declare an agent for the agent folder that it stands for. Without --home, the service takes its
-                    own agent folder.
-          team add-agent <agent> [--team <name or ID>]
-                    Add an agent of this Mac to the team. <agent> is the ID or the name of the agent. --team is necessary
-                    when this Mac is in more than one team.
-          team remove-agent <agent> [--team <name or ID>]
-                    Remove an agent of this Mac from the team.
-          team leave [--confirm <name of the team>] [--team <name or ID>]
-                    Leave the team, and delete its copy and its keys on this Mac. Without --confirm, print what a leave
-                    does and the command for each team, and change nothing. The name after --confirm chooses the team.
-                    --team <ID> is necessary only when two teams of this Mac have the same name.
-          team connect-chat <agent> [--confirm]
-                    Let the agent answer each member of its teams who names it in the team chat. Without --confirm, print each change in the agent folder of the agent and change
-                    nothing. With --confirm, make the changes. Then restart the agent runner of the agent yourself.
-          team disconnect-chat <agent>
-                    Take away what connect-chat added. Then restart the agent runner of the agent yourself.
-        """, example: "printf '%s\\n' '<the invite link>' | coconut team join", flags: nil),
+    Command(name: "spend", text: """
+          spend [--days <N>]
+                    Print the spend of the agents of this Mac for the last N days (1 to 42, 7 when not given) as
+                    JSON: the total, each agent, model, harness and starter. An agent that Coconuts does not run
+                    reads it outside a turn for a Spend page.
+        """, example: "coconuts spend --days 30", flags: nil),
+    Command(name: "usage", text: """
+          usage record --agent <name or ID> --harness <name> --model <ID> [--provider <name>] --input <N>
+                    --output <N> --cache-read <N> --cache-write <N> [--reasoning <N>] --started <Unix seconds>
+                    --ended <Unix seconds> --run <ID of the run> [--session <text>] [--json]
+                    For a script: record the usage of one run that Coconuts did not start, for example a helper mote
+                    that a script of the agent starts, so the Spend page counts it under the agent. The same --run a
+                    second time changes nothing.
+          usage record --agent <name or ID> --from-mote-session <session .jsonl> [--json]
+                    Read the model, the tokens and the times from a mote session and its .usage file. The run is the
+                    name of the session file and its number of calls, so after a resume only the new calls count. An
+                    option given beside it replaces what the file says.
+        """, example: "coconuts usage record --agent Care --from-mote-session \"$MOTE_HOME/sessions/<session>.jsonl\"",
+            flags: nil),
     Command(name: "setup", text: """
           setup [--json] [--github]
                     Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
@@ -137,7 +169,7 @@ let commands = [
                     ~/Coconut Spaces/<space>. A second run is safe: it uses again only an active space with this
                     name that this Mac made, and only the agent of this folder. It never changes a space of
                     another person, and it leaves the chat of an agent that was there as it is.
-        """, example: "coconut setup space --you \"Ada Lovelace\"", flags: nil),
+        """, example: "coconuts setup space --you \"Ada Lovelace\"", flags: nil),
     Command(name: "skills", text: """
           skills list [--folder <agent folder>] [--json]
                     Print each skill that this Coconuts ships, and whether the agent folder has it.
@@ -145,27 +177,7 @@ let commands = [
                     Copy the skills that this Coconuts ships into <agent folder>/skills. A skill that is not there
                     is copied. A copy that nobody changed is updated. A copy that a person changed is kept. A
                     second run changes nothing. Without --folder, the folder is that of the agent of this Mac.
-        """, example: "coconut skills install", flags: nil),
-    Command(name: "agent", text: """
-          agent status [--json]
-                    Print the harness that runs the agents of this Mac, and for each harness whether it is on this
-                    Mac and signed in.
-          agent folder
-                    Write the starter file that says who the agent is into the folder of the agent of this Mac,
-                    when that file is not there. It never changes a file that is there.
-          agent key [--stdin]
-                    Keep the key of a model for the harness, in a file that only you can read. In a terminal, the
-                    command asks for the key and does not show it. --stdin reads it from standard input: pipe it,
-                    and never give a key as an argument. No output has the key.
-          agent key --remove
-                    Remove that key.
-          agent use <harness>|off
-                    Choose the harness that runs the agents of this Mac, or turn the runner off. When the login
-                    item runs the service, the command waits for the running turns and starts the service again.
-          agent use <harness> --take-over, agent key --stdin --take-over
-                    On a Mac where a program of your own answers for an agent, use and key change nothing and
-                    say so. --take-over hands that agent to the runner of Coconuts: stop your program first.
-        """, example: "pbpaste | coconut agent key --stdin", flags: nil),
+        """, example: "coconuts skills install", flags: nil),
     Command(name: "github", text: """
           github status [--folder <agent folder>] [--json]
                     Print whether gh is on this Mac, the account that it is signed in as, and the repository of
@@ -173,7 +185,7 @@ let commands = [
           github use <owner>/<name> [--folder <agent folder>]
                     Write the repository of the work of the space into github.json of the agent folder, where
                     the agent reads it. --folder can name only the folder of the agent of this Mac.
-        """, example: "coconut github use ada/engine", flags: nil),
+        """, example: "coconuts github use ada/engine", flags: nil),
     Command(name: "confine", text: """
           confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                   -- <command> [<argument>]...
@@ -183,38 +195,61 @@ let commands = [
                     again: a folder when it ends with /, else a prefix of file names. The run has no bridge. It is not
                     a guard against code that a run leaves for later (docs/install-and-update.md). Nothing runs when
                     the sandbox does not start.
-        """, example: "coconut confine --member <member ID> --store <home>/sessions --store <home>/spill "
+        """, example: "coconuts confine --member <member ID> --store <home>/sessions --store <home>/spill "
             + "--own <home>/sessions/<session>. --own <home>/spill/<session>/ -- <command>", flags: nil),
     Command(name: "version", text: """
           version [--json]
                     Print the version of Coconut.app. --json prints the version and the build.
-        """, example: "coconut version", flags: ["--json"]),
+        """, example: "coconuts version", flags: ["--json"]),
     Command(name: "help", text: """
           help [<command>]
-                    Print this list, or the forms of one command. coconut <command> --help does the same.
-        """, example: "coconut help team", arguments: 0...1),
+                    Print this list, or the forms of one command. coconuts <command> --help does the same.
+        """, example: "coconuts help space", arguments: 0...1),
     Command(name: "install-source", text: """
           install-source [--if-needed]
                     Install the Coconuts source that this app carries. --if-needed skips an install that is current.
                     The app runs this after each update.
-        """, example: "coconut install-source --if-needed", flags: ["--if-needed"], appOnly: true),
+        """, example: "coconuts install-source --if-needed", flags: ["--if-needed"], appOnly: true),
     Command(name: "service", text: """
           service   Run the Coconuts service. The login item uses this command.
-        """, example: "coconut service", appOnly: true),
+        """, example: "coconuts service", appOnly: true),
+    // The earlier names. Each does what it did. The words after them are the words of before.
+    Command(name: "team", text: """
+          team      The earlier name of space, and of five forms of agent. Each form works as before:
+                    team [--json], team create, team join and team leave are space, space create, space join and
+                    space leave. team new-agent, team add-agent and team remove-agent are agent new, agent add and
+                    agent remove. team connect-chat and team disconnect-chat are agent connect-chat and agent
+                    disconnect-chat. --team <name or ID> is --space <name or ID>.
+        """, example: "coconuts space", flags: nil, earlier: true),
+    Command(name: "phones", text: """
+          phones    The earlier name of member. phones [--json] is member [--json], and phones remove <ID> is
+                    member remove <ID>.
+        """, example: "coconuts member", flags: ["--json"], arguments: 0...2, earlier: true),
+    Command(name: "pair", text: """
+          pair      The earlier name of member pair, with the same words:
+                    pair <code> <name> [<space>] [--of <member ID>]
+        """, example: "coconuts member pair <the code on the phone> <name>", arguments: 2...3, earlier: true),
+    Command(name: "pair-link", text: """
+          pair-link The earlier name of member invite, with the same words:
+                    pair-link <name> [<space>] [--of <member ID>] [--json]
+        """, example: "coconuts member invite <name>", flags: ["--json"], arguments: 1...2, earlier: true),
 ]
 
 let usage = """
-    Usage: coconut <command>. Run coconut help <command> to see one command.
+    Usage: coconuts <command>. Run coconuts help <command> to see one command.
 
-    \(commands.filter { !$0.appOnly }.map(\.text).joined(separator: "\n"))
+    \(commands.filter { !$0.appOnly && !$0.earlier }.map(\.text).joined(separator: "\n"))
 
     For the app only:
     \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
     Coconut.app has one window, for the set-up: open the app to see it. Coconut.app --set-up sets up Coconuts without
-    a click. The install script opens the app with it. Coconuts keeps the teams of this Mac and the pages of its
-    agents, and touches nothing of the harness until coconut team connect-chat --confirm or coconut setup space.
+    a click. The install script opens the app with it. Coconuts keeps the spaces of this Mac and the pages of its
+    agents, and touches nothing of the harness until coconuts agent connect-chat --confirm or coconuts setup space.
     Coconut.app --remove removes the install. See docs/install-and-update.md.
+
+    The earlier names still work: coconut for coconuts, and team, phones, pair, pair-link, usage read and settings
+    team-phones. coconuts help <earlier name> says which command it is now.
     """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
@@ -238,29 +273,30 @@ func distance(_ one: String, _ other: String) -> Int {
 
 /// One line for a word that is not a command, with the nearest command when one is near.
 func unknownCommand(_ word: String) -> Never {
-    let near = commands.map(\.name).min { distance(word, $0) < distance(word, $1) }
+    let near = commands.filter { !$0.earlier }.map(\.name).min { distance(word, $0) < distance(word, $1) }
     let hint = near.flatMap { distance(word, $0) <= max(2, $0.count / 3) ? " Did you mean \($0)?" : nil } ?? ""
-    fail("coconut: \(TeamTool.shellWord(word)) is not a command.\(hint) Run coconut help.", code: 64)
+    fail("coconuts: \(TeamTool.shellWord(word)) is not a command.\(hint) Run coconuts help.", code: 64)
 }
 
 /// The flags and the arguments of a command. An unknown flag or a wrong number of arguments prints one line and exits
-/// with 64, so a typo such as --wiat never runs the command without its flag.
+/// with 64, so a typo such as --wiat never runs the command without its flag. The line names the words that the person
+/// typed (`shown`), not the earlier name that does the work.
 func check(_ command: Command, _ words: [String]) -> (flags: Set<String>, arguments: [String]) {
     guard let allowed = command.flags else { return ([], words) }
     var flags = Set<String>(), arguments: [String] = []
     for word in words {
         if word.hasPrefix("-") {
             guard allowed.contains(word), flags.insert(word).inserted else {
-                fail("coconut \(command.name): \(TeamTool.shellWord(word)) is not an option here. Run coconut help "
-                     + "\(command.name).", code: 64)
+                fail("coconuts \(shown): \(TeamTool.shellWord(word)) is not an option here. Run coconuts help "
+                     + "\(typed).", code: 64)
             }
         } else {
             arguments.append(word)
         }
     }
     guard command.arguments.contains(arguments.count) else {
-        fail("coconut \(command.name): too \(arguments.count > command.arguments.upperBound ? "many" : "few") arguments. "
-             + "Run coconut help \(command.name).", code: 64)
+        fail("coconuts \(shown): too \(arguments.count > command.arguments.upperBound ? "many" : "few") arguments. "
+             + "Run coconuts help \(typed).", code: 64)
     }
     return (flags, arguments)
 }
@@ -325,7 +361,7 @@ func appVersion() -> String {
     return "\(info.version) (\(info.build))"
 }
 
-/// What `coconut update --json` prints: the outcome (up_to_date, installing, installed, failed, no_answer or timeout),
+/// What `coconuts update --json` prints: the outcome (up_to_date, installing, installed, failed, no_answer or timeout),
 /// the version, the version before the check, and the message of a failure.
 struct UpdateReport: Encodable {
     var outcome: String
@@ -345,7 +381,7 @@ func openApp() {
     open.waitUntilExit()
 }
 
-/// `coconut update`: ask the app to check now, wait for its result, and wait for the new version to serve. A failure
+/// `coconuts update`: ask the app to check now, wait for its result, and wait for the new version to serve. A failure
 /// goes to standard error. With `json`, only the result is printed, as one JSON object on standard output.
 func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
     let preferences = UpdatePreferences()
@@ -372,7 +408,7 @@ func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
     }
     guard let result = waitForResult(preferences, after: start, seconds: 300) else {
         return finish("no_answer", 1, line: "Coconut.app did not answer within five minutes. Run "
-                      + "pkill -x Coconut, then coconut update again.")
+                      + "pkill -x Coconut, then coconuts update again.")
     }
     switch result.outcome {
     case .upToDate:
@@ -389,7 +425,7 @@ func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
         let line = "Installing Coconuts \(result.version ?? "") now. The app restarts. The service updates after its "
             + "running agent work finishes."
         guard wait else {
-            return finish("installing", 0, version: result.version, line: line + "\nRun coconut status later. \"Last "
+            return finish("installing", 0, version: result.version, line: line + "\nRun coconuts status later. \"Last "
                           + "update result\" says \"installed\" when the service runs the new version.")
         }
         if !json {
@@ -412,7 +448,7 @@ func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
             continue
         }
     }
-    return finish("timeout", 1, line: "The update did not finish within 30 minutes. Run coconut status to see the last error.")
+    return finish("timeout", 1, line: "The update did not finish within 30 minutes. Run coconuts status to see the last error.")
 }
 
 func waitForResult(_ preferences: UpdatePreferences, after start: Date, seconds: TimeInterval) -> UpdateResult? {
@@ -451,7 +487,7 @@ func readTeamStatus() -> Result<TeamServiceStatus, TeamFailure> {
     return result
 }
 
-/// What `coconut pair-link --json` prints.
+/// What `coconuts member invite --json` prints.
 struct PairLinkReport: Encodable {
     let link: String
     let png: String?
@@ -494,7 +530,7 @@ func pairLink(launch: Launch, json: Bool) -> Never {
         }
         sleep(1)
     }
-    fail("No phone paired before the link expired. Run coconut pair-link again.")
+    fail("No phone paired before the link expired. Run coconuts member invite again.")
 }
 
 /// Send a new setup to the rendezvous box of the iPhone's code, then wait until that iPhone pairs. The lines are plain
@@ -547,7 +583,7 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
     fail("The iPhone did not pair before the code expired. Make a new code on the iPhone, then try again.")
 }
 
-/// `coconut settings team-phones on|off`: see TeamPhones.set in CoconutKit. A failure exits with 1.
+/// `coconuts settings phones on|off`: see TeamPhones.set in CoconutKit. A failure exits with 1.
 func setTeamPhones(_ on: Bool) -> Never {
     do {
         try TeamPhones.set(on, install: install, helpers: helpers) { print($0) }
@@ -592,15 +628,16 @@ func serve(_ work: @escaping @Sendable () async -> TeamOutput) -> Never {
     exit(0)
 }
 
-/// `coconut team`: see TeamTool in CoconutKit.
+/// `coconuts space` and the agent commands of a space: see TeamTool in CoconutKit. The words are those of
+/// `coconut team`, the earlier name. A refusal names the command that the person typed.
 func team(_ arguments: [String]) -> Never {
     let command: TeamCommand
     do {
-        command = try TeamCommand.parse(arguments)
-    } catch let failure as TeamFailure {
+        command = try TeamCommand.parse(arguments, old: typed == "team")
+    } catch let failure as TeamFailure where failure != .usage {
         fail(failure.lines.joined(separator: "\n"), code: failure.status)
     } catch {
-        fail(TeamFailure.usage.lines.joined(separator: "\n"), code: 64)
+        fail("This is not a form of coconuts \(typed). Run coconuts help \(typed).", code: 64)
     }
     if let arguments = command.chatArguments {
         // The change of an agent folder runs in Python (scripts/team_chat.py).
@@ -652,11 +689,11 @@ func readSetup(account: Bool) -> SetupStatus {
 func finishWords(_ command: Command, _ words: [String], options: Set<String> = [], flags: Set<String> = []) -> FinishWords {
     do {
         return try FinishWords.parse(words, options: options, flags: flags,
-                                     usage: "This is not a form of coconut \(command.name). Run coconut help \(command.name).")
+                                     usage: "This is not a form of coconut \(command.name). Run coconuts help \(command.name).")
     } catch let failure as TeamFailure {
         fail(failure.lines.joined(separator: "\n"), code: failure.status)
     } catch {
-        fail("Run coconut help \(command.name).", code: 64)
+        fail("Run coconuts help \(command.name).", code: 64)
     }
 }
 
@@ -670,7 +707,7 @@ func agentFolder(_ option: String?, canGive: Bool = true) -> URL {
         fail("Coconuts could not read the agent of this Mac: \(unread)" + (canGive ? " Give --folder." : ""))
     }
     guard let folder = status.agentFolder else {
-        fail("This Mac has no agent yet. Run coconut setup space first"
+        fail("This Mac has no agent yet. Run coconuts setup space first"
              + (canGive ? ", or give --folder <agent folder>." : "."))
     }
     return URL(fileURLWithPath: folder, isDirectory: true)
@@ -685,25 +722,59 @@ func runner(_ arguments: [String]) -> Never {
 }
 
 let words = Array(CommandLine.arguments.dropFirst())
-let name = words.first ?? ""
+/// The command that the person typed, and the command that does the work: an earlier name does the work of `space`, of
+/// `member` and of five forms of `agent`, with the words of before.
+let typed = words.first ?? ""
+var name = typed
 var rest = Array(words.dropFirst())
-// `--of <member ID>` of `pair` and `pair-link` is the one option with a value: the member with a Mac that a new phone is linked to.
-var linkedTo: [String] = []
-if ["pair", "pair-link"].contains(name), let index = rest.firstIndex(of: "--of") {
-    guard index + 1 < rest.count else { fail("coconut \(name): give a member ID after --of.", code: 64) }
-    linkedTo = ["--of", rest[index + 1]]
-    rest.removeSubrange(index...index + 1)
-}
-if ["", "-h", "--help"].contains(name) {
+/// The words that a refusal names: the command, with its verb for `member pair` and `member invite`.
+var shown = typed
+if ["", "-h", "--help"].contains(typed) {
     print(usage)
     exit(0)
 }
-guard let command = commands.first(where: { $0.name == name }) else { unknownCommand(name) }
+guard let asked = commands.first(where: { $0.name == typed }) else { unknownCommand(typed) }
 // The words after -- belong to the command that `confine` runs.
 if rest.prefix(while: { $0 != "--" }).contains(where: { $0 == "--help" || $0 == "-h" }) {
-    print("Usage:\n\(command.text)\n\nExample: \(command.example)")
+    print("Usage:\n\(asked.text)\n\nExample: \(asked.example)")
     exit(0)
 }
+/// The verbs of `agent` that are forms of the earlier `team`.
+let spaceAgentVerbs = ["new": "new-agent", "add": "add-agent", "remove": "remove-agent", "connect-chat": "connect-chat",
+                       "disconnect-chat": "disconnect-chat"]
+switch typed {
+case "space":
+    // `space` has only the forms of a space. The forms of an agent are under `agent`.
+    if let verb = rest.first, !verb.hasPrefix("-"), !["create", "join", "leave"].contains(verb) {
+        fail("This is not a form of coconuts space. Run coconuts help space.", code: 64)
+    }
+    name = "team"
+case "agent":
+    if let verb = rest.first, let earlier = spaceAgentVerbs[verb] {
+        name = "team"
+        rest[0] = earlier
+    }
+case "member":
+    switch rest.first {
+    case "pair"?, "invite"?:
+        name = rest[0] == "pair" ? "pair" : "pair-link"
+        shown = "member \(rest[0])"
+        rest.removeFirst()
+    default:
+        name = "phones"
+    }
+default:
+    break
+}
+// `--of <member ID>` of `member pair` and `member invite` is the one option with a value: the member with a Mac that a
+// new phone is linked to.
+var linkedTo: [String] = []
+if ["pair", "pair-link"].contains(name), let index = rest.firstIndex(of: "--of") {
+    guard index + 1 < rest.count else { fail("coconuts \(shown): give a member ID after --of.", code: 64) }
+    linkedTo = ["--of", rest[index + 1]]
+    rest.removeSubrange(index...index + 1)
+}
+guard let command = commands.first(where: { $0.name == name }) else { unknownCommand(typed) }
 let (flags, arguments) = check(command, rest)
 switch name {
 case "help":
@@ -727,7 +798,7 @@ case "service":
 case "pair":
     guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     guard TeamPhones.isOn(install: install) else {
-        fail("The phones of the members are off on this Mac. Run coconut settings team-phones on.")
+        fail("The phones of the members are off on this Mac. Run coconuts settings phones on.")
     }
     let environment = commandEnvironment(loginPath: nil)
     guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
@@ -739,7 +810,7 @@ case "pair":
 case "pair-link":
     guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     guard TeamPhones.isOn(install: install) else {
-        fail("The phones of the members are off on this Mac. Run coconut settings team-phones on.")
+        fail("The phones of the members are off on this Mac. Run coconuts settings phones on.")
     }
     let environment = commandEnvironment(loginPath: nil)
     guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
@@ -833,7 +904,7 @@ case "setup":
             } catch let failure as TeamFailure {
                 return TeamOutput(lines: failure.lines, status: failure.status)
             } catch {
-                return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut "
+                return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconuts "
                                           + "update, then try again."], status: 1)
             }
         }
@@ -841,7 +912,7 @@ case "setup":
 case "skills":
     let words = finishWords(command, rest, options: ["--folder"], flags: ["--json"])
     guard words.positional == ["list"] || words.positional == ["install"] else {
-        fail("coconut skills: the forms are coconut skills list and coconut skills install.", code: 64)
+        fail("coconuts skills: the forms are coconuts skills list and coconuts skills install.", code: 64)
     }
     guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     let folder = agentFolder(words.options["--folder"])
@@ -884,7 +955,7 @@ case "agent":
     case ("key"?, 1) where words.flags.isSubset(of: ["--stdin", "--take-over"]):
         // A key never comes as an argument. Without --stdin, only a terminal gives it, and it does not show.
         guard words.flags.contains("--stdin") || isatty(STDIN_FILENO) == 1 else {
-            fail("coconut agent key: pipe the key with --stdin, or run the command in a terminal.", code: 64)
+            fail("coconuts agent key: pipe the key with --stdin, or run the command in a terminal.", code: 64)
         }
         runner(["key"] + takeOver)
     case ("use"?, 2) where words.flags.isSubset(of: ["--take-over"]):
@@ -899,7 +970,7 @@ case "agent":
         let harness = words.positional[1] == "off" ? nil : words.positional[1]
         exit(RunnerFacts.restart(install: install, harness: harness) { print($0) } ? 0 : 1)
     default:
-        fail("This is not a form of coconut agent. Run coconut help agent.", code: 64)
+        fail("This is not a form of coconuts agent. Run coconuts help agent.", code: 64)
     }
 case "github":
     let words = finishWords(command, rest, options: ["--folder"], flags: ["--json"])
@@ -933,20 +1004,35 @@ case "github":
         print("The repository of the work of the space is \(words.positional[1]). It is in "
               + "\(GitHubFacts.file(folder: folder).path), where the agent reads it.")
     default:
-        fail("This is not a form of coconut github. Run coconut help github.", code: 64)
+        fail("This is not a form of coconuts github. Run coconuts help github.", code: 64)
     }
 case "update":
     exit(checkForUpdates(wait: flags.contains("--wait"), json: flags.contains("--json")))
 case "team":
     team(rest)
-case "usage":
+case "chat":
+    let command: ChatCommand
+    do {
+        command = try ChatCommand.parse(rest)
+    } catch {
+        fail(ChatCommand.usage.lines.joined(separator: "\n"), code: 64)
+    }
+    guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
+    // The service has the routes of the group chats only with the phones on.
+    guard TeamPhones.isOn(install: install) else {
+        fail("The phones of the members are off on this Mac. Run coconuts settings phones on.")
+    }
+    let tool = TeamTool(transport: BridgeTransport(install: install, timeout: 60))
+    serve { await tool.chat(command) }
+case "usage", "spend":
+    // `spend` is `usage read`, the earlier name, which still works.
     let run: UsageRun
     do {
-        run = try UsageRun.parse(rest)
-    } catch let failure as TeamFailure {
+        run = try UsageRun.parse(typed == "spend" ? ["read"] + rest : rest)
+    } catch let failure as TeamFailure where typed == "usage" {
         fail(failure.lines.joined(separator: "\n"), code: failure.status)
     } catch {
-        fail(UsageRun.usage, code: 64)
+        fail(typed == "spend" ? "This is not a form of coconuts spend. Run coconuts help spend." : UsageRun.usage, code: 64)
     }
     let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
     serve { await tool.record(run) }
@@ -966,11 +1052,12 @@ case "settings":
         break
     case ("automatic-updates"?, let value?) where value == "on" || value == "off":
         preferences.setAutomaticUpdates(value == "on")
-    case ("team-phones"?, let value?) where value == "on" || value == "off":
+    // `team-phones` is the earlier name of `phones`.
+    case (let setting?, let value?) where ["phones", "team-phones"].contains(setting) && (value == "on" || value == "off"):
         setTeamPhones(value == "on")
     default:
-        fail("coconut settings: the form is coconut settings automatic-updates on|off, or team-phones on|off. Run "
-             + "coconut help settings.", code: 64)
+        fail("coconuts settings: the form is coconuts settings automatic-updates on|off, or phones on|off. Run "
+             + "coconuts help settings.", code: 64)
     }
     DistributedNotificationCenter.default().postNotificationName(.init(UpdatePreferences.settingsChanged), object: nil,
                                                                  userInfo: nil, deliverImmediately: true)
@@ -982,7 +1069,7 @@ case "settings":
 case "phones":
     guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
     guard arguments.isEmpty || (arguments.count == 2 && arguments[0] == "remove") else {
-        fail("coconut phones: the form is coconut phones, or coconut phones remove <ID>.", code: 64)
+        fail("coconuts \(typed): the form is coconuts \(typed), or coconuts \(typed) remove <ID>.", code: 64)
     }
     let environment = commandEnvironment(loginPath: nil)
     guard let python = PythonLocator(environment: environment).locate() else { fail(noPython) }
@@ -1003,5 +1090,5 @@ case "version":
         print(appVersion())
     }
 default:
-    unknownCommand(name)
+    unknownCommand(typed)
 }

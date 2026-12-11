@@ -1,7 +1,7 @@
-"""`coconut confine`: run one command of an agent run in a macOS sandbox, so that the run cannot directly read what
+"""`coconuts confine`: run one command of an agent run in a macOS sandbox, so that the run cannot directly read what
 other members own (docs/install-and-update.md, "Confined runs of a team agent").
 
-    coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
+    coconuts confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                     -- <command> [<argument>]...
 
 The command builds a sandbox profile and replaces itself with `sandbox-exec` and the command, so the process ID stays
@@ -55,7 +55,7 @@ import unicodedata
 
 SANDBOX = '/usr/bin/sandbox-exec'
 MEMBER = re.compile(r'[0-9a-f]{64}')
-USAGE = ('Usage: coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... '
+USAGE = ('Usage: coconuts confine [--member <member ID>] [--store <folder>]... [--own <path>]... '
          '[--read-only <path>]... -- <command> [<argument>]...')
 # The characters that a regular expression of a profile reads as an operator.
 SPECIAL = re.compile(r'([.\[\]()*+?{}|^$\\])')
@@ -135,7 +135,7 @@ def parse(argv: list[str]) -> tuple[dict, list[str]]:
     options = {'--data-dir': [], '--member': [], '--store': [], '--own': [], '--read-only': []}
     for index in range(0, len(words), 2):
         if words[index] not in options or index + 1 == len(words):
-            raise Refusal(f'{words[index]} is not an option of coconut confine here. {USAGE}')
+            raise Refusal(f'{words[index]} is not an option of coconuts confine here. {USAGE}')
         options[words[index]].append(words[index + 1])
     if len(options['--data-dir']) != 1 or len(options['--member']) > 1 or not command:
         raise Refusal(USAGE)
@@ -188,8 +188,8 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
     if options['--member']:
         member = options['--member'][0]
         if not MEMBER.fullmatch(member) or member not in members(root):
-            raise Refusal('This member ID is not a member of an active team of this Mac. Run coconut phones or '
-                          'coconut team.')
+            raise Refusal('This member ID is not a member of an active team of this Mac. Run coconuts member or '
+                          'coconuts space.')
         folder = root / 'members' / member
         for path in (folder.parent, folder):
             if path.is_symlink():
@@ -270,11 +270,11 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
 def main(argv: list[str]) -> int:
     try:
         if sys.platform != 'darwin':
-            raise Refusal('coconut confine works only on macOS, so it ran nothing.')
+            raise Refusal('coconuts confine works only on macOS, so it ran nothing.')
         options, command = parse(argv)
         text, params = profile(options)
         if not os.access(SANDBOX, os.X_OK):
-            raise Refusal(f'This Mac has no {SANDBOX}, so coconut confine ran nothing.')
+            raise Refusal(f'This Mac has no {SANDBOX}, so coconuts confine ran nothing.')
         flags = [flag for name, value in params.items() for flag in ('-D', f'{name}={value}')]
         env = dict(os.environ)
         if 'MEMBER' in params:
@@ -287,9 +287,9 @@ def main(argv: list[str]) -> int:
         # exec keeps the process ID. sandbox-exec refuses a profile that it cannot read, and then runs nothing.
         os.execve(SANDBOX, [SANDBOX, *flags, '-p', text, '--', *command], env)
     except Refusal as refusal:
-        print(f'coconut confine: {refusal}', file=sys.stderr)
+        print(f'coconuts confine: {refusal}', file=sys.stderr)
     except OSError as error:
-        print(f'coconut confine: {error.strerror or error}. It ran nothing.', file=sys.stderr)
+        print(f'coconuts confine: {error.strerror or error}. It ran nothing.', file=sys.stderr)
     return 1
 
 

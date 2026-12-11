@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import SQLite3
 
-/// A one-time pairing code from the iPhone, for `coconut pair <code>`. docs/relay-transport.md, "Pairing code from the
+/// A one-time pairing code from the iPhone, for `coconuts member pair <code>`. docs/relay-transport.md, "Pairing code from the
 /// iPhone", describes the protocol.
 ///
 /// The code is 16 bytes in 26 characters of unpadded lowercase base32. The box ID and the box key come from the code

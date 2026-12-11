@@ -4,28 +4,28 @@ This guide is for an agent in a terminal on the Mac, for example Claude Code tha
 
 Each step has the same parts: **Check** (is it done already?), **Do** (the command), **Expect** (what success prints), **If it fails**. When the check says done, go to the next step. Each command is safe to run twice.
 
-`coconut` is `/Applications/Coconut.app/Contents/Helpers/coconut`, or the path that the message that started you gave. Run it by its full path. One command says where everything stands, and each step reads it again:
+`coconuts` is `/Applications/Coconut.app/Contents/Helpers/coconuts`, or the path that the message that started you gave. Run it by its full path. One command says where everything stands, and each step reads it again:
 
 ```
-coconut setup --json
+coconuts setup --json
 ```
 
 Rules for the whole guide:
 
 - Never read, copy or use the login of Claude Code, of `gh` or of another tool: no token file, no keychain, no `claude setup-token`, no `gh auth token`. The agent of Coconuts gets its own key, or it runs Claude Code as the person does.
-- Never write a key into a command line, a file of yours, a message or a note. A key goes only through standard input into `coconut agent key --stdin`.
+- Never write a key into a command line, a file of yours, a message or a note. A key goes only through standard input into `coconuts agent key --stdin`.
 - Do not run `gh auth login`, `gh auth logout`, `claude auth login` or `claude auth logout`. They are steps of the person.
 - Change nothing in the install folder (`install` in the JSON, by default `~/Coconut`), and write no file yourself: each change of this guide is a command of `coconut`.
 - Run each `coconut` command as this guide writes it, alone on its line. Never add `--take-over` to a command.
 
 ## 1. Coconuts, the space and the iPhone
 
-**Check.** Run `coconut setup --json` and read `next_step`.
+**Check.** Run `coconuts setup --json` and read `next_step`.
 
 | `next_step` | Do |
 |---|---|
 | `install` | The app installs Coconuts. Tell the person: "Open Coconuts in the Applications folder and press Install Coconuts." Run the check again each 20 seconds, for up to 5 minutes. |
-| `space` | Run `coconut setup space`. It makes the space of the person, the agent and the folder of the agent, with the name of the Mac account. |
+| `space` | Run `coconuts setup space`. It makes the space of the person, the agent and the folder of the agent, with the name of the Mac account. |
 | `joining` | Wait 30 seconds and check again, up to 5 minutes. |
 | `phone` | This step is the person's. Tell them once: "Open Coconuts on the Mac. Its window shows a code for your iPhone." Then go on with step 2. Do not wait for the phone. |
 | `unknown` | The service does not answer. Wait 20 seconds and check again, up to 3 times. Then stop and tell the person the line that the command printed on the standard error. |
@@ -35,7 +35,7 @@ Rules for the whole guide:
 
 Read `outside` now. When it is `true`, a program of the person's own already runs this agent and answers its chats. Then **skip steps 2 and 4**: Coconuts writes nothing into that folder, gives that agent no key and chooses no harness for it. Do steps 3, 5 and 6, and say it in the summary.
 
-**If it fails.** `coconut setup space` prints one line that says why. Tell the person that line and stop: without an agent folder no later step works. When `agent` is null and `other_agent` has a value, the agent of the space runs on another Mac: stop, and say that this Mac has nothing to finish.
+**If it fails.** `coconuts setup space` prints one line that says why. Tell the person that line and stop: without an agent folder no later step works. When `agent` is null and `other_agent` has a value, the agent of the space runs on another Mac: stop, and say that this Mac has nothing to finish.
 
 ## 2. The agent folder
 
@@ -50,14 +50,14 @@ One file is better written now: the file that says who the agent is. Its name is
 **Do.**
 
 ```
-coconut agent folder
+coconuts agent folder
 ```
 
 It writes the starter text (`references/starter-persona.md` of this skill) with the names of the agent, the space and the person. It never changes a file that is there.
 
-**Expect.** "Coconuts wrote <file>", or "<file> is there already". `coconut setup --json` now has `finish.agent_folder: true`.
+**Expect.** "Coconuts wrote <file>", or "<file> is there already". `coconuts setup --json` now has `finish.agent_folder: true`.
 
-**If it fails.** The command prints one line. "has no agent yet": run `coconut setup space` (step 1). "the runner of Coconuts is off": go on with step 3 and name it in the summary.
+**If it fails.** The command prints one line. "has no agent yet": run `coconuts setup space` (step 1). "the runner of Coconuts is off": go on with step 3 and name it in the summary.
 
 ## 3. The skills
 
@@ -68,12 +68,12 @@ The install ships skills. The agent reads its own copy, in `<agent folder>/skill
 **Do.**
 
 ```
-coconut skills install
+coconuts skills install
 ```
 
 **Expect.** One line for each skill: `copied`, `updated` or `kept`. A second run prints `kept` for each. A skill that a person changed is kept as it is, and the line says so: that is right, do not replace it by hand.
 
-**If it fails.** The command prints one line. "has no skills" means an old Coconuts: run `coconut update`, wait until `coconut status` says `Last update result: installed`, and run the step again.
+**If it fails.** The command prints one line. "has no skills" means an old Coconuts: run `coconuts update`, wait until `coconuts status` says `Last update result: installed`, and run the step again.
 
 ## 4. The model
 
@@ -97,22 +97,22 @@ When `harness` is `claude-code`, the person chose Claude Code before, and someth
 **Do, for A.** The key goes from the clipboard into the command, and you never see it. Run this line as it is:
 
 ```
-pbpaste | coconut agent key --stdin; printf '' | pbcopy
+pbpaste | coconuts agent key --stdin; printf '' | pbcopy
 ```
 
 The second part empties the clipboard, also when the command refused what was there. A key alone must start with `sk-ant-`, and is stored as `ANTHROPIC_API_KEY`. For each other key the person copies one line `NAME=key`, with `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY` or `MOTE_KEY` as the name. The file is `<install>/.runtime/host/mote/mote.env`, with mode 0600. Do not read it.
 
-When the person would rather type the key, tell them to run `coconut agent key` (with the full path) in a Terminal window of their own: it asks for the key and does not show it. When the person pasted the key into your chat anyway, do not repeat it: ask them to copy it and answer "A", and tell them that the key is now in the record of this session, so a new key is safer.
+When the person would rather type the key, tell them to run `coconuts agent key` (with the full path) in a Terminal window of their own: it asks for the key and does not show it. When the person pasted the key into your chat anyway, do not repeat it: ask them to copy it and answer "A", and tell them that the key is now in the record of this session, so a new key is safer.
 
 **Do, for B.**
 
 ```
-coconut agent use claude-code
+coconuts agent use claude-code
 ```
 
-It writes the setting and starts the service again when its turns have ended. Each run of the agent then starts `claude` as the Mac account, with the login that Claude Code already has. Coconuts copies no token. Then run `coconut setup --json`: when `signed_in` is `false`, tell the person to run `claude auth login` in Terminal themselves, and go on.
+It writes the setting and starts the service again when its turns have ended. Each run of the agent then starts `claude` as the Mac account, with the login that Claude Code already has. Coconuts copies no token. Then run `coconuts setup --json`: when `signed_in` is `false`, tell the person to run `claude auth login` in Terminal themselves, and go on.
 
-**Expect.** For A: one line that starts with "Coconuts keeps the key of the model", and `key: true` in `coconut setup --json`. For B: "The harness of this Mac is claude-code", and `harness: "claude-code"` in the JSON. In both cases `finish.model` is `true`, and `model_by` is `key` or `login`.
+**Expect.** For A: one line that starts with "Coconuts keeps the key of the model", and `key: true` in `coconuts setup --json`. For B: "The harness of this Mac is claude-code", and `harness: "claude-code"` in the JSON. In both cases `finish.model` is `true`, and `model_by` is `key` or `login`.
 
 **If it fails.**
 
@@ -126,7 +126,7 @@ When `finish.model` stays `false`, the summary says: "The agent cannot answer ye
 
 The agent works in GitHub with the `gh` command, as the Mac account. Coconuts keeps one fact: the repository that holds the work of the space, in `<agent folder>/github.json`.
 
-**Check.** Run `coconut github status --json`. When `ready` is `true`, go to step 6. Else read its three fields. (`coconut setup --json` asks `gh` only with `--github`; without it `finish.github` is null.)
+**Check.** Run `coconuts github status --json`. When `ready` is `true`, go to step 6. Else read its three fields. (`coconuts setup --json` asks `gh` only with `--github`; without it `finish.github` is null.)
 
 **Do**, for the first field that is null:
 
@@ -136,10 +136,10 @@ The agent works in GitHub with the `gh` command, as the Mac account. Coconuts ke
 
    ```
    gh repo view <owner>/<name> --json nameWithOwner --jq .nameWithOwner
-   coconut github use <owner>/<name>
+   coconuts github use <owner>/<name>
    ```
 
-**Expect.** `coconut github status` prints `gh: <path>`, `Signed in as: <login>` and `Repository: <owner>/<name>`.
+**Expect.** `coconuts github status` prints `gh: <path>`, `Signed in as: <login>` and `Repository: <owner>/<name>`.
 
 **If it fails.** When `gh repo view` fails, the name is wrong or the account cannot read the repository: tell the person the line of `gh`, ask one more time, then go on without a repository.
 
@@ -147,7 +147,7 @@ Tell the person one thing about the phone, because the Mac cannot do it: "In Coc
 
 ## 6. The end
 
-**Check.** Run `coconut setup --json --github` one more time.
+**Check.** Run `coconuts setup --json --github` one more time.
 
 No command on the Mac sends a test message as the person. The test is the person's: tell them "Write a message to <agent> in Coconuts on your iPhone. The answer comes in the same chat." When `next_step` is `phone`, the iPhone comes first: "Open Coconuts on the Mac and pair your iPhone with the code in its window."
 

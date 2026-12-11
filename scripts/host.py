@@ -522,7 +522,7 @@ def app_runs_service() -> bool:
     return not loaded and login_item_loaded()
 
 
-# While this file exists, the `coconut service` tool of Coconut.app waits before it starts host.py serve. It holds the
+# While this file exists, the `coconuts service` tool of Coconut.app waits before it starts host.py serve. It holds the
 # time at which the hold ends, so a failed update cannot keep the service stopped.
 UPDATE_HOLD = "update-hold"
 UPDATE_HOLD_SECONDS = 1800

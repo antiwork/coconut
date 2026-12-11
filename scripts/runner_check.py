@@ -627,7 +627,7 @@ class Check:
             loop.main(['status', '--data-dir', str(self.data)])
         self.say('existing Mac: after a lost record, the service and `status` say that `use mote --take-over` is the way out',
                  self.bridge.unsure(str(self.home)) and status.get('note') == gateway_bridge.UNSURE
-                 and '`coconut agent use mote --take-over`' in gateway_bridge.UNSURE and status['homes'][0]['unsure'] is True
+                 and '`coconuts agent use mote --take-over`' in gateway_bridge.UNSURE and status['homes'][0]['unsure'] is True
                  and f'{self.home}: Coconuts lost its record' in text.getvalue()
                  and gateway_bridge.UNSURE in text.getvalue(), text.getvalue().splitlines()[1])
 

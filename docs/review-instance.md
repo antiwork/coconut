@@ -20,7 +20,7 @@ The owner decided this on 2026-12-10:
 | --- | --- | --- |
 | The page | `links/src/worker.js`, `https://coconut.gumroad.com/review` | Asks for the password. Shows the link as a button "Open Coconuts" and as text. |
 | The desk of the relay | `relay/src/review.js`, routes `/v1/review/*` | Checks the password. Holds the request until the review Mac answers. Keeps the limits. |
-| The desk of the Mac | `scripts/review_desk.py` | Asks the relay for requests. Makes each link with `coconut pair-link`. Writes the first messages, removes old members, saves the sample pages. |
+| The desk of the Mac | `scripts/review_desk.py` | Asks the relay for requests. Makes each link with `coconuts member invite`. Writes the first messages, removes old members, saves the sample pages. |
 | The agent folder | `review/agent/` | The template of the agent: `config.json`, `SOUL.md`, and `layout.json`, the space's file with the tabs Finance, Product and Support. |
 | The sample pages | `review/pages/` | The pages of the Finance, Product and Support tabs, with made-up figures: the boards of the App Store screenshots. `scripts/fixture_boards.py` writes them, with the pages of the fixture of the tests. Do not edit them by hand. |
 | The submission | `scripts/appstore.py` | `listing` writes the sign-in information. `submit` and `public-testflight` stop while the review Mac is offline. |
@@ -95,7 +95,7 @@ does not carry them.
 
 ### 3. The relay route and the phones
 
-`coconut settings team-phones on` is made for the login item of Coconut.app. This service runs under launchd without
+`coconuts settings phones on` is made for the login item of Coconut.app. This service runs under launchd without
 that login item, so do its two steps by hand, before the first start:
 
 ```sh
@@ -175,15 +175,15 @@ its sidecar again only at its own start. After an update of Coconut.app, start t
 $AS_REVIEW $PYTHON "$INSTALL/scripts/team.py" --data-dir "$DATA" create --name "$SPACE" --member-name "Review Mac"
 sudo -u $REVIEW_USER -H mkdir -p "$AGENT_HOME"
 sudo -u $REVIEW_USER -H cp "$INSTALL/review/agent/config.json" "$INSTALL/review/agent/SOUL.md" "$INSTALL/review/agent/layout.json" "$AGENT_HOME/"
-$AS_REVIEW $HELPERS/coconut team new-agent "Demo" --home "$AGENT_HOME"
-$AS_REVIEW $HELPERS/coconut team add-agent "Demo"
-$AS_REVIEW $HELPERS/coconut team connect-chat "Demo" --confirm
-$AS_REVIEW $HELPERS/coconut team
+$AS_REVIEW $HELPERS/coconuts agent new "Demo" --home "$AGENT_HOME"
+$AS_REVIEW $HELPERS/coconuts agent add "Demo"
+$AS_REVIEW $HELPERS/coconuts agent connect-chat "Demo" --confirm
+$AS_REVIEW $HELPERS/coconuts space
 ```
 
 The last command shows the space as active, with the agent Demo. `scripts/team.py create` is used because the
-`coconut` tool of 2026.12.10 (2303) has no `team create`. A newer tool has `coconut team create "$SPACE"` and
-`coconut setup space`, which do the same. They were not run here.
+`coconut` tool of 2026.12.10 (2303) has no `team create`. A newer tool has `coconuts space create "$SPACE"` and
+`coconuts setup space`, which do the same. They were not run here.
 
 The agent folder is the template of `review/agent`:
 
@@ -305,7 +305,7 @@ What the desk does:
   outside a turn: `POST /v1/gateway/messages` with the token of the bridge file (docs/team-log.md, "A send outside a
   turn").
 - Once a day it saves the pages of `review/pages` again, under the keys `grow`, `ship` and `support`
-  (`coconut page save --audience team`).
+  (`coconuts page save --audience team`).
 - Each minute it removes the members that never paired. At `quiet_hour` (UTC) it removes the members without a
   message for `expire_hours`, in one batch: each removal of a paired member restarts the relay sidecar, and the other
   phones connect again a few seconds later. At `max_members` it removes the member that was unused the longest.
@@ -328,7 +328,7 @@ sudo -u $REVIEW_USER -H tail "$DESK/desk.log"
 4. Finance, Product and Support show the sample pages. Chat has the chat with Demo and its first messages.
 5. Send a message. The answer comes in a few seconds. Send one more and lock the phone: a notification comes.
 6. Settings, "Unpair this iPhone". Do the steps again: the phone gets a new, empty chat.
-7. `$AS_REVIEW $HELPERS/coconut phones` lists the members. `desk.log` has one line for each link.
+7. `$AS_REVIEW $HELPERS/coconuts member` lists the members. `desk.log` has one line for each link.
 
 Do this check before each submission. `scripts/appstore.py submit` and `public-testflight` check only that the review
 Mac asked the relay for work in the last 90 seconds, and that the review details have the sign-in information.
@@ -341,7 +341,7 @@ Mac asked the relay for work in the last 90 seconds, and that the review details
 - The desk of the Mac: `sudo launchctl bootout system/com.gumroad.coconut.review-desk`.
 - The service: `sudo launchctl bootout system/com.gumroad.coconut.review`. The paired phones then say that the Mac
   is offline.
-- One phone: `$AS_REVIEW $HELPERS/coconut phones remove <member ID>`.
+- One phone: `$AS_REVIEW $HELPERS/coconuts member remove <member ID>`.
 - The spend: lower the limit of the API key, or delete the key.
 
 A phone that paired stays paired after the password changes, until its member is removed.

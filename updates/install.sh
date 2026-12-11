@@ -10,7 +10,7 @@
 #   4. opens the app, which sets up Coconuts and its login items, and waits for the service,
 #   5. turns on automatic updates, so a Mac that nobody watches stays current,
 #   6. prints a note for the agent: how to turn automatic updates off, how to update Coconuts, and how to pair the
-#      phone of a member: turn the phones on, then run `coconut pair <code> <member>`.
+#      phone of a member: turn the phones on, then run `coconuts member pair <code> <member>`.
 # An older message of the iPhone gives a code. The script then puts that code in the pair command of the note, and
 # pairs nothing: a pairing needs the member. It keeps an installed Coconut.app that can do the set-up (Sparkle updates
 # it), so it is safe to run again. It prints one plain line for each step. The script holds no secret.
@@ -75,8 +75,14 @@ installed_app() {
   [ -z "$first" ] || printf '%s\n' "$first"
 }
 
-# The `coconut` tool in an app.
-tool_of() { printf '%s\n' "$1/Contents/Helpers/coconut"; }
+# The `coconuts` tool in an app. An app before that name has only `coconut`, the earlier name of the same tool.
+tool_of() {
+  if [ -x "$1/Contents/Helpers/coconuts" ]; then
+    printf '%s\n' "$1/Contents/Helpers/coconuts"
+  else
+    printf '%s\n' "$1/Contents/Helpers/coconut"
+  fi
+}
 
 # True when the help of the app's tool holds the text. The script reads all of the help first. In a pipe, `grep -q`
 # can stop reading before the tool stops writing, so SIGPIPE stops the tool and pipefail makes the check fail.
@@ -214,7 +220,7 @@ main() {
   fi
   [ -z "$installed" ] || app="$installed"
   TOOL="$(tool_of "$app")"
-  [ -x "$TOOL" ] || fail "$app has no coconut tool. Delete it, then run this command again."
+  [ -x "$TOOL" ] || fail "$app has no coconuts tool. Delete it, then run this command again."
   if ! can_run "$app"; then
     fail "This Coconut.app is too old for this setup. A newer build adds what it needs. Try again after the next Coconuts release."
   fi
@@ -244,7 +250,10 @@ main() {
   else
     say "Coconuts is installed. This Coconut.app cannot change its update settings yet. It still checks for updates by itself."
   fi
-  say "No phone is paired. The person opens Coconuts, which shows each step. In a terminal: $tool setup shows where the set-up stands. To pair the phone of a member, turn the phones on: $tool settings team-phones on. Then run: $tool pair ${code:-<code>} <member>."
+  # An app before the name `coconuts` has only the earlier words of the two commands.
+  phones="settings phones on" pair="member pair"
+  case "$TOOL" in */coconuts) ;; *) phones="settings team-phones on" pair="pair" ;; esac
+  say "No phone is paired. The person opens Coconuts, which shows each step. In a terminal: $tool setup shows where the set-up stands. To pair the phone of a member, turn the phones on: $tool $phones. Then run: $tool $pair ${code:-<code>} <member>."
 }
 
 # The whole script is read before it runs, so a command that reads standard input cannot take the rest of the script.

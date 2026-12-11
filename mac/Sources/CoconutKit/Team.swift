@@ -1,6 +1,9 @@
 import Foundation
 
-/// `coconut team`: the teams of this Mac, and join, add a bot, remove a bot and leave, for a Mac with no person at it.
+/// `coconuts space` and the agent commands `coconuts agent new|add|remove|connect-chat|disconnect-chat`: the spaces of
+/// this Mac, and join, add an agent, remove an agent and leave, for a Mac with no person at it. `coconut team` is the
+/// earlier name of all of them, and its words (`new-agent`, `add-agent`, `--team`) are the words that `parse` reads:
+/// the tool turns the new words into them (CoconutTool/main.swift).
 ///
 /// The service does the work. The tool calls the team routes on the main listener with the token of
 /// `<data>/gateway/bridge.json`, as scripts/team.py does (backend/coconut/team.py, docs/team-log.md). No rule of the team
@@ -13,7 +16,7 @@ import Foundation
 /// `connect-chat` and `disconnect-chat` change the agent folder of a bot, so scripts/team_chat.py runs them under
 /// Python (`chatArguments`), not this tool.
 public enum TeamCommand: Equatable, Sendable {
-    case show(json: Bool)
+    case show(json: Bool, old: Bool = false)
     case create(name: String, memberName: String?, relay: String?)
     case join(name: String?)
     case newBot(String, home: String?)
@@ -24,19 +27,19 @@ public enum TeamCommand: Equatable, Sendable {
     case disconnectChat(String)
 
     public static let usage = """
-        Usage: coconut team [--json]
-               coconut team create <name> [--member-name <text>]
-               coconut team join [--name <text>]       (the invite link on standard input)
-               coconut team new-agent <name> [--home <path>]
-               coconut team add-agent <agent> [--team <name or ID>]
-               coconut team remove-agent <agent> [--team <name or ID>]
-               coconut team leave --confirm <name of the team> [--team <name or ID>]
-               coconut team connect-chat <agent> [--confirm]
-               coconut team disconnect-chat <agent>
+        Usage: coconuts space [--json]
+               coconuts space create <name> [--member-name <text>]
+               coconuts space join [--name <text>]       (the invite link on standard input)
+               coconuts space leave --confirm <name of the space> [--space <name or ID>]
+               coconuts agent new <name> [--home <path>]
+               coconuts agent add <agent> [--space <name or ID>]
+               coconuts agent remove <agent> [--space <name or ID>]
+               coconuts agent connect-chat <agent> [--confirm]
+               coconuts agent disconnect-chat <agent>
         """
 
     /// The text when `join` gets an argument. It does not repeat the argument, because that can be the link.
-    public static let linkArgument = "The invite link is a secret, so coconut team join reads it from standard input. "
+    public static let linkArgument = "The invite link is a secret, so coconuts space join reads it from standard input. "
         + "Pipe the link to the command, and do not put it in the command."
 
     /// The arguments of scripts/team_chat.py for a command that changes the agent folder of a bot, or nil.
@@ -55,8 +58,9 @@ public enum TeamCommand: Equatable, Sendable {
         return 180
     }
 
-    /// Read the arguments after `team`.
-    public static func parse(_ arguments: [String]) throws -> TeamCommand {
+    /// Read the arguments after `team`. `--space` is the same option as `--team`, the earlier name. With `old`, the
+    /// list prints the words of the earlier name (TeamRoom.lines).
+    public static func parse(_ arguments: [String], old: Bool = false) throws -> TeamCommand {
         var positional: [String] = []
         var options: [String: String] = [:]
         var json = false
@@ -87,6 +91,7 @@ public enum TeamCommand: Equatable, Sendable {
                 value = arguments[index]
                 index += 1
             }
+            if name == "--space" { name = "--team" }
             guard ["--name", "--team", "--confirm", "--home", "--member-name", "--relay"].contains(name), let value, !options.keys.contains(name) else {
                 throw TeamFailure.usage
             }
@@ -98,7 +103,7 @@ public enum TeamCommand: Equatable, Sendable {
         switch positional.first {
         case nil:
             try only([], json: true)
-            return .show(json: json)
+            return .show(json: json, old: old)
         case "create":
             // --relay names a relay on this Mac, for a test. The usage does not show it.
             try only(["--member-name", "--relay"])
@@ -158,18 +163,18 @@ public struct TeamFailure: Error, Equatable {
         self.init(lines: [line])
     }
 
-    /// One line, as for each other command of the tool. `coconut help team` prints the forms.
-    public static let usage = TeamFailure(lines: ["This is not a form of coconut team. Run coconut help team."],
+    /// One line, as for each other command of the tool. The tool names the command that the person typed in it.
+    public static let usage = TeamFailure(lines: ["This is not a form of coconuts space. Run coconuts help space."],
                                           status: 64)
-    public static let noHelper = TeamFailure("Coconuts on this Mac has no team helper. Run coconut update, then try again.")
+    public static let noHelper = TeamFailure("Coconuts on this Mac has no team helper. Run coconuts update, then try again.")
     /// A service before the team routes, and a service without the harness, refuse the token of the bridge with 401.
     public static let oldService = TeamFailure(
-        "The Coconuts service on this Mac does not take team commands. Run coconut update, then coconut status, then try again.")
-    public static let noAnswer = TeamFailure("The Coconuts service does not answer. Run coconut status, then try again.")
+        "The Coconuts service on this Mac does not take space commands. Run coconuts update, then coconuts status, then try again.")
+    public static let noAnswer = TeamFailure("The Coconuts service does not answer. Run coconuts status, then try again.")
     public static let notStarted = TeamFailure(
-        "The Coconuts service did not start yet. Run coconut status, then try again.")
+        "The Coconuts service did not start yet. Run coconuts status, then try again.")
     public static let noLink = TeamFailure(
-        "Give the invite link on standard input: pipe it to coconut team join. Do not put the link in the command.")
+        "Give the invite link on standard input: pipe it to coconuts space join. Do not put the link in the command.")
 }
 
 public struct TeamResponse: Sendable {
@@ -194,11 +199,11 @@ public struct BridgeTransport: TeamTransport {
     /// status read asks with a short timeout, so a service that hangs does not hold it.
     public let timeout: TimeInterval
 
-    /// The timeout of the team read of `coconut status` and of the refresh of the app. The status
+    /// The timeout of the team read of `coconuts status` and of the refresh of the app. The status
     /// must show its other lines soon, and the refresh runs every five seconds.
     public static let readTimeout: TimeInterval = 2
 
-    /// The timeout of `coconut team` (the list). The list also runs on a full install, whose service holds its lock
+    /// The timeout of `coconuts space` (the list). The list also runs on a full install, whose service holds its lock
     /// for some seconds at a time on a busy Mac (a median of about 4 seconds for one step was measured). A shorter
     /// timeout would say that a healthy service does not answer.
     public static let listTimeout: TimeInterval = 15
@@ -280,9 +285,11 @@ struct TeamRoom: Decodable {
         var error: String?
     }
 
-    /// One fact on each line.
-    var lines: [String] {
-        var lines = ["Team: \(name)", "ID: \(room)", "State: \(state)", "This Mac is the admin: \(isAdmin ? "yes" : "no")"]
+    /// One fact on each line. `coconut team`, the earlier name of the list, keeps its first word.
+    var lines: [String] { lines(old: false) }
+
+    func lines(old: Bool) -> [String] {
+        var lines = ["\(old ? "Team" : "Space"): \(name)", "ID: \(room)", "State: \(state)", "This Mac is the admin: \(isAdmin ? "yes" : "no")"]
         for member in members {
             let notes = [member.admin ? "admin" : nil, member.thisMac ? "this Mac" : nil,
                          member.botOnly == true ? "no person" : nil].compactMap { $0 }
@@ -321,8 +328,8 @@ public struct TeamTool: Sendable {
     public func run(_ command: TeamCommand) async -> TeamOutput {
         do {
             switch command {
-            case .show(let json):
-                return try await show(json: json)
+            case .show(let json, let old):
+                return try await show(json: json, old: old)
             case .create(let name, let memberName, let relay):
                 return try await create(name: name, memberName: memberName, relay: relay)
             case .join(let name):
@@ -342,14 +349,14 @@ public struct TeamTool: Sendable {
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
         } catch {
-            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconut update, "
+            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconuts update, "
                                       + "then try again."], status: 1)
         }
     }
 
     // Commands
 
-    func show(json: Bool) async throws -> TeamOutput {
+    func show(json: Bool, old: Bool = false) async throws -> TeamOutput {
         let data = try await call("GET", "/v1/team/rooms")
         if json {
             let object = try JSONSerialization.jsonObject(with: data)
@@ -360,13 +367,13 @@ public struct TeamTool: Sendable {
         let answer = try decode(data)
         var lines = answer.helper == false ? TeamFailure.noHelper.lines : []
         if answer.rooms.isEmpty {
-            lines.append("This Mac is in no team.")
+            lines.append("This Mac is in no \(old ? "team" : "space").")
         }
         for (number, room) in answer.rooms.enumerated() {
             if number > 0 || answer.helper == false {
                 lines.append("")
             }
-            lines += room.lines
+            lines += room.lines(old: old)
         }
         return TeamOutput(lines: lines)
     }
@@ -400,14 +407,14 @@ public struct TeamTool: Sendable {
             after = try decode(try await call("GET", "/v1/team/rooms"))
         }
         guard let room = after.rooms.first(where: { $0.room == joined.room }) else {
-            throw TeamFailure("The service answered, but this Mac is not in the team \(joined.name). Run coconut team, "
+            throw TeamFailure("The service answered, but this Mac is not in the space \(joined.name). Run coconuts space, "
                               + "then try again.")
         }
         guard room.state == "active" else {
-            throw TeamFailure("The join of the team \(room.name) did not finish. Pipe the same link to coconut team join "
+            throw TeamFailure("The join of the space \(room.name) did not finish. Pipe the same link to coconuts space join "
                               + "again.")
         }
-        return TeamOutput(lines: ["This Mac joined the team \(room.name)."] + room.lines)
+        return TeamOutput(lines: ["This Mac joined the space \(room.name)."] + room.lines)
     }
 
     /// Declare a bot on this Mac. The service checks the name and the home, and takes its own agent folder when the
@@ -420,7 +427,7 @@ public struct TeamTool: Sendable {
         }
         let bot = try JSONDecoder.team.decode(Declared.self, from: try await call("POST", "/v1/team/bots", body)).bot
         return TeamOutput(lines: ["This Mac declared the agent \(bot.name) for the agent folder \(bot.home).",
-                                  "To add it to a team, run: coconut team add-agent \(quoted(bot.name))"])
+                                  "To add it to a space, run: coconuts agent add \(quoted(bot.name))"])
     }
 
     func addBot(_ argument: String, team: String?) async throws -> TeamOutput {
@@ -428,14 +435,14 @@ public struct TeamTool: Sendable {
         let room = try choose(team, in: answer.rooms)
         let bot = try match(argument, in: answer.macBots, declare: true)
         if room.bots.contains(where: { $0.thisMac && $0.botId == bot.id }) {
-            return TeamOutput(lines: ["The agent \(bot.name) is already in the team \(room.name)."])
+            return TeamOutput(lines: ["The agent \(bot.name) is already in the space \(room.name)."])
         }
         _ = try await call("POST", "/v1/team/rooms/\(path(room.room))/bots", ["bot_id": bot.id])
         guard try await shares(bot, in: room) else {
-            throw TeamFailure("The service answered, but the agent \(bot.name) is not in the team \(room.name). Run "
-                              + "coconut team, then try again.")
+            throw TeamFailure("The service answered, but the agent \(bot.name) is not in the space \(room.name). Run "
+                              + "coconuts space, then try again.")
         }
-        return TeamOutput(lines: ["The agent \(bot.name) is in the team \(room.name) now."])
+        return TeamOutput(lines: ["The agent \(bot.name) is in the space \(room.name) now."])
     }
 
     func removeBot(_ argument: String, team: String?) async throws -> TeamOutput {
@@ -450,29 +457,29 @@ public struct TeamTool: Sendable {
         }
         let bot = try match(argument, in: bots)
         guard room.bots.contains(where: { $0.thisMac && $0.botId == bot.id }) else {
-            return TeamOutput(lines: ["The agent \(bot.name) is not in the team \(room.name)."])
+            return TeamOutput(lines: ["The agent \(bot.name) is not in the space \(room.name)."])
         }
         _ = try await call("DELETE", "/v1/team/rooms/\(path(room.room))/bots/\(path(bot.id))")
         guard try await !shares(bot, in: room) else {
-            throw TeamFailure("The service answered, but the agent \(bot.name) is still in the team \(room.name). Run "
-                              + "coconut team, then try again.")
+            throw TeamFailure("The service answered, but the agent \(bot.name) is still in the space \(room.name). Run "
+                              + "coconuts space, then try again.")
         }
-        return TeamOutput(lines: ["The agent \(bot.name) is no longer in the team \(room.name)."])
+        return TeamOutput(lines: ["The agent \(bot.name) is no longer in the space \(room.name)."])
     }
 
-    /// What a leave does, for each form of `coconut team leave` without `--confirm`.
+    /// What a leave does, for each form of `coconuts space leave` without `--confirm`.
     static let leaveEffects = [
-        "This Mac deletes its copy of the team and its keys.",
-        "The team no longer sees the pages of this Mac.",
+        "This Mac deletes its copy of the space and its keys.",
+        "The space no longer sees the pages of this Mac.",
         "To join again, this Mac needs a new invite link.",
     ]
     static let leaveNeedsName = "A leave cannot be undone. No person can confirm it here, so the command needs the name "
-        + "of the team."
+        + "of the space."
 
     /// The command that leaves this team without a question. The name alone chooses the team when no other team of this
     /// Mac has the same name. Otherwise the command needs the ID too.
     func leaveCommand(_ room: TeamRoom, in rooms: [TeamRoom]) -> String {
-        "coconut team leave" + (rooms.filter { $0.name == room.name }.count > 1 ? " --team \(quoted(room.room))" : "")
+        "coconuts space leave" + (rooms.filter { $0.name == room.name }.count > 1 ? " --space \(quoted(room.room))" : "")
             + " --confirm \(quoted(room.name))"
     }
 
@@ -482,7 +489,7 @@ public struct TeamTool: Sendable {
         let command: String
         if team == nil && answer.rooms.count > 1 {
             // The name after --confirm chooses the team and confirms the leave in one, when exactly one team has it.
-            let list = answer.rooms.map { "Team: \($0.name) (ID \($0.room))" }
+            let list = answer.rooms.map { "Space: \($0.name) (ID \($0.room))" }
             // Without --confirm, the plan goes to standard output with exit 0, and each command stands on a line of
             // its own: the last line is a command to run.
             guard let confirm else {
@@ -491,31 +498,31 @@ public struct TeamTool: Sendable {
             }
             let named = answer.rooms.filter { $0.name == confirm }
             guard named.count == 1 else {
-                throw TeamFailure(lines: [(named.isEmpty ? "No team of this Mac has the name \(quoted(confirm))."
-                                           : "More than one team of this Mac has the name \(quoted(confirm)).")
-                                          + " Nothing changed. Add --team <ID> with the ID of the team:"] + list)
+                throw TeamFailure(lines: [(named.isEmpty ? "No space of this Mac has the name \(quoted(confirm))."
+                                           : "More than one space of this Mac has the name \(quoted(confirm)).")
+                                          + " Nothing changed. Add --space <ID> with the ID of the space:"] + list)
             }
             room = named[0]
             command = leaveCommand(room, in: answer.rooms)
         } else {
             room = try choose(team, in: answer.rooms)
-            command = "coconut team leave" + (answer.rooms.count > 1 ? " --team \(quoted(room.room))" : "")
+            command = "coconuts space leave" + (answer.rooms.count > 1 ? " --space \(quoted(room.room))" : "")
                 + " --confirm \(quoted(room.name))"
         }
         guard let confirm else {
-            return TeamOutput(lines: [Self.leaveNeedsName, "This Mac leaves the team \(room.name)."] + Self.leaveEffects
+            return TeamOutput(lines: [Self.leaveNeedsName, "This Mac leaves the space \(room.name)."] + Self.leaveEffects
                               + ["To leave, run:", command])
         }
         guard confirm == room.name else {
-            throw TeamFailure(lines: ["The name after --confirm is not the name of the team \(room.name). Nothing changed.",
+            throw TeamFailure(lines: ["The name after --confirm is not the name of the space \(room.name). Nothing changed.",
                                       "To leave, run: \(command)"])
         }
         _ = try await call("DELETE", "/v1/team/rooms/\(path(room.room))")
         if try decode(try await call("GET", "/v1/team/rooms")).rooms.contains(where: { $0.room == room.room }) {
-            throw TeamFailure("The service answered, but this Mac is still in the team \(room.name). Run coconut team, "
+            throw TeamFailure("The service answered, but this Mac is still in the space \(room.name). Run coconuts space, "
                               + "then try again.")
         }
-        return TeamOutput(lines: ["This Mac left the team \(room.name)."])
+        return TeamOutput(lines: ["This Mac left the space \(room.name)."])
     }
 
     // Steps
@@ -535,13 +542,13 @@ public struct TeamTool: Sendable {
 
     /// The team of a command: the one team of this Mac, or the team with this ID or name (case does not matter).
     func choose(_ argument: String?, in rooms: [TeamRoom]) throws -> TeamRoom {
-        guard !rooms.isEmpty else { throw TeamFailure("This Mac is in no team.") }
-        let list = rooms.map { "Team: \($0.name) (ID \($0.room))" }
+        guard !rooms.isEmpty else { throw TeamFailure("This Mac is in no space.") }
+        let list = rooms.map { "Space: \($0.name) (ID \($0.room))" }
         guard let argument else {
             if rooms.count == 1 {
                 return rooms[0]
             }
-            throw TeamFailure(lines: ["This Mac is in \(rooms.count) teams. Choose one with --team <name or ID>."] + list)
+            throw TeamFailure(lines: ["This Mac is in \(rooms.count) spaces. Choose one with --space <name or ID>."] + list)
         }
         let byID = rooms.filter { $0.room == argument }
         let found = byID.isEmpty ? rooms.filter { $0.name.caseInsensitiveCompare(argument) == .orderedSame } : byID
@@ -549,10 +556,10 @@ public struct TeamTool: Sendable {
         case 1:
             return found[0]
         case 0:
-            throw TeamFailure(lines: ["No team of this Mac has the name or ID \"\(argument)\". The teams of this Mac:"] + list)
+            throw TeamFailure(lines: ["No space of this Mac has the name or ID \"\(argument)\". The spaces of this Mac:"] + list)
         default:
-            throw TeamFailure(lines: ["More than one team of this Mac has the name \"\(argument)\". Give the ID of the "
-                                      + "team after --team. The teams of this Mac:"] + list)
+            throw TeamFailure(lines: ["More than one space of this Mac has the name \"\(argument)\". Give the ID of the "
+                                      + "space after --space. The spaces of this Mac:"] + list)
         }
     }
 
@@ -564,10 +571,10 @@ public struct TeamTool: Sendable {
         let byID = bots.filter { $0.id == argument }
         let found = byID.isEmpty ? bots.filter { $0.name.caseInsensitiveCompare(argument) == .orderedSame } : byID
         if found.isEmpty && declare {
-            throw TeamFailure("This Mac has no agent with the name or ID \"\(argument)\". Declare it first: coconut team "
-                              + "new-agent \(quoted(argument)) --home <the agent folder of the agent>")
+            throw TeamFailure("This Mac has no agent with the name or ID \"\(argument)\". Declare it first: coconuts agent "
+                              + "new \(quoted(argument)) --home <the agent folder of the agent>")
         }
-        let list = bots.isEmpty ? ["This Mac has no agents that a team can take."] : bots.map { "Agent: \($0.name) (ID \($0.id))" }
+        let list = bots.isEmpty ? ["This Mac has no agents that a space can take."] : bots.map { "Agent: \($0.name) (ID \($0.id))" }
         switch found.count {
         case 1:
             return found[0]

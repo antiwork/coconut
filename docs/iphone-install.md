@@ -21,7 +21,7 @@ See [Apple’s internal tester instructions](https://developer.apple.com/help/ap
 
 Install TestFlight on the iPhone, accept the invitation, and enable automatic updates for Coconuts.
 After the install, pair the phone with the Mac. See [Pair the iPhone](install-and-update.md#pair-the-iphone).
-An app update does not update the backend. `coconut update` on the Mac updates the backend.
+An app update does not update the backend. `coconuts update` on the Mac updates the backend.
 
 ## Notifications
 

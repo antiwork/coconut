@@ -14,6 +14,18 @@ Coconuts is a client for the harness of each agent. The harness runs each turn a
 - Prefer to delete code. A change that removes a Coconuts layer is better than a change that adds one.
 - Keep a Coconuts copy of the data of a harness only when an app must show it. The agent folder owns the files of an agent, and Coconuts changes none of them except the pages with `pages_in_files` (see the table in [architecture](docs/architecture.md#ownership)).
 
+## The service first, then the command, then the app
+
+A capability lands in this order:
+
+1. A function of the service, with a route for a tool of the Mac (the token of the bridge file, as `backend/coconut/team_groups.py`, `_team_route`).
+2. A `coconuts` command that calls the route (`mac/Sources/CoconutTool`, `mac/Sources/CoconutKit`). The command line is the full client of the service, and it is what an agent uses: an agent has no special tools, it runs the command in a shell (`skills/coconut`).
+3. The phone app, which is one more client. It comes after the command, or with it.
+
+A command is one noun, then a verb, and the noun alone lists: `coconuts space`, `coconuts space join`, `coconuts chat create`. The nouns are the words that the app shows a person: space, member, agent, chat, page, spend. Add no command with an older word (team, direct, phones, group, card). An earlier name keeps working, and the help does not list it.
+
+A pull request that adds a screen for something that the command cannot do says why.
+
 ## Changes
 
 - Work directly on `main` and push. Do not open a pull request unless asked.
@@ -38,7 +50,7 @@ The check `evidence` (`scripts/evidence_check.py`) fails a pull request that cha
 - The backend uses the Python standard library only. Do not add a dependency without a strong reason.
 - Keep modules small and single-purpose. Do not grow `backend/coconut/service.py`.
 - Do not hold the service lock during subprocess calls, network calls, or full table reads.
-- The apps are in `exact/` (`docs/exact.md`). `mac/` holds Coconut.app without a window and the `coconut` tool, built with SwiftPM (`mac/README.md`).
+- The apps are in `exact/` (`docs/exact.md`). `mac/` holds Coconut.app without a window and the `coconuts` tool, built with SwiftPM (`mac/README.md`).
 - The relay is a Cloudflare Worker in plain JavaScript with exact dependency pins.
 
 ## Tests

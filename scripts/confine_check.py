@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that `coconut confine` still keeps the members apart (backend/coconut/confine.py). Run it after each update
+"""Check that `coconuts confine` still keeps the members apart (backend/coconut/confine.py). Run it after each update
 of macOS: the language of a sandbox profile is not a stable interface of Apple.
 
     python3 scripts/confine_check.py                     the confine of this source
@@ -209,7 +209,7 @@ def main(argv=None) -> int:
     # The runs start in the temporary home, so a relative path of the tool would not be found there.
     args.tool = args.tool and os.path.abspath(args.tool)
     if sys.platform != 'darwin':
-        print('coconut confine works only on macOS.')
+        print('coconuts confine works only on macOS.')
         return 1
     base = Path(os.path.realpath(tempfile.mkdtemp(prefix='coconut-confine-check-')))
     paths = build(base)

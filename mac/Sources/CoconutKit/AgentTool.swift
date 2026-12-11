@@ -1,7 +1,7 @@
 import Foundation
 
-/// The calls of `coconut page` (PageCommand.swift) and `coconut usage` (UsageRecord.swift) on the main listener, with
-/// the token of `<data>/gateway/bridge.json`, as for `coconut team` (BridgeTransport).
+/// The calls of `coconuts page` (PageCommand.swift) and `coconuts usage` (UsageRecord.swift) on the main listener, with
+/// the token of `<data>/gateway/bridge.json`, as for `coconuts space` (BridgeTransport).
 public struct AgentTool: Sendable {
     let transport: TeamTransport
 
@@ -13,8 +13,8 @@ public struct AgentTool: Sendable {
         do {
             return try await TeamTool(transport: transport).call(method, path, body)
         } catch let failure as TeamFailure where failure == .oldService {
-            throw TeamFailure("The Coconuts service on this Mac does not take agent commands. Run coconut update, then "
-                              + "coconut status, then try again.")
+            throw TeamFailure("The Coconuts service on this Mac does not take agent commands. Run coconuts update, then "
+                              + "coconuts status, then try again.")
         }
     }
 }

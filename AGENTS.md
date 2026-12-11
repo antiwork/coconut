@@ -45,7 +45,11 @@ GitHub runs `mac-release.yml` only when the release agent starts it twice a day.
 
 The Swift apps are gone (the owner, 2026-12-04). Build each feature and each change of an app in `exact/` only
 (`docs/exact.md`). `mac/` keeps Coconut.app with one window, for the set-up of a Mac (the owner, 2026-12-10): the
-login items, the updates, the `coconut` tool and that window. Add no other window, no menu and no other screen to it.
+login items, the updates, the `coconuts` tool and that window. Add no other window, no menu and no other screen to it.
+
+The service first, then the command, then the app: a capability lands as a function of the service with a route for a
+tool of the Mac, then as a `coconuts` command with the words below, and the phone app is a client that comes after or
+with them; a pull request that adds a screen for something the command cannot do says why (CONTRIBUTING.md).
 
 # Words
 

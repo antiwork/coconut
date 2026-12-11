@@ -87,7 +87,7 @@ public struct DeployResult: Equatable {
     public let error: String?
     public let packageID: String?
 
-    /// The line of a failed `coconut install-source`: the error of deploy.py, else the last line of the tool, for
+    /// The line of a failed `coconuts install-source`: the error of deploy.py, else the last line of the tool, for
     /// example the line of PythonLocator.missingLine. The app keeps it as the last update error.
     public static func failureLine(output: String) -> String {
         DeployResult(output: output)?.error

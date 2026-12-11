@@ -457,15 +457,15 @@ Pairing. Without a pairing the app shows `pair <code>`, a one-time code of 16 ra
 of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPhone"). What the cell copies, and what
 Share gives the system share sheet, is the whole sentence an agent can act on in any chat, `pairPrompt`: "Pair my iPhone
 with Coconuts on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." The person sends it
-to Coconuts on the Mac, whose agent runs `coconut pair <code> <member>`, which seals a setup into the box. The app opens it, pairs
+to Coconuts on the Mac, whose agent runs `coconuts member pair <code> <member>`, which seals a setup into the box. The app opens it, pairs
 with Noise IKpsk2 and `POST /v1/pair` (device name "Coconuts on Exact"), and keeps the Mac's route and key, its own key,
 the device token and the relay's client token in the Keychain (`secret.keep coconut-pairing`). The other way round, the
-Mac makes the link (`coconut pair-link`, `docs/install-and-update.md` "Pair the iPhone"): the app owns the `coconut`
+Mac makes the link (`coconuts member invite`, `docs/install-and-update.md` "Pair the iPhone"): the app owns the `coconut`
 scheme (`app.json` `host.ios.urlSchemes`), so the link opens it at the `pair` route, which takes the token as the setup
 in place of the answer in the box (`takeLink`), and the same link pasted into the field of the pairing screen does the
 same. The screen has no other way into the app (the owner, 2026-12-10: "remove demo").
 
-Scan a code. The Mac prints the pairing link as a QR code too (`coconut pair-link`), so the pairing screen offers "Or
+Scan a code. The Mac prints the pairing link as a QR code too (`coconuts member invite`), so the pairing screen offers "Or
 scan the code from your Mac": the back camera opens over the screen (`pair-viewfinder`), `detectedBarcodes` reads QR
 codes from its track, and the first `coconut://pair/` value goes the way of a pasted link (`typeLink`). Anything else in
 the code says so under the viewfinder, and Cancel stops the camera. The button shows only where the platform reads QR
@@ -626,7 +626,7 @@ wait for each other. The grant `sqlite.open app:/data/coconut.db` needs a new bi
 Checked. Every primitive of `crypto.ts` against `node:crypto` with random inputs (SHA-256 and HMAC at every length to
 200 bytes and beyond, HKDF, ChaCha20-Poly1305 both ways and a changed byte, X25519 keys and secrets), the test vector of
 the rendezvous box, a version 3 link, and a rekey. `tunnel.ts` under bun against the live relay and this Mac: box,
-`coconut pair`, IKpsk2, pairing, IK, the state. The web build of the app (`bun exact.mjs web`) in Chromium against the
+`coconuts member pair`, IKpsk2, pairing, IK, the state. The web build of the app (`bun exact.mjs web`) in Chromium against the
 live relay: the code, the pairing, Home with the Mac's 17 chats, a chat, and a launch again with the kept pairing.
 Chromium ran without web security for that check, because the relay sends no CORS headers. Not checked: a phone,
 whose harness may be slower than this Mac (without a JIT, here: an X25519 in 17 ms, a 60 KB frame in 17 ms), and Send,
@@ -1439,7 +1439,7 @@ Native parts:
 | Share extensions | `CoconutShare`, `ShareShared`, `CoconutMacShare` | `share_target` in `app.json` derives an Apple share extension (presentation `compose` or `confirmation`); a route such as `/share` reads `searchParam(entry, "text")` and `sharedFiles(entry, "files")`, and the app asks for the agent. `apps/fieldnotes` does it. The extension of the Mac is not checked |
 | Mac menu bar | The status item of `mac/Sources` | A `button` with `-exact-menu="status"` is the status item; its `popovertarget` menu is the menu |
 | Sparkle | `mac/Sources/CoconutApp/Updater.swift`, the feed in `updates/` | Exact updates the Contract, assets and `app.ts` of an installed Mac app with signed updates (`deploy.store.macos`). A new grant or native code still needs a new binary, so Sparkle or a notarized download stays for those. Exact's recipe `docs/recipes/mac-binary-updates.md` (new at the pin of Nov 25) links Sparkle 2.10.1 through `host.macos.swiftPackages`, with an `Updates` module in `macos/modules/` |
-| Login items and the service | `CoconutKit` (`LoginItems`, `Install`, `PythonLocator`, `Launch`), `CoconutTool` (`coconut service`, `coconut install-source`), the plist of `mac/LaunchAgents` and the bundled source | Not checked. The `coconut` tool can stay Swift, built apart and placed with the plist and the source by `host.macos.resources`; `SMAppService` and the menu of the login items need a Swift module in `macos/modules/` |
+| Login items and the service | `CoconutKit` (`LoginItems`, `Install`, `PythonLocator`, `Launch`), `CoconutTool` (`coconuts service`, `coconuts install-source`), the plist of `mac/LaunchAgents` and the bundled source | Not checked. The `coconut` tool can stay Swift, built apart and placed with the plist and the source by `host.macos.resources`; `SMAppService` and the menu of the login items need a Swift module in `macos/modules/` |
 | Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried). The component of the widget of the inbox (`InboxCount`: the count of the issues of the inbox) stays, but `app.json` lists no widget, because its App Group made iOS end the app at each suspension (`0xdead10cc`) |
 
 Decisions the first builds should settle: whether Exact Build takes `deploy.store.ios: "A"`, whether it includes the

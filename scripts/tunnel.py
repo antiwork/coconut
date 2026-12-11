@@ -151,7 +151,7 @@ def register(data_dir: Path, relay: str = RELAY_URL) -> None:
 
 
 def route(data_dir: Path, relay: str = RELAY_URL) -> None:
-    """Register a route with the relay once. `coconut settings team-phones on` runs this. It also gives the Mac the
+    """Register a route with the relay once. `coconuts settings phones on` runs this. It also gives the Mac the
     sender key of its notifications (`<data>/push/sender.key`, backend/coconut/team_phone_push.py). `relay` is for a
     relay on this Mac, in a test or a preview."""
     register(data_dir, relay)
@@ -159,7 +159,7 @@ def route(data_dir: Path, relay: str = RELAY_URL) -> None:
         build_encryption(data_dir.resolve() / 'push')
     except (OSError, subprocess.SubprocessError, SystemExit):
         print('The phones work without notifications: Coconuts could not build its notification helper. Install the '
-              'Command Line Tools (xcode-select --install), then run coconut settings team-phones on again.')
+              'Command Line Tools (xcode-select --install), then run coconuts settings phones on again.')
 
 
 def uninstall(data_dir: Path) -> None:

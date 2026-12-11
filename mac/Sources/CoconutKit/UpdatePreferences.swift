@@ -26,7 +26,7 @@ public final class AppPreferences: PreferenceStore {
     }
 }
 
-/// The result of the last update check, for `coconut status` and `coconut update`.
+/// The result of the last update check, for `coconuts status` and `coconuts update`.
 public struct UpdateResult: Equatable {
     public enum Outcome: String {
         /// The feed has no newer build.
@@ -136,7 +136,7 @@ public struct UpdatePreferences {
     }
 }
 
-/// What the app does for a request of `coconut update`.
+/// What the app does for a request of `coconuts update`.
 ///
 /// The request is explicit, so the app installs a newer build without a question, also with automatic updates off.
 /// Sparkle installs without a question only when it can download by itself. Otherwise it shows its window and waits for
@@ -147,17 +147,17 @@ public enum UpdateRequestAction: Equatable {
 
     public static func decide(sessionInProgress: Bool, downloadsAutomatically: Bool) -> UpdateRequestAction {
         if sessionInProgress {
-            return .fail("Coconut.app has an update check in progress. Run coconut update again later.")
+            return .fail("Coconut.app has an update check in progress. Run coconuts update again later.")
         }
         if !downloadsAutomatically {
             return .fail("Sparkle cannot install without a question on this Mac, so Coconut.app did not check. "
-                         + "Run coconut settings automatic-updates on, then coconut update.")
+                         + "Run coconuts settings automatic-updates on, then coconuts update.")
         }
         return .check
     }
 }
 
-/// The plain text of `coconut status`, for a person or an agent (StatusText.lines).
+/// The plain text of `coconuts status`, for a person or an agent (StatusText.lines).
 public enum StatusText {
     /// The service, the relay sidecar of the phones and the notification previews of each phone.
     static func serviceLines(_ status: Status) -> [String] {

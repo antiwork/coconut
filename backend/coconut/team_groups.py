@@ -158,7 +158,7 @@ class TeamGroups:
 
     def _group(self, space: str, group, member: str | None = None) -> dict | None:
         """The group chat of a space, or None. With `member`, only while that member is in it. When the member who
-        made the chat is no longer a phone member of the space (`coconut phones remove`), the member who is in the chat
+        made the chat is no longer a phone member of the space (`coconuts member remove`), the member who is in the chat
         the longest stands in its place."""
         if not self.team_phones or not group_id(group):
             return None

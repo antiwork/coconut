@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-/// The set-up of Coconuts on a Mac, as the setup window of Coconut.app and `coconut setup` both do it: the install, the
+/// The set-up of Coconuts on a Mac, as the setup window of Coconut.app and `coconuts setup` both do it: the install, the
 /// space with its agent, and the iPhone. Each step is a function here, so a person in the window and an agent in a
 /// terminal take the same path.
 
@@ -257,7 +257,7 @@ public struct ServiceControl: Sendable {
 // The phones
 
 extension TeamPhones {
-    /// Why `set` stopped. The text is the line of `coconut settings team-phones`.
+    /// Why `set` stopped. The text is the line of `coconuts settings phones`.
     public enum Failure: Error, Equatable, CustomStringConvertible {
         case notInstalled(String)
         case otherInstall(job: Int32)
@@ -306,7 +306,7 @@ extension TeamPhones {
         case restarted
     }
 
-    /// `coconut settings team-phones on|off`: the phones of the members of the spaces of this Mac
+    /// `coconuts settings phones on|off`: the phones of the members of the spaces of this Mac
     /// (backend/coconut/team_phones.py). On registers a relay route once (scripts/tunnel.py route), then writes the file
     /// of the setting. Off removes the file. The service reads the setting only when it starts, so this starts it again
     /// (`control`) and waits until the new process serves the setting: its process.json says `phones`, and with the
@@ -391,7 +391,7 @@ extension TeamPhones {
                     continue
                 }
                 say("Coconuts started the service again. Its relay sidecar runs (\(state?["state"] as? String ?? "starting")).")
-                say("Pair the phone of a member with coconut pair <code> <member> [<team>].")
+                say("Pair the phone of a member with coconuts member pair <code> <member> [<space>].")
             } else {
                 if let oldSidecar, alive(oldSidecar) {
                     problem = "The service started again, but the relay sidecar \(oldSidecar) still runs."
@@ -464,7 +464,7 @@ extension TeamPhones {
 
 // The pairing link
 
-/// A one-time pairing link for a phone (`coconut pair-link`, scripts/pairing.py `link`): the camera of the phone reads
+/// A one-time pairing link for a phone (`coconuts member invite`, scripts/pairing.py `link`): the camera of the phone reads
 /// its QR code and opens Coconuts, which pairs.
 public struct PairLink: Equatable, Sendable {
     public let link: String
@@ -480,7 +480,7 @@ public struct PairLink: Equatable, Sendable {
     }
 
     /// Run `Launch.pairingSetup(link: true)` and read the link. Without `keepErrors`, the error text of Python goes to
-    /// the terminal, as `coconut pair-link` shows it.
+    /// the terminal, as `coconuts member invite` shows it.
     public static func make(launch: Launch, keepErrors: Bool = false) throws -> PairLink {
         let process = Process()
         process.executableURL = launch.executable
@@ -528,7 +528,7 @@ public struct PairLink: Equatable, Sendable {
     /// True when the phone that got this link paired.
     public func isUsed(install: Install) -> Bool { pairingSecretUsed(install: install, secret: secret) == true }
 
-    /// The words of `coconut pair-link` for the phone of the person at this Mac: a new phone member with the name of
+    /// The words of `coconuts member invite` for the phone of the person at this Mac: a new phone member with the name of
     /// the person, in the space. After the first phone, a phone member with this name exists: then its member ID
     /// pairs one more phone (backend/coconut/team_phones.py, phone_pairing).
     public static func memberWords(name: String, room: String, phoneMembers: [TeamPhones.Member]) -> [String] {
@@ -542,12 +542,12 @@ public struct PairLink: Equatable, Sendable {
 // The space
 
 extension TeamTool {
-    /// `coconut team create <name>`: make a space. This Mac is its admin. It replaces `python3 scripts/team.py create`
+    /// `coconuts space create <name>`: make a space. This Mac is its admin. It replaces `python3 scripts/team.py create`
     /// for a person and an agent. `relay` is a relay on this Mac, for a test or a preview.
     func create(name: String, memberName: String?, relay: String?) async throws -> TeamOutput {
         let room = try await makeSpace(name: name, memberName: memberName, relay: relay)
         return TeamOutput(lines: ["This Mac made the space \(room.name).", "ID: \(room.room)",
-                                  "To add an agent, run: coconut team new-agent <name> --home <agent folder>"])
+                                  "To add an agent, run: coconuts agent new <name> --home <agent folder>"])
     }
 
     func makeSpace(name: String, memberName: String?, relay: String?) async throws -> TeamRoom {
@@ -559,7 +559,7 @@ extension TeamTool {
     }
 }
 
-/// The space of a person at this Mac, with its agent: `coconut setup space`, and the second step of the setup window.
+/// The space of a person at this Mac, with its agent: `coconuts setup space`, and the second step of the setup window.
 public enum SpaceSetup {
     public struct Names: Equatable, Sendable {
         /// The name of the person, as the member list shows it.
@@ -617,7 +617,7 @@ public enum SpaceSetup {
         /// True when the chat of the agent is on now.
         public var chat = true
 
-        /// The lines of `coconut setup space`: one for each step, with "already" for a step that had nothing to do.
+        /// The lines of `coconuts setup space`: one for each step, with "already" for a step that had nothing to do.
         public var lines: [String] {
             func line(_ step: Step, _ new: String, _ old: String) -> String { made.contains(step) ? new : old }
             return [
@@ -628,13 +628,13 @@ public enum SpaceSetup {
                      "The agent \(agent) is already in the space \(space)."),
                 made.contains(.chat) ? "The chat of \(agent) is connected."
                     : chat ? "The chat of \(agent) is already connected."
-                    : "The chat of \(agent) is off, and this command left it off. To turn it on, run: coconut team "
+                    : "The chat of \(agent) is off, and this command left it off. To turn it on, run: coconuts agent "
                         + "connect-chat \(TeamTool.shellWord(agent)) --confirm",
             ]
         }
     }
 
-    /// Turn the chat of an agent of this Mac on, as `coconut team connect-chat <agent> --confirm` does: it runs
+    /// Turn the chat of an agent of this Mac on, as `coconuts agent connect-chat <agent> --confirm` does: it runs
     /// scripts/team_chat.py, which holds the lock of the agent and refuses the data folder of an old full install.
     /// A failure is a TeamFailure with the last line of the script.
     public static func connectChat(agent: String, install: Install, python: URL, environment: [String: String]) throws {
@@ -664,7 +664,7 @@ public enum SpaceSetup {
     ///   run makes a new space, also on a Mac that is a member of the space of another person;
     /// - the agent: only the agent of this folder is used again. An agent with this name for another folder stops the
     ///   run before it changes anything;
-    /// - the chat: the same change as `coconut team connect-chat <agent> --confirm` (scripts/team_chat.py), only for
+    /// - the chat: the same change as `coconuts agent connect-chat <agent> --confirm` (scripts/team_chat.py), only for
     ///   an agent that this run declared. An agent that was there keeps its chat as it is.
     /// `progress` gets each step before it starts. A failure is a TeamFailure with the text of the service.
     /// A caller with a preview folder checks the relay first (PreviewRequest.checkRelay).
@@ -766,7 +766,7 @@ public enum ClaudeCode {
 
 // The state of the set-up
 
-/// Where the set-up of this Mac stands: what `coconut setup` prints and what the setup window shows. Nothing stores
+/// Where the set-up of this Mac stands: what `coconuts setup` prints and what the setup window shows. Nothing stores
 /// it: each read looks at the install, the service and the store.
 public struct SetupStatus: Equatable, Sendable, Encodable {
     public enum Step: String, Sendable, Encodable {
@@ -858,7 +858,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
 
     /// The first step that is not complete. Only an active space counts. A Mac in a space without an agent of its
     /// own is complete, when another Mac runs the agent of the space or when the space is of another person: its own
-    /// space is a choice (`coconut setup space`), not a missing step. Only a space of which this Mac is the admin,
+    /// space is a choice (`coconuts setup space`), not a missing step. Only a space of which this Mac is the admin,
     /// with no agent at all, is a set-up that stopped. A chat that is off is a choice too, and it is no step.
     public var step: Step {
         if !installed || service == .notInstalled || service == .stopped { return .install }
@@ -870,7 +870,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         return .done
     }
 
-    /// The word of `coconut setup` for the step: install, space, joining, phone, none after the set-up, or unknown.
+    /// The word of `coconuts setup` for the step: install, space, joining, phone, none after the set-up, or unknown.
     public var nextStep: String { step == .done ? "none" : step.rawValue }
 
     enum CodingKeys: String, CodingKey {
@@ -924,7 +924,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         // True when a program of the person answers for the agent. Then the set-up leaves the folder and the model.
         try container.encode(outsideAdapter, forKey: .outside)
         try container.encode(modelBy, forKey: .modelBy)
-        // `github` is null when nobody asked gh (`coconut setup --json --github` asks).
+        // `github` is null when nobody asked gh (`coconuts setup --json --github` asks).
         try container.encode(["agent_folder": folderReady, "skills": skillsReady, "model": modelReady,
                               "github": github.asked ? github.ready : nil] as [String: Bool?], forKey: .finish)
     }
@@ -999,7 +999,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         return status
     }
 
-    /// The lines of `coconut setup`: one fact on each line, and a line that needs an action says what to run. `app` is
+    /// The lines of `coconuts setup`: one fact on each line, and a line that needs an action says what to run. `app` is
     /// the path of Coconut.app.
     public func lines(app: String) -> [String] {
         let word = TeamTool.shellWord
@@ -1010,23 +1010,23 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
                 : "Coconuts: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)",
             "Service: \(service.rawValue.replacingOccurrences(of: "_", with: " "))",
             unread != nil ? "Space: unknown" : space.map {
-                spaceState == "joining" ? "Space: \($0). This Mac is joining it. Run coconut setup again in a minute."
-                    : "Space: \($0)" } ?? "Space: none. Run: coconut setup space",
+                spaceState == "joining" ? "Space: \($0). This Mac is joining it. Run coconuts setup again in a minute."
+                    : "Space: \($0)" } ?? "Space: none. Run: coconuts setup space",
             unread != nil ? "Agent: unknown" : agent.map { "Agent: \($0) (\(agentFolder ?? "no folder"))" }
-                ?? (space == nil ? "Agent: none. Run: coconut setup space"
+                ?? (space == nil ? "Agent: none. Run: coconuts setup space"
                     : spaceState == "joining" ? "Agent: none"
                     : otherAgent != nil ? "Agent: \(otherAgent ?? ""), on the Mac of \(otherAgentMember ?? "another member")"
-                    : admin ? "Agent: none. Run: coconut setup space --space \(word(space ?? ""))"
-                    : "Agent: none. To make a space of your own with an agent, run: coconut setup space"),
+                    : admin ? "Agent: none. Run: coconuts setup space --space \(word(space ?? ""))"
+                    : "Agent: none. To make a space of your own with an agent, run: coconuts setup space"),
             "Chat of the agent: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
-                : chat ? "on" : "off. Run: coconut team connect-chat \(word(agent ?? "")) --confirm"),
+                : chat ? "on" : "off. Run: coconuts agent connect-chat \(word(agent ?? "")) --confirm"),
             "Agent runner: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
                 : agentRunner && answers ? "connected"
                 : agentRunner ? "connected, and it cannot answer yet. See the line Model."
                 : chat ? "not connected. Nothing on this Mac answers a chat of the agent."
                 : "not connected, and the chat of the agent is off. Nothing on this Mac answers a chat of the agent."),
-            "Phones: " + (phonesOn ? "on" : "off. Run: coconut settings team-phones on"),
-            pairedPhones > 0 ? "Paired phones: \(pairedPhones)" : "Paired phones: none. Run: coconut pair-link <your name>",
+            "Phones: " + (phonesOn ? "on" : "off. Run: coconuts settings phones on"),
+            pairedPhones > 0 ? "Paired phones: \(pairedPhones)" : "Paired phones: none. Run: coconuts member invite <your name>",
             claudeCode.map { "\(ClaudeCode.found): \($0)" } ?? "\(ClaudeCode.missing).",
         ] + finishLines + ["Next step: \(nextStep)"]
     }
@@ -1040,36 +1040,36 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         return [
             "Agent folder: " + (outsideAdapter ? "a program of your own runs the agent in it. Coconuts writes nothing there."
                 : folderReady ? "ready"
-                : runner?.persona.map { "\($0) is not in it yet. Run: coconut agent folder" } ?? "unknown"),
+                : runner?.persona.map { "\($0) is not in it yet. Run: coconuts agent folder" } ?? "unknown"),
             "Skills: " + (skills.isEmpty ? "unknown" : skillsReady ? "\(installed) of \(skills.count) installed"
-                : "\(installed) of \(skills.count) installed. Run: coconut skills install"),
+                : "\(installed) of \(skills.count) installed. Run: coconuts skills install"),
             "Model: " + (outsideAdapter ? "a program of your own on this Mac answers for the agent. Nothing to set up."
-                : runner == nil ? "unknown" : runner?.harness == nil ? "the runner is off. Run: coconut agent use <harness>"
+                : runner == nil ? "unknown" : runner?.harness == nil ? "the runner is off. Run: coconuts agent use <harness>"
                 : runner?.installed != true ? "\(label) is not on this Mac"
                 : runner?.takesKey != true ? (runner?.signedIn == true ? "\(label) answers with its own login"
                     : runner?.signedIn == false ? "\(label) is signed out. \(runner?.signIn ?? "")"
-                    : "\(label) did not say whether it is signed in. Run: coconut agent status")
+                    : "\(label) did not say whether it is signed in. Run: coconuts agent status")
                 : runner?.key == true ? "\(label) has its key"
-                : "\(label) has no key. Run: coconut agent key"),
+                : "\(label) has no key. Run: coconuts agent key"),
             "GitHub: " + (!github.asked ? (github.repository.map { "repository \($0). " } ?? "")
-                    + "For gh and its account, run: coconut github status"
+                    + "For gh and its account, run: coconuts github status"
                 : github.gh == nil ? "gh is not on this Mac. Run: brew install gh"
                 : github.login == nil ? "signed out. Run it yourself in Terminal: gh auth login"
                 : github.repository.map { "\(github.login ?? ""), repository \($0)" }
-                    ?? "\(github.login ?? ""), no repository. Run: coconut github use <owner>/<name>"),
-            guide.map { "Guide: \($0)" } ?? "Guide: none. Run: coconut update",
+                    ?? "\(github.login ?? ""), no repository. Run: coconuts github use <owner>/<name>"),
+            guide.map { "Guide: \($0)" } ?? "Guide: none. Run: coconuts update",
         ]
     }
 }
 
-/// The words of `coconut setup`.
+/// The words of `coconuts setup`.
 public enum SetupCommand: Equatable, Sendable {
     case show(json: Bool, github: Bool = false)
     case space(you: String?, space: String?, agent: String?, folder: String?, relay: String?)
 
     public static let usage = """
-        Usage: coconut setup [--json] [--github]
-               coconut setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
+        Usage: coconuts setup [--json] [--github]
+               coconuts setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>]
         """
 
     public static func parse(_ arguments: [String]) throws -> SetupCommand {

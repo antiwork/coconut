@@ -52,7 +52,7 @@ Each chat of an agent with a member has its own session in the harness. The chat
 
 In a direct chat, the service makes the private folder `<data>/members/<member ID>/` of the member. The rules of the
 turn tell the agent to keep its notes about the member there (`team_turns.member_rules`). Until a sandbox enforces
-it, only these rules keep the members apart. `coconut confine` runs one command of an agent in a macOS sandbox (see
+it, only these rules keep the members apart. `coconuts confine` runs one command of an agent in a macOS sandbox (see
 [Confined runs of a team agent](install-and-update.md#confined-runs-of-a-team-agent)).
 
 ### The title of a conversation
@@ -113,7 +113,7 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   of each agent with its chat on as `outside` again, and as `unsure`: nobody knows now whether it has an outside
   adapter. That is the safe side, and it stops the runner on a Mac where the runner answered by default. So the log of
   the service, `status` of the runner (`unsure` of a home, and `note`) and the message of the chat when no adapter
-  answers there say what a person does: run `coconut agent use mote --take-over` if this Mac has no program of its own for this agent. A home
+  answers there say what a person does: run `coconuts agent use mote --take-over` if this Mac has no program of its own for this agent. A home
   leaves `unsure` when an outside adapter polls for it, and `use` empties it.
 - One lost record is different: the data folder has the file `harness`. Only `use` of a person writes that file, no
   outside adapter does, and `use` had emptied `outside`. So the start writes no home as `outside`. Each home has the
@@ -182,7 +182,7 @@ A home has one answerer. The file `<data>/runner/homes.json` is the record (`gat
   (`set_key`), and `key --remove` removes it (`remove_key`). While `outside` names a home, and while no record can be read and an agent of this Mac has its chat on,
   `use <harness>` and `key` change nothing and end with status 3, unless a person adds `--take-over`
   (`outside_refusal`, which reads the record and the store and writes nothing). `status --brief` asks Claude Code two
-  times in 4 seconds whether it is signed in: no answer is null ("nobody knows"), never "signed out". `coconut setup --json`, `coconut agent key` and the
+  times in 4 seconds whether it is signed in: no answer is null ("nobody knows"), never "signed out". `coconuts setup --json`, `coconuts agent key` and the
   window call these.
 - `python3 scripts/runner_check.py` checks all of this against a service of its own in `/tmp`, with a stand-in for the
   model.
@@ -198,13 +198,13 @@ The service keeps one row of `turn_usage` for each turn that has tokens or a cos
 
 - A `done` event with `usage` writes the row of a turn (`usage.record_gateway_usage`). The starter is the member whose
   message started the turn.
-- `coconut usage record` (`POST /v1/agents/<name or ID>/usage`) writes the row of a run that Coconuts did not start
+- `coconuts usage record` (`POST /v1/agents/<name or ID>/usage`) writes the row of a run that Coconuts did not start
   (`usage.record_outside_run`). Its starter is `system`.
 - A model call of Coconuts (the Decisions call, a chat title) writes a row under the agent `decide` or `title`
   (`decide.MODEL_CALLS`).
 - A harness can report the totals of its session, not of the turn. The row then keeps those totals, and the turn counts
   the change since the last row of that session (`usage.record_turn_usage`).
-- `coconut usage read` (`GET /v1/agents/usage`, `usage.usage_summary`) gives the spend of the last days, by agent, model,
+- `coconuts spend` (`GET /v1/agents/usage`, `usage.usage_summary`) gives the spend of the last days, by agent, model,
   day and starter. Each member of a space of the Mac can see it: this is the owner's decision (2026-12-06).
 
 A row without a cost gets an estimate when a report reads it (`usage.priced`), never in the table. The tokens are
@@ -229,9 +229,9 @@ the agent, else its declared home. Documents._pages is the one place that choose
 routes, the team sync, the page routes of a phone, the page that a direct message is about) goes through it. An agent
 can edit its content file directly: the edit becomes a new version when Coconuts next reads the page.
 
-An agent saves and deletes its pages with `coconut page save|delete`
+An agent saves and deletes its pages with `coconuts page save|delete`
 (`mac/Sources/CoconutKit/PageCommand.swift`). The command calls `POST` and `DELETE /v1/gateway/document` with the
-token of the bridge file. The agent folder names the agent. `coconut page read` calls `POST /v1/gateway/tools` without
+token of the bridge file. The agent folder names the agent. `coconuts page read` calls `POST /v1/gateway/tools` without
 a turn, and the service refuses it: the one service has no read outside a turn.
 
 The page IDs, the routes of the apps and the page entries of a space do not change, so a Mac with files and a Mac with
