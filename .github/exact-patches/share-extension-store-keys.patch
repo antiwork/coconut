@@ -1,0 +1,16 @@
+diff --git a/host/apple/extensions.mjs b/host/apple/extensions.mjs
+index 8c26292bb..51126027a 100644
+--- a/host/apple/extensions.mjs
++++ b/host/apple/extensions.mjs
+@@ -166,6 +166,11 @@ export function packageShareExtension({ app, bundle, directory, sdk, triple, dev
+     CFBundleIdentifier: shareId(app), CFBundleName: 'ExactShare', CFBundleDisplayName: appInfo.CFBundleDisplayName ?? appInfo.CFBundleName ?? app.displayName,
+     CFBundleExecutable: 'ExactShare', CFBundlePackageType: 'XPC!', CFBundleInfoDictionaryVersion: '6.0', ...versions,
+     ...(!mac ? { UIDeviceFamily: appInfo.UIDeviceFamily } : {}), CFBundleSupportedPlatforms: mac ? ['MacOSX'] : appInfo.CFBundleSupportedPlatforms,
++    // Coconuts' patch (.github/exact-patches): App Store Connect refuses a share extension of an iPhone app without
++    // DTPlatformName (error 90507), and one with an arm64 binary and no UIRequiredDeviceCapabilities (error 90502).
++    // The notification service and the widgets take the app's values the same way.
++    ...(!mac && appInfo.DTPlatformName ? { DTPlatformName: appInfo.DTPlatformName } : {}),
++    ...(!mac && appInfo.UIRequiredDeviceCapabilities ? { UIRequiredDeviceCapabilities: appInfo.UIRequiredDeviceCapabilities } : {}),
+     ExactAppGroup: group, ExactAppIdentifier: app.id, ExactShareParams: ['title', 'text', 'url'].filter(k => params[k]), ExactShareMembers: appleShareMembers(target),
+     ...(target.apple?.postTitle ? { ExactSharePostTitle: target.apple.postTitle } : {}),
+     NSExtension: { NSExtensionPointIdentifier: 'com.apple.share-services', NSExtensionPrincipalClass: principalClass,
