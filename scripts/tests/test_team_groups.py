@@ -78,7 +78,8 @@ class TeamGroups(unittest.TestCase):
         self.assertEqual([p['name'] for p in listed['people']], ['Ann', 'Ben', 'Cat', 'Dan'])
         for bad in ({'name': 'X', 'creator': 'Nobody', 'members': ['Ben']},
                     {'name': 'X', 'creator': 'Ann', 'members': ['Nobody']},
-                    {'name': 'X', 'creator': 'Ann', 'members': 'Ben'}):
+                    {'name': 'X', 'creator': 'Ann', 'members': 'Ben'},
+                    {'name': 'X', 'creator': 'Ann', 'members': ['Ben'], 'agent': ['Juno']}):
             with self.assertRaises(ServiceError):
                 self.service.team_request('POST', BASE, bad)
         self.assertEqual(len(self.service.team_request('GET', BASE, {})['groups']), 2)

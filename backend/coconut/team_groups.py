@@ -145,6 +145,8 @@ class TeamGroups:
             raise ServiceError(400, 'Name the members of the chat as a list of member IDs or names.')
         agent = data.get('agent')
         if agent is not None:
+            if not isinstance(agent, str):
+                raise ServiceError(400, 'Name the agent of the chat by its name or its space agent ID.')
             # The name of an agent that the phones of the space see, or its space agent ID.
             agent = agents.get(agent, agent)
         made = self._group_create(space, person(data.get('creator')), dict(
