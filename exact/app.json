@@ -16,7 +16,8 @@
         "width": 900,
         "height": 700
       }
-    }
+    },
+    "android": {}
   },
   "share_target": {
     "action": "/share",
