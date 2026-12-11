@@ -190,7 +190,7 @@ interface ChatState {
   unread: number;
   // The newest message that the person read (`last_read_message_id`): the New line goes under it.
   readMark: string;
-  // The person can rename it: an agent of this Mac or a further chat of one, not Coconut and not Personal.
+  // The person can rename it: an agent of this Mac or a further chat of one, and not Coconut.
   renamable?: boolean;
   // An archived chat of the Mac. It shows in Idle with the others, but gives its agent no place in the picker.
   archived?: boolean;
@@ -660,8 +660,8 @@ interface LvBot {
   coconut?: boolean; project_key?: string | null; chats?: boolean;
 }
 // An agent is every live bot of this Mac that is no chat (no `chat_of`, not archived), each agent folder's own and the
-// The harness home's. The flagged bot is named Coconut, and the home's agent Personal (the Mac may name it "New chat").
-const agentNameOf = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.project_key === 'personal' ? 'Personal' : b.name);
+// The harness home's. The flagged bot is named Coconut.
+const agentNameOf = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.name);
 interface LvReference { message_id: string; text: string; author: string; role: string; document_id?: string | null }
 interface LvNotice { ok: boolean; command?: string | null; label?: string | null; place?: string | null; duration?: string | null; exit_code?: number | null; output?: string | null }
 interface LvMessage {
@@ -1382,7 +1382,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       id: bot.id, kind: 'agent', agentId: root.id, agentName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
       archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
-      renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
+      renamable: bot.coconut !== true,
     });
   }
   for (const task of snap.tasks) {

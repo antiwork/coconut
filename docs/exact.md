@@ -1417,14 +1417,14 @@ a `push --watch` update.
   the chats of each (`ChatSectionHeader`) and no number of chats: Working first, with every chat that works or whose
   blocker waits for the person, then Pinned, which holds every chat that the person pinned with a swipe to the right on
   its row, Unread with every unread chat that is not pinned (`ChatList.unreadSection`), then a section for each
-  agent, Coconut first, then Space chats, Other agents, Personal at the bottom and the row Archived last
+  agent, Coconut first, then Space chats, Other agents and the row Archived last
   (`ArchivedChatsRow`). A chat shows once: in Working while it works, else in Pinned, else in Unread until the person
   reads it, as in the Mac sidebar, else in its section (`ChatList.tree`). Archived opens its chats on a page of their
   own (`ChatSectionRoute`), so an archived chat shows only there. The Exact app still lists
   every chat in one list, the unread ones first, archived chats among the others, and its title Agents in place of
   Chats. The rows name a further chat of an agent after the agent and its own title (`Bot.listName`, from the Mac's
   `chat_of` and `chat_title`), which a section of an agent names by its title alone; the Mac sends `project_key`
-  (coconut, the company, personal) for the order of the sections. Also the buttons at the top right of the Swift app's
+  (coconut, the company) for the order of the sections. Also the buttons at the top right of the Swift app's
   Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Working, Pinned and Unread, and the grid of the agents that work (`ChatGridView`), which the Exact app
   has no deck for. Also the coconut of rows and buttons
   (`CoconutLoader` `.row` and `.button`): the Exact app has none of the rows and buttons that wait with it in Swift yet
