@@ -156,16 +156,18 @@ class TeamPhonePush:
         answer = super().phone_request(method, path, data, place, repeat)
         parts = path.strip('/').split('/')
         if method == 'POST' and len(parts) == 7 and parts[4] == 'directs' and parts[6] == 'read' and self.team_phones:
-            # A read mark comes from the chat on the screen, so the Mac knows that chat at once, before a read of
-            # updates names it: while the read of updates that runs now runs, else for VIEW_GAP seconds.
             thread = data.get('thread')
-            chat = f'dm-{parts[5]}' + (f'-{thread}' if thread and thread != MAIN else '')
-            with self._push_wake:
-                view = self._push_views.setdefault(place.device, [chat, time.time()])
-                view[0] = chat
-                if view[1] != math.inf:
-                    view[1] = time.time()
+            self._push_viewing(place.device, f'dm-{parts[5]}' + (f'-{thread}' if thread and thread != MAIN else ''))
         return answer
+
+    def _push_viewing(self, device: str, chat: str) -> None:
+        """A read mark comes from the chat on the screen, so the Mac knows that chat at once, before a read of updates
+        names it: while the read of updates that runs now runs, else for VIEW_GAP seconds."""
+        with self._push_wake:
+            view = self._push_views.setdefault(device, [chat, time.time()])
+            view[0] = chat
+            if view[1] != math.inf:
+                view[1] = time.time()
 
     def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, page=None) -> None:
         """A message of an agent into the chat of a phone member waits SETTLE seconds, then notifies. A question is a
@@ -287,6 +289,26 @@ class TeamPhonePush:
                 # A failed notification never stops the service, and the log names no text.
                 logging.getLogger(__name__).warning('Coconuts could not notify a phone: %s', type(error).__name__)
 
+    def _push_badge(self, found: dict, member: str) -> int:
+        """The badge of a member: the count of its unread chats. The caller holds the service lock."""
+        return sum(1 for chat in self._phone_space(found, member)['bot_directs'] if chat['unread'])
+
+    def _push_item(self, space: str, member: str, share: str, entry: str) -> dict | None:
+        """What one message of an agent notifies the member of: the `alert`, the `thread` of the alerts of its chat,
+        the `target` of the `coconut` part, the `chat` that the app opens, and the `badge`. None when nothing notifies:
+        the member read the chat up to the message, the message is gone, or the agent is no longer shared with the space
+        (_phone_share). The caller holds the service lock."""
+        rows = self._phone_rows(space, member, share, 'AND d.entry=?', (entry,))
+        found = self.team_store.room(space)
+        if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
+                or rows[0]['first'] <= self._phone_read_position(space, member, share, rows[0]['thread'] or '')):
+            return None
+        chat = member, share
+        # The conversation of the message, as push.direct_location names it and as the app names its chat.
+        return {'alert': message_alert(rows[0], found['name']), 'thread': direct_thread(space, chat),
+                'target': direct_target(space, chat), 'badge': self._push_badge(found, member),
+                'chat': f'dm-t-{space}-{share}' + (f'-{rows[0]["thread"]}' if rows[0]['thread'] else '')}
+
     def _push_send(self, space, member, share, entry, device, tries, kept=None) -> None:
         """Notify each device of the member of one message of an agent, or the one device of a retry. A retry sends
         what the first try made (`kept`: the payload or the sealed envelope, and the expiry), because the relay
@@ -296,24 +318,17 @@ class TeamPhonePush:
         if kept == HELD:
             kept = None
         with self.lock:
-            rows = self._phone_rows(space, member, share, 'AND d.entry=?', (entry,))
-            found = self.team_store.room(space)
-            # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
-            # the space (_phone_share): nothing notifies. The settings of the member (_push_settings) are read at each
-            # try, as notification_settings.notifies reads them for a message of an agent.
-            if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
-                    or rows[0]['first'] <= self._phone_read_position(space, member, share, rows[0]['thread'] or '')
-                    or not notifies(self._push_settings(member), 'message')):
+            # The settings of the member (_push_settings) are read at each try, as notification_settings.notifies
+            # reads them for a message of an agent.
+            item = self._push_item(space, member, share, entry)
+            if item is None or not notifies(self._push_settings(member), 'message'):
                 return
-            badge = sum(1 for chat in self._phone_space(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data
                 FROM push_devices p JOIN devices d ON d.id=p.device_id LEFT JOIN push_routes r ON r.device_id=p.device_id
                 WHERE d.member=? AND p.enabled=1 AND p.device_id IS COALESCE(?, p.device_id)''',
                                       (member, device)).fetchall()
             schedules = {row[0]: of_device(self.db, row[0]) for row in devices}
-        chat, current = (member, share), time.time()
-        # The conversation of the message, as push.direct_location names it and as the app names its chat.
-        chat_id = f'dm-t-{space}-{share}' + (f'-{rows[0]["thread"]}' if rows[0]['thread'] else '')
+        chat_id, current = item['chat'], time.time()
         for device_id, token, environment, updated, route in devices:
             schedule = schedules[device_id]
             if not route or not self._push_relay.configured:
@@ -335,15 +350,14 @@ class TeamPhonePush:
             route = json.loads(route)
             sent = kept
             if sent is None:
-                payload = {'aps': {'alert': message_alert(rows[0], found['name']), 'sound': 'default',
-                                   'thread-id': direct_thread(space, chat)},
+                payload = {'aps': {'alert': item['alert'], 'sound': 'default', 'thread-id': item['thread']},
                            'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
-                                       'direct': direct_target(space, chat)},
+                                       'direct': item['target']},
                            # The conversation of the message, as push.direct_location names it.
                            'navigate': chat_location(chat_id) + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}
             if 'envelope' not in sent:
-                sent['payload']['aps']['badge'] = badge
+                sent['payload']['aps']['badge'] = item['badge']
                 try:
                     sent = {'envelope': self._push_relay.seal(route['public_key'], sent['payload'], notification,
                                                               sent['expires']), 'expires': sent['expires']}

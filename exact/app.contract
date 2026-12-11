@@ -14,7 +14,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab from "./parts.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -100,6 +100,13 @@ component Coconut
   // Rename of the open chat: the name in its sheet, and why the Mac kept the old one (a line over the field).
   state renameDraft = ""
   state renameLine = ""
+  // The sheet of a group chat: New group chat, or Members of the open chat (`groupEditing`). Its name, the chat of its
+  // agent ("" for no agent), the member IDs that are chosen, and why the Mac did not take it.
+  state groupEditing = false
+  state groupName = ""
+  state groupAgent = ""
+  state groupPicked: string[] = []
+  state groupLine = ""
   // The reply whose cost the sheet shows ("" for the cost of the chat alone).
   state costId = ""
   // The message of the open chat that the next one answers (Reply in its menu), with the first line
@@ -384,6 +391,9 @@ component Coconut
   mutation committed as shape Change queue refreshes chat, home, library, notify, options then afterCommit
   mutation named as shape Edited queue refreshes chat, home then afterNamed
   mutation renamed as shape Edited queue refreshes chat, home then afterRename
+  mutation grouped as shape Made queue refreshes home then afterGroup
+  mutation regrouped as shape Edited queue refreshes chat, home then afterRegroup
+  mutation left as shape Edited queue refreshes chat, home then afterLeft
   // A write needs no read of its own after it: the Mac's change ends the read that waits for one (see `following`).
   mutation queued as shape Made refreshes chat, home then afterQueued
   mutation sent as shape Ack queue refreshes chat, home then afterSent
@@ -562,6 +572,11 @@ component Coconut
   derive committedWhere = match committed { case some(c) => c.where, case none => "" }
   derive namedOk = match named { case some(a) => a.ok, case none => false }
   derive renamedOk = match renamed { case some(a) => a.ok, case none => false }
+  derive groupedId = match grouped { case some(g) => g.id, case none => "" }
+  derive regroupedOk = match regrouped { case some(a) => a.ok, case none => false }
+  derive regroupedError = match regrouped { case some(a) => a.error, case none => "" }
+  derive leftOk = match left { case some(a) => a.ok, case none => false }
+  derive groupReady = groupName.trim() != "" and groupPicked.length > 0 and not pending(grouped) and not pending(regrouped)
   derive renamedError = match renamed { case some(a) => a.error, case none => "" }
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
@@ -860,7 +875,7 @@ component Coconut
   // An older Mac (before badb3497) still sends the Team chat (`team-<room>`) or a chat of two people (`dm-<room>-<member>`)
   // in a notification. Neither has a screen here, so the chat goes back to where the person was. A timer, not a change:
   // the back moves `openId`, the key of the task (analyze-change-cycle).
-  derive goneChat = tapOld or openId.startsWith("team-") or (openId.startsWith("dm-") and not openId.startsWith("dm-t-"))
+  derive goneChat = tapOld or openId.startsWith("team-") or (openId.startsWith("dm-") and not openId.startsWith("dm-t-") and not openId.startsWith("dm-g-"))
   task leaveGone when goneChat key=openId
     after(1, back)
   // A page of the Library full screen (DocumentPage), from a pin, All pages, its row in a chat or a link.
@@ -1033,6 +1048,8 @@ component Coconut
       saveHeld()
     else if url == "/do/save-name"
       saveName()
+    else if url == "/do/save-group"
+      saveGroup()
     else if not (url.includes("device=") and saved.deviceId != "" and not url.includes(`device=${saved.deviceId}`))
       nav = go(nav, url)
   // Settings: the Mac of this phone and its notifications, a screen on the stack. The space menu of Home opens it.
@@ -1592,6 +1609,50 @@ component Coconut
     after(6000, endRenameLine)
   action endRenameLine
     renameLine = ""
+  // New group chat (the people of Chat's header): a name, the agent of the space or no agent, and the members. Create
+  // makes the chat on the Mac and opens it. Members in the "..." of a group chat that the person made opens the same
+  // sheet with the name and the members of that chat, and Save changes them.
+  action openGroup
+    groupEditing = false
+    groupName = ""
+    groupAgent = match home.spaceAgents.at(0) { case some(a) => a.id, case none => "" }
+    groupPicked = groupPicked.slice(0, 0)
+    groupLine = ""
+    showModal("group-sheet")
+  action openMembers
+    groupEditing = true
+    groupName = chat.title
+    groupPicked = chat.members
+    groupLine = ""
+    showModal("group-sheet")
+  action typeGroup(v: string)
+    groupName = v
+  action pickGroupAgent(id: string)
+    groupAgent = id
+  action toggleGroupMember(id: string)
+    groupPicked = groupPicked.includes(id) ? groupPicked.filter(m => m != id) : groupPicked.concat([id])
+  action saveGroup
+    if groupReady
+      if groupEditing
+        send regrouped = changeGroup(chat.id, groupName, groupPicked)
+      else
+        send grouped = makeGroup(groupName, groupAgent, groupPicked)
+  action afterGroup
+    if groupedId == ""
+      groupLine = "Not created. Your Mac did not take it."
+    else
+      close("group-sheet")
+      openChat(groupedId)
+  action afterRegroup
+    if regroupedOk
+      close("group-sheet")
+    else
+      groupLine = regroupedError != "" ? regroupedError : "Not saved. Your Mac did not take it."
+  action leaveGroup
+    send left = leaveGroup(chat.id)
+  action afterLeft
+    if leftOk
+      back()
   action deleteHeld(id: string)
     send shown = removeQueued(chat.id, id)
   // The photos of a row, full screen, from the one that was tapped (PhotoViewer).
@@ -1768,6 +1829,15 @@ component Coconut
           button press=deleteChat(chat.id) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
             image "symbol:delete"
             text "Delete agent"
+        // A group chat: the person who made it changes its name and its members, and each member can leave it.
+        if chat.canManage
+          button press=openMembers popovertarget="agent-menu" popovertargetaction="hide" testId="group-members"
+            image "symbol:people"
+            text "Members"
+        if chat.group
+          button press=leaveGroup destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="group-leave"
+            image "symbol:back"
+            text "Leave chat"
       // The plus of the composer: a file, or a photo (ComposerAttachments).
       // The plus of the one bar: the app's two choices.
       column id="bar-plus-menu" popover="auto" role="menu" aria-label="Attach"
@@ -1865,6 +1935,34 @@ component Coconut
             text "Save"
         column padding="8px 16px"
           input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
+      // New group chat, and Members of a group chat: the name, the agent or no agent (only of a new chat), and the
+      // members of the space, each with a check while it is chosen.
+      dialog id="group-sheet" navigationDetent="large" width="100%" box-sizing="border-box" testId="group-sheet"
+        header
+          button commandfor="group-sheet" command="close" testId="group-cancel"
+            text "Cancel"
+          text (groupEditing ? "Members" : "New group chat") role="heading" font-weight=600 aria-level=2 testId="group-heading"
+          button href="/do/save-group" disabled=(not groupReady) testId="group-save"
+            text (groupEditing ? "Save" : "Create")
+        column padding="8px 16px 24px" gap=20
+          input id="group-name" value=groupName input=typeGroup submit=saveGroup maxlength=80 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false placeholder="Name of the chat" aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="group-name"
+          if not groupEditing
+            column gap=6
+              text "Agent" font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px"
+              column border-radius=12 background-color="-exact-tertiary-fill" padding="0px 14px"
+                for a in home.spaceAgents key=a.id
+                  GroupChoice(name=a.name, on=(groupAgent == a.id), pick=pickGroupAgent(a.id), test=`group-agent-${a.id}`)
+                GroupChoice(name="No agent", on=(groupAgent == ""), pick=pickGroupAgent(""), test="group-agent-none")
+          column gap=6
+            text "Members" font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px"
+            if home.groupPeople.length == 0
+              text "No other member of this space has a phone paired with this Mac yet." font="-exact-subheadline" color="-exact-secondary-label" padding="0px 14px" testId="group-nobody"
+            else
+              column border-radius=12 background-color="-exact-tertiary-fill" padding="0px 14px"
+                for p in home.groupPeople key=p.id
+                  GroupChoice(name=p.name, on=groupPicked.includes(p.id), pick=toggleGroupMember(p.id), test=`group-member-${p.id}`)
+          if groupLine != ""
+            text groupLine font="-exact-footnote" color="light-dark(#d70015, #ff453a)" padding="0px 14px" testId="group-line"
       input type="file" id="attach-file" multiple=true display="none" change=pickedFiles testId="attach-file"
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
       column flex=1 min-height=0 position="relative"
@@ -2075,7 +2173,13 @@ component Coconut
                       button press=openCost("") appearance="none" pointer-events="auto" min-height=44 display="flex" align-items="center" aria-label=`This chat cost ${chat.cost}. Show the cost.` testId="chat-cost"
                         row padding="6px 12px" border-radius=16 backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true
                           text chat.cost font="-exact-footnote" font-weight=600 color=ink() font-variant-numeric="tabular-nums"
-                    if chat.canDelete or chat.canRename
+                    // A group chat names who is in it.
+                    if chat.group
+                      row pointer-events="auto" min-width=0 flex=1 justify-content="center" padding="0px 8px"
+                        column padding="6px 14px" border-radius=16 backgroundMaterial="glass" -exact-glass-tint=veil() min-width=0 align-items="center"
+                          text chat.title font="-exact-footnote" font-weight=600 color=ink() line-clamp=1 testId="group-title"
+                          text chat.membersLine font="-exact-caption2" color="-exact-secondary-label" line-clamp=1 testId="group-people"
+                    if chat.canDelete or chat.canRename or chat.group
                       row pointer-events="auto"
                         ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false)
                           image "symbol:ellipsis" font="-exact-body" font-weight=600 color=ink()
@@ -2489,6 +2593,12 @@ component Coconut
                         text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
                     else if inboxShown and issues.fault != ""
                       text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
+                    // New group chat: a chat with chosen members of the space, with or without the agent. It is a row of
+                    // the screen and not a button of the bar, so its press works in each build (see `goTo`).
+                    if home.groups
+                      button press=openGroup appearance="none" display="flex" flex-direction="row" align-items="center" justify-content="flex-end" gap=6 width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" color=ink() aria-label="New group chat" testId="chats-new-group"
+                        image "symbol:people" font="-exact-subheadline" font-weight=600 aria-hidden=true
+                        text "New group chat" font="-exact-subheadline" font-weight=600
                     if home.chats.filter(c => not c.empty).length == 0 and issues.items.length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
