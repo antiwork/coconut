@@ -362,6 +362,8 @@ style InputText
 // stay on the bottom line.
 component Composer
   props
+    // Android: the field draws on a solid fill (see BarBox).
+    solid: bool
     field: string
     value: string
     edit: action
@@ -381,7 +383,7 @@ component Composer
     sendTest: string
   slot
   view
-    BarBox(keys=keys)
+    BarBox(keys=keys, solid=solid)
       children
       // The inner space stays still outside the words that scroll, and the field shows five whole lines.
       row align-items="flex-end" padding-right=6
@@ -404,6 +406,8 @@ component Composer
 // has no dictation, so no microphone shows.
 component AskBar
   props
+    // Android: the field draws on a solid fill (see BarBox).
+    solid: bool
     searching: bool
     clear: action
     value: string
@@ -434,7 +438,7 @@ component AskBar
       row align-items="flex-end" gap=8 pointer-events="auto"
         ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true, tint=veil())
           image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
-        BarBox(keys=keys)
+        BarBox(keys=keys, solid=solid)
           children
           // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
           // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages. The inner space
@@ -900,9 +904,12 @@ component ControlMenu
 component BarBox
   props
     keys: bool
+    // Android draws glass as its tint and a blur, with no edge, so the veil tint left the field invisible on the
+    // ground there. It takes the solid fill of the Ask capsule.
+    solid: bool
   slot
   view
-    column flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=veil() testId="one-bar-box"
+    column flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=(solid ? "light-dark(#ececf1, #2c2c2e)" : veil()) testId="one-bar-box"
       children
 
 // The title of a section of Home: 28 semibold on the text edge (24 points), and its action as a small glass control at the
