@@ -14,7 +14,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab from "./parts.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -1887,80 +1887,85 @@ component Coconut
             text o.title
       // Edit of a message that a task holds: its words in a sheet, with Cancel and Save.
       dialog id="held-edit" navigationDetent="medium" close=heldEditClosed width="100%" box-sizing="border-box" testId="held-edit"
-        header
-          button commandfor="held-edit" command="close" testId="held-cancel"
+        header class=SheetHead
+          button commandfor="held-edit" command="close" buttonStyle="plain" class=SheetAct testId="held-cancel"
             text "Cancel"
-          text "Edit message" role="heading" font-weight=600 aria-level=2
-          button href="/do/save-held" disabled=(heldDraft.trim() == "") testId="held-save"
+          text "Edit message" role="heading" font-weight=600 aria-level=2 class=SheetName
+          button href="/do/save-held" disabled=(heldDraft.trim() == "") opacity=(heldDraft.trim() == "" ? 0.4 : 1) class=SheetAct testId="held-save"
             text "Save"
         textarea value=heldDraft input=typeHeld autofocus=true rows=4 field-sizing="content" min-height=120 aria-label="Message" border="none" background-color="transparent" width="100%" box-sizing="border-box" padding="8px 16px" testId="held-field"
       // The cost of a reply and of the chat: the dollars, the tokens of each kind with what each paid, and one line on
       // what would lower it. All of it is on the phone already, so the sheet costs no tokens.
       dialog id="cost-sheet" navigationDetent="medium" close=costClosed width="100%" box-sizing="border-box" testId="cost-sheet"
-        header
-          text "Cost" role="heading" font-weight=600 aria-level=2
-          button commandfor="cost-sheet" command="close" testId="cost-done"
+        // Its head is the head of every sheet: the name in the middle, and Done where the other sheets have Save.
+        header class=SheetHead justify-content="flex-end"
+          text "Cost" role="heading" font-weight=600 aria-level=2 class=SheetName testId="cost-heading"
+          button commandfor="cost-sheet" command="close" buttonStyle="plain" class=SheetAct testId="cost-done"
             text "Done"
+        // The sums are in the app's strong weight (600), and each kind of token is a row of a grouped list, as a row of
+        // Settings: its name, then its tokens in gray and what they paid in one column at the right, with a hairline
+        // between two rows. At a large text size a row breaks in two: the name, and the numbers under it at the right.
         column padding="8px 16px 24px" gap=20
           for c in chat.costs.filter(c => c.id == costId) key=c.id
             column gap=10 testId="cost-reply"
               text "This reply" font="-exact-footnote" color="-exact-secondary-label"
-              row justify-content="space-between" align-items="baseline" gap=12
-                text c.cost font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums" testId="cost-reply-total"
+              row justify-content="space-between" align-items="baseline" flex-wrap="wrap" gap="2px 12px"
+                text c.cost font="-exact-title3" font-weight=600 font-variant-numeric="tabular-nums" testId="cost-reply-total"
                 text (c.model != "" ? `${c.model} · ${c.time}` : c.time) font="-exact-subheadline" color="-exact-secondary-label" testId="cost-reply-model"
-              column border-radius=12 background-color="-exact-tertiary-fill" padding="4px 14px"
-                for p in c.parts key=p.name
-                  row justify-content="space-between" align-items="baseline" padding="8px 0px" gap=12
-                    text p.name font="-exact-subheadline" flex=1 min-width=0
-                    text `${p.tokens} tokens` font="-exact-subheadline" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
-                    if p.cost != ""
-                      text p.cost font="-exact-subheadline" min-width=56 text-align="right" font-variant-numeric="tabular-nums"
+              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                for p, i in c.parts key=p.name
+                  row justify-content="flex-end" align-items="baseline" flex-wrap="wrap" gap="2px 8px" padding="10px 14px 10px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+                    text p.name font="-exact-subheadline" flex-grow=1 max-width="100%"
+                    row align-items="baseline" justify-content="flex-end" flex-wrap="wrap" gap="2px 8px" max-width="100%"
+                      text `${p.tokens} tokens` font="-exact-subheadline" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
+                      if p.cost != ""
+                        text p.cost font="-exact-subheadline" min-width="3.5rem" text-align="right" font-variant-numeric="tabular-nums"
               if c.hint != ""
                 text c.hint font="-exact-subheadline" testId="cost-hint"
               if c.estimated
                 text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label"
           column gap=4 testId="cost-chat"
             text "This chat" font="-exact-footnote" color="-exact-secondary-label"
-            text chat.cost font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums" testId="cost-chat-total"
+            text chat.cost font="-exact-title3" font-weight=600 font-variant-numeric="tabular-nums" testId="cost-chat-total"
             text chat.costLine font="-exact-subheadline" color="-exact-secondary-label" testId="cost-chat-line"
           if costId == ""
             text "Tap the cost under a reply to see what it paid for." font="-exact-subheadline" color="-exact-secondary-label"
       // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
       dialog id="rename-sheet" navigationDetent="medium" close=renameClosed width="100%" box-sizing="border-box" testId="rename-sheet"
-        header
-          button commandfor="rename-sheet" command="close" testId="rename-cancel"
+        header class=SheetHead
+          button commandfor="rename-sheet" command="close" buttonStyle="plain" class=SheetAct testId="rename-cancel"
             text "Cancel"
-          text "Rename" role="heading" font-weight=600 aria-level=2
-          button href="/do/save-name" disabled=(renameDraft.trim() == "") testId="rename-save"
+          text "Rename" role="heading" font-weight=600 aria-level=2 class=SheetName
+          button href="/do/save-name" disabled=(renameDraft.trim() == "") opacity=(renameDraft.trim() == "" ? 0.4 : 1) class=SheetAct testId="rename-save"
             text "Save"
-        column padding="8px 16px"
-          input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
+        column padding="8px 16px 16px"
+          input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
       // New group chat, and Members of a group chat: the name, the agent or no agent (only of a new chat), and the
       // members of the space, each with a check while it is chosen.
       dialog id="group-sheet" navigationDetent="large" width="100%" box-sizing="border-box" testId="group-sheet"
-        header
-          button commandfor="group-sheet" command="close" testId="group-cancel"
+        header class=SheetHead
+          button commandfor="group-sheet" command="close" buttonStyle="plain" class=SheetAct testId="group-cancel"
             text "Cancel"
-          text (groupEditing ? "Members" : "New group chat") role="heading" font-weight=600 aria-level=2 testId="group-heading"
-          button href="/do/save-group" disabled=(not groupReady) testId="group-save"
+          text (groupEditing ? "Members" : "New group chat") role="heading" font-weight=600 aria-level=2 class=SheetName testId="group-heading"
+          button href="/do/save-group" disabled=(not groupReady) opacity=(groupReady ? 1 : 0.4) class=SheetAct testId="group-save"
             text (groupEditing ? "Save" : "Create")
         column padding="8px 16px 24px" gap=20
-          input id="group-name" value=groupName input=typeGroup submit=saveGroup maxlength=80 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false placeholder="Name of the chat" aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="group-name"
+          input id="group-name" value=groupName input=typeGroup submit=saveGroup maxlength=80 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false placeholder="Name of the chat" aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 14px" width="100%" box-sizing="border-box" testId="group-name"
           if not groupEditing
             column gap=6
               text "Agent" font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px"
-              column border-radius=12 background-color="-exact-tertiary-fill" padding="0px 14px"
-                for a in home.spaceAgents key=a.id
-                  GroupChoice(name=a.name, on=(groupAgent == a.id), pick=pickGroupAgent(a.id), test=`group-agent-${a.id}`)
-                GroupChoice(name="No agent", on=(groupAgent == ""), pick=pickGroupAgent(""), test="group-agent-none")
+              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                for a, i in home.spaceAgents key=a.id
+                  GroupChoice(name=a.name, on=(groupAgent == a.id), first=(i == 0), pick=pickGroupAgent(a.id), test=`group-agent-${a.id}`)
+                GroupChoice(name="No agent", on=(groupAgent == ""), first=(home.spaceAgents.length == 0), pick=pickGroupAgent(""), test="group-agent-none")
           column gap=6
             text "Members" font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px"
             if home.groupPeople.length == 0
               text "No other member of this space has a phone paired with this Mac yet." font="-exact-subheadline" color="-exact-secondary-label" padding="0px 14px" testId="group-nobody"
             else
-              column border-radius=12 background-color="-exact-tertiary-fill" padding="0px 14px"
-                for p in home.groupPeople key=p.id
-                  GroupChoice(name=p.name, on=groupPicked.includes(p.id), pick=toggleGroupMember(p.id), test=`group-member-${p.id}`)
+              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                for p, i in home.groupPeople key=p.id
+                  GroupChoice(name=p.name, on=groupPicked.includes(p.id), first=(i == 0), pick=toggleGroupMember(p.id), test=`group-member-${p.id}`)
           if groupLine != ""
             text groupLine font="-exact-footnote" color="light-dark(#d70015, #ff453a)" padding="0px 14px" testId="group-line"
       input type="file" id="attach-file" multiple=true display="none" change=pickedFiles testId="attach-file"
@@ -2066,15 +2071,16 @@ component Coconut
                                   text "Try again" font="-exact-subheadline" font-weight=600 color=ink()
                             else if issueTalk.id != it.id and it.comments > 0
                               text "Loading the comments…" font="-exact-footnote" color=quiet() testId="issue-comments-loading"
-                            column gap=8 padding-top=8 border-top-width=0.5 border-top-style="solid" border-top-color=hair()
-                              button press=openLink(it.url) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="4px 0px" box-sizing="border-box" width="100%" text-align="start" -exact-press-haptic="impact-soft" aria-label="Open on GitHub, opens in the browser" testId="issue-open"
-                                text "Open on GitHub" font="-exact-body" font-weight=600 flex=1 min-width=0
-                                column width=36 height=36 border-radius=18 backgroundMaterial="glass" flex-shrink=0 align-items="center" justify-content="center" aria-hidden=true
-                                  image "symbol:link" font="-exact-footnote" font-weight=600 color=ink() position="relative"
+                            // The two acts of the page are two controls of one kind, side by side on the text edge (they
+                            // stack at a large text size): Open on GitHub with the link sign, then Close issue.
+                            row flex-wrap="wrap" gap=8 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair()
+                              Control(first=false, small=true, still=still, disabled=false, pick=openLink(it.url), slop="4px 0px", label="Open on GitHub, opens in the browser", test="issue-open")
+                                row gap=6 align-items="center"
+                                  text "Open on GitHub" font="-exact-subheadline" font-weight=600 color=ink()
+                                  image "symbol:link" font="-exact-footnote" font-weight=600 color=ink() aria-hidden=true
                               if not it.pullRequest
-                                row
-                                  Control(first=false, small=true, still=still, disabled=pending(issueActed), pick=closeIssue, slop="4px 0px", label="Close issue", test="issue-close")
-                                    text "Close issue" font="-exact-subheadline" font-weight=600 color=ink()
+                                Control(first=false, small=true, still=still, disabled=pending(issueActed), pick=closeIssue, slop="4px 0px", label="Close issue", test="issue-close")
+                                  text "Close issue" font="-exact-subheadline" font-weight=600 color=ink()
                       // The field of a comment, as the field of a chat, under the page. Why the last act did not go shows
                       // over it.
                       column flex-shrink=0 padding=(mac ? "8px 16px 12px" : viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
@@ -2114,7 +2120,9 @@ component Coconut
                           text "Open GitHub" font="-exact-body" font-weight=600 color=onInk() text-align="center"
                         Control(first=false, small=false, still=still, disabled=false, pick=copyGithubCode, slop="0px", label="Copy the code", test="github-copy")
                           text (githubCopied ? "Copied" : "Copy") font="-exact-body" font-weight=600 color=ink() text-align="center"
-                        text "Waiting for GitHub…" font="-exact-footnote" color=quiet() text-align="center" testId="github-waiting"
+                        // The wait is the app's one load state: the system spinner beside the words (Working).
+                        row justify-content="center" testId="github-waiting"
+                          Working(word="Waiting for GitHub…")
                       else
                         text (githubNote != "" ? githubNote : githubCodeError != "" ? githubCodeError : pending(githubCode) ? "Getting a code from GitHub…" : "Sign in to see the issues and pull requests assigned to you, and to comment, tick a checkbox or close an issue as yourself.") font="-exact-body" color=quiet() class=Breaks testId="github-note"
                         if not pending(githubCode)
@@ -2129,7 +2137,7 @@ component Coconut
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
                   scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 testId="recent-list"
                     column gap=24 padding="8px 0px 88px"
-                      text "Recent" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
+                      text "Recent" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
                       if openedPages.length > 0
                         column testId="recent-pages"
                           text "Pages" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px" testId="recent-section-pages"
@@ -2164,25 +2172,32 @@ component Coconut
                   // The chat has no title and no ground under its top: the Back control and the three dots float over the messages, which
                   // scroll under them to the top of the screen, where UIKit's soft edge blurs them under the clock, as on Home. The
                   // three dots open the actions of the agent or the chat.
-                  row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" justify-content="space-between" padding="0px 16px" pointer-events="none"
-                    row pointer-events="auto"
-                      ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
-                        image "symbol:back" font="-exact-body" font-weight=600 color=ink()
-                    // What the chat cost so far, so a person sees a long chat grow dear. A tap opens the sheet.
-                    if chat.cost != ""
-                      button press=openCost("") appearance="none" pointer-events="auto" min-height=44 display="flex" align-items="center" aria-label=`This chat cost ${chat.cost}. Show the cost.` testId="chat-cost"
-                        row padding="6px 12px" border-radius=16 backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true
-                          text chat.cost font="-exact-footnote" font-weight=600 color=ink() font-variant-numeric="tabular-nums"
-                    // A group chat names who is in it.
-                    if chat.group
-                      row pointer-events="auto" min-width=0 flex=1 justify-content="center" padding="0px 8px"
-                        column padding="6px 14px" border-radius=16 backgroundMaterial="glass" -exact-glass-tint=veil() min-width=0 align-items="center"
-                          text chat.title font="-exact-footnote" font-weight=600 color=ink() line-clamp=1 testId="group-title"
-                          text chat.membersLine font="-exact-caption2" color="-exact-secondary-label" line-clamp=1 testId="group-people"
-                    if chat.canDelete or chat.canRename or chat.group
+                  // The row is a bar: one line of controls 44 points high, in three places as a navigation bar has them. Back
+                  // leads, the name of a group chat is in the middle, and what the chat cost and the three dots trail, so each
+                  // stands in one place in every chat. The two sides take the same share of the row, which keeps the name in the
+                  // middle. Its words and symbols grow with the text size a little and then stop (`min`), as the titles and the
+                  // items of a UIKit bar do, so the row never grows over the messages.
+                  row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" gap=8 padding="0px 16px" pointer-events="none"
+                    row flex=1 flex-shrink=0 justify-content="flex-start"
                       row pointer-events="auto"
-                        ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false)
-                          image "symbol:ellipsis" font="-exact-body" font-weight=600 color=ink()
+                        ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
+                          image "symbol:back" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
+                    // A group chat names who is in it: the name over its members, in one capsule as high as the controls.
+                    if chat.group
+                      column pointer-events="auto" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" padding="4px 16px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=veil()
+                        text chat.title font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 line-height=(20 / 15) color=ink() line-clamp=1 testId="group-title"
+                        text chat.membersLine font="-exact-footnote" font-size="min(-exact-footnote, 16px)" line-height=(16 / 13) color=quiet() line-clamp=1 testId="group-people"
+                    row flex=1 flex-shrink=0 justify-content="flex-end" align-items="center" gap=8
+                      // What the chat cost so far, so a person sees a long chat grow dear: the sum in gray on the small glass
+                      // control, beside the three dots. A tap opens the sheet.
+                      if chat.cost != ""
+                        row pointer-events="auto"
+                          Control(first=false, small=true, still=still, disabled=false, pick=openCost(""), slop="4px 0px", label=`This chat cost ${chat.cost}. Show the cost.`, test="chat-cost")
+                            text chat.cost font="-exact-footnote" font-size="min(-exact-footnote, 16px)" color=quiet() font-variant-numeric="tabular-nums"
+                      if chat.canDelete or chat.canRename or chat.group
+                        row pointer-events="auto"
+                          ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false)
+                            image "symbol:ellipsis" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
                   // pan-left leaves a drag to the right to UIKit, so the swipe back works; a drag to the left shows the times.
                   list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true scroll=transcriptMoved keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
                     // The space at the top, so the first message reads below the controls when the list is at its start.
@@ -2252,9 +2267,11 @@ component Coconut
                           if m.kind != "status"
                             column position="absolute" top=0 bottom=0 right=-70 display="flex" justify-content="center" opacity=(timeShown * timeShown) translate=`${0 - timeTravel * 0.178571}px 0px` transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1), opacity 220ms ease-out") pointer-events="none" aria-hidden=true testId=`time-${m.id}`
                               text formatTime(m.at, time.utcOffset, "short") font="-exact-footnote" color="-exact-secondary-label" text-align="right" white-space="nowrap" font-variant-numeric="tabular-nums"
-                        // What the turn cost, under the reply that ended it. A tap says what it paid for.
+                        // What the turn cost, under the reply that ended it, as quiet as Delivered under a message of the person. A
+                        // tap says what it paid for; the touch reaches past the small words to 44 points, into the margin
+                        // and the space under them, where nothing else takes a touch.
                         if m.cost != ""
-                          button press=openCost(m.id) appearance="none" align-self="flex-start" min-height=24 padding-top=4 aria-label=`This reply cost ${m.cost}. Show what it paid for.` testId=`cost-${m.id}`
+                          button press=openCost(m.id) appearance="none" align-self="flex-start" min-height=24 padding-top=4 -exact-hit-slop="4px 12px 16px 12px" aria-label=`This reply cost ${m.cost}. Show what it paid for.` testId=`cost-${m.id}`
                             text m.cost font="-exact-footnote" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
                     // The space under the last message that the fade above the field lies over.
                     view height=72 aria-hidden=true testId="transcript-end"
@@ -2273,8 +2290,10 @@ component Coconut
                     row align-items="flex-end" gap=8
                       // The plus: a file, a photo of the library, the model and the effort. The same size as the plus of the one bar.
                       ControlMenu(menu="plus-menu", d=(viewport.keyboardHeight > 0 ? 40 : 48), label="More options", test="composer-plus", keep=true)
-                        image "symbol:add" font="-exact-title3" font-weight=600 color=ink()
-                      Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=`Message ${chat.agent}`, about=replying, canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                        image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
+                      // The field names who gets the message while the name fits its one line; a longer name (a group chat
+                      // takes 80 letters) would stand in three lines in an empty field, so the field then says Message alone.
+                      Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=(chat.agent.length > 18 ? "Message" : `Message ${chat.agent}`), about=replying, canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                         if replying
                           ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply, still=still)
                         if attached.length > 0
@@ -2422,7 +2441,7 @@ component Coconut
               // opens its page.
               if e.name == "library"
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "pages-list") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pages"
-                  text "All pages" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28) padding="8px 24px 16px" testId="pages-title"
+                  text "All pages" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="8px 24px 16px" testId="pages-title"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="pages-note"
                   if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
@@ -2495,7 +2514,7 @@ component Coconut
                 column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" color-scheme="dark" background-color="-exact-background" testId="photo-viewer"
                   row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
                     ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Close", test="viewer-close")
-                      image "symbol:close" font="-exact-body" font-weight=600 color=ink()
+                      image "symbol:close" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
                     text (viewed.length > 1 ? `${viewAt + 1} of ${viewed.length}` : "") flex=1 text-align="center" font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color="-exact-label" testId="viewer-count"
                     view width=44 height=44
                   match viewed.at(viewAt)
@@ -2508,16 +2527,16 @@ component Coconut
                   row justify-content="space-between" padding-left=16 padding-right=16 padding-bottom="env(safe-area-inset-bottom)" min-height=44 flex-shrink=0
                     if viewed.length > 1
                       ControlRound(first=false, d=44, still=still, keep=false, disabled=(viewAt == 0), pick=showPhoto(viewAt - 1), label="Previous photo", test="viewer-previous")
-                        image "symbol:back" font="-exact-body" font-weight=600 color=ink()
+                        image "symbol:back" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
                       ControlRound(first=false, d=44, still=still, keep=false, disabled=(viewAt >= viewed.length - 1), pick=showPhoto(viewAt + 1), label="Next photo", test="viewer-next")
-                        image "symbol:forward-chevron" font="-exact-body" font-weight=600 color=ink()
+                        image "symbol:forward-chevron" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
               // A file of a chat with a space agent, full screen: Close, its name, and a video or a sound in a player, any
               // other file in a web view with no scripts, or why it did not open.
               if e.name == "file"
                 column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="file-viewer"
                   row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
                     ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Close", test="file-close")
-                      image "symbol:close" font="-exact-body" font-weight=600 color=ink()
+                      image "symbol:close" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
                     text fileShown.title role="heading" aria-level=2 flex=1 text-align="center" font-weight=600 line-clamp=1 testId="file-title"
                     view width=44 height=44
                   // A video or a sound plays in a player with its controls (openFile keeps its ending); any other file
@@ -2595,10 +2614,15 @@ component Coconut
                       text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
                     // New group chat: a chat with chosen members of the space, with or without the agent. It is a row of
                     // the screen and not a button of the bar, so its press works in each build (see `goTo`).
+                    // It is the small glass control at the right, as Show All of a section of Home, so it reads as a thing to
+                    // press and not as a line of the list under it. It stands where a button of the bar would, so its words
+                    // stop growing a little above their size, as the words of a bar do, and it stays on the screen.
                     if home.groups
-                      button press=openGroup appearance="none" display="flex" flex-direction="row" align-items="center" justify-content="flex-end" gap=6 width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" color=ink() aria-label="New group chat" testId="chats-new-group"
-                        image "symbol:people" font="-exact-subheadline" font-weight=600 aria-hidden=true
-                        text "New group chat" font="-exact-subheadline" font-weight=600
+                      row justify-content="flex-end" align-items="center" min-height=44 padding="0px 24px"
+                        Control(first=false, small=true, still=still, disabled=false, pick=openGroup, slop="4px 0px", label="New group chat", test="chats-new-group")
+                          row gap=6 align-items="center"
+                            image "symbol:people" font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=ink() aria-hidden=true
+                            text "New group chat" font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=ink()
                     if home.chats.filter(c => not c.empty).length == 0 and issues.items.length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
@@ -2675,7 +2699,7 @@ component Coconut
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
-              text "Pair with your Mac" role="heading" aria-level=1 font-size=28 font-weight=600 line-height=(32 / 28)
+              text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28)
               column gap=24 margin-top=32
                 PairRow(title="Open Coconuts on your Mac")
                   text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
@@ -2709,10 +2733,12 @@ component Coconut
                 // whose platform reads a QR code and has a camera offers it.
                 if canScan
                   PairRow(title="Or scan the code from your Mac")
-                    Control(first=false, small=true, still=still, disabled=false, pick=startScan, slop="8px", label="Scan the QR code that your Mac prints", test="pair-scan")
-                      row gap=4 align-items="center"
-                        image "symbol:camera" font="-exact-subheadline" color=ink() aria-hidden=true
-                        text "Scan a code" font="-exact-subheadline" font-weight=600 color=ink()
+                    // On the text edge as the other rows, 8 points under its title.
+                    row padding-top=6
+                      Control(first=false, small=true, still=still, disabled=false, pick=startScan, slop="8px", label="Scan the QR code that your Mac prints", test="pair-scan")
+                        row gap=6 align-items="center"
+                          image "symbol:camera" font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
+                          text "Scan a code" font="-exact-subheadline" font-weight=600 color=ink()
                 PairRow(title="This iPhone connects")
                   row gap=8 align-items="center" testId="pair-status"
                     if pairWaiting

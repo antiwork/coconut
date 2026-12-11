@@ -378,7 +378,8 @@ Mac whose room view has `groups`.
   ("Leo: ..."), or who is in it while it has no message. Its id is `dm-g-<room>-<group>`, which a notification opens.
 - New group chat, at the top of Chat, opens a sheet: the name, the agent or "No agent", and the members of the space,
   each with a check while it is chosen. Create makes the chat on the Mac (`makeGroup`) and opens it. The action is a
-  row of the screen and not a button of the bar, because a bar button of the release binary follows only a link.
+  small glass control of the screen (as Show All of Home) and not a button of the bar, because a bar button of the
+  release binary follows only a link.
 - The chat is the transcript of a chat with a space agent. Each message of another member, and of the agent, has the
   name of its writer over it. The top of the chat shows the name and who is in it. Reply and the six reactions work as
   in a chat with a space agent, and each member sees a reaction. A group chat takes no photo and no file yet.
@@ -857,6 +858,19 @@ right-aligned with tabular figures. A row has no chevron, and a mark of unread i
 and the pins keep 16 and the glass floats in the margin. A control is never wider than the text column. A row is as
 high as its words, with 16 points above and below; only a row someone taps keeps 44 points at least. 4 points separate
 two lines of one row, 24 come between two groups and 8 after a section title.
+
+What grows with the text size and what stops (the design audit of 2026-12-10). A title is the `title1` role, 28 at
+the default size, so it grows as the body does. The dot of a row is at the middle of the first line of its title at
+every size, as Mail sets it, also under a title of three lines. Chrome that floats over a screen grows one or two steps
+and then stops, written `min(role, cap)`, as the words and the items of a UIKit bar do: the top row of a chat (Back,
+the name of a group chat over its members in a capsule 44 points high, what the chat cost, the three dots) and the
+symbol of every round control. So the row never covers the messages. What the chat cost is the small glass control in
+gray, beside the three dots in every chat; the cost under a reply, About and Not Delivered stay small lines and reach
+a touch of 44 points past their words (`-exact-hit-slop`), down and into the margin, not up into the message. A sheet
+has one head (`SheetHead`, `SheetAct`, `SheetName` in `parts.contract`): the button that closes it at the left, its
+name in the middle, its action at the right; an iPhone draws the three in the sheet's own bar, and the other hosts
+draw them as written. A card of rows in a sheet is a grouped list: a hairline between two rows, from the edge of the
+words to the right edge of the card.
 
 Dark mode of the one bar and the page kit (2026-12-04, after Superhuman's "How to design delightful dark themes"):
 three levels, and a nearer surface is never darker than the one behind it. The ground is #0f0f11, not pure black; a
