@@ -3416,7 +3416,7 @@ const sources: Sources = {
     }
   },
 
-  // A pairing link of the Mac (`coconut pair-link`), which the person pasted or the camera opened: it is the setup,
+  // A pairing link of the Mac (`coconuts member invite`), which the person pasted or the camera opened: it is the setup,
   // as the answer in the box is, so `pairWait` says ready for the code that shows. `now` is the phone's clock in ms.
   pairLink: async ([link, now]) => {
     const got = parseSetup(String(link));

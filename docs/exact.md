@@ -456,7 +456,7 @@ them. They are older code. Their removal is a change of its own.
 Pairing. Without a pairing the app shows `pair <code>`, a one-time code of 16 random bytes, and makes the rendezvous box
 of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPhone"). What the cell copies, and what
 Share gives the system share sheet, is the whole sentence an agent can act on in any chat, `pairPrompt`: "Pair my iPhone
-with Coconuts on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." The person sends it
+with Coconuts on this Mac: run `coconuts member pair <code> <my name>`, with my name in place of <my name>." The person sends it
 to Coconuts on the Mac, whose agent runs `coconuts member pair <code> <member>`, which seals a setup into the box. The app opens it, pairs
 with Noise IKpsk2 and `POST /v1/pair` (device name "Coconuts on Exact"), and keeps the Mac's route and key, its own key,
 the device token and the relay's client token in the Keychain (`secret.keep coconut-pairing`). The other way round, the

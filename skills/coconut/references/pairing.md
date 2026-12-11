@@ -14,7 +14,7 @@ The phones of this Mac must be on: `coconuts settings phones on`. Before a pairi
 
 Add `--of <member ID>` when the member also writes from a Mac of their own in the space. The phone is then that person in the list of the space, in place of a second member. It changes nothing else: the phone has its own private chat, and a question for the person is a GitHub issue, not a part of the phone. No command lists the member IDs of such members today. Ask the operator for the member ID, and do not guess one. Without `--of`, the pairing still works: the space lists the phone as a second member with the same name.
 
-The person may send you the whole sentence that the phone copies instead of a bare code: "Pair my iPhone with Coconuts on this Mac: run `coconut pair <code> <my name>`, with my name in place of <my name>." `coconut pair` is the earlier name of `coconuts member pair`. Take the code out of it, and use the name of the sender as `<member>`.
+The person may send you the whole sentence that the phone copies instead of a bare code: "Pair my iPhone with Coconuts on this Mac: run `coconuts member pair <code> <my name>`, with my name in place of <my name>." A phone with an earlier app writes `coconut pair` there, the earlier name of the same command. Take the code out of it, and use the name of the sender as `<member>`.
 
 ## Pair with a link or a QR code from this Mac
 
