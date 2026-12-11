@@ -68,6 +68,7 @@ from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder
 from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_store import ACTIVE, BOT_DIRECTS_EVENT, unicode_text
+from .team_groups import TeamGroups
 from .team_phone_files import TeamPhoneFiles
 from .team_phone_pages import TeamPhonePages
 from .team_phone_people import TeamPhonePeople
@@ -149,7 +150,7 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
+class Service(TeamGroups, TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
               TeamPhones, TeamTurns, Documents, Team, Usage):
     """The one service object. server.Handler serves it with Handler._service_routes."""
 
@@ -478,8 +479,8 @@ class Service(TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
             room_row = self.team_store.room(space)
             answers = room_row is not None and bot_id in dict(self.team_store.answering(space))
             # A send to a person who left goes nowhere.
-            gone = answers and direct is not None and (direct == room_row['member']
-                                                       or self._team_person(space, direct) is None)
+            gone = answers and direct is not None and (direct == room_row['member'] or (
+                self._team_person(space, direct) is None and self._group(space, direct) is None))
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
         if direct is None:

@@ -289,6 +289,9 @@ TRIGGER_FIELDS = ('number', 'room', 'bot', 'entry', 'started', 'runs')
 # the Team chat, of a version before 2026-12-04, has `chats`: its turn finds no direct message and drops it.
 TRIGGER_CHAT = f'''COALESCE((SELECT 'direct:' || d.member || ':' || COALESCE({THREAD_OF}, '') FROM team_directs d
     WHERE d.room=t.room AND d.entry=t.entry), 'chats')'''
+# With the group chats of phone members (team_groups.py): a trigger of a message of a group chat has `group:<group>`.
+GROUP_TRIGGER_CHAT = f'''COALESCE((SELECT 'group:' || g.grp FROM team_group_messages g WHERE g.room=t.room
+    AND g.entry=t.entry), {TRIGGER_CHAT})'''
 # The end date of a page as documents.end_time writes it.
 PAGE_END = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')
 
@@ -788,6 +791,8 @@ class TeamStore:
     # True with the phones of the members on (team_phones.py): then `team_directs` also holds the chats of phone
     # members, which are on this Mac only.
     phones = False
+    # True while the store has the tables of the group chats of phone members (team_groups.py).
+    groups = False
 
     def __init__(self, db):
         self.db = db
@@ -994,6 +999,9 @@ class TeamStore:
                 self.db.execute(f'DELETE FROM {table} WHERE member IN (SELECT member FROM team_phones WHERE room=?)',
                                 (room,))
             self.db.execute('DELETE FROM team_phones WHERE room=?', (room,))
+            # Their group chats too (team_groups.py).
+            from .team_groups import remove_room
+            remove_room(self.db, room)
         for table in TABLES:
             self.db.execute(f'DELETE FROM {table} WHERE room=?', (room,))
 
@@ -1621,16 +1629,22 @@ class TeamStore:
             WHERE s.room=? AND json_extract(b.data, '$.chat')=1 AND COALESCE(json_extract(b.data, '$.archived'), 0)=0
             ORDER BY s.bot''', (room,)).fetchall()
 
+    @property
+    def trigger_chat(self) -> str:
+        """The SQL of the chat of a trigger `t`: TRIGGER_CHAT, or GROUP_TRIGGER_CHAT while the store has the tables of
+        the group chats (`groups`)."""
+        return GROUP_TRIGGER_CHAT if self.groups else TRIGGER_CHAT
+
     def next_trigger(self, room: str, bot: str, chat: str) -> dict | None:
         """The oldest trigger of the agent in the space and in the chat `chat` (TRIGGER_CHAT) whose turn did not begin."""
         rows = self._rows(TRIGGER_FIELDS, f'''SELECT {", ".join(TRIGGER_FIELDS)} FROM team_triggers t
-            WHERE room=? AND bot=? AND started=0 AND {TRIGGER_CHAT}=? ORDER BY number LIMIT 1''', (room, bot, chat))
+            WHERE room=? AND bot=? AND started=0 AND {self.trigger_chat}=? ORDER BY number LIMIT 1''', (room, bot, chat))
         return rows[0] if rows else None
 
     def waiting(self) -> list[tuple[str, str, str]]:
         """Each space, agent and chat (TRIGGER_CHAT) with a trigger whose turn did not begin, in the order of their oldest
         trigger."""
-        return [tuple(row) for row in self.db.execute(f'''SELECT room, bot, {TRIGGER_CHAT} AS chat FROM team_triggers t
+        return [tuple(row) for row in self.db.execute(f'''SELECT room, bot, {self.trigger_chat} AS chat FROM team_triggers t
             WHERE started=0 GROUP BY room, bot, chat ORDER BY MIN(number)''')]
 
     def started_triggers(self) -> list[dict]:
