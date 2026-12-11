@@ -1,0 +1,59 @@
+diff --git a/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt b/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt
+index 212287dba..798a101de 100644
+--- a/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt
++++ b/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt
+@@ -1242,7 +1242,9 @@ class Natives internal constructor(
+ 
+     private fun loadFrame(e: Element, src: String, silently: Boolean = false) {
+         val web = e.view as WebView
+-        val source = Sources.frame(src, assets)
++        val source = Sources.frame(src, assets) { path ->
++            try { Native.appFile(path)?.let(::File)?.takeIf { it.isFile } } catch (e: UnsatisfiedLinkError) { null }
++        }
+         val client = web.webViewClient as FrameClient
+         client.requestLoad(silently)
+         fun load(url: String) = web.loadUrl(url, Sources.frameHeaders(url))
+diff --git a/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt b/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt
+index 003b4ae32..c567e90fe 100644
+--- a/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt
++++ b/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt
+@@ -23,10 +23,16 @@ internal object Sources {
+     private val frameSchemes = setOf("http", "https", "data", "about", "blob")
+ 
+     /** An `iframe`'s `src`. A protocol-relative one is `https:`, as `WebModule.browserSource` makes it. */
+-    fun frame(src: String, assets: File): Source {
++    fun frame(src: String, assets: File, appFile: (String) -> File? = { null }): Source {
+         if (src.isEmpty()) return Source.Remote("about:blank")
+         val source = if (src.startsWith("//")) "https:$src" else src
+         if (scheme(source) in frameSchemes) return Source.Remote(source)
++        // An `app:/data|cache|tmp/…` page the app wrote (Native.appFile), as Apple's frames show it.
++        if (source.startsWith("app:/")) {
++            val end = source.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) source.length else it }
++            return appFile(source.substring(0, end))?.let { Source.Local(it.canonicalFile, source.substring(end)) }
++                ?: Source.Refused("$src is not an app file")
++        }
+         return asset(source, assets)
+     }
+ 
+diff --git a/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt b/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt
+index 917a818e5..f491bf355 100644
+--- a/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt
++++ b/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt
+@@ -44,6 +44,17 @@ class SourcesTest {
+         assertTrue(Sources.frame("assets/out/x.xml", app) is Source.Refused)
+     }
+ 
++    @Test fun aFrameSrcMayBeAnAppFile() {
++        val app = root()
++        val page = File(dir.root, "files/tmp/pages/p.html").apply { parentFile.mkdirs(); writeText("<p>page</p>") }
++        val appFile = { path: String -> if (path == "app:/tmp/pages/p.html") page else null }
++        assertEquals(Source.Local(page.canonicalFile), Sources.frame("app:/tmp/pages/p.html", app, appFile))
++        assertEquals(Source.Local(page.canonicalFile, "#top"), Sources.frame("app:/tmp/pages/p.html#top", app, appFile))
++        assertTrue(Sources.frame("app:/tmp/pages/missing.html", app, appFile) is Source.Refused)
++        // With no resolver, as before: refused.
++        assertTrue(Sources.frame("app:/tmp/pages/p.html", app) is Source.Refused)
++    }
++
+     @Test fun aFrameLoadsAWebUrlAsGiven() {
+         val app = root()
+         assertEquals(Source.Remote("https://example.com/deck"), Sources.frame("https://example.com/deck", app))

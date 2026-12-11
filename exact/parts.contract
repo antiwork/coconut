@@ -529,7 +529,7 @@ component FileChip
   view
     Control(first=false, small=true, still=still, disabled=false, pick=remove, slop="4px 0px", label=`Remove ${name}`, test=`bar-attached-${name}`)
       row align-items="center" gap=6
-        image "symbol:sf/paperclip" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
+        image "symbol:icon.paperclip" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
         text name font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 max-width=200
         image "symbol:close" font="-exact-caption2" font-weight=600 color=ink() aria-hidden=true
 
@@ -694,12 +694,12 @@ component ProcessRow
     row width="100%" box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`process-${m.id}`
       column flex=1 min-width=0 gap=8 padding="4px 0px"
         button press=toggle disabled=(m.failed or m.detail == "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 padding=0 width="100%" text-align="start" aria-label=(m.failed ? "A background job failed" : "A background job finished") aria-expanded=shows testId=`process-toggle-${m.id}`
-          image (m.failed ? "symbol:sf/xmark.circle.fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
+          image (m.failed ? "symbol:icon.x-circle-fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
           column flex=1 min-width=0 gap=1
             text (m.failed ? "A background job failed" : "A background job finished") font="-exact-subheadline" font-weight=600 line-clamp=1
             text m.body font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" line-clamp=1
           if not m.failed and m.detail != ""
-            image (open ? "symbol:sf/chevron.down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+            image (open ? "symbol:icon.chevron-down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
         if shows
           text m.detail font="-exact-footnote" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
 

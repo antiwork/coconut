@@ -472,6 +472,9 @@ component Coconut
   // On a Mac the window draws the bars that UIKit draws on an iPhone: the tab bar, the field of Ask and the bar of a
   // screen get their own look there, and a bottom bar keeps its own space from the edge of the window.
   derive mac = page.platform == "macos"
+  // Exact on Android refuses a frame with `sandbox` (a WebView cannot keep its rules), so a page shows there with none.
+  // The page file still holds the page itself in its own sandboxed frame with a Content-Security-Policy (page_index.py).
+  derive android = page.platform == "android"
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
   // The bar out of view after a scroll down on this screen, never while its field is in use.
@@ -1853,7 +1856,7 @@ component Coconut
           // The spaces first: sharing a page means a space has it. The system sheet sends a copy out of the app.
           for t in p.shares key=t.space
             button press=sharePageWith(p.id, t.space, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.space}`
-              image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
+              image (t.shared ? "symbol:icon.people-off" : "symbol:people")
               text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
           button press=pinPage(p.id, not p.pinned) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-pin-${p.id}`
             image "symbol:pin"
@@ -1893,7 +1896,7 @@ component Coconut
             text "Rename"
         // Every chat with this menu can have a color.
         button press=openColor popovertarget="agent-menu" popovertargetaction="hide" testId="agent-color"
-          image "symbol:sf/paintpalette"
+          image "symbol:icon.palette"
           text "Color"
         if chat.canDelete
           button press=deleteChat(chat.id) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
@@ -1915,12 +1918,12 @@ component Coconut
           image "symbol:photo"
           text "Photo library"
         button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
-          image "symbol:sf/paperclip"
+          image "symbol:icon.paperclip"
           text "Attach file"
         // The way back from the one bar, on every screen of it: the tab bar with Finance, Product, Support and Chat.
         hr
         button press=showTabs popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-show-tabs"
-          image "symbol:sf/dock.rectangle"
+          image "symbol:icon.tab-bar"
           text "Show the tab bar"
       // The space menu of Home, with no title and no icons, so every label starts in one column after the check:
       // the space of this phone, checked, then Settings. A second space waits for a second pairing of the phone.
@@ -1932,7 +1935,7 @@ component Coconut
           text "Settings"
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
-          image "symbol:sf/paperclip"
+          image "symbol:icon.paperclip"
           text "Attach file"
         button press=pickPhoto popovertarget="plus-menu" popovertargetaction="hide" testId="attach-photo-item"
           image "symbol:photo"
@@ -2087,12 +2090,12 @@ component Coconut
                   if mode != "pair" and not searching
                     row position="absolute" top="var(--exact-safe-area-inset-top)" left=16 z-index=3 pointer-events="none"
                       button press=openRecent appearance="none" -exact-press-haptic="impact-soft" display="flex" align-items="center" justify-content="center" min-height=44 min-width=44 border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" aria-label="All chats" testId="chats-eye"
-                        image "symbol:sf/eye" font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
+                        image "symbol:icon.eye" font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
                   if mode != "pair" and not searching
                     row position="absolute" top="var(--exact-safe-area-inset-top)" right=16 z-index=3 pointer-events="none"
                       button popovertarget="space-menu" appearance="none" -exact-press-haptic="impact-soft" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 16px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" testId="space-button"
                         text spaceName font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 min-width=0
-                        image "symbol:sf/chevron.down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
+                        image "symbol:icon.chevron-down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
                   scroll id="home-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
                     column position="relative" padding-bottom=(barOpen ? 140 : 88)
                       // The gap of the toolbar, so the first heading starts under it.
@@ -2139,8 +2142,8 @@ component Coconut
                           row gap=8 padding="8px 0px 18px 16px"
                             for p in pinPages key=p.id
                               PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`, still=still)
-                            PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
-                            PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent", still=still)
+                            PinCapsule(symbol="symbol:icon.grid", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
+                            PinCapsule(symbol="symbol:icon.clock", label="Recent", open=openRecent, test="pin-recent", still=still)
                             view width=8 height=1 flex-shrink=0 aria-hidden=true
                       AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                         if searching and tellDraft.trim() != ""
@@ -2447,7 +2450,10 @@ component Coconut
                       Control(first=true, small=false, still=still, disabled=false, pick=retryPage, slop="0px", label="Try again", test="page-retry")
                         text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
                   else
-                    iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
+                    if android
+                      iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
+                    else
+                      iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
                   // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat. It sits
                   // in the bar's layer above the field, so the field never covers it.
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
@@ -2701,7 +2707,10 @@ component Coconut
                       Control(first=true, small=false, still=still, disabled=false, pick=retryPage, slop="0px", label="Try again", test="tab-page-retry")
                         text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
                   else
-                    iframe (pageFile.id == tabPageId and pageFile.path != "" ? pageFile.path : tabPageKept) id=(pageFile.id == tabPageId ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(tabPageId) title=tabName(e.name) flex=1 min-height=0 width="100%" border="none" testId="tab-page-frame"
+                    if android
+                      iframe (pageFile.id == tabPageId and pageFile.path != "" ? pageFile.path : tabPageKept) id=(pageFile.id == tabPageId ? "page-frame" : `page-frame-${e.id}`) message=pageAsked(tabPageId) title=tabName(e.name) flex=1 min-height=0 width="100%" border="none" testId="tab-page-frame"
+                    else
+                      iframe (pageFile.id == tabPageId and pageFile.path != "" ? pageFile.path : tabPageKept) id=(pageFile.id == tabPageId ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(tabPageId) title=tabName(e.name) flex=1 min-height=0 width="100%" border="none" testId="tab-page-frame"
                   // The one line of a link of the page: what it did, Undo while it waits, and a tap opens the chat.
                   if actLine != "" and nav.tab == e.name and tabPageId == pageId
                     column class=BarLayer
@@ -2752,7 +2761,9 @@ component Coconut
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field opens over the screen.
       // A line of the bar (a send that did not go, a changed layout) shows on it.
       if mode != "pair" and not barHidden
-        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=(mac ? 40 : 44) padding="0px 8px 0px 16px" margin=(mac ? "8px 12px 2px" : "0px") border-radius=(mac ? 20 : 0) background-color=(mac ? "light-dark(#ececf1, #2c2c2e)" : "transparent") aria-label=(barNote != "" ? barNote : `Ask ${agentName}`) testId="tell"
+        // Android (Exact at EXACT_COMMIT) draws the accessory under its 80 dp Material tab bar; expo/exact#3860 fixed that later.
+        // Until the pin moves past it, the field stands above that bar there, as the capsule of the Mac.
+        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=(mac ? 40 : android ? 48 : 44) padding="0px 8px 0px 16px" margin=(mac ? "8px 12px 2px" : android ? "8px 16px 88px" : "0px") border-radius=(mac ? 20 : android ? 24 : 0) background-color=(mac or android ? "light-dark(#ececf1, #2c2c2e)" : "transparent") aria-label=(barNote != "" ? barNote : `Ask ${agentName}`) testId="tell"
           if barNote != ""
             text barNote font="-exact-subheadline" color="-exact-label" line-clamp=1 flex=1 min-width=0 text-align="start" testId="tell-line"
           else
@@ -2764,7 +2775,9 @@ component Coconut
         ::backdrop
           background-color="transparent"
         column flex=1 press=closeTellSheet aria-hidden=true
-        column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 32px)" translate=`0px ${tellPull}px` transition=(tellPulling or still ? "none" : "translate -exact-spring(600, 49, 1)") testId="tell-fade"
+        // Android (Exact at EXACT_COMMIT) already ends this dialog at the keys and still reports their height,
+        // so the field rose twice as high; there it pads only the 16.
+        column flex-shrink=0 padding=`32px 28px ${(android ? 0 : viewport.keyboardHeight) + 16}px` background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 32px)" translate=`0px ${tellPull}px` transition=(tellPulling or still ? "none" : "translate -exact-spring(600, 49, 1)") testId="tell-fade"
           // The line of the bar shows over the field too: the toast of a started chat with its Open, or why words did not go.
           if barNote != ""
             BarNote(canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
@@ -2776,26 +2789,26 @@ component Coconut
       // has none.
       row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") gap=(mac ? 4 : 0) padding=(mac ? "6px 12px 10px" : "0px") testId="tabs"
         if mac and not oneBar
-          MacTab(label="Finance", symbol="symbol:sf/chart.xyaxis.line", on=(nav.tab == "finance"), count=0, pick=pick("finance"), panel="panel-finance", test="tab-finance")
-          MacTab(label="Product", symbol="symbol:sf/hammer.fill", on=(nav.tab == "product"), count=0, pick=pick("product"), panel="panel-product", test="tab-product")
-          MacTab(label="Support", symbol="symbol:sf/lifepreserver.fill", on=(nav.tab == "support"), count=0, pick=pick("support"), panel="panel-support", test="tab-support")
-          MacTab(label="Chat", symbol="symbol:sf/bubble.left.and.bubble.right.fill", on=(nav.tab == "chats"), count=unreadChats, pick=pick("chats"), panel="panel-chats", test="tab-chats")
+          MacTab(label="Finance", symbol="symbol:icon.tab-finance", on=(nav.tab == "finance"), count=0, pick=pick("finance"), panel="panel-finance", test="tab-finance")
+          MacTab(label="Product", symbol="symbol:icon.tab-product", on=(nav.tab == "product"), count=0, pick=pick("product"), panel="panel-product", test="tab-product")
+          MacTab(label="Support", symbol="symbol:icon.tab-support", on=(nav.tab == "support"), count=0, pick=pick("support"), panel="panel-support", test="tab-support")
+          MacTab(label="Chat", symbol="symbol:icon.tab-chats", on=(nav.tab == "chats"), count=unreadChats, pick=pick("chats"), panel="panel-chats", test="tab-chats")
         else if oneBar
           button role="tab" aria-controls="panel-home" aria-selected=true press=pick("home") testId="tab-home" flex=1
             image "symbol:icon.tray"
             text "Home"
         else
           button role="tab" aria-controls="panel-finance" aria-selected=(nav.tab == "finance") press=pick("finance") testId="tab-finance" flex=1
-            image "symbol:sf/chart.xyaxis.line"
+            image "symbol:icon.tab-finance"
             text "Finance"
           button role="tab" aria-controls="panel-product" aria-selected=(nav.tab == "product") press=pick("product") testId="tab-product" flex=1
-            image "symbol:sf/hammer.fill"
+            image "symbol:icon.tab-product"
             text "Product"
           button role="tab" aria-controls="panel-support" aria-selected=(nav.tab == "support") press=pick("support") testId="tab-support" flex=1
-            image "symbol:sf/lifepreserver.fill"
+            image "symbol:icon.tab-support"
             text "Support"
           button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
-            image "symbol:sf/bubble.left.and.bubble.right.fill"
+            image "symbol:icon.tab-chats"
             text "Chat"
             if unreadChats > 0
               row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12 testId="badge-chats"
