@@ -2597,15 +2597,25 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 // before) in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT; the routes keep
 // the old word. The app reads `text`, a step of the text size that a sentence set, and `oneBar`, the layout with no tab
 // bar, which counts only in a file of `version` 2: an older file (tabs, a preset, a `oneBar` from before 2026-12-04)
-// shows the tab bar and keeps its text size. The app keeps the other fields of the Mac's file as they are. The
+// shows the tab bar and keeps its text size. It also reads `colors`, the color that the person gave a chat (Color in
+// the "..." of the chat): an object from the id of a chat to the name of a color; a name that the app does not know
+// shows no color and stays in the Mac's file. The app keeps the other fields of the Mac's file as they are. The
 // fixture, a space without `layout` and a Mac without the route keep the layout on the phone.
-interface RawArrangement { version?: number; oneBar?: boolean; text?: string }
+interface RawArrangement { version?: number; oneBar?: boolean; text?: string; colors?: Record<string, string> }
+// The names of the colors of a chat (`colorNames` of parts.contract).
+const CHAT_COLORS = ['yellow', 'green', 'teal', 'blue'];
 const VERSION = 2;
 const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
 const arrangementOf = (value: unknown): RawArrangement => {
-  const v = filed(value) ? (value as { version?: unknown; oneBar?: unknown; text?: unknown }) : {};
+  const v = filed(value) ? (value as { version?: unknown; oneBar?: unknown; text?: unknown; colors?: unknown }) : {};
   const text = String(v.text);
-  return { ...(v.version === VERSION && v.oneBar === true ? { version: VERSION, oneBar: true } : {}), ...(TEXT_STEPS.includes(text) && text !== 'normal' ? { text } : {}) };
+  const colors = Object.entries(filed(v.colors) ? (v.colors as Record<string, unknown>) : {})
+    .filter(([id, color]) => id !== '' && typeof color === 'string' && CHAT_COLORS.includes(color)) as [string, string][];
+  return {
+    ...(v.version === VERSION && v.oneBar === true ? { version: VERSION, oneBar: true } : {}),
+    ...(TEXT_STEPS.includes(text) && text !== 'normal' ? { text } : {}),
+    ...(colors.length > 0 ? { colors: Object.fromEntries(colors) } : {}),
+  };
 };
 const parsedOf = (json: string): RawArrangement => {
   try {
@@ -2614,8 +2624,14 @@ const parsedOf = (json: string): RawArrangement => {
     return {};
   }
 };
-// The layout as the view reads it: the text size, the one bar, and the file as JSON (the phone keeps it).
-const layoutOf = (a: RawArrangement): Layout => ({ textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium', oneBar: a.oneBar === true, json: JSON.stringify(a) });
+// The layout as the view reads it: the text size, the one bar, the colors of the chats, and the file as JSON (the phone
+// keeps it).
+const layoutOf = (a: RawArrangement): Layout => ({
+  textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium',
+  oneBar: a.oneBar === true,
+  colors: Object.entries(a.colors ?? {}).map(([id, color]) => ({ id, color })),
+  json: JSON.stringify(a),
+});
 
 // MARK: The one call of the one bar
 
@@ -2701,8 +2717,10 @@ const withField = async (live: boolean, local: string, change: (a: RawArrangemen
   const unread = live ? await readRaw() : '';
   if (unread !== '') return `The layout did not change: ${unread}`;
   const current = rawFile ? arrangementOf(rawFile) : parsedOf(local);
-  const now = change(current);
-  if (typeof now === 'string') return now;
+  const changed = change(current);
+  if (typeof changed === 'string') return changed;
+  // Only the text size changes: the colors of the chats are those of the file as it is now.
+  const now = arrangementOf({ ...changed, colors: current.colors });
   return { file: { ...(rawFile ?? {}), text: fieldOf(now) }, now, before: fieldOf(current) };
 };
 
@@ -4805,6 +4823,32 @@ const sources: Sources = {
     rawFile = file;
     undoField = null;
     lastArranged = JSON.stringify(now);
+    return { json: lastArranged, error: '' };
+  },
+
+  // The color of a chat (Color in the "..." of the chat), or '' for no color: one key of `colors` set or removed in the
+  // Mac's file as it is now, written whole. The other colors stay, also one with a name that the app does not know, and
+  // `colors` leaves the file with its last key. The answer is the new file, which the phone keeps too.
+  setChatColor: async ([id, color, json, live]) => {
+    const base = lastArranged ?? json;
+    if (id === '' || (color !== '' && !CHAT_COLORS.includes(color))) return { json: base, error: '' };
+    const unread = live ? await readRaw() : '';
+    if (unread !== '') return { json: base, error: `The color did not change: ${unread}` };
+    // A Mac with no file yet, and a phone that keeps the layout itself, start from the phone's copy.
+    const current = rawFile ? arrangementOf(rawFile) : parsedOf(base);
+    const { colors: filedColors, ...others } = rawFile ?? (current as Record<string, unknown>);
+    const { [id]: _old, ...kept } = (filed(filedColors) ? filedColors : {}) as Record<string, unknown>;
+    const colors = color === '' ? kept : { ...kept, [id]: color };
+    const file = { ...others, ...(Object.keys(colors).length > 0 ? { colors } : {}) };
+    if (live) {
+      try {
+        await write('PUT', '/v1/arrangement', { arrangement: file });
+      } catch (error) {
+        return { json: base, error: `The color did not change: ${failed(error)}` };
+      }
+    }
+    rawFile = file;
+    lastArranged = JSON.stringify(arrangementOf({ ...current, colors }));
     return { json: lastArranged, error: '' };
   },
 

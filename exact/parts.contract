@@ -2,7 +2,7 @@
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use ChatRow, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para from "./shapes.contract"
+use ChatColor, ChatRow, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -24,6 +24,17 @@ fn onInk(): string = "light-dark(#ffffff, #1c1c1e)"
 // chat has no hue (`""`) and keeps the ink. `hueInk` is the dot and the words of the hue, `hueWash` the soft ground of its row.
 fn hueInk(h: string): string = h == "pink" ? "light-dark(#d6186c, #ff5fa2)" : h == "orange" ? "light-dark(#c2410c, #ff9f43)" : h == "purple" ? "light-dark(#7c3aed, #b794f6)" : ink()
 fn hueWash(h: string): string = h == "pink" ? "light-dark(rgba(255,45,135,0.10), rgba(255,45,135,0.16))" : h == "orange" ? "light-dark(rgba(255,122,0,0.11), rgba(255,159,67,0.16))" : h == "purple" ? "light-dark(rgba(139,92,246,0.11), rgba(139,92,246,0.20))" : "transparent"
+// The color that the person gives a chat (Color in the "..." of the chat; `colors` of the layout file). Its four names are
+// none of the hues above and not the red of an error, and its mark has another shape and place than the dot of a hue
+// (ChatLine), so a color never reads as unread, working or waiting. `colorInk` is the mark and the swatch, which keep
+// 3:1 on the ground; `colorTint` tints the glass of the three dots of the chat, as dense as `veil`.
+fn colorNames(): string[] = ["yellow", "green", "teal", "blue"]
+fn colorLabel(c: string): string = c == "yellow" ? "Yellow" : c == "green" ? "Green" : c == "teal" ? "Teal" : c == "blue" ? "Blue" : ""
+fn colorInk(c: string): string = c == "yellow" ? "light-dark(#b58900, #ffd60a)" : c == "green" ? "light-dark(#15803d, #30d158)" : c == "teal" ? "light-dark(#0891b2, #40c8e0)" : c == "blue" ? "light-dark(#2563eb, #6ea8fe)" : ink()
+fn colorTint(c: string): string = c == "yellow" ? "light-dark(rgba(255,231,140,0.62), rgba(96,76,0,0.62))" : c == "green" ? "light-dark(rgba(183,238,200,0.62), rgba(12,76,34,0.62))" : c == "teal" ? "light-dark(rgba(174,233,244,0.62), rgba(8,72,88,0.62))" : c == "blue" ? "light-dark(rgba(188,212,255,0.62), rgba(22,52,124,0.62))" : veil()
+// The color of the chat `id`, or "" when it has none. `heldId` is the chat whose choice shows at once (`held`), before
+// the layout holds it.
+fn colorOf(colors: ChatColor[], heldId: string, held: string, id: string): string = id == heldId and id != "" ? held : match first(colors.filter(c => c.id == id)) { case some(c) => c.color, case none => "" }
 // The bubble of the person: the soft black of a control in light mode. In dark mode it is the raised level, not the
 // near white of a control: a white bubble on the near black ground glares. Its words and its links are near white in both.
 fn bubbleFill(): string = "light-dark(#1c1c1e, #2c2c2e)"
@@ -383,7 +394,7 @@ component AskBar
         BarNote(canUndo=canUndo, undo=undo, act=act, still=still)
           text note font="-exact-subheadline" line-clamp=2 class=Breaks
       row align-items="flex-end" gap=8 pointer-events="auto"
-        ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true)
+        ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true, tint=veil())
           image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
         BarBox(keys=keys)
           children
@@ -535,6 +546,25 @@ component GroupChoice
       text name font="-exact-body" flex=1 min-width=0 line-clamp=1
       if on
         image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true
+
+// One row of the sheet Color of a chat: a color with its swatch and its name, or no color (`color` is ""), with a check
+// on the one that the chat has. A row of a grouped list, as GroupChoice. A tap chooses it and closes the sheet (`sheet`).
+component ColorChoice
+  props
+    color: string
+    name: string
+    on: bool
+    first: bool
+    pick: action
+    sheet: string
+    test: string
+  view
+    button press=pick commandfor=sheet command="close" appearance="none" role="radio" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" padding-right=14 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() text-align="start" color="inherit" testId=test
+      if color != ""
+        view width=18 height=18 border-radius=9 flex-shrink=0 background-color=colorInk(color) aria-hidden=true
+      text name font="-exact-body" flex=1 min-width=0 line-clamp=1
+      if on
+        image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true testId=`${test}-on`
 
 component Working
   props
@@ -809,10 +839,12 @@ component ControlMenu
     label: string
     test: string
     keep: bool
+    // The tint of its glass: `veil`, or the color of the chat (colorTint).
+    tint: string
   slot
   view
     button appearance="none" popovertarget=menu retainFocus=keep aria-label=label aria-haspopup="menu" -exact-press-haptic="impact-soft" width=(d < 44 ? 44 : d) height=(d < 44 ? 44 : d) margin=(d < 44 ? "-2px" : "0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=test
-      column width=d height=d border-radius=(d / 2) backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
+      column width=d height=d border-radius=(d / 2) backgroundMaterial="glass" -exact-glass-tint=tint glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
         children
 
 // The field of the one bar and of a chat: the same glass as the plus button and the other controls (`glassInteractive`
@@ -891,12 +923,17 @@ component ChatLine
     unread: bool
     // "pink", "purple", "orange" or "" (hueInk): the dot and the ground of the row.
     hue: string
+    // The color that the person gave the chat, or "" (colorInk): a short bar at the leading edge of the row. The dot and
+    // the ground stay those of the hue, so a blue chat that is unread shows both.
+    color: string
     first: bool
     open: action
     test: string
   slot
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" background-color=hueWash(hue) testId=test
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" position="relative" background-color=hueWash(hue) testId=test
+      if color != ""
+        view position="absolute" left=0 top=10 bottom=10 width=4 border-radius="0px 2px 2px 0px" background-color=colorInk(color) aria-label=`${colorLabel(color)} color` testId=`${test}-color`
       column flex=1 min-width=0 align-self="stretch" gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
           if unread or hue != ""
@@ -922,6 +959,8 @@ component BarFound
     chats: ChatRow[]
     hits: FoundMessage[]
     pages: FoundPage[]
+    // The chats with a color (`colors` of the layout): a chat and a message of it show the mark of Chat's list.
+    colors: ChatColor[]
     words: string
     searched: bool
     reserve: string
@@ -938,12 +977,12 @@ component BarFound
           column testId="found-chats"
             FoundTitle(title="Chats")
             for c in chats key=c.id
-              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), hue="", first=false, open=toChat(c.id, ""), test=`found-chat-${c.id}`)
+              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), hue="", color=colorOf(colors, "", "", c.id), first=false, open=toChat(c.id, ""), test=`found-chat-${c.id}`)
         if hits.length > 0
           column testId="found-messages"
             FoundTitle(title="Messages")
             for h in hits key=h.id
-              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, hue="", first=false, open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
+              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, hue="", color=colorOf(colors, "", "", h.chat), first=false, open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
                 text font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=1
                   for r in h.runs key=r.key
                     text r.text font-weight=(r.strong ? 600 : 400) color=(r.strong ? primary() : quiet())
@@ -951,7 +990,7 @@ component BarFound
           column testId="found-pages"
             FoundTitle(title="Pages")
             for p in pages key=p.id
-              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, hue="", first=false, open=toPage(p.id), test=`found-page-${p.id}`)
+              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, hue="", color="", first=false, open=toPage(p.id), test=`found-page-${p.id}`)
         if words != "" and searched and chats.length == 0 and hits.length == 0 and pages.length == 0
           text `No chat, message or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
 

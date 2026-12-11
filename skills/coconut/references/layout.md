@@ -6,6 +6,7 @@ The app opens on a tab bar with four tabs: Finance, Product, Support and Chat. T
 
 - `oneBar`: true shows the one bar, with no tab bar: Home and one field to ask one agent. False or missing shows the tabs. It counts only with `"version": 2` in the file: write both together. The member changes it with the switch One bar in Settings, and back with Show the tab bar in the plus menu of the bar.
 - `text`: the size of all text, `smaller`, `normal`, `bigger` or `biggest`. A missing field is `normal`.
+- `colors`: the color that the member gave a chat, an object from the id of a chat to one of `yellow`, `green`, `teal` or `blue`, such as `{"<chat id>": "blue"}`. The chat shows it in the lists and on its three dots. The member changes it with Color in the "..." of the chat. To remove a color, delete that key. The app shows no color for another name and keeps it in the file.
 - `pins`: a list of at most 20 page keys that the app shows as pins. Add or remove a key when the member asks to pin or unpin a page.
 
 The space has a file of its own: `layout.json` in the folder of the space, the folder of its agent (an agent shared with only that space). The service gives it to each phone member of the space with the member's layout. Only its `tabs` will count, as the page tabs of a member whose own file has none; that comes with a change of the app, and the app of today does not read it. Edit the space's file only when a member asks to change the tabs of the whole space.

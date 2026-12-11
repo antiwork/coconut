@@ -946,6 +946,128 @@ test "Rename of a chat saves its name, and Cancel leaves the chat seen"
   expect state renameDraft == ""
   expect state chatSeen == true
 
+// Color in the "..." of a chat (`colors` of the layout): the person gives the chat a color, changes it and removes it.
+// The row of the chat in Chat's list shows the color as a bar, and the sheet checks the color that the chat has.
+test "a person gives a chat a color, changes it and removes it"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect tree missing "chat-dm-g-acme-launch-color"
+  tap "chat-dm-g-acme-launch"
+  clock settle
+  clock data
+  clock settle
+  expect state chatColor == ""
+  tap "agent-actions"
+  clock settle
+  tap "agent-color"
+  clock settle
+  expect state chatSeen == false
+  expect text "color-heading" == "Color"
+  expect text "color-none" == "None"
+  expect tree has "color-none-on"
+  expect tree missing "color-blue-on"
+  tap "color-blue"
+  clock data
+  clock settle
+  expect state chatColor == "blue"
+  expect state colorLine == ""
+  expect state chatSeen == true
+  // The sheet checks the color of the chat, and its last row now removes it.
+  tap "agent-actions"
+  clock settle
+  tap "agent-color"
+  clock settle
+  expect tree has "color-blue-on"
+  expect tree missing "color-none-on"
+  expect text "color-none" == "Remove color"
+  tap "color-green"
+  clock data
+  clock settle
+  expect state chatColor == "green"
+  tap "chat-back"
+  clock settle
+  expect tree has "chat-dm-g-acme-launch-color"
+  expect tree missing "chat-fixture-coconut-color"
+  // Done closes the sheet with no change.
+  tap "chat-dm-g-acme-launch"
+  clock settle
+  clock data
+  clock settle
+  tap "agent-actions"
+  clock settle
+  tap "agent-color"
+  clock settle
+  expect tree has "color-green-on"
+  tap "color-done"
+  clock settle
+  expect state chatColor == "green"
+  expect state chatSeen == true
+  tap "agent-actions"
+  clock settle
+  tap "agent-color"
+  clock settle
+  tap "color-none"
+  clock data
+  clock settle
+  expect state chatColor == ""
+  expect state colorHeldId == ""
+  tap "chat-back"
+  clock settle
+  expect tree missing "chat-dm-g-acme-launch-color"
+
+// The color of a chat stays through a change of another field of the layout (the one bar), and shows in Recent.
+test "the color of a chat shows in Recent and stays when the one bar goes on"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-dm-g-acme-launch"
+  clock settle
+  clock data
+  clock settle
+  tap "agent-actions"
+  clock settle
+  tap "agent-color"
+  clock settle
+  tap "color-teal"
+  clock data
+  clock settle
+  tap "chat-back"
+  clock settle
+  tap "tab-finance"
+  clock settle
+  tap "finance-settings"
+  clock settle
+  clock data
+  tap "settings-one-bar"
+  clock data
+  clock settle
+  tap "bar-field"
+  clock settle
+  tap "pin-recent"
+  clock settle
+  expect tree has "recent-dm-g-acme-launch-color"
+  tap "recent-00000000-0000-4000-8000-000000000002"
+  clock settle
+  clock data
+  expect state chatColor == ""
+  tap "agent-actions"
+  clock settle
+  tap "agent-color"
+  clock settle
+  tap "color-yellow"
+  clock data
+  clock settle
+  expect state chatColor == "yellow"
+  tap "chat-back"
+  clock settle
+  expect tree has "recent-00000000-0000-4000-8000-000000000002-color"
+  expect tree has "recent-dm-g-acme-launch-color"
+
 // A sentence of the bar that is work for the agent starts a new chat; the toast's Open opens it (docs/exact.md, "At once").
 test "hey from the bar starts a new chat, and the toast opens it"
   stored fixture true

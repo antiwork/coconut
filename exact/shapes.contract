@@ -350,6 +350,11 @@ shape IssueActed
   act: string
   closed: bool
 
+// The color that the person gave one chat (`colors` of the file): the id of the chat and the name of the color.
+shape ChatColor
+  id: string
+  color: string
+
 // The person's layout: the file as JSON, which the phone keeps, and the size of the root text that a sentence set (`text`
 // of the file): `medium` is the system's size.
 shape Layout
@@ -357,6 +362,8 @@ shape Layout
   textSize: string
   // The layout of one bar (docs/exact.md, One bar): no tab bar. Off is the tabs Grow, Support, Ship and Chat.
   oneBar: bool
+  // The chats with a color, each with a name that the app knows.
+  colors: ChatColor[]
 
 // The answer of a change of the layout: the file after it, and why it did not happen, or empty.
 shape Arranged

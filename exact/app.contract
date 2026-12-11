@@ -14,7 +14,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName from "./parts.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -100,6 +100,14 @@ component Coconut
   // Rename of the open chat: the name in its sheet, and why the Mac kept the old one (a line over the field).
   state renameDraft = ""
   state renameLine = ""
+  // Color of the open chat: its sheet is open; the chat whose choice shows at once and that choice ("" is no color),
+  // until the layout holds it; the numbers of the color changes among the layout changes that have no answer yet; and
+  // why the Mac did not take one (a line over the field).
+  state colorOpen = false
+  state colorHeldId = ""
+  state colorHeld = ""
+  state colorSends: number[] = []
+  state colorLine = ""
   // The sheet of a group chat: New group chat, or Members of the open chat (`groupEditing`). Its name, the chat of its
   // agent ("" for no agent), the member IDs that are chosen, and why the Mac did not take it.
   state groupEditing = false
@@ -352,7 +360,7 @@ component Coconut
   // The reads of updates ask for the words that agents write now only while Streaming is on.
   resource drafting = showDrafts(streaming) as shape bool
   // The chat is on the screen: the app is in front, the chat is on top, and no sheet of a message or of the chat covers it.
-  derive chatSeen = page.visibilityState == "visible" and top(nav).name == "chat" and holdId == "" and editingHeld == "" and renameDraft == ""
+  derive chatSeen = page.visibilityState == "visible" and top(nav).name == "chat" and holdId == "" and editingHeld == "" and renameDraft == "" and not colorOpen
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
@@ -528,6 +536,8 @@ component Coconut
   // The answer of the Undo of a layout change: the file after it, and why it did not happen.
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
+  // The color of the open chat, or "".
+  derive chatColor = colorOf(layout.colors, colorHeldId, colorHeld, chat.id)
   // The photos to load: those of the open chat.
   derive mediaChat = openId
   // The times of Messages: the rows follow the finger with a resistance that settles near 56 points for a long drag,
@@ -1466,6 +1476,15 @@ component Coconut
     let latest = n == arrangeSent
     if n == oneBarAt
       layoutNote = arrangedError
+    else if colorSends.includes(n)
+      let waiting = colorSends.filter(x => x != n)
+      colorSends = waiting
+      // A refusal of the newest choice of a color shows the color of the layout again.
+      if arrangedError != ""
+        colorLine = arrangedError
+        if waiting.length == 0
+          colorHeldId = ""
+          colorHeld = ""
     else if arrangedError != ""
       barNote = arrangedError
       if latest
@@ -1599,6 +1618,33 @@ component Coconut
     if renameDraft.trim() != "" and renameDraft.trim() != chat.title
       send named = nameChat(chat.id, renameDraft)
     close("rename-sheet")
+  // Color in the "..." of a chat: a sheet with the colors and no color, the one of the chat checked. A tap chooses and
+  // closes the sheet. The choice shows at once and is one write of `colors` of the layout; a refusal of the Mac brings
+  // the color before back and says why. The color that the chat has already is no write.
+  action openColor
+    colorOpen = true
+    showModal("color-sheet")
+  action colorClosed
+    colorOpen = false
+  action chooseColor(color: string)
+    if color != chatColor
+      colorLine = ""
+      colorHeldId = chat.id
+      colorHeld = color
+      let next = arrangeSent + 1
+      arrangeSent = next
+      colorSends = colorSends.concat([next])
+      send arrangedNow = setChatColor(chat.id, color, arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
+  // The layout holds the color that showed at once: the layout's own color shows again.
+  task colorSettling when colorHeldId != "" and arrangeDone == arrangeSent and not pending(arrangedNow) and not pending(layout) and layout.json == arrangementJson key=`${arrangementJson}:${arrangeDone}`
+    after(1, endColorHold)
+  action endColorHold
+    colorHeldId = ""
+    colorHeld = ""
+  task colorLineFading when colorLine != "" key=colorLine
+    after(6000, endColorLine)
+  action endColorLine
+    colorLine = ""
   action afterNamed
     if namedOk
       send renamed = renameChat(chat.id)
@@ -1825,6 +1871,10 @@ component Coconut
           button press=openRename popovertarget="agent-menu" popovertargetaction="hide" testId="agent-rename"
             image "symbol:pencil"
             text "Rename"
+        // Every chat with this menu can have a color.
+        button press=openColor popovertarget="agent-menu" popovertargetaction="hide" testId="agent-color"
+          image "symbol:sf/paintpalette"
+          text "Color"
         if chat.canDelete
           button press=deleteChat(chat.id) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
             image "symbol:delete"
@@ -1940,6 +1990,19 @@ component Coconut
             text "Save"
         column padding="8px 16px 16px"
           input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
+      // Color of the open chat: the colors in one card, the one of the chat checked, and under it the way back to no
+      // color: "Remove color" while the chat has one, else "None", checked. Done closes the sheet with no change.
+      dialog id="color-sheet" navigationDetent="medium" close=colorClosed width="100%" box-sizing="border-box" testId="color-sheet"
+        header class=SheetHead justify-content="flex-end"
+          text "Color" role="heading" font-weight=600 aria-level=2 class=SheetName testId="color-heading"
+          button commandfor="color-sheet" command="close" buttonStyle="plain" class=SheetAct testId="color-done"
+            text "Done"
+        column padding="8px 16px 24px" gap=20
+          column role="radiogroup" aria-label="Color" border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+            for c, i in colorNames() key=c
+              ColorChoice(color=c, name=colorLabel(c), on=(chatColor == c), first=(i == 0), pick=chooseColor(c), sheet="color-sheet", test=`color-${c}`)
+          column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+            ColorChoice(color="", name=(chatColor != "" ? "Remove color" : "None"), on=(chatColor == ""), first=true, pick=chooseColor(""), sheet="color-sheet", test="color-none")
       // New group chat, and Members of a group chat: the name, the agent or no agent (only of a new chat), and the
       // members of the space, each with a check while it is chosen.
       dialog id="group-sheet" navigationDetent="large" width="100%" box-sizing="border-box" testId="group-sheet"
@@ -2029,7 +2092,7 @@ component Coconut
                             text "Nothing here yet" font="-exact-body" font-weight=600 text-align="center"
                             text `Ask ${agentName} in the field below.` font="-exact-subheadline" color=quiet() text-align="center"
                   if searching
-                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="62px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
+                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="62px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
                   // sit 10 points over the field and never move it; the row scrolls sideways to its last pin, and only
                   // sideways, so a drag never moves it up or down. Its foot holds the shadow of the pills, and that foot
@@ -2154,11 +2217,11 @@ component Coconut
                           column
                             for c, i in recentChats key=c.id
                               SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
-                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue="", first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue="", color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       else
                         text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   if searching
-                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
+                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                       if searching and tellDraft.trim() != ""
@@ -2171,7 +2234,7 @@ component Coconut
                 column navigationKey=`${e.id}` navigationBar="none" navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chat-screen"
                   // The chat has no title and no ground under its top: the Back control and the three dots float over the messages, which
                   // scroll under them to the top of the screen, where UIKit's soft edge blurs them under the clock, as on Home. The
-                  // three dots open the actions of the agent or the chat.
+                  // three dots open the actions of the agent or the chat, and their glass and symbol take the color of the chat (Color).
                   // The row is a bar: one line of controls 44 points high, in three places as a navigation bar has them. Back
                   // leads, the name of a group chat is in the middle, and what the chat cost and the three dots trail, so each
                   // stands in one place in every chat. The two sides take the same share of the row, which keeps the name in the
@@ -2196,8 +2259,8 @@ component Coconut
                             text chat.cost font="-exact-footnote" font-size="min(-exact-footnote, 16px)" color=quiet() font-variant-numeric="tabular-nums"
                       if chat.canDelete or chat.canRename or chat.group
                         row pointer-events="auto"
-                          ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false)
-                            image "symbol:ellipsis" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
+                          ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false, tint=colorTint(chatColor))
+                            image "symbol:ellipsis" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=colorInk(chatColor)
                   // pan-left leaves a drag to the right to UIKit, so the swipe back works; a drag to the left shows the times.
                   list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true scroll=transcriptMoved keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
                     // The space at the top, so the first message reads below the controls when the list is at its start.
@@ -2278,6 +2341,10 @@ component Coconut
                   // The transcript runs 72 points under the composer (the height of its one line), and ends with 72 points of space, so
                   // the last message rests clear of the field. No fade and no ground lie behind the field: the glass floats over the words.
                   column flex-shrink=0 margin-top=-72 padding=(mac ? "24px 16px 12px" : viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="composer-bar"
+                    // Why the Mac did not take the color of the chat, for 6 seconds.
+                    if colorLine != ""
+                      row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="color-line"
+                        text colorLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
                     // Why the Mac kept the old name of the chat, for 6 seconds.
                     if renameLine != ""
                       row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
@@ -2289,7 +2356,7 @@ component Coconut
                     // when there is a draft and filled when there is none; Send when there is a draft.
                     row align-items="flex-end" gap=8
                       // The plus: a file, a photo of the library, the model and the effort. The same size as the plus of the one bar.
-                      ControlMenu(menu="plus-menu", d=(viewport.keyboardHeight > 0 ? 40 : 48), label="More options", test="composer-plus", keep=true)
+                      ControlMenu(menu="plus-menu", d=(viewport.keyboardHeight > 0 ? 40 : 48), label="More options", test="composer-plus", keep=true, tint=veil())
                         image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
                       // The field names who gets the message while the name fits its one line; a longer name (a group chat
                       // takes 80 letters) would stand in three lines in an empty field, so the field then says Message alone.
@@ -2461,9 +2528,9 @@ component Coconut
                         column padding="0px 0px 88px"
                           text (library.pages.length == 1 ? "1 page" : `${library.pages.length} pages`) font="-exact-subheadline" color=quiet() padding="0px 24px 16px"
                           for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
-                            ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, hue="", first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
+                            ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, hue="", color="", first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
                   if searching
-                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
+                    BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     if oneBar
                       AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
@@ -2631,7 +2698,7 @@ component Coconut
                           IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
                         for c, i in sortBy(home.chats.filter(c => not c.empty), c => (c.step > 0 ? 2000000000000000 : c.unread > 0 ? 1000000000000000 : 0) + c.at, "desc") key=c.id
                           SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
-                            ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
+                            ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
       // Ask on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field opens over the screen.
       // A line of the bar (a send that did not go, a changed layout) shows on it.
